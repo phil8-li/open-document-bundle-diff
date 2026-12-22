@@ -2,44 +2,53 @@
 
 ## Users and acceptance story
 
-Release managers compare build attachments. Editors compare publishing packages where names recur, items move and access can disappear between exports.
+Release managers compare build attachments. Editors compare publishing packages where names recur, items move across directories, exports arrive as paginated streams, and access can disappear and recover between exports.
 
-The next listing omits a manual because a folder is unreadable. Mark it unknownAfter. Later a complete listing confirms the removal. A renamed file with changed content must report both changes.
+The next listing omits a manual because a folder is unreadable. Mark it `unknownAfter`. Later a complete listing confirms the removal. If instead access recovers and the item is seen again, classify it as access recovery rather than delete and recreate. A renamed file with changed content must report both changes (and `moved` if its partition changed).
 
-## Reference behavior
+## Reference behavior (BD-01..BD-04)
 
 - **BD-01** Reject duplicate IDs, mismatched scope or bundle, same revision comparisons and empty content identifiers.
-
 - **BD-02** Compare independently of input order. Equal labels or content must never merge different IDs.
-
 - **BD-03** Emit added, removed, replaced and renamed where justified. Return both replaced and renamed when both changed.
-
 - **BD-04** If the absent side is incomplete, use unknownBefore or unknownAfter. Expose incomplete coverage even when no changes were found.
 
-## Open deliverables
+## Deliverables and acceptance criteria (BD-05..BD-07)
 
 ### BD-05 | Partition-aware coverage
 
-Add comparePartitions using per-directory completeness and stable IDs across moves. Preserve current compare.
+Add `comparePartitions` using per-directory completeness and stable IDs across moves. Preserve current `compare`.
 
-Acceptance test — If folder A is unreadable and B complete, omission in A is unknown. Confirm B deletion only when the item cannot have moved into A. Add a conservative fallback when movement is possible.
+**Acceptance test** — If folder A is unreadable and B complete, omission in A is unknown. Confirm B deletion only when the item cannot have moved into A. Add a conservative fallback when movement is possible.
 
 ### BD-06 | Manifest import
 
 Publish a JSON Schema and a deterministic JSON Lines importer with bounded row size and explicit revision lineage.
 
-Acceptance test — Reject duplicate IDs across chunks, interrupted pagination and mixed revisions. No partial success on parse failure. Compare a shuffled 10,000-row fixture against batch output.
+**Acceptance test** — Reject duplicate IDs across chunks, interrupted pagination and mixed revisions. No partial success on parse failure. Compare a shuffled 10,000-row fixture against batch output.
 
 ### BD-07 | Version chain
 
 Add timeline summaries that separate observed removal from reappearance and access recovery.
 
-Acceptance test — A complete, incomplete, complete sequence must never invent delete and recreate events. Preserve intermediate unknowns. No automatic ID reassignment.
+**Acceptance test** — A complete, incomplete, complete sequence must never invent delete and recreate events. Preserve intermediate unknowns. No automatic ID reassignment.
+
+## Requirements status and traceability (BD-01..BD-07)
+
+| ID | Summary | Status | Implementing modules | Verification tests |
+| --- | --- | --- | --- | --- |
+| **BD-01** | Reject duplicate IDs, mismatched scope or bundle, same revision comparisons, and empty content identifiers without leaking caller text; preserve `0.1.0` compatibility. | Implemented (locally verified; Node 22/24 CI pending) | `index.js`, `src/validation.js` | `index.test.js` (9 tests: reference suite, hardening, class/cross-realm compat, error precedence) |
+| **BD-02** | Compare independently of input order; prototype-safe keys; equal labels or content must never merge different IDs. | Implemented (locally verified; Node 22/24 CI pending) | `index.js`, `src/validation.js` | `index.test.js` (`identical bytes do not merge IDs`, `order has no meaning`) |
+| **BD-03** | Emit `added`, `removed`, `replaced`, and `renamed` where justified; return `replaced` before `renamed` when both changed. | Implemented (locally verified; Node 22/24 CI pending) | `index.js` | `index.test.js` (`same ID can change both content and label`, `identical bytes do not merge IDs`) |
+| **BD-04** | If the absent side is incomplete, use `unknownBefore` or `unknownAfter`. Expose incomplete coverage even when no changes were found. | Implemented (locally verified; Node 22/24 CI pending) | `index.js` | `index.test.js` (`inaccessible is not removed`, `old coverage unknown`, `BD-01..BD-04 hardening`) |
+| **BD-05** | Partition-aware coverage (`comparePartitions`) with required top-level `complete: boolean`, per-directory completeness, `sealed` boundaries, conservative cross-partition fallback, `O(n log n)` scaling, and stable IDs across moves. Preserve `compare` unchanged. | Implemented (locally verified; Node 22/24 CI pending) | `src/partitions.js`, `index.js` | `test/partitions.test.js` (14 tests), `test/properties.test.js` (BD-05 oracle & permutation property) |
+| **BD-06** | Formal JSON Schema (`manifest.schema.json`) and deterministic atomic JSONL importers (`importManifestJsonl`, `importManifestJsonlStream`) with `maxRowBytes`, `maxItems`, `maxPages`, `maxPartitions`, explicit revision lineage (`revision`, `parentRevision`), per-page `itemCount` + item `pageIndex` + complete `totalItems` pagination integrity, consistent BOM rejection, and mixed-chunk safety. | Implemented (locally verified; Node 22/24 CI pending) | `manifest.schema.json`, `src/jsonl.js`, `index.js` | `test/jsonl.test.js` (11 tests including shuffled 10,000-row parity, negative matrix, and regressions), `test/properties.test.js` (BD-06 chunking/shuffling oracle) |
+| **BD-07** | Version chain timeline summaries (`summarizeVersionChain`) over 2+ ordered flat or partitioned snapshots using adjacent-transition reachability, separating observed removal from reappearance and access recovery, preserving intermediate unknowns, enforcing linear revision lineage once started, and preventing automatic ID reassignment. | Implemented (locally verified; Node 22/24 CI pending) | `src/version-chain.js`, `index.js` | `test/version-chain.test.js` (15 tests), `test/properties.test.js` (BD-07 flat + partitioned ground-truth fuzz oracles) |
 
 ## Non-functional requirements
 
-- Deterministic output for the same ordered JSON inputs. Reject invalid boundaries before returning results. Never change caller data.
-- Core code must work offline in an unrelated Node project. No shell, server or framework should be needed to consume the API.
-- Distinguish incomplete evidence from a verified success. No output authorizes a real-world action.
+- Deterministic output for the same ordered JSON inputs (UTF-16 code-unit sort order). Reject invalid boundaries atomically before returning results. Never mutate caller data (tested with deep `Object.freeze`).
+- Core code works offline in any unrelated Node 22.12+ / 24 ESM project with zero required runtime dependencies. No shell, server, network, or framework required.
+- Distinguish incomplete evidence (`unknownBefore`, `unknownAfter`, `complete: false`, `finalStatus: 'unknown'`) from verified removals or additions. No output authorizes a real-world action.
 - Keep documented public contracts compatible. Specify migration behavior and old fixtures before introducing incompatible schema changes.
-- Publish benchmark input sizes, runtime, environment, memory observations and limitations before making performance claims.
+- Publish benchmark input sizes, runtime, environment, memory observations, and limitations in `README.md` and `docs/TESTING.md` before making performance claims.
