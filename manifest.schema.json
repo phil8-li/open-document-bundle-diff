@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/phil8-li/open-document-bundle-diff/v0.2.0/manifest.schema.json",
+  "title": "Open Document Bundle Diff Manifest Schema",
+  "description": "Strict canonical JSON Schema for flat manifests, partitioned manifests, and JSON Lines (JSONL) manifest stream records.",
+  "oneOf": [
+    { "$ref": "#/$defs/manifest" },
+    { "$ref": "#/$defs/partitionedManifest" },
+    { "$ref": "#/$defs/jsonlRow" }
+  ],
+  "$defs": {
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "nonNegativeInteger": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "content"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonEmptyString" },
+        "label": { "$ref": "#/$defs/nonEmptyString" },
+        "content": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "partition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "complete", "items"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonEmptyString" },
+        "complete": { "type": "boolean" },
+        "sealed": { "type": "boolean" },
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/item" }
+        }
+      }
+    },
+    "manifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope", "bundle", "version", "complete", "items"],
+      "properties": {
+        "scope": { "$ref": "#/$defs/nonEmptyString" },
+        "bundle": { "$ref": "#/$defs/nonEmptyString" },
+        "version": { "$ref": "#/$defs/nonEmptyString" },
+        "complete": { "type": "boolean" },
+        "revision": { "$ref": "#/$defs/nonEmptyString" },
+        "parentRevision": {
+          "oneOf": [
+            { "$ref": "#/$defs/nonEmptyString" },
+            { "type": "null" }
+          ]
+        },
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/item" }
+        }
+      }
+    },
+    "partitionedManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope", "bundle", "version", "complete", "partitions"],
+      "properties": {
+        "scope": { "$ref": "#/$defs/nonEmptyString" },
+        "bundle": { "$ref": "#/$defs/nonEmptyString" },
+        "version": { "$ref": "#/$defs/nonEmptyString" },
+        "complete": { "type": "boolean" },
+        "revision": { "$ref": "#/$defs/nonEmptyString" },
+        "parentRevision": {
+          "oneOf": [
+            { "$ref": "#/$defs/nonEmptyString" },
+            { "type": "null" }
+          ]
+        },
+        "partitions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/partition" }
+        }
+      }
+    },
+    "jsonlHeaderRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "scope", "bundle", "version", "revision", "parentRevision"],
+      "properties": {
+        "type": { "const": "header" },
+        "scope": { "$ref": "#/$defs/nonEmptyString" },
+        "bundle": { "$ref": "#/$defs/nonEmptyString" },
+        "version": { "$ref": "#/$defs/nonEmptyString" },
+        "revision": { "$ref": "#/$defs/nonEmptyString" },
+        "parentRevision": {
+          "oneOf": [
+            { "$ref": "#/$defs/nonEmptyString" },
+            { "type": "null" }
+          ]
+        },
+        "partitioned": { "type": "boolean" },
+        "expectedPages": { "$ref": "#/$defs/nonNegativeInteger" }
+      }
+    },
+    "jsonlPageRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "revision", "pageIndex", "itemCount"],
+      "properties": {
+        "type": { "const": "page" },
+        "revision": { "$ref": "#/$defs/nonEmptyString" },
+        "scope": { "$ref": "#/$defs/nonEmptyString" },
+        "bundle": { "$ref": "#/$defs/nonEmptyString" },
+        "version": { "$ref": "#/$defs/nonEmptyString" },
+        "pageIndex": { "$ref": "#/$defs/nonNegativeInteger" },
+        "itemCount": { "$ref": "#/$defs/nonNegativeInteger" },
+        "complete": { "type": "boolean" }
+      }
+    },
+    "jsonlPartitionRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "revision", "id", "complete"],
+      "properties": {
+        "type": { "const": "partition" },
+        "revision": { "$ref": "#/$defs/nonEmptyString" },
+        "scope": { "$ref": "#/$defs/nonEmptyString" },
+        "bundle": { "$ref": "#/$defs/nonEmptyString" },
+        "version": { "$ref": "#/$defs/nonEmptyString" },
+        "id": { "$ref": "#/$defs/nonEmptyString" },
+        "complete": { "type": "boolean" },
+        "sealed": { "type": "boolean" }
+      }
+    },
+    "jsonlItemRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "revision", "id", "label", "content"],
+      "properties": {
+        "type": { "const": "item" },
+        "revision": { "$ref": "#/$defs/nonEmptyString" },
+        "scope": { "$ref": "#/$defs/nonEmptyString" },
+        "bundle": { "$ref": "#/$defs/nonEmptyString" },
+        "version": { "$ref": "#/$defs/nonEmptyString" },
+        "pageIndex": { "$ref": "#/$defs/nonNegativeInteger" },
+        "partition": { "$ref": "#/$defs/nonEmptyString" },
+        "id": { "$ref": "#/$defs/nonEmptyString" },
+        "label": { "$ref": "#/$defs/nonEmptyString" },
+        "content": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "jsonlEndRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "revision", "complete"],
+      "properties": {
+        "type": { "const": "end" },
+        "revision": { "$ref": "#/$defs/nonEmptyString" },
+        "scope": { "$ref": "#/$defs/nonEmptyString" },
+        "bundle": { "$ref": "#/$defs/nonEmptyString" },
+        "version": { "$ref": "#/$defs/nonEmptyString" },
+        "complete": { "type": "boolean" },
+        "totalPages": { "$ref": "#/$defs/nonNegativeInteger" },
+        "totalItems": { "$ref": "#/$defs/nonNegativeInteger" }
+      },
+      "if": {
+        "properties": {
+          "complete": { "const": true }
+        },
+        "required": ["complete"]
+      },
+      "then": {
+        "properties": {
+          "totalItems": { "$ref": "#/$defs/nonNegativeInteger" }
+        },
+        "required": ["totalItems"]
+      }
+    },
+    "jsonlRow": {
+      "oneOf": [
+        { "$ref": "#/$defs/jsonlHeaderRow" },
+        { "$ref": "#/$defs/jsonlPageRow" },
+        { "$ref": "#/$defs/jsonlPartitionRow" },
+        { "$ref": "#/$defs/jsonlItemRow" },
+        { "$ref": "#/$defs/jsonlEndRow" }
+      ]
+    }
+  }
+}
