@@ -82,7 +82,7 @@ Replay previous examples. Compare expected JSON outputs and errors, including un
 
 ## Not checked
 
-- The new `performance` job and `.github/workflows/browsers.yml` have not run on GitHub Actions yet. The `verify` steps passed locally on a clean clone. The `performance` step failed one timing limit on each Node.js version while other work held the load average above 100, with every operation, block and allocation check passing. Run alone on Node.js 24.22.3, the version the job uses, it passed every check.
+- The new `performance` job and `.github/workflows/browsers.yml` have not run on GitHub Actions yet. The `verify` steps passed locally on a clean clone. The `performance` step failed one or two timing limits on each Node.js version while other work held the load average above 100, with every operation, block and allocation check passing. Run alone on Node.js 24.22.3, the version the job uses, it passed every check.
 - Firefox. The local build doesn't start on this macOS version; the browser workflow includes it.
 - The Safari app, and any screen reader or other assistive technology. WebKit from Playwright is not Safari.
 - Files saved by Microsoft Office or LibreOffice, and real VBA projects. The macro parts in the fixtures hold placeholder bytes.
