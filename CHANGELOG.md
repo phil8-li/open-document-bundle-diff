@@ -14,7 +14,7 @@ No function was added or removed. Manifests from the adapters gain two fields, a
 ### Fixed
 
 - **False removal:** an Office part that is listed but missing from the file was reported as `removed` from a `complete` manifest. The manifest is now incomplete and the part is `unknownAfter` (BD-15).
-- **False removal:** a PDF whose list of pages was damaged could show every page as `removed`. A page group without its list is no longer read as a page (BD-15).
+- **False removal:** a PDF whose list of pages was damaged could show every page as `removed`. A page group without its list is no longer read as a page, and damage that gives an object another object's number is noticed (BD-15).
 - A PDF page whose content object is missing was read as a blank page, and a page with a damaged font or picture was read as an edited page. Both are now unread (BD-15).
 - Pictures and other resources with an undecoded filter are reported as `streamFilter` at `page N resources` (BD-15).
 - Explorer: a slow file could replace one chosen after it, a corrected list could not be chosen again under the same name, details were cut off on narrow screens, and changed results were not announced. Repeated buttons now have different names (BD-15).

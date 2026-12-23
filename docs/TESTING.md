@@ -75,8 +75,10 @@ Replay previous examples. Compare expected JSON outputs and errors, including un
 - Heavy contention stress test (Node.js v24.22.3, 30 concurrent CPU-burner processes alongside parallel repo work): 20 consecutive `npm test` runs passed with 0 failures even as wall times reached 3,276.4 ms (BD-05), 6,283.3 ms (BD-07), and 13,678.5 ms (BD-11).
 - Linux x64 (baseline 0.3.0): 255,000 random calls to `compare`, `comparePartitions`, `summarizeVersionChain`, `isPartitionedManifest` and `importManifestJsonl` gave the same result or error as 0.2.0, apart from looped histories, which are now rejected.
 - The PDF adapter's page count matched `pdfinfo` on 243 of 244 PDFs installed with system documentation. The other file was refused by the default compression ratio limit. Page content keys were not checked against another reader.
-- The explorer in Chromium 138.0.7204.15 and WebKit 18.5 on macOS, with Playwright 1.53.0 and axe-core 4.10.3: `scripts/browser-check.mjs`, 9 checks in each, all passed. The same script on the 0.3.0 explorer passed 3 of 9 in each.
+- The explorer in Chromium 138.0.7204.15 and WebKit 18.5 on macOS, with Playwright 1.53.0 and axe-core 4.10.3-canary.344c65b: `scripts/browser-check.mjs`, 9 checks in each, all passed. The same script on the 0.3.0 explorer passed 3 of 9 in each.
 - Fixtures: `fixtures/documents/read-back.py --check` passed on 2026-12-24.
+- Damage: 69,108 copies of six fixture PDFs with bytes zeroed, blanked, replaced by random bytes, cut out, or cut off. None gave a removed page or item, and every error had a fixed message. An earlier run of the same check found 3 false removals, which are now a regression test.
+- The new damage rules on 528 PDFs installed with macOS 27.2.1: 517 stayed complete, 5 were refused before and after, and 6 became incomplete. Five of those hold a color profile that doesn't decompress, and one holds a picture whose row size doesn't match its data.
 
 ## Not checked
 

@@ -78,6 +78,8 @@ PDF page keys hash decoded content streams, resources and annotations by meaning
 
 The PDF reader takes the last definition of each object in file order. It ignores the cross-reference table, so a file built to show different pages in different viewers may be read differently from your viewer. The `pdf:file` item always reports that the bytes changed.
 
+Because the last definition wins, damage to an object's number could hide another object. The reader treats the structure as damaged when an object doesn't end in `endobj`, when its number follows other characters directly, or when a number is defined twice before the next trailer.
+
 Limits:
 
 - The ZIP reader rejects overlapping entries, names that differ only by case, sizes or checksums that don't match, appended data, ZIP64 and encrypted entries.
