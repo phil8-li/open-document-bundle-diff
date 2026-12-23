@@ -6,7 +6,7 @@ No public API or package version change.
 
 ### Changed
 
-- Replaced load-sensitive wall-clock assertions in `npm test` (BD-05 10,000-partition `< 250 ms`, BD-07 10,000-partition `< 300 ms`, and BD-11 pathological adapter `< 20,000 ms`) with exact API operation counts (including `Array` iterators/shifts and `Object` enumeration/copy methods), V8 precise bytecode block execution counts (`Profiler.startPreciseCoverage`), V8 sampled allocated bytes (`HeapProfiler.startSampling`), regex-scan counts, and hashed-byte bounds over seeded inputs while keeping all functional assertions. Pure non-allocating native C++ scans (such as `String.prototype.includes`) remain covered by the serial `performance` job.
+- Replaced load-sensitive wall-clock assertions in `npm test` (BD-05 10,000-partition `< 250 ms`, BD-07 10,000-partition `< 300 ms`, and BD-11 pathological adapter `< 20,000 ms`) with exact API operation counts (including `Array` iterators/shifts and `Object` enumeration/copy methods), exact V8 precise bytecode inner basic-block counts (`Profiler.startPreciseCoverage`, summing `ranges[1..]` to exclude inlining-sensitive function-entry `ranges[0]`), V8 sampled allocated bytes (`HeapProfiler.startSampling`), regex-scan counts, and hashed-byte bounds over seeded inputs while keeping all functional assertions. Pure non-allocating native C++ scans (such as `String.prototype.includes`) remain covered by the serial `performance` job.
 - Updated documentation to reflect the 2026-12-23 passing GitHub Actions push workflow on `ubuntu-latest` at `a994670` and the new repeatable performance suite.
 
 ### Added

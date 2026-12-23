@@ -1,6 +1,6 @@
 # Handoff
 
-Version 0.3.0 implements BD-01 to BD-14 (package version stays 0.3.0 until BD-15). The baseline `0.3.0` (`a994670`) push workflow passed on GitHub Actions `ubuntu-latest` on 2026-12-23. With BD-14, all 109 tests pass without wall-clock flakiness on Node.js v22.12.0, v22.23.5, and v24.22.3, and `npm run bench:perf` separates serial timing checks from `npm test`. Nothing has been published.
+Version 0.3.0 implements BD-01 to BD-14 (package version stays 0.3.0 until BD-15). The baseline `0.3.0` (`a994670`) push workflow passed on GitHub Actions `ubuntu-latest` on 2026-12-23. With BD-14, all 110 tests pass without wall-clock or V8 inlining flakiness on Node.js v22.12.0, v22.23.5, and v24.22.3, and `npm run bench:perf` separates serial timing checks from `npm test`. Nothing has been published.
 
 Read [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and [testing](TESTING.md) first.
 

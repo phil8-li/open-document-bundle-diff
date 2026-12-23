@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { Worker } from 'node:worker_threads'
 import { comparePartitions, summarizeVersionChain } from '../index.js'
 import { extractXlsx } from '../src/adapters.js'
 import { makeZip, xlsxFiles } from './document-fixtures.js'
@@ -31,24 +32,27 @@ import {
 const BENCH_PERF_SCRIPT = fileURLToPath(new URL('../scripts/bench-perf.mjs', import.meta.url))
 
 function exactApiCounts(report) {
-  return report.runs.map(({ n, counts, opsPerNLogN }) => ({
+  return report.runs.map(({ n, counts, opsPerNLogN, blocksPerNLogN }) => ({
     n,
     inputReads: counts.inputReads,
     mapOps: counts.mapOps,
     setOps: counts.setOps,
     arrayOps: counts.arrayOps,
     objectOps: counts.objectOps,
+    blockExecs: counts.blockExecs,
     totalOps: counts.totalOps,
+    totalWork: counts.totalWork,
     opsPerNLogN,
+    blocksPerNLogN,
   }))
 }
 
-test('BD-14: deterministic API counts repeat identically and V8 block counts satisfy near-linear ratio bounds', () => {
+test('BD-14: deterministic API counts and V8 inner block counts repeat identically and satisfy near-linear ratio bounds', () => {
   const sizes = [250, 500, 1000]
   const firstCp = measureOperationScaling((before, after) => comparePartitions(before, after), sizes, BD14_SEED)
   const secondCp = measureOperationScaling((before, after) => comparePartitions(before, after), sizes, BD14_SEED)
-  // Prototype/Proxy API counts are exact across repeats; V8 block counts are checked via ratio bounds
-  // because V8 inlining can shift absolute block totals slightly between cold and warm repeats.
+  // Both Proxy/prototype API counts and V8 inner basic-block counts (ranges[1..], excluding
+  // function-entry ranges[0] which V8 omits once small helpers are inlined) are exact across repeats.
   assert.deepEqual(exactApiCounts(firstCp), exactApiCounts(secondCp))
   for (const rep of [firstCp, secondCp]) {
     assertNearLinearOpScaling(rep, {
@@ -72,6 +76,90 @@ test('BD-14: deterministic API counts repeat identically and V8 block counts sat
       label: 'summarizeVersionChain',
     })
   }
+})
+
+test('BD-14 regression: V8 inner block counts remain invariant across cold-to-warm inlining in a fresh isolate', async () => {
+  const indexUrl = new URL('../index.js', import.meta.url).href
+  const harnessUrl = new URL('./perf-harness.js', import.meta.url).href
+  const workerSource = `
+    import { parentPort } from 'node:worker_threads'
+    const { comparePartitions, summarizeVersionChain } = await import(${JSON.stringify(indexUrl)})
+    const {
+      assertNearLinearOpScaling,
+      BD14_SEED,
+      buildSeededPartitionedPair,
+      measureOperationScaling,
+    } = await import(${JSON.stringify(harnessUrl)})
+
+    const sizes = [250, 500, 1000]
+    const coldCp = measureOperationScaling((b, a) => comparePartitions(b, a), sizes, BD14_SEED)
+    const coldVc = measureOperationScaling((b, a) => summarizeVersionChain([b, a]), sizes, BD14_SEED)
+    const [warmBefore, warmAfter] = buildSeededPartitionedPair(1000, BD14_SEED + 1000)
+    // Repeated warm-up calls trigger V8 tier-up and inlining of small validation helpers.
+    for (let i = 0; i < 12; i += 1) {
+      comparePartitions(warmBefore, warmAfter)
+      summarizeVersionChain([warmBefore, warmAfter])
+    }
+    const warmCp = measureOperationScaling((b, a) => comparePartitions(b, a), sizes, BD14_SEED)
+    const repeatCp = measureOperationScaling((b, a) => comparePartitions(b, a), sizes, BD14_SEED)
+    const warmVc = measureOperationScaling((b, a) => summarizeVersionChain([b, a]), sizes, BD14_SEED)
+    const repeatVc = measureOperationScaling((b, a) => summarizeVersionChain([b, a]), sizes, BD14_SEED)
+
+    for (const rep of [coldCp, warmCp, repeatCp]) {
+      assertNearLinearOpScaling(rep, {
+        maxDoubleRatio: 2.5,
+        maxQuadrupleRatio: 5.5,
+        maxOpsPerNLogN: 10,
+        maxBlocksPerNLogN: 10,
+        label: 'comparePartitions',
+      })
+    }
+    for (const rep of [coldVc, warmVc, repeatVc]) {
+      assertNearLinearOpScaling(rep, {
+        maxDoubleRatio: 2.5,
+        maxQuadrupleRatio: 5.5,
+        maxOpsPerNLogN: 15,
+        maxBlocksPerNLogN: 15,
+        label: 'summarizeVersionChain',
+      })
+    }
+
+    const blocksOf = (rep) => rep.runs.map((r) => r.counts.blockExecs)
+    parentPort.postMessage({
+      coldCpBlocks: blocksOf(coldCp),
+      warmCpBlocks: blocksOf(warmCp),
+      repeatCpBlocks: blocksOf(repeatCp),
+      coldVcBlocks: blocksOf(coldVc),
+      warmVcBlocks: blocksOf(warmVc),
+      repeatVcBlocks: blocksOf(repeatVc),
+    })
+  `
+
+  const out = await new Promise((resolve, reject) => {
+    const worker = new Worker(workerSource, { eval: true })
+    let settled = false
+    worker.once('message', (msg) => {
+      settled = true
+      resolve(msg)
+    })
+    worker.once('error', (err) => {
+      if (!settled) {
+        settled = true
+        reject(err)
+      }
+    })
+    worker.once('exit', (code) => {
+      if (!settled) {
+        settled = true
+        reject(new Error(`worker exited with code ${code}`))
+      }
+    })
+  })
+
+  assert.deepEqual(out.coldCpBlocks, out.warmCpBlocks)
+  assert.deepEqual(out.warmCpBlocks, out.repeatCpBlocks)
+  assert.deepEqual(out.coldVcBlocks, out.warmVcBlocks)
+  assert.deepEqual(out.warmVcBlocks, out.repeatVcBlocks)
 })
 
 test('BD-14 negative controls: quadratic comparePartitions variants (Proxy, Map, for...of, indexed for, reduce, map+includes, spread copy, object spread/assign/keys/values, values spread) match functionally and fail the scaling bound', () => {

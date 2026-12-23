@@ -97,7 +97,11 @@ function sumRepoBlockExecs(coverageResult) {
     const fns = script.functions
     for (let j = 0; j < fns.length; j += 1) {
       const ranges = fns[j].ranges
-      for (let k = 0; k < ranges.length; k += 1) {
+      // Start at k = 1 to sum only inner bytecode basic-block counters and skip
+      // ranges[0] (the function-entry invocation count). V8 stops reporting ranges[0]
+      // once a small helper is inlined and resumes reporting it on deopt, whereas inner
+      // basic-block counters remain exact across cold, warm, and inlined runs.
+      for (let k = 1; k < ranges.length; k += 1) {
         total += ranges[k].count
       }
     }
