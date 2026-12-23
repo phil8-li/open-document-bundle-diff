@@ -13,6 +13,7 @@ import './test/pdf-pages.test.js'
 import './test/identity.test.js'
 import './test/adapters.test.js'
 import './test/real-files.test.js'
+import './test/page-match.test.js'
 import './test/performance.test.js'
 import './test/package.test.js'
 

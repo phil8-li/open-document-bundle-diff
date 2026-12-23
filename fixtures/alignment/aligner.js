@@ -1,7 +1,9 @@
-import { isNonEmptyString, isPlainObject, isRecordObject } from './validation.js'
+// Prototype, not part of the package: README.md says why. It suggests which pages of a document and
+// of its translation belong together, from numbers, codes, tables and neighbors. It never decides.
+import { isNonEmptyString, isRecordObject } from '../../src/validation.js'
 
 // A suggestion needs this share of a page's number weight on the other page, and a lead this large
-// over the next best page. Tuned on fixtures/alignment/dev.json only.
+// over the next best page. Tuned on dev.json only.
 const MIN_SHARE = 0.6
 const MIN_LEAD = 0.25
 // Fewer matching numbers than this can agree by chance.
@@ -47,11 +49,10 @@ function parseSide(set) {
   dropPageNumbers(lines)
   return {
     document, version, complete, language,
-    pages: parsed.map((page, i) => ({
-      ...page,
-      readable: page.content !== null && page.text !== null,
-      facts: countFacts(lines[i].join('\n'), months),
-    })),
+    pages: parsed.map((page, i) => {
+      const readable = page.content !== null && page.text !== null
+      return { ...page, readable, facts: readable ? countFacts(lines[i].join('\n'), months) : new Map() }
+    }),
   }
 }
 
@@ -230,10 +231,95 @@ function pairPages(a, b, weight) {
 const sameShape = (a, b) => a.headings === b.headings && JSON.stringify(a.tables) === JSON.stringify(b.tables)
 const sameFacts = (a, b) => a.facts.size === b.facts.size && [...a.facts].every(([fact, n]) => b.facts.get(fact) === n)
 
-export function propose(left, right) {
-  const l = parseSide(left)
-  const r = parseSide(right)
-  const weight = weigher(l, r)
-  return { l, r, ...pairPages(l.pages, r.pages, weight) }
+/** The pairing alone, as evaluate.mjs scores it. */
+export function pair(left, right) {
+  const [l, r] = [parseSide(left), parseSide(right)]
+  return { l, r, ...pairPages(l.pages, r.pages, weigher(l, r)) }
 }
+
+// --- suggestions and decisions ----------------------------------------------
+
+// Covers both versions, both page keys and everything shown, so a decision does not outlive its facts.
+const idOf = (proposal, { leftIndex, rightIndex, leftContent, rightContent, relation, ambiguous, evidence }) =>
+  JSON.stringify([proposal.left, proposal.right, proposal.complete, leftIndex, rightIndex, leftContent, rightContent, relation, ambiguous, evidence])
+
+/** Suggest page pairs. Pages that fit several others are listed as ambiguous, and nothing is a match yet. */
+export function proposePageAlignment(left, right) {
+  const { l, r, pairs, ambiguous } = pair(left, right)
+  const about = ({ document, version, language, complete }) => ({ document, version, language, complete })
+  const proposal = { left: about(l), right: about(r), complete: [l, r].every((s) => s.complete && s.pages.every((page) => page.readable)) }
+  const describe = (i, j, relation, isAmbiguous, between = false) => {
+    const [a, b] = [l.pages[i], r.pages[j]]
+    const { shared } = overlap(a.facts, b.facts, () => 1)
+    const candidate = {
+      leftIndex: a.index, rightIndex: b.index, leftContent: a.content, rightContent: b.content, relation, ambiguous: isAmbiguous,
+      evidence: [
+        { signal: 'numbers', shared: [...shared.keys()].sort(), onlyLeft: a.facts.size - shared.size, onlyRight: b.facts.size - shared.size },
+        { signal: 'tables', left: a.tables, right: b.tables },
+        { signal: 'headings', left: a.headings, right: b.headings },
+        ...(between ? [{ signal: 'neighbors', match: true }] : []),
+      ],
+    }
+    return { candidateId: idOf(proposal, candidate), ...candidate, status: 'proposed' }
+  }
+  const byPage = (x, y) => x.leftIndex - y.leftIndex || x.rightIndex - y.rightIndex
+  // Two pages of one side can start the same group.
+  const groups = new Map(ambiguous.map((group) => [JSON.stringify([group.left, group.right]), group]))
+  const candidates = pairs.map((p) => describe(p.i, p.j, p.relation, false, p.between)).sort(byPage)
+  const unclear = [...groups.values()].map((group) => {
+    const options = group.left.flatMap((i) => group.right.map((j) => [i, j]))
+    return {
+      leftIndexes: group.left.map((i) => l.pages[i].index), rightIndexes: group.right.map((j) => r.pages[j].index),
+      options: options.slice(0, MAX_OPTIONS).map(([i, j]) => describe(i, j, 'single', true)).sort(byPage),
+      optionsOmitted: Math.max(0, options.length - MAX_OPTIONS),
+    }
+  })
+  const reasons = (pages, key) => pages.filter((page) => !candidates.some((c) => c[key] === page.index)).map((page) => ({
+    index: page.index,
+    reason: !page.readable ? 'unreadable' : unclear.some((g) => g[`${key}es`].includes(page.index)) ? 'ambiguous' : page.facts.size < MIN_SHARED ? 'tooLittleEvidence' : 'noMatch',
+  }))
+  return { ...proposal, candidates, ambiguous: unclear, unmatched: { left: reasons(l.pages, 'leftIndex'), right: reasons(r.pages, 'rightIndex') } }
+}
+
+/**
+ * Apply a person's decisions. Pages without an accepted pair stay in `open`, so a caller can see
+ * that a review is not finished. An accepted pair says that two pages belong together, not that the
+ * translation is right.
+ */
+export function adjudicatePageAlignment(proposal, decisions) {
+  if (!isRecordObject(proposal) || !Array.isArray(proposal.candidates) || !Array.isArray(proposal.ambiguous) || !Array.isArray(decisions)) {
+    throw new Error('invalid adjudication')
+  }
+  const known = new Map()
+  for (const candidate of [...proposal.candidates, ...proposal.ambiguous.flatMap((group) => group.options)]) {
+    if (!isRecordObject(candidate) || candidate.candidateId !== idOf(proposal, candidate)) throw new Error('invalid adjudication')
+    known.set(candidate.candidateId, candidate)
+  }
+  const accepted = []
+  const rejected = []
+  const decided = new Set()
+  for (const entry of decisions) {
+    const { candidateId, decision, decidedBy, acknowledgeAmbiguity } = isRecordObject(entry) ? entry : {}
+    if ((decision !== 'accept' && decision !== 'reject') || !isNonEmptyString(decidedBy)) throw new Error('invalid decision')
+    const candidate = known.get(candidateId)
+    if (!candidate) throw new Error('unknown candidate')
+    if (decided.has(candidateId)) throw new Error('conflicting decisions')
+    decided.add(candidateId)
+    const { leftIndex, rightIndex, relation, ambiguous } = candidate
+    if (decision === 'accept') {
+      if (ambiguous && acknowledgeAmbiguity !== true) throw new Error('ambiguous candidate needs acknowledgement')
+      // Only the parts of a split page may share a page.
+      if (accepted.some((other) => (other.leftIndex === leftIndex || other.rightIndex === rightIndex) && !(relation === 'split' && other.relation === 'split'))) {
+        throw new Error('conflicting decisions')
+      }
+    }
+    ;(decision === 'accept' ? accepted : rejected).push({ candidateId, leftIndex, rightIndex, relation, ambiguous, decidedBy })
+  }
+  const open = (key, side) => {
+    const listed = new Set([...known.values()].map((c) => c[key]).concat(proposal.unmatched[side].map((page) => page.index)))
+    return [...listed].filter((index) => !accepted.some((c) => c[key] === index)).sort((x, y) => x - y)
+  }
+  return { complete: proposal.complete, accepted, rejected, open: { left: open('leftIndex', 'left'), right: open('rightIndex', 'right') } }
+}
+
 export { parseSide }
