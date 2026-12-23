@@ -4,7 +4,7 @@ import { compareCodeUnits, isNonEmptyString, isPlainObject } from '../validation
 
 // Recorded in provenance. Bump with the package version: a new parser can produce new content keys.
 export const PARSER = 'open-document-bundle-diff/adapters'
-export const PARSER_VERSION = '0.3.0'
+export const PARSER_VERSION = '0.4.0'
 
 const DEFAULT_LIMITS = {
   maxBytes: 64 * 1024 * 1024,
@@ -71,6 +71,32 @@ export class ByteBudget {
   }
 }
 
+// What the manifest still says about content that was not interpreted. `content`: its data was read
+// and compared, but not evaluated. `address`: only where it points was compared. `bytes`: only its
+// stored bytes were compared. `none`: it was not read, so the manifest is incomplete.
+const COVERAGE = {
+  formula: 'content',
+  trackedChange: 'content',
+  externalLink: 'address',
+  activeX: 'bytes',
+  chart: 'bytes',
+  embeddedFile: 'bytes',
+  embeddedObject: 'bytes',
+  image: 'bytes',
+  javascript: 'bytes',
+  launchAction: 'bytes',
+  macro: 'bytes',
+  richMedia: 'bytes',
+  signature: 'bytes',
+  streamFilter: 'bytes',
+  textNotExtracted: 'bytes',
+  xfa: 'bytes',
+  damagedStream: 'none',
+  damagedStructure: 'none',
+  encrypted: 'none',
+  missingPart: 'none',
+}
+
 /** Collects content that was found but not interpreted. */
 export class UnsupportedContent {
   constructor() {
@@ -80,9 +106,20 @@ export class UnsupportedContent {
   add(kind, location, count = 1) {
     if (count === 0) return
     const key = JSON.stringify([kind, location])
-    const entry = this.entries.get(key) ?? { kind, location, count: 0 }
+    const entry = this.entries.get(key) ?? { kind, location, count: 0, coverage: COVERAGE[kind] }
     entry.count += count
     this.entries.set(key, entry)
+  }
+
+  /** False when something was not read at all, so a missing item proves nothing. */
+  get complete() {
+    return [...this.entries.values()].every((entry) => entry.coverage !== 'none')
+  }
+
+  /** Every entry only adds doubt: no outcome says that a file was understood. */
+  outcome(anythingRead) {
+    if (!this.complete && !anythingRead) return 'unsupported'
+    return [...this.entries.values()].every((entry) => entry.coverage === 'content') ? 'full' : 'partial'
   }
 
   list() {
@@ -92,10 +129,10 @@ export class UnsupportedContent {
   }
 }
 
-export function buildManifest({ bytes, format, opts, complete, items, unsupported, ...extra }) {
+export function buildManifest({ bytes, format, opts, items, unsupported, anythingRead = true, ...extra }) {
   return {
     ...opts.identity,
-    complete,
+    complete: unsupported.complete,
     items: items.sort((a, b) => compareCodeUnits(a.id, b.id)),
     provenance: {
       format,
@@ -105,6 +142,7 @@ export function buildManifest({ bytes, format, opts, complete, items, unsupporte
       sha256: sha256(bytes),
       extractedAt: opts.extractedAt,
     },
+    outcome: unsupported.outcome(anythingRead),
     unsupportedContent: unsupported.list(),
     ...extra,
   }

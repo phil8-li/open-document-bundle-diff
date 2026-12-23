@@ -11,10 +11,14 @@ const VOLATILE_ATTRIBUTE = /^(?:rsid\w*|paraId|textId|uid|tabSelected|topLeftCel
 
 const UNSUPPORTED_BY_TYPE = [
   [/\/vbaProject$/i, 'macro'],
-  [/\/(?:oleObject|package)$/i, 'embeddedObject'],
+  [/\/xlMacrosheet$/i, 'macro'],
+  [/\/(?:oleObject|package|aFChunk)$/i, 'embeddedObject'],
   [/\/(?:control|activeXControlBinary)$/i, 'activeX'],
   [/\/(?:chart|chartsheet|chartEx)$/i, 'chart'],
   [/\/digital-signature\//i, 'signature'],
+  [/\/connections$/i, 'externalLink'],
+  [/\/diagramData$/i, 'textNotExtracted'],
+  [/\/image$/i, 'image'],
 ]
 const UNSUPPORTED_BY_NAME = [
   [/(?:^|\/)vbaProject\.bin$/i, 'macro'],
@@ -44,11 +48,25 @@ function resolveTarget(source, target) {
   return segments.join('/')
 }
 
+function partKey(name) {
+  try {
+    return decodeURIComponent(name).toLowerCase()
+  } catch {
+    return name.toLowerCase()
+  }
+}
+
 class OfficePackage {
   constructor(bytes, limits) {
     this.entries = openZip(bytes, limits, new ByteBudget(limits))
     this.contents = new Map()
     if (!this.entries.has('[Content_Types].xml')) throw invalid()
+  }
+
+  // Part names ignore case and may be percent-encoded in a relationship.
+  find(target) {
+    this.names ??= new Map([...this.entries.keys()].map((name) => [partKey(name), name]))
+    return this.names.get(partKey(target))
   }
 
   read(name) {
@@ -77,7 +95,8 @@ class OfficePackage {
       const target = attributes.get('Target')
       if (!id || !type || target === undefined || list.has(id)) throw invalid()
       const external = attributes.get('TargetMode') === 'External'
-      list.set(id, { type, external, target: external ? null : resolveTarget(source, target.split('#')[0]) })
+      const path = target.split('#')[0]
+      list.set(id, { type, external, target: external || path === '' ? null : resolveTarget(source, path) })
     }
     return list
   }
@@ -101,7 +120,11 @@ function reportUnsupported(pkg, unsupported) {
       // Never followed. The address itself stays in the .rels part and is not copied out.
       if (external) unsupported.add('externalLink', name)
       const typed = UNSUPPORTED_BY_TYPE.find(([pattern]) => pattern.test(type))?.[1]
-      if (typed && !external && !kindByPart.has(target)) kindByPart.set(target, typed)
+      if (external || target === null) continue
+      // A listed part that is not in the file was lost. It must not look like a removal.
+      const part = pkg.find(target)
+      if (part === undefined) unsupported.add('missingPart', target)
+      else if (typed && !kindByPart.has(part)) kindByPart.set(part, typed)
     }
   }
   for (const [name, kind] of kindByPart) unsupported.add(kind, name)
@@ -151,6 +174,7 @@ function readParagraphs(pkg, part, unsupported) {
   const open = []
   let prefix = null
   let trackedChanges = 0
+  let skippedText = 0
   let inText = false
   // moveFrom text also appears at its destination. Fallback repeats the content of Choice.
   const events = skipElements(pkg.events(part), new Set(['Fallback']))
@@ -161,9 +185,11 @@ function readParagraphs(pkg, part, unsupported) {
       continue
     }
     if (prefix === null) prefix = wordPrefix(event.attributes)
+    const opening = event.type === 'open'
+    // Equations and symbol-font characters are text on the page that `text` leaves out.
+    if (opening && /^(?:oMath|sym)$/.test(localName(event.name))) skippedText += 1
     if (!event.name.startsWith(prefix)) continue
     const name = event.name.slice(prefix.length)
-    const opening = event.type === 'open'
     if (name === 'p') {
       if (opening) {
         const paragraph = {
@@ -192,6 +218,7 @@ function readParagraphs(pkg, part, unsupported) {
     }
   }
   unsupported.add('trackedChange', part, trackedChanges)
+  unsupported.add('textNotExtracted', part, skippedText)
   return paragraphs
 }
 
@@ -208,7 +235,7 @@ export function readDocx(bytes, opts) {
     items.push(partItem(name, isWordXml ? hashEvents(stableEvents(pkg.events(name))) : sha256(pkg.read(name))))
     if (name === main || WORD_TEXT_PART.test(name)) paragraphs.push(...readParagraphs(pkg, name, unsupported))
   }
-  return buildManifest({ bytes, format: 'docx', opts, complete: true, items, unsupported, paragraphs })
+  return buildManifest({ bytes, format: 'docx', opts, items, unsupported, paragraphs })
 }
 
 // --- Excel --------------------------------------------------------------
@@ -308,7 +335,7 @@ export function readXlsx(bytes, opts) {
   for (const name of pkg.entries.keys()) {
     if (!covered.has(name)) items.push(partItem(name, sha256(pkg.read(name))))
   }
-  return buildManifest({ bytes, format: 'xlsx', opts, complete: true, items, unsupported, sheets })
+  return buildManifest({ bytes, format: 'xlsx', opts, items, unsupported, sheets })
 }
 
 /** Which Office format a ZIP holds, judged by the root element of its main part. */

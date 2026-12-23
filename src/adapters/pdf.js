@@ -10,6 +10,11 @@ const MAX_DEPTH = 100
 // by this factor. Without a limit, a file full of unclosed strings takes quadratic time.
 const MAX_REREAD = 4
 
+// What went wrong below a value, as bits, so a shared resource is walked once.
+const UNDECODED = 1
+const DAMAGED = 2
+const MISSING = 4
+
 class Name {
   constructor(value) {
     this.value = value
@@ -33,6 +38,8 @@ class Text {
 }
 
 const invalid = () => new Error('invalid pdf structure')
+// `decode` names these when a stream should be readable but is not.
+const DAMAGE = new Set(['damaged', 'invalid', 'predictor'])
 const isSpace = (code) => code === 32 || (code >= 9 && code <= 13) || code === 0
 const isDelimiter = (char) => '()<>[]{}/%'.includes(char)
 
@@ -209,6 +216,8 @@ class PdfDocument {
     this.trailer = new Map()
     this.damaged = false
     this.digests = new Map()
+    this.troubles = new Map()
+    this.trouble = 0
     this.parseAllowance = MAX_REREAD * bytes.length + 1024
     this.readObjects(bytes.toString('latin1'))
   }
@@ -249,6 +258,8 @@ class PdfDocument {
         if (value instanceof Map) this.mergeTrailer(value)
         continue
       }
+      // Digits lost in front of a number would give this object the identity of another one.
+      if (!/(?:^|[\s\0]|endobj|endstream)$/.test(source.slice(Math.max(0, match.index - 9), match.index))) this.damaged = true
       this.define(Number(match[1]), value)
       if (value instanceof Stream) {
         const type = value.dict.get('Type')
@@ -354,6 +365,26 @@ class PdfDocument {
     return { data, filter: null }
   }
 
+  /** Hash a value and report what below it could not be read. */
+  inspect(value) {
+    this.trouble = 0
+    return { digest: this.digest(value), trouble: this.trouble }
+  }
+
+  // Runs `hash` once per key and remembers its result together with the trouble it met.
+  remember(key, hash) {
+    if (!this.digests.has(key)) {
+      const outer = this.trouble
+      this.trouble = 0
+      const digest = hash()
+      this.digests.set(key, digest)
+      this.troubles.set(key, this.trouble)
+      this.trouble = outer
+    }
+    this.trouble |= this.troubles.get(key) ?? 0
+    return this.digests.get(key)
+  }
+
   /**
    * Hash a value by meaning. Object numbers change when a file is saved again, so references
    * are replaced by the hash of what they point to.
@@ -362,28 +393,28 @@ class PdfDocument {
     if (depth > MAX_DEPTH) throw new Error('document exceeds nesting limit')
     if (value instanceof Ref) {
       const { number } = value
-      if (!this.digests.has(number)) {
+      if (!this.objects.has(number)) this.trouble |= MISSING
+      return this.remember(number, () => {
         this.digests.set(number, 'cycle')
-        this.digests.set(number, this.digest(this.objects.get(number) ?? null, depth + 1))
-      }
-      return this.digests.get(number)
+        return this.digest(this.objects.get(number) ?? null, depth + 1)
+      })
     }
     if (value instanceof Stream) {
       const { data, filter } = this.decode(value)
+      if (!data) this.trouble |= DAMAGE.has(filter) ? DAMAGED : UNDECODED
       const encoding = data ? ['Length', 'Filter', 'DecodeParms'] : ['Length']
       const dict = new Map([...value.dict].filter(([key]) => !encoding.includes(key)))
       return sha256(`stream ${this.digest(dict, depth + 1)} ${filter} ${sha256(data ?? value.raw)}`)
     }
     if (value instanceof Map) {
-      // Pages often inherit one resources dictionary.
-      if (this.digests.has(value)) return this.digests.get(value)
       const type = value.get('Type')
       if (type instanceof Name && (type.value === 'Page' || type.value === 'Pages')) return 'page'
-      const keys = [...value.keys()].filter((key) => !['Parent', 'P', 'StructParent', 'StructParents'].includes(key))
-      const parts = keys.sort().map((key) => [key, this.digest(value.get(key), depth + 1)])
-      const digest = sha256(`dict ${JSON.stringify(parts)}`)
-      this.digests.set(value, digest)
-      return digest
+      // Pages often inherit one resources dictionary.
+      return this.remember(value, () => {
+        const keys = [...value.keys()].filter((key) => !['Parent', 'P', 'StructParent', 'StructParents'].includes(key))
+        const parts = keys.sort().map((key) => [key, this.digest(value.get(key), depth + 1)])
+        return sha256(`dict ${JSON.stringify(parts)}`)
+      })
     }
     if (Array.isArray(value)) {
       return sha256(`array ${JSON.stringify(value.map((entry) => this.digest(entry, depth + 1)))}`)
@@ -411,7 +442,13 @@ class PdfDocument {
         if (dict.has(key)) own[key] = dict.get(key)
       }
       const kids = this.resolve(dict.get('Kids'))
+      const type = this.resolve(dict.get('Type'))
       if (!Array.isArray(kids)) {
+        // A page group whose list was lost is not a page.
+        if (dict.has('Kids') || dict.has('Count') || (type instanceof Name && type.value === 'Pages')) {
+          complete = false
+          return
+        }
         if (pages.length === this.limits.maxPages) throw new Error('document exceeds maxPages')
         pages.push(this.readPage(dict, own, pages.length, unsupported))
         return
@@ -429,18 +466,21 @@ class PdfDocument {
   }
 
   readPage(dict, inherited, index, unsupported) {
-    const resolved = this.resolve(dict.get('Contents'))
-    const streams = resolved === null ? [] : Array.isArray(resolved) ? resolved.map((s) => this.resolve(s)) : [resolved]
-    let readable = true
+    const location = `page ${index + 1}`
+    const contents = dict.get('Contents') ?? null
+    const resolved = this.resolve(contents)
+    // A page without content is blank. A page whose content is not in the file is unread.
+    const streams = Array.isArray(resolved) ? resolved.map((s) => this.resolve(s)) : contents === null ? [] : [resolved]
+    let trouble = 0
     const parts = streams.map((stream) => {
       if (!(stream instanceof Stream)) {
-        readable = false
+        trouble |= stream === null ? MISSING : DAMAGED
         return ''
       }
       const { data, filter } = this.decode(stream)
       if (data) return data.toString('latin1')
-      if (filter === 'damaged' || filter === 'invalid' || filter === 'predictor') readable = false
-      else unsupported.add('streamFilter', `page ${index + 1}`)
+      if (DAMAGE.has(filter)) trouble |= DAMAGED
+      else unsupported.add('streamFilter', location)
       return `${filter} ${stream.raw.toString('latin1')}`
     })
 
@@ -451,14 +491,17 @@ class PdfDocument {
     const width = measured ? Math.abs(corners[2] - corners[0]) * unit : null
     const height = measured ? Math.abs(corners[3] - corners[1]) * unit : null
     const rotation = this.resolve(inherited.Rotate) ?? 0
-    const facts = [
-      sha256(Buffer.from(parts.join('\n'), 'latin1')),
-      this.digest(inherited.Resources ?? null),
-      this.digest(dict.get('Annots') ?? null),
-    ]
+    const resources = this.inspect(inherited.Resources ?? null)
+    const annotations = this.inspect(dict.get('Annots') ?? null)
+    const below = resources.trouble | annotations.trouble
+    trouble |= below & ~UNDECODED
+    if (below & UNDECODED) unsupported.add('streamFilter', `${location} resources`)
+    if (trouble & DAMAGED) unsupported.add('damagedStream', location)
+    if (trouble & MISSING) unsupported.add('missingPart', location)
+    const facts = [sha256(Buffer.from(parts.join('\n'), 'latin1')), resources.digest, annotations.digest]
     return {
       index,
-      content: readable ? `sha256:${sha256(facts.join(' '))}` : null,
+      content: trouble === 0 ? `sha256:${sha256(facts.join(' '))}` : null,
       rotation: Number.isSafeInteger(rotation) && rotation % 90 === 0 ? ((rotation % 360) + 360) % 360 : 0,
       width: width > 0 ? width : null,
       height: height > 0 ? height : null,
@@ -517,15 +560,15 @@ export function readPdf(bytes, opts) {
     // Fonts and forms are not decoded, so page text must come from a separate extractor.
     result = pdf.readPages(unsupported)
     unsupported.add('textNotExtracted', 'document', result.pages.length)
+    if (!result.complete) unsupported.add('damagedStructure', 'document')
   }
-  const readable = result.pages.every((page) => page.content !== null)
-  const complete = result.complete && readable
-  if (complete) {
+  if (unsupported.complete) {
     const layout = result.pages.map(({ content, rotation, width, height }) => [content, rotation, width, height])
     items.push({ id: 'pdf:pages', label: 'Pages', content: `sha256:${sha256(JSON.stringify(layout))}` })
   }
   return buildManifest({
-    bytes, format: 'pdf', opts, complete, items, unsupported,
+    bytes, format: 'pdf', opts, items, unsupported,
+    anythingRead: result.pages.some((page) => page.content !== null),
     pageSet: {
       document: JSON.stringify([opts.identity.scope, opts.identity.bundle]),
       version: opts.identity.version,

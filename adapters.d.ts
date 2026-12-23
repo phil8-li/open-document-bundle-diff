@@ -42,14 +42,18 @@ export type Provenance = {
 export type UnsupportedKind =
   | 'activeX'
   | 'chart'
+  | 'damagedStream'
+  | 'damagedStructure'
   | 'embeddedFile'
   | 'embeddedObject'
   | 'encrypted'
   | 'externalLink'
   | 'formula'
+  | 'image'
   | 'javascript'
   | 'launchAction'
   | 'macro'
+  | 'missingPart'
   | 'richMedia'
   | 'signature'
   | 'streamFilter'
@@ -57,16 +61,31 @@ export type UnsupportedKind =
   | 'trackedChange'
   | 'xfa'
 
+/**
+ * What the manifest still covers of that content. `content`: its data was read and compared, but not
+ * evaluated. `address`: only where it points was compared; the target was never opened. `bytes`: only
+ * its stored bytes were compared, so a change shows but its meaning does not. `none`: it was not read,
+ * so the manifest is `complete: false` and nothing missing from it counts as removed.
+ */
+export type UnsupportedCoverage = 'content' | 'address' | 'bytes' | 'none'
+
 /** Content that was found but not interpreted. It was never run, opened, fetched or recalculated. */
 export type UnsupportedContent = {
   kind: UnsupportedKind
-  /** A part name, a page, or `document`. */
+  /** A part name, a page, `page N resources`, or `document`. */
   location: string
   count: number
+  coverage: UnsupportedCoverage
 }
 
 export type DocumentManifest = Manifest & {
   provenance: Provenance
+  /**
+   * `full`: everything was read and compared. `partial`: at least one entry in `unsupportedContent` has
+   * coverage other than `content`; a PDF is never `full`, because its text is not extracted.
+   * `unsupported`: nothing inside was read. No value says that a document was reviewed.
+   */
+  outcome: 'full' | 'partial' | 'unsupported'
   unsupportedContent: UnsupportedContent[]
 }
 

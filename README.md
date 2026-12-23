@@ -14,7 +14,7 @@ npm run demo        # side-by-side revision explorer at http://127.0.0.1:4173
 npm pack
 ```
 
-The package is not on npm, and `private` prevents publishing it by accident. Install the tarball in your own ESM project with `npm install /absolute/path/to/open-document-bundle-diff-0.3.0.tgz`.
+The package is not on npm, and `private` prevents publishing it by accident. Install the tarball in your own ESM project with `npm install /absolute/path/to/open-document-bundle-diff-0.4.0.tgz`.
 
 You can also open [demo/index.html](demo/index.html) directly from disk. It uses the same library code and sends nothing anywhere.
 

@@ -1,4 +1,4 @@
-// Builds small synthetic PDF, DOCX and XLSX files, so no real document is stored in the repository.
+// Builds small synthetic PDF, DOCX and XLSX files for exact edge cases. Files made by other tools are in fixtures/documents.
 import { crc32, deflateRawSync, deflateSync } from 'node:zlib'
 
 /** `files` maps entry names to content. `patch` may change one entry's headers to build a bad archive. */

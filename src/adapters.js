@@ -20,7 +20,7 @@ function readOffice(input, options, format, read) {
 function encryptedManifest(bytes, opts, format) {
   const unsupported = new UnsupportedContent()
   unsupported.add('encrypted', 'document')
-  return buildManifest({ bytes, format, opts, complete: false, items: [], unsupported })
+  return buildManifest({ bytes, format, opts, items: [], unsupported, anythingRead: false })
 }
 
 export function extractPdf(input, options) {
