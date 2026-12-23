@@ -1,7 +1,7 @@
 import { buildTransitions, diffSnapshots, readSnapshot } from './transitions.js'
 import { isNonEmptyString } from './validation.js'
 
-function assertAdjacentLineage(before, after) {
+export function assertAdjacentLineage(before, after) {
   if (!isNonEmptyString(before.revision) || !isNonEmptyString(after.revision)) {
     throw new Error('invalid revision lineage')
   }

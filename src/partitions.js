@@ -99,29 +99,24 @@ function hasOtherUnsealedIncomplete(listingComplete, unsealedIncompleteIds, excl
   return !unsealedIncompleteIds.has(excludePartitionId)
 }
 
-export function compareIndexedPartitions(beforeIndexed, afterIndexed, opts) {
+// Resolve partition coverage once, then diff one item at a time. The in-memory and the
+// external comparison share this so their results cannot drift apart.
+export function createPartitionDiffer(beforeIndexed, afterIndexed, { allowCrossPartitionMoves }) {
   assertCompatiblePair(beforeIndexed, afterIndexed)
-
-  const { allowCrossPartitionMoves } = opts
 
   const partitionIds = [
     ...new Set([...beforeIndexed.partitions.keys(), ...afterIndexed.partitions.keys()]),
   ].sort(compareCodeUnits)
 
-  const partitionCoverage = []
-  let allComplete = beforeIndexed.listingComplete && afterIndexed.listingComplete
+  const partitions = []
+  let complete = beforeIndexed.listingComplete && afterIndexed.listingComplete
 
   for (const pid of partitionIds) {
     const beforeComplete = isHomePartitionCompleteIn(pid, beforeIndexed)
     const afterComplete = isHomePartitionCompleteIn(pid, afterIndexed)
-    const complete = beforeComplete && afterComplete
-    if (!complete) allComplete = false
-    partitionCoverage.push({
-      id: pid,
-      beforeComplete,
-      afterComplete,
-      complete,
-    })
+    const bothComplete = beforeComplete && afterComplete
+    if (!bothComplete) complete = false
+    partitions.push({ id: pid, beforeComplete, afterComplete, complete: bothComplete })
   }
 
   // O(p) precomputation so each absent item answers cross-partition uncertainty in O(1)
@@ -132,125 +127,64 @@ export function compareIndexedPartitions(beforeIndexed, afterIndexed, opts) {
     ? collectUnsealedIncompletePartitions(afterIndexed, beforeIndexed)
     : null
 
+  // Why an item seen only in `partition` might still exist on the side that lacks it, or null
+  // when its absence there is proven.
+  function absenceDoubt(partition, missingFrom, unsealedIncomplete) {
+    if (!isHomePartitionCompleteIn(partition, missingFrom)) return 'partitionIncomplete'
+    const mayHaveMoved =
+      allowCrossPartitionMoves &&
+      !isPartitionSealedAcross(partition, beforeIndexed, afterIndexed) &&
+      hasOtherUnsealedIncomplete(missingFrom.listingComplete, unsealedIncomplete, partition)
+    return mayHaveMoved ? 'possibleCrossPartitionMove' : null
+  }
+
+  function diffItem(id, left, right, changes) {
+    if (!left) {
+      const { partition } = right
+      const reason = absenceDoubt(partition, beforeIndexed, beforeUnsealedIncomplete)
+      changes.push(
+        reason ? { id, kind: 'unknownBefore', partition, reason } : { id, kind: 'added', partition },
+      )
+      return
+    }
+    if (!right) {
+      const { partition } = left
+      const reason = absenceDoubt(partition, afterIndexed, afterUnsealedIncomplete)
+      changes.push(
+        reason ? { id, kind: 'unknownAfter', partition, reason } : { id, kind: 'removed', partition },
+      )
+      return
+    }
+
+    const moved = left.partition !== right.partition
+    if (
+      moved &&
+      (!allowCrossPartitionMoves ||
+        isPartitionSealedAcross(left.partition, beforeIndexed, afterIndexed) ||
+        isPartitionSealedAcross(right.partition, beforeIndexed, afterIndexed))
+    ) {
+      throw new Error('partition boundary violation')
+    }
+    if (left.content !== right.content) changes.push({ id, kind: 'replaced', partition: right.partition })
+    if (left.label !== right.label) changes.push({ id, kind: 'renamed', partition: right.partition })
+    if (moved) {
+      changes.push({ id, kind: 'moved', fromPartition: left.partition, toPartition: right.partition })
+    }
+  }
+
+  return { complete, partitions, diffItem }
+}
+
+export function compareIndexedPartitions(beforeIndexed, afterIndexed, opts) {
+  const { complete, partitions, diffItem } = createPartitionDiffer(beforeIndexed, afterIndexed, opts)
   const itemIds = [
     ...new Set([...beforeIndexed.items.keys(), ...afterIndexed.items.keys()]),
   ].sort(compareCodeUnits)
-
   const changes = []
-
   for (const id of itemIds) {
-    const left = beforeIndexed.items.get(id)
-    const right = afterIndexed.items.get(id)
-
-    if (!left && right) {
-      const homeCompleteInBefore = isHomePartitionCompleteIn(right.partition, beforeIndexed)
-      if (!homeCompleteInBefore) {
-        changes.push({
-          id,
-          kind: 'unknownBefore',
-          partition: right.partition,
-          reason: 'partitionIncomplete',
-        })
-        continue
-      }
-      const canEnter =
-        allowCrossPartitionMoves &&
-        !isPartitionSealedAcross(right.partition, beforeIndexed, afterIndexed)
-      const couldComeFromIncomplete =
-        canEnter &&
-        hasOtherUnsealedIncomplete(
-          beforeIndexed.listingComplete,
-          beforeUnsealedIncomplete,
-          right.partition,
-        )
-      if (couldComeFromIncomplete) {
-        changes.push({
-          id,
-          kind: 'unknownBefore',
-          partition: right.partition,
-          reason: 'possibleCrossPartitionMove',
-        })
-        continue
-      }
-      changes.push({
-        id,
-        kind: 'added',
-        partition: right.partition,
-      })
-      continue
-    }
-
-    if (left && !right) {
-      const homeCompleteInAfter = isHomePartitionCompleteIn(left.partition, afterIndexed)
-      if (!homeCompleteInAfter) {
-        changes.push({
-          id,
-          kind: 'unknownAfter',
-          partition: left.partition,
-          reason: 'partitionIncomplete',
-        })
-        continue
-      }
-      const canLeave =
-        allowCrossPartitionMoves &&
-        !isPartitionSealedAcross(left.partition, beforeIndexed, afterIndexed)
-      const couldMoveToIncomplete =
-        canLeave &&
-        hasOtherUnsealedIncomplete(
-          afterIndexed.listingComplete,
-          afterUnsealedIncomplete,
-          left.partition,
-        )
-      if (couldMoveToIncomplete) {
-        changes.push({
-          id,
-          kind: 'unknownAfter',
-          partition: left.partition,
-          reason: 'possibleCrossPartitionMove',
-        })
-        continue
-      }
-      changes.push({
-        id,
-        kind: 'removed',
-        partition: left.partition,
-      })
-      continue
-    }
-
-    // Present in both before and after
-    const moved = left.partition !== right.partition
-    if (moved) {
-      if (
-        !allowCrossPartitionMoves ||
-        isPartitionSealedAcross(left.partition, beforeIndexed, afterIndexed) ||
-        isPartitionSealedAcross(right.partition, beforeIndexed, afterIndexed)
-      ) {
-        throw new Error('partition boundary violation')
-      }
-    }
-
-    if (left.content !== right.content) {
-      changes.push({ id, kind: 'replaced', partition: right.partition })
-    }
-    if (left.label !== right.label) {
-      changes.push({ id, kind: 'renamed', partition: right.partition })
-    }
-    if (moved) {
-      changes.push({
-        id,
-        kind: 'moved',
-        fromPartition: left.partition,
-        toPartition: right.partition,
-      })
-    }
+    diffItem(id, beforeIndexed.items.get(id), afterIndexed.items.get(id), changes)
   }
-
-  return {
-    complete: allComplete,
-    partitions: partitionCoverage,
-    changes,
-  }
+  return { complete, partitions, changes }
 }
 
 export function comparePartitions(before, after, options) {

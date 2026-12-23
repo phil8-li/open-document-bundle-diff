@@ -53,14 +53,13 @@ export function diffSnapshots(before, after, options) {
   return compareIndexedFlat(before, before.items, after, after.items)
 }
 
-function snapshotItem(snapshot, id) {
-  const entry = (snapshot.partitioned ? snapshot.indexed.items : snapshot.items).get(id)
-  if (!entry) return null
-  return {
-    content: entry.content,
-    label: entry.label,
-    partition: snapshot.partitioned ? entry.partition : null,
-  }
+function itemOf(snapshot, id) {
+  return (snapshot.partitioned ? snapshot.indexed.items : snapshot.items).get(id)
+}
+
+function observedIdentity(item) {
+  if (!item) return null
+  return { content: item.content, label: item.label, partition: item.partition ?? null }
 }
 
 function statusOf(reasons) {
@@ -110,8 +109,8 @@ function groupChanges(changes) {
     })
 }
 
-export function buildTransitions(changes, before, after, relation) {
-  return groupChanges(changes).map(({ id, ...facts }) => ({
+function toTransition({ id, ...facts }, before, after, relation, left, right) {
+  return {
     relation,
     scope: before.scope,
     bundle: before.bundle,
@@ -120,10 +119,22 @@ export function buildTransitions(changes, before, after, relation) {
     toVersion: after.version,
     fromRevision: before.revision ?? null,
     toRevision: after.revision ?? null,
-    before: snapshotItem(before, id),
-    after: snapshotItem(after, id),
+    before: observedIdentity(left),
+    after: observedIdentity(right),
     ...facts,
-  }))
+  }
+}
+
+export function buildTransitions(changes, before, after, relation) {
+  return groupChanges(changes).map((group) =>
+    toTransition(group, before, after, relation, itemOf(before, group.id), itemOf(after, group.id)),
+  )
+}
+
+// One ID's raw changes and observed items, for callers that never hold a whole snapshot.
+export function buildTransition(changes, before, after, relation, left, right) {
+  const [group] = groupChanges(changes)
+  return toTransition(group, before, after, relation, left, right)
 }
 
 function sameChanges(a, b) {

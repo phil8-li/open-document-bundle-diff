@@ -1,0 +1,219 @@
+import { isNonEmptyString, isRecordObject } from './validation.js'
+
+// Above this many candidate matches, repeated pages are paired in order instead of searched.
+const MAX_MATCH_PAIRS = 2_000_000
+
+function parsePage(page, seen) {
+  if (!isRecordObject(page)) throw new Error('invalid page')
+  const { index, content, rotation = 0, width = null, height = null, text = null, extractor = null } = page
+  if (!Number.isSafeInteger(index) || index < 0) throw new Error('invalid page')
+  if (content !== null && !isNonEmptyString(content)) throw new Error('invalid page')
+  if (!Number.isSafeInteger(rotation) || rotation % 90 !== 0) throw new Error('invalid page')
+  for (const size of [width, height]) {
+    if (size !== null && !(Number.isFinite(size) && size > 0)) throw new Error('invalid page')
+  }
+  if (text !== null && typeof text !== 'string') throw new Error('invalid page')
+  if (extractor !== null && !isNonEmptyString(extractor)) throw new Error('invalid page')
+  if (seen.has(index)) throw new Error('duplicate page index')
+  seen.add(index)
+  return { index, content, rotation: ((rotation % 360) + 360) % 360, width, height, text, extractor }
+}
+
+function parsePageSet(set) {
+  if (!isRecordObject(set)) throw new Error('invalid page set')
+  const { document, version, complete, pages } = set
+  if (
+    !isNonEmptyString(document) ||
+    !isNonEmptyString(version) ||
+    typeof complete !== 'boolean' ||
+    !Array.isArray(pages)
+  ) {
+    throw new Error('invalid page set')
+  }
+  const seen = new Set()
+  const parsed = pages.map((page) => parsePage(page, seen)).sort((a, b) => a.index - b.index)
+  // A complete set has every page from 0 to N-1.
+  if (complete && parsed.some((page, i) => page.index !== i)) throw new Error('invalid page set')
+  const readable = parsed.filter((page) => page.content !== null)
+  return {
+    document,
+    version,
+    readable,
+    unreadable: parsed.filter((page) => page.content === null).map((page) => page.index),
+    // Only a listing with every page readable can prove that a page is absent.
+    complete: complete && readable.length === parsed.length,
+    pageCount: complete ? parsed.length : null,
+  }
+}
+
+function positionsByContent(pages) {
+  const map = new Map()
+  pages.forEach((page, position) => {
+    const list = map.get(page.content)
+    if (list) list.push(position)
+    else map.set(page.content, [position])
+  })
+  return map
+}
+
+// Longest common subsequence of page contents (Hunt-Szymanski). Returns before -> after positions.
+function pagesInOrder(before, after, beforeByContent, afterByContent) {
+  let pairs = 0
+  for (const [content, list] of beforeByContent) {
+    pairs += list.length * (afterByContent.get(content)?.length ?? 0)
+  }
+  const tails = []
+  before.forEach((page, i) => {
+    let candidates = afterByContent.get(page.content) ?? []
+    if (pairs > MAX_MATCH_PAIRS) {
+      const nth = beforeByContent.get(page.content).indexOf(i)
+      candidates = candidates.slice(nth, nth + 1)
+    }
+    // Descending order keeps one before page from extending its own match.
+    for (let c = candidates.length - 1; c >= 0; c -= 1) {
+      const j = candidates[c]
+      let low = 0
+      let high = tails.length
+      while (low < high) {
+        const middle = (low + high) >> 1
+        if (tails[middle].j < j) low = middle + 1
+        else high = middle
+      }
+      if (tails[low]?.j !== j) tails[low] = { i, j, previous: tails[low - 1] ?? null }
+    }
+  })
+  const matched = new Map()
+  for (let node = tails.at(-1) ?? null; node; node = node.previous) matched.set(node.i, node.j)
+  return matched
+}
+
+function comparePair(left, right, ambiguous, out) {
+  const at = { beforeIndex: left.index, afterIndex: right.index }
+  if (left.rotation !== right.rotation) {
+    out.layoutChanges.push({
+      kind: 'rotated', ...at, ambiguous, beforeRotation: left.rotation, afterRotation: right.rotation,
+    })
+  }
+  const measured = [left.width, left.height, right.width, right.height].every((size) => size !== null)
+  if (measured && (left.width !== right.width || left.height !== right.height)) {
+    out.layoutChanges.push({
+      kind: 'resized', ...at, ambiguous,
+      beforeSize: { width: left.width, height: left.height },
+      afterSize: { width: right.width, height: right.height },
+    })
+  }
+  if (left.text !== right.text) {
+    const kind = left.text === null ? 'textRecovered' : right.text === null ? 'textLost' : 'textChanged'
+    out.extractionChanges.push({
+      kind, ...at, ambiguous, beforeExtractor: left.extractor, afterExtractor: right.extractor,
+    })
+  } else if (left.extractor !== right.extractor) {
+    out.extractionChanges.push({
+      kind: 'extractorChanged', ...at, ambiguous,
+      beforeExtractor: left.extractor, afterExtractor: right.extractor,
+    })
+  }
+}
+
+/**
+ * Compare two versions of one PDF page by page. A page is matched by its content key, so
+ * inserting a page does not make every later page look changed, and new OCR text for an
+ * unchanged page is reported as an extraction change only.
+ */
+export function comparePdfPages(before, after) {
+  const left = parsePageSet(before)
+  const right = parsePageSet(after)
+  if (left.document !== right.document || left.version === right.version) {
+    throw new Error('incompatible manifests')
+  }
+
+  const a = left.readable
+  const b = right.readable
+  const aByContent = positionsByContent(a)
+  const bByContent = positionsByContent(b)
+  const complete = left.complete && right.complete
+  const repeated = (content) =>
+    (aByContent.get(content)?.length ?? 0) > 1 || (bByContent.get(content)?.length ?? 0) > 1
+  // Unread pages may hold more copies, so an identity is certain only when both sides are complete.
+  const isAmbiguous = (content) => !complete || repeated(content)
+
+  const inOrder = pagesInOrder(a, b, aByContent, bByContent)
+  const matched = new Map(inOrder)
+  const usedAfter = new Set(inOrder.values())
+  const movedFrom = new Set()
+  for (const [content, positions] of aByContent) {
+    const free = (bByContent.get(content) ?? []).filter((j) => !usedAfter.has(j))
+    for (const i of positions) {
+      if (matched.has(i) || free.length === 0) continue
+      const j = free.shift()
+      matched.set(i, j)
+      usedAfter.add(j)
+      movedFrom.add(i)
+    }
+  }
+
+  const out = { layoutChanges: [], contentChanges: [], extractionChanges: [] }
+  const alignment = []
+  for (const [i, j] of [...matched].sort((x, y) => x[0] - y[0])) {
+    const ambiguous = isAmbiguous(a[i].content)
+    alignment.push({ beforeIndex: a[i].index, afterIndex: b[j].index, ambiguous })
+    if (movedFrom.has(i)) {
+      out.layoutChanges.push({ kind: 'moved', beforeIndex: a[i].index, afterIndex: b[j].index, ambiguous })
+    }
+    comparePair(a[i], b[j], ambiguous, out)
+  }
+
+  // Walk the gaps between pages that kept their order. Equal-sized gaps pair up as replacements.
+  const anchors = [...inOrder].sort((x, y) => x[0] - y[0])
+  let i = 0
+  let j = 0
+  for (const [nextI, nextJ] of [...anchors, [a.length, b.length]]) {
+    const removed = []
+    const inserted = []
+    for (; i < nextI; i += 1) if (!matched.has(i)) removed.push(a[i])
+    for (; j < nextJ; j += 1) if (!usedAfter.has(j)) inserted.push(b[j])
+    i = nextI + 1
+    j = nextJ + 1
+
+    const replaceable =
+      complete &&
+      removed.length === inserted.length &&
+      [...removed, ...inserted].every((page) => !(aByContent.has(page.content) && bByContent.has(page.content)))
+    if (replaceable) {
+      removed.forEach((page, n) => {
+        out.contentChanges.push({
+          kind: 'replaced', beforeIndex: page.index, afterIndex: inserted[n].index,
+          ambiguous: false, basis: 'samePosition',
+        })
+      })
+      continue
+    }
+    for (const page of removed) {
+      out.contentChanges.push({
+        kind: right.complete ? 'removed' : 'unknownAfter',
+        beforeIndex: page.index, afterIndex: null,
+        // An identical copy survived, so which copy was removed cannot be known.
+        ambiguous: bByContent.has(page.content),
+      })
+    }
+    for (const page of inserted) {
+      out.contentChanges.push({
+        kind: left.complete ? 'inserted' : 'unknownBefore',
+        beforeIndex: null, afterIndex: page.index,
+        ambiguous: aByContent.has(page.content),
+      })
+    }
+  }
+
+  return {
+    document: left.document,
+    fromVersion: left.version,
+    toVersion: right.version,
+    complete,
+    beforePageCount: left.pageCount,
+    afterPageCount: right.pageCount,
+    unreadablePages: { before: left.unreadable, after: right.unreadable },
+    ...out,
+    alignment,
+  }
+}

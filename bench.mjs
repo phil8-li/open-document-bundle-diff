@@ -2,8 +2,11 @@ import os from 'node:os'
 import { performance } from 'node:perf_hooks'
 import {
   compare,
+  compareAdjacent,
   comparePartitions,
+  comparePdfPages,
   importManifestJsonl,
+  proposeIdentityCandidates,
   summarizeVersionChain,
 } from './index.js'
 
@@ -145,6 +148,21 @@ const flatChain = Array.from({ length: 5 }, (_, v) => ({
         })),
 }))
 
+// 6. compareAdjacent: the flat pair above with declared lineage
+const adjacentBefore = { ...flatBefore, revision: 'r1', parentRevision: null }
+const adjacentAfter = { ...flatAfter, revision: 'r2', parentRevision: 'r1' }
+
+// 7. comparePdfPages: 2,000 pages, 10% blank, one page inserted at the front
+const pageSet = (version, keys) => ({
+  document: 'bench', version, complete: true, pages: keys.map((content, index) => ({ index, content })),
+})
+const pageKeys = Array.from({ length: 2000 }, (_, i) => (i % 10 === 0 ? 'blank' : `page-${i}`))
+const pagesBefore = pageSet('1', pageKeys)
+const pagesAfter = pageSet('2', ['cover', ...pageKeys])
+
+// 8. proposeIdentityCandidates: every item has a new ID
+const reissued = { ...flatBefore, version: '2', items: flatBefore.items.map((it) => ({ ...it, id: `new-${it.id}` })) }
+
 // Warm up V8 slightly before measuring
 compare(flatBefore, flatAfter)
 comparePartitions(part20Before, part20After)
@@ -152,6 +170,9 @@ comparePartitions(part10kBefore, part10kAfter)
 importManifestJsonl(jsonlText)
 summarizeVersionChain(flatChain)
 summarizeVersionChain([part10kBefore, part10kAfter])
+compareAdjacent(adjacentBefore, adjacentAfter)
+comparePdfPages(pagesBefore, pagesAfter)
+proposeIdentityCandidates(flatBefore, reissued)
 
 const results = [
   measure('compare', '10,000 items (10% changed)', () => compare(flatBefore, flatAfter)),
@@ -173,6 +194,15 @@ const results = [
     'summarizeVersionChain (partition-heavy)',
     '2 versions x 10,000 one-item partitions (all removed)',
     () => summarizeVersionChain([part10kBefore, part10kAfter]),
+  ),
+  measure('compareAdjacent', '10,000 items (10% changed), with transitions', () =>
+    compareAdjacent(adjacentBefore, adjacentAfter),
+  ),
+  measure('comparePdfPages', '2,000 pages, 200 of them blank, one inserted', () =>
+    comparePdfPages(pagesBefore, pagesAfter),
+  ),
+  measure('proposeIdentityCandidates', '10,000 items, every ID replaced', () =>
+    proposeIdentityCandidates(flatBefore, reissued),
   ),
 ]
 

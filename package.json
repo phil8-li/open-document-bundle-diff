@@ -1,12 +1,24 @@
 {
   "name": "open-document-bundle-diff",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "exports": {
     ".": {
       "types": "./index.d.ts",
       "default": "./index.js"
+    },
+    "./browser": {
+      "types": "./browser.d.ts",
+      "default": "./browser.js"
+    },
+    "./adapters": {
+      "types": "./adapters.d.ts",
+      "default": "./src/adapters.js"
+    },
+    "./spill": {
+      "types": "./spill.d.ts",
+      "default": "./src/spill.js"
     },
     "./manifest.schema.json": "./manifest.schema.json",
     "./package.json": "./package.json"
@@ -17,18 +29,28 @@
   "scripts": {
     "test": "node index.test.js",
     "example": "node example.mjs",
-    "bench": "node bench.mjs"
+    "demo": "node demo/serve.mjs",
+    "bench": "node --expose-gc bench.mjs",
+    "bench:jsonl": "node scripts/bench-jsonl.mjs",
+    "build:demo": "node scripts/build-demo.mjs",
+    "check:package": "node scripts/check-package.mjs"
   },
-  "description": "Compare versioned manifests by stable item identity while preserving uncertainty about incomplete listings.",
+  "description": "Compare versioned document manifests by stable item identity while preserving uncertainty about incomplete listings.",
   "license": "MIT",
   "repository": "github:phil8-li/open-document-bundle-diff",
   "types": "./index.d.ts",
   "files": [
     "index.js",
     "index.d.ts",
+    "browser.js",
+    "browser.d.ts",
+    "adapters.d.ts",
+    "spill.d.ts",
     "src",
+    "demo",
     "manifest.schema.json",
     "docs",
+    "CHANGELOG.md",
     "example.mjs"
   ]
 }

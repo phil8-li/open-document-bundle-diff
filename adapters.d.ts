@@ -1,0 +1,114 @@
+import type { Manifest, PdfPageSet } from './index.js'
+
+export type AdapterLimits = {
+  /** Input size. Default 64 MiB. */
+  maxBytes?: number
+  /** Total decompressed size. Default 256 MiB. */
+  maxUncompressedBytes?: number
+  /** Decompressed size over compressed size, for streams above 1 MiB. Default 200. */
+  maxCompressionRatio?: number
+  /** ZIP entries. Default 10,000. */
+  maxEntries?: number
+  /** PDF pages. Default 10,000. */
+  maxPages?: number
+  /** Worksheets. Default 1,000. */
+  maxSheets?: number
+  /** Cells across all worksheets. Default 1,000,000. */
+  maxCells?: number
+  /** PDF objects, including replaced ones. Default 500,000. */
+  maxObjects?: number
+}
+
+export type AdapterOptions = {
+  scope: string
+  bundle: string
+  version: string
+  revision?: string
+  parentRevision?: string | null
+  /** Copied to provenance. The adapters never read the clock, so output depends only on the input. */
+  extractedAt?: string
+  limits?: AdapterLimits
+}
+
+export type Provenance = {
+  format: 'pdf' | 'docx' | 'xlsx' | 'office-encrypted'
+  parser: string
+  parserVersion: string
+  byteLength: number
+  sha256: string
+  extractedAt: string | null
+}
+
+export type UnsupportedKind =
+  | 'activeX'
+  | 'chart'
+  | 'embeddedFile'
+  | 'embeddedObject'
+  | 'encrypted'
+  | 'externalLink'
+  | 'formula'
+  | 'javascript'
+  | 'launchAction'
+  | 'macro'
+  | 'richMedia'
+  | 'signature'
+  | 'streamFilter'
+  | 'textNotExtracted'
+  | 'trackedChange'
+  | 'xfa'
+
+/** Content that was found but not interpreted. It was never run, opened, fetched or recalculated. */
+export type UnsupportedContent = {
+  kind: UnsupportedKind
+  /** A part name, a page, or `document`. */
+  location: string
+  count: number
+}
+
+export type DocumentManifest = Manifest & {
+  provenance: Provenance
+  unsupportedContent: UnsupportedContent[]
+}
+
+export type PdfManifest = DocumentManifest & {
+  /** Input for `comparePdfPages`. Text is `null`: add it from your own extractor. */
+  pageSet: PdfPageSet
+}
+
+export type DocxParagraph = {
+  part: string
+  index: number
+  /** Word's own paragraph ID, when the file has one. */
+  paragraphId: string | null
+  style: string | null
+  /** Text as it reads with tracked insertions accepted and deletions removed. */
+  text: string
+}
+
+export type DocxManifest = DocumentManifest & {
+  /** Absent when the file is password protected. */
+  paragraphs?: DocxParagraph[]
+}
+
+export type XlsxSheet = {
+  sheetId: string
+  name: string
+  state: string
+  part: string
+  cellCount: number
+  formulaCount: number
+}
+
+export type XlsxManifest = DocumentManifest & {
+  /** Absent when the file is password protected. */
+  sheets?: XlsxSheet[]
+}
+
+export function extractPdf(input: Uint8Array, options: AdapterOptions): PdfManifest
+export function extractDocx(input: Uint8Array, options: AdapterOptions): DocxManifest
+export function extractXlsx(input: Uint8Array, options: AdapterOptions): XlsxManifest
+/** Detect the format from the bytes and call the matching adapter. */
+export function extractDocument(
+  input: Uint8Array,
+  options: AdapterOptions,
+): PdfManifest | DocxManifest | XlsxManifest
