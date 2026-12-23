@@ -48,6 +48,7 @@ export type UnsupportedKind =
   | 'embeddedObject'
   | 'encrypted'
   | 'externalLink'
+  | 'externalStream'
   | 'formula'
   | 'image'
   | 'javascript'
@@ -82,7 +83,8 @@ export type DocumentManifest = Manifest & {
   provenance: Provenance
   /**
    * `full`: everything was read and compared. `partial`: at least one entry in `unsupportedContent` has
-   * coverage other than `content`; a PDF is never `full`, because its text is not extracted.
+   * coverage other than `content`, or the file is a PDF. A PDF is never `full`, even without pages or
+   * entries, because its text is not extracted.
    * `unsupported`: nothing inside was read. No value says that a document was reviewed.
    */
   outcome: 'full' | 'partial' | 'unsupported'

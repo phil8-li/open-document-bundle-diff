@@ -70,15 +70,19 @@ Every ZIP part becomes an item, so a changed macro or embedded file shows up as 
 | `content` | Read and compared, but not evaluated | formulas, tracked changes |
 | `address` | Only where it points was compared | external links, data connections |
 | `bytes` | Only the stored bytes were compared | macros, embedded files, pictures, text in a PDF, streams with an undecoded filter |
-| `none` | Not read | encryption, damaged streams, missing parts, damaged structure |
+| `none` | Not read | encryption, damaged streams, streams stored in another file, missing parts, damaged structure |
 
-A manifest is `complete` exactly when no entry has `none`. `outcome` is `full` when every entry is `content`, `unsupported` when nothing inside could be read, and `partial` otherwise. A PDF is never `full`, because its text is not extracted. A file that breaks a limit, or whose ZIP or XML is malformed, still throws and gives no manifest: compare nothing in that case.
+A manifest is `complete` exactly when no entry has `none`. `outcome` is `full` when every entry is `content`, `unsupported` when nothing inside could be read, and `partial` otherwise. A PDF is never `full`, even without pages, because its text is not extracted. An Office part that the reader doesn't know, such as styles, themes, drawings or spreadsheet comments, is compared by its stored bytes as a `part:` item and is not listed. A file that breaks a limit, or whose ZIP or XML is malformed, still throws and gives no manifest: compare nothing in that case.
 
-PDF page keys hash decoded content streams, resources and annotations by meaning, not object number. Rotation and size are kept separate. A changed key can also mean that a tool rewrote the page's resources, for example with a new font subset. Chrome embeds one subset for the whole file, so a new character on page 2 also changes the key of page 1. A page is unread (`content: null`) when its content, or a font, picture or annotation it uses, is damaged or missing.
+PDF page keys hash decoded content streams, resources and annotations by meaning, not object number. Rotation and size are kept separate. A changed key can also mean that a tool rewrote the page's resources, for example with a new font subset. Chrome embeds one subset for the whole file, so a new character on page 2 also changes the key of page 1. A page is unread (`content: null`) when its content, or a font, picture or annotation it uses, is damaged, missing or stored in another file, and when its size, rotation or a filter setting is missing or malformed.
+
+Objects can refer to each other in a loop, for example two annotations that name each other. Every object in a loop reaches all the others, so the reader finds the loops (Tarjan's algorithm) and gives their objects a digest of the whole loop. The digest doesn't depend on object numbers or on the page that is read first. Only when 32 rounds can't tell the objects of a loop apart are their numbers used, and then saving the file again can show the page as changed.
 
 The PDF reader takes the last definition of each object in file order. It ignores the cross-reference table, so a file built to show different pages in different viewers may be read differently from your viewer. The `pdf:file` item always reports that the bytes changed.
 
-Because the last definition wins, damage to an object's number could hide another object. The reader treats the structure as damaged when an object doesn't end in `endobj`, when its number follows other characters directly, or when a number is defined twice before the next trailer.
+Because the last definition wins, damage to an object's number could hide another object. The reader treats the structure as damaged when an object doesn't end in `endobj`, when its number follows other characters directly, when a number is defined twice before the next trailer, also inside an object stream, when an object stream doesn't list as many objects as it says, and when `obj` follows two numbers in a form the reader doesn't take, such as inside a comment.
+
+Office part names are looked up through one function, `find`, that ignores case and percent-encoding. Never compare a part name directly.
 
 Limits:
 
@@ -127,4 +131,5 @@ Accept plain JSON, structural JS objects, or UTF-8 JSONL streams from a caller t
 5. **No branch field:** two branches from one parent are told apart only by `parentRevision`.
 6. **Adapter coverage:** the PDF reader decodes only Flate streams. Pages that use other filters are compared by their encoded bytes and reported as `streamFilter`. Damage inside such a stream can't be told from an edit, so the page reads as `replaced`. Password-protected files give an incomplete manifest.
 7. **Damage that is not visible:** a changed byte in a PDF name or number can give another valid document, which reads as an edit. Damage in objects that no page uses, such as a cut-off end of a file, shows only as a change of `pdf:file`.
-8. **Memory:** every function except `compareJsonlStreams` holds its input in memory.
+8. **Spelling of Office part names:** an item keeps the name stored in the file. If a tool only changes `header1.xml` to `Header1.xml`, that is one removed and one added item.
+9. **Memory:** every function except `compareJsonlStreams` holds its input in memory.

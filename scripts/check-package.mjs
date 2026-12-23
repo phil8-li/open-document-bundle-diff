@@ -55,6 +55,8 @@ const { pageSet, outcome, unsupportedContent } = extractDocument(pdf, { scope: '
 assert.deepEqual([outcome, unsupportedContent[0].coverage], ['partial', 'bytes'])
 const cut = extractDocument(Buffer.from(pdf.toString().replace('3 0 obj', '3 0 xxx')), { scope: 's', bundle: 'f', version: '2' })
 assert.deepEqual([cut.complete, cut.outcome, cut.unsupportedContent.map((u) => u.coverage)], [false, 'unsupported', ['none']])
+const elsewhere = extractDocument(Buffer.from(pdf.toString().replace('R>> endobj trailer', 'R/Contents 4 0 R>> endobj 4 0 obj <</F(page.dat)/Length 0>>\\nstream\\n\\nendstream endobj trailer')), { scope: 's', bundle: 'f', version: '3' })
+assert.deepEqual([elsewhere.complete, elsewhere.pageSet.pages[0].content, elsewhere.unsupportedContent.some((u) => u.kind === 'externalStream')], [false, null, true])
 assert.equal(comparePdfPages(pageSet, { ...pageSet, version: '2' }).complete, true)
 
 const require = createRequire(import.meta.url)
@@ -107,7 +109,8 @@ use(compareJsonlStreams('x', ['y']), importManifestJsonlStream('x'))
 
 const options = { scope: 's', bundle: 'b', version: '1' }
 const pages = extractPdf(new Uint8Array(), options).pageSet
-const kinds: UnsupportedKind[] = extractDocument(new Uint8Array(), options).unsupportedContent.map((u) => u.kind)
+const elsewhere: UnsupportedKind = 'externalStream'
+const kinds: UnsupportedKind[] = [elsewhere, ...extractDocument(new Uint8Array(), options).unsupportedContent.map((u) => u.kind)]
 const unread = (coverage: UnsupportedCoverage) => coverage === 'none'
 const outcome: 'full' | 'partial' | 'unsupported' = extractXlsx(new Uint8Array(), options).outcome
 use(outcome, extractPdf(new Uint8Array(), options).unsupportedContent.some((u) => unread(u.coverage)))

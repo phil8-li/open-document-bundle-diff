@@ -140,7 +140,7 @@ The Node-only adapters turn a file into a manifest you can pass to `compare` or 
 
 - `provenance`: format, parser version, size and SHA-256.
 - `unsupportedContent`: macros, embedded files, formulas, external links, scripts, encryption, damage and other things that were not interpreted. `coverage` says what was still compared: its `content`, only its `address`, only its stored `bytes`, or `none`.
-- `outcome`: `full`, `partial` or `unsupported`. When anything has coverage `none`, `complete` is `false`, so a page or part that couldn't be read never counts as removed.
+- `outcome`: `full`, `partial` or `unsupported`. When anything has coverage `none`, `complete` is `false`, so a page or part that couldn't be read never counts as removed. Office parts without a kind of their own, such as styles and cell comments, are compared by their stored bytes but not listed.
 - `pageSet` for PDF, `paragraphs` for Word and `sheets` for Excel.
 
 Nothing in a file is run, recalculated or fetched. Input size, unpacked size, compression ratio, and page, sheet, cell and entry counts are limited. PDF text is not extracted, so a PDF is `partial` at best; add `text` to the pages from your own extractor.

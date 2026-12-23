@@ -32,7 +32,7 @@ On the development corpus the prototype had 130 correct and 0 false; the in-orde
 
 ## After the held-out run
 
-The pairing rules and thresholds did not change. The file moved here from `src/`, gained suggestions with evidence and decisions, and now ignores the text of a page whose `content` is `null`. Neither corpus has such a page, and both scores are the same as before. `npm test` runs both again and compares them with `results/`.
+The pairing rules and thresholds did not change. The file moved here from `src/`, gained suggestions with evidence and decisions, and now ignores the text of a page whose `content` is `null`. It also no longer treats pages as neighbors when a page between them is missing from the list. Neither corpus has such a page or such a gap, and both scores are the same as before. `npm test` runs both again and compares them with `results/`.
 
 ## What it does
 

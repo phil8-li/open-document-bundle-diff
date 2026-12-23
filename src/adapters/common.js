@@ -94,6 +94,7 @@ const COVERAGE = {
   damagedStream: 'none',
   damagedStructure: 'none',
   encrypted: 'none',
+  externalStream: 'none',
   missingPart: 'none',
 }
 
@@ -116,10 +117,10 @@ export class UnsupportedContent {
     return [...this.entries.values()].every((entry) => entry.coverage !== 'none')
   }
 
-  /** Every entry only adds doubt: no outcome says that a file was understood. */
-  outcome(anythingRead) {
+  /** Every entry only adds doubt: no outcome says that a file was understood. PDF text is never read. */
+  outcome(format, anythingRead) {
     if (!this.complete && !anythingRead) return 'unsupported'
-    return [...this.entries.values()].every((entry) => entry.coverage === 'content') ? 'full' : 'partial'
+    return format !== 'pdf' && [...this.entries.values()].every((entry) => entry.coverage === 'content') ? 'full' : 'partial'
   }
 
   list() {
@@ -142,7 +143,7 @@ export function buildManifest({ bytes, format, opts, items, unsupported, anythin
       sha256: sha256(bytes),
       extractedAt: opts.extractedAt,
     },
-    outcome: unsupported.outcome(anythingRead),
+    outcome: unsupported.outcome(format, anythingRead),
     unsupportedContent: unsupported.list(),
     ...extra,
   }

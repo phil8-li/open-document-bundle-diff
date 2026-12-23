@@ -7,7 +7,7 @@ No function was added or removed. Manifests from the adapters gain two fields, a
 ### Added
 
 - `outcome` (`full`, `partial` or `unsupported`) on every adapter manifest, and `coverage` (`content`, `address`, `bytes` or `none`) on every `unsupportedContent` entry (BD-15).
-- `unsupportedContent` kinds `damagedStream`, `damagedStructure`, `missingPart` and `image`. Imported parts (`altChunk`), old macro sheets, data connections, diagrams, equations and symbol-font characters are now reported (BD-15).
+- `unsupportedContent` kinds `damagedStream`, `damagedStructure`, `externalStream`, `missingPart` and `image`. Imported parts (`altChunk`), old macro sheets, data connections, query tables, pivot tables, sound, video, diagrams, equations and symbol-font characters are now reported (BD-15).
 - Tests on 23 files from Chrome, Quartz, reportlab, typst, pdfkit, pdf-lib, pikepdf, textutil, python-docx, docx, openpyxl, XlsxWriter, exceljs and msoffcrypto-tool, checked against pypdf, python-docx and openpyxl (BD-15).
 - `scripts/browser-check.mjs` and a separate browser workflow for the explorer (BD-15).
 
@@ -15,9 +15,17 @@ No function was added or removed. Manifests from the adapters gain two fields, a
 
 - **False removal:** an Office part that is listed but missing from the file was reported as `removed` from a `complete` manifest. The manifest is now incomplete and the part is `unknownAfter` (BD-15).
 - **False removal:** a PDF whose list of pages was damaged could show every page as `removed`. A page group without its list is no longer read as a page, and damage that gives an object another object's number is noticed (BD-15).
+- **Missed change:** when PDF objects referred to each other in a loop, a page could keep its key although a font or picture in that loop was edited or damaged. A key now covers the whole loop (BD-15).
+- **Missed change:** a PDF page whose content is in another file was compared by the empty stream in this one. It is now unread, with kind `externalStream` (BD-15).
+- **Missed change:** an updated PDF object after a comment such as `% trailer` was skipped. Comments are now left out, and also no longer make a good file look damaged (BD-15).
+- **Missed change:** a font or picture named `P` or `Parent` was left out of the page's key (BD-15).
+- **False removal:** a second definition of an object inside an object stream, or an object stream whose count is wrong, went unnoticed. The structure is now `damaged` (BD-15).
+- A PDF page with a missing or malformed size, rotation, filter or filter setting was reported as rotated, resized or edited. It is now unread (BD-15).
+- A negative stream length made the PDF reader go back over the file, about 5 seconds for 308 bytes. It is now ignored (BD-15).
+- Word and Excel part names match in any case and when percent-encoded. Links, headers and tracked changes in such parts were left out, and such workbooks were refused (BD-15).
 - A PDF page whose content object is missing was read as a blank page, and a page with a damaged font or picture was read as an edited page. Both are now unread (BD-15).
 - Pictures and other resources with an undecoded filter are reported as `streamFilter` at `page N resources` (BD-15).
-- Explorer: a slow file could replace one chosen after it, a corrected list could not be chosen again under the same name, details were cut off on narrow screens, and changed results were not announced. Repeated buttons now have different names (BD-15).
+- Explorer: a slow file could replace one chosen after it, a corrected list could not be chosen again under the same name, details were cut off on narrow screens, and changed results were not announced. Repeated buttons now have different names. A list that is being replaced is no longer compared while the new one is read, and two equal messages in a row are both announced (BD-15).
 
 ### Tried and not kept
 

@@ -16,8 +16,9 @@ const UNSUPPORTED_BY_TYPE = [
   [/\/(?:control|activeXControlBinary)$/i, 'activeX'],
   [/\/(?:chart|chartsheet|chartEx)$/i, 'chart'],
   [/\/digital-signature\//i, 'signature'],
-  [/\/connections$/i, 'externalLink'],
-  [/\/diagramData$/i, 'textNotExtracted'],
+  [/\/(?:connections|queryTable)$/i, 'externalLink'],
+  [/\/(?:diagramData|pivotTable|pivotCacheDefinition|pivotCacheRecords)$/i, 'textNotExtracted'],
+  [/\/(?:audio|media|video)$/i, 'richMedia'],
   [/\/image$/i, 'image'],
 ]
 const UNSUPPORTED_BY_NAME = [
@@ -28,6 +29,9 @@ const UNSUPPORTED_BY_NAME = [
   [/^_xmlsignatures\//i, 'signature'],
   [/(?:^|\/)externalLinks\/[^/]+\.xml$/i, 'externalLink'],
 ]
+// Pictures, sound and video that no relationship names.
+const MEDIA_PART = /(?:^|\/)media\/[^/]+$/i
+const RELATIONSHIP_PART = /(^|\/)_rels\/([^/]*)\.rels$/i
 
 const attributeOf = (attributes, wanted) => {
   for (const [name, value] of attributes) if (localName(name) === wanted) return value
@@ -60,13 +64,16 @@ class OfficePackage {
   constructor(bytes, limits) {
     this.entries = openZip(bytes, limits, new ByteBudget(limits))
     this.contents = new Map()
-    if (!this.entries.has('[Content_Types].xml')) throw invalid()
+    if (!this.find('[Content_Types].xml')) throw invalid()
   }
 
-  // Part names ignore case and may be percent-encoded in a relationship.
+  // Part names ignore case and may be percent-encoded. Always look a part up here, never in `entries`.
   find(target) {
-    this.names ??= new Map([...this.entries.keys()].map((name) => [partKey(name), name]))
-    return this.names.get(partKey(target))
+    if (this.entries.has(target)) return target
+    this.names ??= Map.groupBy(this.entries.keys(), partKey)
+    const names = this.names.get(partKey(target)) ?? []
+    if (names.length > 1) throw invalid()
+    return names[0]
   }
 
   read(name) {
@@ -84,9 +91,9 @@ class OfficePackage {
 
   relationships(source) {
     const slash = source.lastIndexOf('/') + 1
-    const name = `${source.slice(0, slash)}_rels/${source.slice(slash)}.rels`
+    const name = this.find(`${source.slice(0, slash)}_rels/${source.slice(slash)}.rels`)
     const list = new Map()
-    if (!this.entries.has(name)) return list
+    if (!name) return list
     for (const event of this.events(name)) {
       if (event.type !== 'open' || localName(event.name) !== 'Relationship') continue
       const { attributes } = event
@@ -103,8 +110,9 @@ class OfficePackage {
 
   mainPart() {
     const main = [...this.relationships('').values()].filter((rel) => /\/officeDocument$/.test(rel.type))
-    if (main.length !== 1 || main[0].external || !this.entries.has(main[0].target)) throw invalid()
-    return main[0].target
+    const part = main.length === 1 && main[0].target !== null ? this.find(main[0].target) : undefined
+    if (!part) throw invalid()
+    return part
   }
 }
 
@@ -113,9 +121,9 @@ function reportUnsupported(pkg, unsupported) {
   for (const name of pkg.entries.keys()) {
     const kind = UNSUPPORTED_BY_NAME.find(([pattern]) => pattern.test(name))?.[1]
     if (kind) kindByPart.set(name, kind)
-    if (!/(?:^|\/)_rels\/[^/]*\.rels$/.test(name)) continue
+    if (!RELATIONSHIP_PART.test(name)) continue
 
-    const source = name.replace(/(^|\/)_rels\/([^/]*)\.rels$/, '$1$2')
+    const source = name.replace(RELATIONSHIP_PART, '$1$2')
     for (const { type, external, target } of pkg.relationships(source).values()) {
       // Never followed. The address itself stays in the .rels part and is not copied out.
       if (external) unsupported.add('externalLink', name)
@@ -127,6 +135,7 @@ function reportUnsupported(pkg, unsupported) {
       else if (typed && !kindByPart.has(part)) kindByPart.set(part, typed)
     }
   }
+  for (const name of pkg.entries.keys()) if (MEDIA_PART.test(name) && !kindByPart.has(name)) kindByPart.set(name, 'image')
   for (const [name, kind] of kindByPart) unsupported.add(kind, name)
 }
 
@@ -158,7 +167,8 @@ const partItem = (name, content) => ({ id: `part:${name}`, label: name, content:
 
 // --- Word ---------------------------------------------------------------
 
-const WORD_TEXT_PART = /^word\/(?:document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$/
+const WORD_TEXT_PART = /^word\/(?:document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$/i
+const WORD_TEXT_TYPE = /\/(?:header|footer|footnotes|endnotes|comments)$/
 
 function wordPrefix(attributes) {
   for (const [name, value] of attributes) {
@@ -228,12 +238,17 @@ export function readDocx(bytes, opts) {
   const unsupported = new UnsupportedContent()
   reportUnsupported(pkg, unsupported)
 
+  // A part can have any name, so what the document says about it counts too.
+  const textParts = new Set([main])
+  for (const { type, target } of pkg.relationships(main).values()) {
+    if (target !== null && WORD_TEXT_TYPE.test(type)) textParts.add(pkg.find(target))
+  }
   const items = []
   const paragraphs = []
   for (const name of pkg.entries.keys()) {
     const isWordXml = /^word\/[^/]+\.xml$/.test(name) || name === main
     items.push(partItem(name, isWordXml ? hashEvents(stableEvents(pkg.events(name))) : sha256(pkg.read(name))))
-    if (name === main || WORD_TEXT_PART.test(name)) paragraphs.push(...readParagraphs(pkg, name, unsupported))
+    if (textParts.has(name) || WORD_TEXT_PART.test(name)) paragraphs.push(...readParagraphs(pkg, name, unsupported))
   }
   return buildManifest({ bytes, format: 'docx', opts, items, unsupported, paragraphs })
 }
@@ -306,14 +321,19 @@ export function readXlsx(bytes, opts) {
   reportUnsupported(pkg, unsupported)
 
   const relationships = pkg.relationships(workbook)
-  const partOfType = (suffix) =>
-    [...relationships.values()].find((rel) => !rel.external && rel.type.endsWith(suffix))?.target
-  const stringsPart = partOfType('/sharedStrings')
+  const partOf = ({ target }) => {
+    const part = target === null ? undefined : pkg.find(target)
+    if (!part) throw invalid()
+    return part
+  }
+  const ofType = (suffix) => [...relationships.values()].find((rel) => !rel.external && rel.type.endsWith(suffix))
+  const [stringsLink, chainLink] = [ofType('/sharedStrings'), ofType('/calcChain')]
+  const stringsPart = stringsLink && partOf(stringsLink)
   const strings = stringsPart ? readSharedStrings(pkg, stringsPart) : []
 
   const sheets = []
   const items = []
-  const covered = new Set([stringsPart, partOfType('/calcChain')])
+  const covered = new Set([stringsPart, chainLink?.target && pkg.find(chainLink.target)])
   const budget = { cells: limits.maxCells }
   for (const event of pkg.events(workbook)) {
     if (event.type !== 'open' || localName(event.name) !== 'sheet') continue
@@ -323,8 +343,8 @@ export function readXlsx(bytes, opts) {
     const state = event.attributes.get('state') ?? 'visible'
     const relationship = relationships.get(attributeOf(event.attributes, 'id'))
     if (!name?.trim() || !sheetId || !relationship || relationship.external) throw invalid()
-    if (sheets.some((sheet) => sheet.sheetId === sheetId) || covered.has(relationship.target)) throw invalid()
-    const part = relationship.target
+    const part = partOf(relationship)
+    if (sheets.some((sheet) => sheet.sheetId === sheetId) || covered.has(part)) throw invalid()
     covered.add(part)
     const { content, cellCount, formulaCount } = readSheet(pkg, part, strings, budget)
     // Formulas are compared as text with their saved results. They are never recalculated.

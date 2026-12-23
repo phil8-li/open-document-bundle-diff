@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import * as core from '../index.js'
-import { adjudicatePageAlignment, proposePageAlignment } from '../fixtures/alignment/aligner.js'
+import { adjudicatePageAlignment, parseSide, proposePageAlignment } from '../fixtures/alignment/aligner.js'
 import { evaluate } from '../fixtures/alignment/evaluate.mjs'
 
 const { adjudicateCandidates, comparePdfPages, proposeIdentityCandidates } = core
@@ -127,5 +127,26 @@ test('BD-15 prototype: an accepted pair does not survive a changed page, and unr
   assert.deepEqual(adjudicatePageAlignment(lure, []).open, { left: [0], right: [0] })
   for (const [bad, message] of [[null, 'invalid page set'], [{ ...en([]), language: 'not a tag!' }, 'invalid page set'], [{ ...en([]), pages: [{ index: 0, content: 'x', tables: [{ rows: 0, columns: 1 }] }] }, 'invalid page']]) {
     assert.throws(() => proposePageAlignment(zh([]), bad), { message })
+  }
+})
+
+test('BD-15 prototype regression: pages on either side of a missing page are not neighbors, and a proposal without its lists is refused', () => {
+  const blank = { zh: '说明', en: 'Notes' }
+  const side = (set, texts, indexes, complete) => ({ ...set([]), complete, pages: texts.map((text, i) => ({ index: indexes[i], content: text, text })) })
+  const propose = (left, right, complete) => pairs(proposePageAlignment(side(zh, [FEES[0], blank.zh, TRIP[0]], left, complete), side(en, [FEES[1], blank.en, TRIP[1]], right, complete)))
+  const known = (list) => list.map(([i, j]) => [i, j, 'single'])
+  assert.deepEqual(propose([0, 1, 2], [0, 1, 2], true), known([[0, 0], [1, 1], [2, 2]]))
+  // The page without numbers sits between two known pairs only when no page is missing there.
+  assert.deepEqual(propose([0, 5, 10], [0, 1, 2], false), known([[0, 0], [10, 2]]))
+  assert.deepEqual(propose([3, 4, 5], [7, 8, 9], false), known([[3, 7], [4, 8], [5, 9]]))
+  // The last page of an incomplete list may not be the last page.
+  const end = (complete) => pairs(proposePageAlignment(side(zh, [FEES[0], blank.zh], [0, 1], complete), side(en, [FEES[1], blank.en], [0, 1], complete)))
+  assert.deepEqual([end(true).length, end(false).length], [2, 1])
+  // Running page numbers count from the page's own number, not from its place in the list.
+  const numbered = (index) => ({ index, content: `p${index}`, text: `x ${index * 7}\n${index + 1}` })
+  assert.deepEqual(parseSide({ ...en([]), complete: false, pages: [0, 5, 10].map(numbered) }).pages.map((page) => page.facts.size), [1, 1, 1])
+  const proposal = proposePageAlignment(zh([FEES[0]]), en([FEES[1]]))
+  for (const patch of [{ unmatched: null }, { unmatched: undefined }, { unmatched: { left: [] } }, { unmatched: { left: [null], right: [] } }, { ambiguous: [{}] }]) {
+    assert.throws(() => adjudicatePageAlignment({ ...proposal, ...patch }, []), { message: 'invalid adjudication' })
   }
 })

@@ -183,6 +183,20 @@ async function run(name) {
     await page.evaluate(() => window.finishSlow())
     await page.waitForTimeout(100)
     assert.match(await page.textContent('main'), /from march\.json to fast\.json/)
+
+    // A new earlier list is slow and a new later list is fast. The old earlier list must not be compared meanwhile.
+    await page.setInputFiles('#file-before', file('slow.json', list('5', [item('a', 'Slow.pdf', 'y')])))
+    await page.setInputFiles('#file-after', file('next.json', list('6', [item('a', 'Next.pdf', 'z')])))
+    await page.waitForFunction(() => /Opened next\.json/.test(document.querySelector('#live').textContent))
+    assert.match(await page.textContent('.notice h2'), /Reading the list/)
+    assert.equal(await page.locator('.row').count(), 0)
+    // The sample can be used while a list is read.
+    await page.locator('#source-sample').check({ force: true })
+    assert.equal(await page.locator('.notice-loading').count(), 0)
+    await page.locator('#source-files').check({ force: true })
+    await page.evaluate(() => window.finishSlow())
+    await page.waitForSelector('.row')
+    assert.match(await page.textContent('main'), /from slow\.json to next\.json/)
     await page.close()
   })
 
@@ -210,13 +224,26 @@ async function run(name) {
     await accept.focus()
     await page.keyboard.press('Enter')
     assert.match(await focus(page), /^match-/)
-    assert.equal(await live(page), 'Marked as the same file')
+    const names = (await copy.locator('.match-names span').allTextContents()).join(' and ')
+    assert.equal(await live(page), `Marked as the same file: ${names}`)
     await audit(page, 'match-decided')
     await page.keyboard.press(TAB)
     assert.match(await page.evaluate(() => document.activeElement.textContent), /Undo/)
     await page.keyboard.press('Enter')
     assert.match(await focus(page), /^match-/)
-    assert.equal(await live(page), 'Decision cleared')
+    assert.equal(await live(page), `Decision cleared: ${names}`)
+    // The same words twice in a row are still a change in the page, or nothing would be read out.
+    const spoken = []
+    for (let i = 0; i < 2; i += 1) {
+      await page.locator('.match button:enabled', { hasText: 'Different files' }).first().press('Enter')
+      spoken.push(await live(page))
+    }
+    assert.notEqual(spoken[0], spoken[1])
+    await page.goto(`${origin}#changes/1/2`)
+    await page.reload()
+    await page.evaluate(() => { window.spoken = []; new MutationObserver(() => window.spoken.push(document.querySelector('#live').textContent)).observe(document.querySelector('#live'), { childList: true }) })
+    for (const label of ['May 12', 'April 7', 'May 12']) await page.selectOption('#pick-after', { label })
+    assert.equal((await page.evaluate(() => window.spoken)).length, 3)
     await page.close()
   })
 

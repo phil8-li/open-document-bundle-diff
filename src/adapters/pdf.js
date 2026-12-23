@@ -14,6 +14,8 @@ const MAX_REREAD = 4
 const UNDECODED = 1
 const DAMAGED = 2
 const MISSING = 4
+const EXTERNAL = 8
+const MALFORMED = 16
 
 class Name {
   constructor(value) {
@@ -37,9 +39,21 @@ class Text {
   }
 }
 
+// Trouble that leaves a page unread, and the entry that says so.
+const UNREAD = [[DAMAGED, 'damagedStream'], [MISSING, 'missingPart'], [EXTERNAL, 'externalStream'], [MALFORMED, 'damagedStructure']]
+// `decode` gives these reasons when a stream should be readable but is not. Any other reason is an unknown filter.
+const STREAM_TROUBLE = new Map([
+  ['damaged', DAMAGED], ['invalid', DAMAGED], ['predictor', DAMAGED], ['missing', MISSING], ['external', EXTERNAL],
+])
+// Rounds spent on telling apart the objects of one loop, before their numbers are used instead.
+const MAX_LOOP_ROUNDS = 32
+
 const invalid = () => new Error('invalid pdf structure')
-// `decode` names these when a stream should be readable but is not.
-const DAMAGE = new Set(['damaged', 'invalid', 'predictor'])
+// ISO 32000-1, table 5: with `F`, the data is in another file and the bytes in this one don't count.
+const isExternal = (dict) => (dict.get('F') ?? null) !== null
+// An annotation points back to its page as `P` and to its group as `Parent`. In a list of fonts or pictures,
+// where the keys are free names, those are a font or a picture like any other.
+const isList = (dict) => !['Type', 'Subtype', 'FT', 'S'].some((key) => dict.get(key) instanceof Name) && !(dict.get('T') instanceof Text)
 const isSpace = (code) => code === 32 || (code >= 9 && code <= 13) || code === 0
 const isDelimiter = (char) => '()<>[]{}/%'.includes(char)
 
@@ -172,8 +186,8 @@ class Parser {
   }
 }
 
-function undoPredictor(data, params) {
-  const number = (key, fallback) => (Number.isSafeInteger(params.get(key)) ? params.get(key) : fallback)
+function undoPredictor(data, param) {
+  const number = (key, fallback) => (Number.isSafeInteger(param(key)) ? param(key) : fallback)
   const predictor = number('Predictor', 1)
   if (predictor === 1) return data
   if (predictor < 10) return null
@@ -215,20 +229,34 @@ class PdfDocument {
     this.definitions = []
     this.trailer = new Map()
     this.damaged = false
-    this.digests = new Map()
-    this.troubles = new Map()
+    // Which revision of the file defined each object last.
+    this.definedIn = new Map()
+    this.revision = 0
+    // Trouble met since the last reset. `resolve`, `hash` and `link` add to it.
     this.trouble = 0
+    this.nodes = new Map()
+    this.open = []
+    this.low = 0
+    this.streams = new Map()
+    this.inspected = new Map()
+    // Digests of lists and dictionaries without references, which are the same in every round of a loop.
+    this.plain = new WeakMap()
+    this.references = 0
     this.parseAllowance = MAX_REREAD * bytes.length + 1024
     this.readObjects(bytes.toString('latin1'))
   }
 
   spendParsing(characters) {
-    this.parseAllowance -= characters
+    this.parseAllowance -= Math.max(0, characters)
     if (this.parseAllowance < 0) throw new Error('document exceeds parsing limit')
   }
 
   define(number, value) {
     if (this.definitions.length >= this.limits.maxObjects) throw new Error('document exceeds maxObjects')
+    // Damage to a number can give an object the number of another one and hide that one. Only a later
+    // update may define an object again.
+    if (this.definedIn.get(number) === this.revision) this.damaged = true
+    this.definedIn.set(number, this.revision)
     this.definitions.push(value)
     this.objects.set(number, value)
   }
@@ -239,43 +267,62 @@ class PdfDocument {
     for (const match of source.matchAll(/(\d{1,10})[\s\0]{1,20}\d{1,5}[\s\0]{1,20}obj[\s\0]{0,20}(\d{1,10})[\s\0]{0,20}endobj/g)) {
       integers.set(Number(match[1]), Number(match[2]))
     }
-    const definedIn = new Map()
-    let revision = 0
-    const marker = /(?<!\d)(\d{1,10})[\s\0]{1,20}\d{1,5}[\s\0]{1,20}obj(?![a-zA-Z])|(?<![a-zA-Z])trailer(?![a-zA-Z])/g
-    for (let match; (match = marker.exec(source)); ) {
-      const parser = new Parser(source, marker.lastIndex)
+    // Found in a comment, a number and `obj` are not an object. `%PDF-1.7` and `%%EOF` end where they end,
+    // because some files go on in the same line.
+    const strict = /%PDF-\d\.\d|%%EOF|%[^\r\n]*|(?<!\d)(\d{1,10})[\s\0]{1,20}\d{1,5}[\s\0]{1,20}obj(?![a-zA-Z])|(?<![a-zA-Z])(trailer|obj)(?![a-zA-Z])/g
+    // After damage, a `%` may be a byte of a broken stream, so objects are looked for everywhere.
+    const loose = new RegExp(strict.source.slice(strict.source.indexOf('(?<!')), 'g')
+    let at = 0
+    let checked = 0
+    for (;;) {
+      const marker = this.damaged ? loose : strict
+      marker.lastIndex = at
+      const match = marker.exec(source)
+      if (!match) break
+      at = marker.lastIndex
+      if (match[0][0] === '%') {
+        // Another reader might follow the cross-reference table to this object.
+        if (/\d[\s\0]+\d+[\s\0]*obj(?![a-zA-Z])/.test(match[0])) this.damaged = true
+        continue
+      }
+      const before = source.slice(checked, match.index)
+      checked = at
+      if (match[2] === 'obj') {
+        // Two numbers came before it, but not in a form that is read here, for example with a comment between them.
+        if (/\d[\s\0]+\d+[\s\0]*$/.test(before.replace(/%[^\r\n]*/g, ' '))) this.damaged = true
+        continue
+      }
+
+      const parser = new Parser(source, at)
       let value
       try {
         value = parser.value()
+        if (match[2] === 'trailer' && !(value instanceof Map)) throw invalid()
         if (match[1] !== undefined && value instanceof Map) value = this.readStream(parser, value, integers)
       } catch (error) {
         if (error.message !== 'invalid pdf structure') throw error
         this.damaged = true
-        this.spendParsing(parser.at - marker.lastIndex)
+        this.spendParsing(parser.at - at)
         continue
       }
-      this.spendParsing(parser.at - marker.lastIndex)
-      marker.lastIndex = parser.at
-      if (match[1] === undefined) {
-        if (value instanceof Map) this.mergeTrailer(value)
-        revision += 1
+      this.spendParsing(parser.at - at)
+      at = parser.at
+      checked = at
+      if (match[2] === 'trailer') {
+        this.mergeTrailer(value)
+        this.revision += 1
         continue
       }
-      // Damage to a header can give an object the number of another one and hide that one. Three signs:
-      // digits cut off, no `endobj` after the object before it, or a second definition before the
-      // next trailer. Only a later update may define an object again.
+      // Two more signs that damage hid an object: digits cut off, and no `endobj` after the one before it.
       if (!/(?:^|[\s\0]|endobj|endstream)$/.test(source.slice(Math.max(0, match.index - 9), match.index))) this.damaged = true
-      const number = Number(match[1])
-      const ending = /[\s\0]{0,20}endobj/y
-      ending.lastIndex = parser.at
-      if (definedIn.get(number) === revision || !ending.test(source)) this.damaged = true
-      definedIn.set(number, revision)
-      this.define(number, value)
+      parser.skipSpace()
+      if (!source.startsWith('endobj', parser.at)) this.damaged = true
+      this.define(Number(match[1]), value)
       if (value instanceof Stream) {
         const type = value.dict.get('Type')
         if (type instanceof Name && type.value === 'XRef') {
           this.mergeTrailer(value.dict)
-          revision += 1
+          this.revision += 1
         }
         if (type instanceof Name && type.value === 'ObjStm') this.readObjectStream(value)
       }
@@ -288,13 +335,19 @@ class PdfDocument {
 
   readStream(parser, dict, integers) {
     const { source } = parser
-    const opening = /[\s\0]{0,20}stream(\r\n|\n|\r)/y
+    const afterDict = parser.at
+    parser.skipSpace()
+    const opening = /stream(\r\n|\n|\r)/y
     opening.lastIndex = parser.at
-    if (!opening.test(source)) return dict
+    if (!opening.test(source)) {
+      parser.at = afterDict
+      return dict
+    }
     const start = opening.lastIndex
     let length = dict.get('Length')
     if (length instanceof Ref) length = integers.get(length.number)
-    let end = start + length
+    // A negative length would send the reader back to objects it has read.
+    let end = Number.isSafeInteger(length) && length >= 0 ? start + length : NaN
     const closing = /[\s\0]{0,4}endstream/y
     closing.lastIndex = Number.isSafeInteger(end) ? end : source.length
     if (!Number.isSafeInteger(end) || end > source.length || !closing.test(source)) {
@@ -323,8 +376,9 @@ class PdfDocument {
     }
     this.parseAllowance += MAX_REREAD * data.length
     const source = data.toString('latin1')
-    const header = source.slice(0, first).trim().split(/[\s\0]+/).map(Number)
-    if (header.length < count * 2) {
+    const header = source.slice(0, Math.max(0, first)).split(/[\s\0]+/).filter(Boolean).map(Number)
+    // A count that is too small would leave objects out.
+    if (header.length !== count * 2) {
       this.damaged = true
       return
     }
@@ -345,6 +399,7 @@ class PdfDocument {
   resolve(value) {
     for (let hops = 0; value instanceof Ref; hops += 1) {
       if (hops > 10) throw invalid()
+      if (!this.objects.has(value.number)) this.trouble |= MISSING
       value = this.objects.get(value.number) ?? null
     }
     return value ?? null
@@ -352,8 +407,18 @@ class PdfDocument {
 
   // `data` is the decoded bytes, or null with `filter` naming what could not be decoded.
   decode(stream) {
+    if (isExternal(stream.dict)) return { data: null, filter: 'external' }
+    const outer = this.trouble
+    this.trouble = 0
+    const result = this.applyFilters(stream)
+    const missing = this.trouble & MISSING
+    this.trouble = outer
+    return missing ? { data: null, filter: 'missing' } : result
+  }
+
+  applyFilters(stream) {
     const list = (value) => (Array.isArray(value) ? value : value === null ? [] : [value])
-    const filters = list(this.resolve(stream.dict.get('Filter') ?? stream.dict.get('F')))
+    const filters = list(this.resolve(stream.dict.get('Filter')))
     const params = list(this.resolve(stream.dict.get('DecodeParms')))
     let data = stream.raw
     for (const [i, rawFilter] of filters.entries()) {
@@ -372,65 +437,115 @@ class PdfDocument {
       }
       this.budget.spend(data.length)
       const param = this.resolve(params[i])
-      if (param instanceof Map) data = undoPredictor(data, param)
+      if (param instanceof Map) data = undoPredictor(data, (key) => this.resolve(param.get(key)))
       if (!data) return { data: null, filter: 'predictor' }
     }
     return { data, filter: null }
   }
 
-  /** Hash a value and report what below it could not be read. */
+  /** Hash a value and report what below it could not be read. Pages often inherit one resources dictionary. */
   inspect(value) {
-    this.trouble = 0
-    return { digest: this.digest(value), trouble: this.trouble }
-  }
-
-  // Runs `hash` once per key and remembers its result together with the trouble it met.
-  remember(key, hash) {
-    if (!this.digests.has(key)) {
+    if (!this.inspected.has(value)) {
       const outer = this.trouble
       this.trouble = 0
-      const digest = hash()
-      this.digests.set(key, digest)
-      this.troubles.set(key, this.trouble)
+      const digest = this.hash(value, 0, (number, depth) => this.link(number, depth))
+      this.inspected.set(value, { digest, trouble: this.trouble })
       this.trouble = outer
     }
-    this.trouble |= this.troubles.get(key) ?? 0
-    return this.digests.get(key)
+    return this.inspected.get(value)
   }
 
   /**
-   * Hash a value by meaning. Object numbers change when a file is saved again, so references
-   * are replaced by the hash of what they point to.
+   * The digest of an object. Objects that refer to each other are found with Tarjan's algorithm and get
+   * their digests together: one taken halfway round a loop would leave out what the rest of it holds.
    */
-  digest(value, depth = 0) {
+  link(number, depth) {
+    const node = this.nodes.get(number) ?? this.visit(number, depth)
+    if (node.digest === null) {
+      node.looped = true
+      this.low = Math.min(this.low, node.low)
+      return 'cycle'
+    }
+    this.trouble |= node.trouble
+    return node.digest
+  }
+
+  visit(number, depth) {
+    const order = this.nodes.size
+    const node = { number, value: this.objects.get(number) ?? null, low: order, digest: null, trouble: 0, looped: false }
+    this.nodes.set(number, node)
+    this.open.push(node)
+    const outer = [this.low, this.trouble]
+    this.low = order
+    this.trouble = this.objects.has(number) ? 0 : MISSING
+    const digest = this.hash(node.value, depth + 1, (next, at) => this.link(next, at))
+    node.low = this.low
+    node.trouble = this.trouble
+    if (node.low === order) {
+      const members = this.open.splice(this.open.lastIndexOf(node))
+      if (members.length === 1 && !node.looped) node.digest = digest
+      else this.closeLoop(members)
+    }
+    ;[this.low, this.trouble] = outer
+    return node
+  }
+
+  /**
+   * Every object of a loop reaches all the others, so its digest covers the whole loop. Objects are told
+   * apart by what they hold and refer to, one step further in each round, until no round finds a new
+   * difference. Object numbers are left out, because they change when a file is saved again.
+   */
+  closeLoop(members) {
+    let names = new Map(members.map(({ number }) => [number, 'cycle']))
+    for (let round = 1, kinds = 1; ; round += 1) {
+      const numbered = round > MAX_LOOP_ROUNDS
+      const name = (number) => (numbered && names.has(number) ? `object ${number}` : names.get(number) ?? this.nodes.get(number).digest)
+      names = new Map(members.map(({ number, value }) => [number, `${numbered ? `${number} ` : ''}${this.hash(value, 0, name)}`]))
+      const found = new Set(names.values()).size
+      if (numbered || found === kinds) break
+      kinds = found
+    }
+    const all = sha256([...names.values()].sort().join(' '))
+    const trouble = members.reduce((bits, node) => bits | node.trouble, 0)
+    for (const node of members) Object.assign(node, { digest: sha256(`loop ${names.get(node.number)} ${all}`), trouble })
+  }
+
+  /**
+   * Hash a value by meaning. Object numbers change when a file is saved again, so `link` gives the
+   * digest of what a reference points to.
+   */
+  hash(value, depth, link) {
     if (depth > MAX_DEPTH) throw new Error('document exceeds nesting limit')
     if (value instanceof Ref) {
-      const { number } = value
-      if (!this.objects.has(number)) this.trouble |= MISSING
-      return this.remember(number, () => {
-        this.digests.set(number, 'cycle')
-        return this.digest(this.objects.get(number) ?? null, depth + 1)
-      })
+      this.references += 1
+      return link(value.number, depth)
+    }
+    if (this.plain.has(value)) return this.plain.get(value)
+    const before = this.references
+    const keep = (digest) => {
+      if (this.references === before) this.plain.set(value, digest)
+      return digest
     }
     if (value instanceof Stream) {
-      const { data, filter } = this.decode(value)
-      if (!data) this.trouble |= DAMAGE.has(filter) ? DAMAGED : UNDECODED
-      const encoding = data ? ['Length', 'Filter', 'DecodeParms'] : ['Length']
-      const dict = new Map([...value.dict].filter(([key]) => !encoding.includes(key)))
-      return sha256(`stream ${this.digest(dict, depth + 1)} ${filter} ${sha256(data ?? value.raw)}`)
+      let known = this.streams.get(value)
+      if (!known) {
+        const { data, filter } = this.decode(value)
+        known = { trouble: data ? 0 : STREAM_TROUBLE.get(filter) ?? UNDECODED, encoding: data ? ['Length', 'Filter', 'DecodeParms'] : ['Length'], data: `${filter} ${sha256(data ?? value.raw)}` }
+        this.streams.set(value, known)
+      }
+      this.trouble |= known.trouble
+      const dict = new Map([...value.dict].filter(([key]) => !known.encoding.includes(key)))
+      return sha256(`stream ${this.hash(dict, depth + 1, link)} ${known.data}`)
     }
     if (value instanceof Map) {
       const type = value.get('Type')
       if (type instanceof Name && (type.value === 'Page' || type.value === 'Pages')) return 'page'
-      // Pages often inherit one resources dictionary.
-      return this.remember(value, () => {
-        const keys = [...value.keys()].filter((key) => !['Parent', 'P', 'StructParent', 'StructParents'].includes(key))
-        const parts = keys.sort().map((key) => [key, this.digest(value.get(key), depth + 1)])
-        return sha256(`dict ${JSON.stringify(parts)}`)
-      })
+      const keys = [...value.keys()].filter((key) => isList(value) || !['Parent', 'P', 'StructParent', 'StructParents'].includes(key))
+      const parts = keys.sort().map((key) => [key, this.hash(value.get(key), depth + 1, link)])
+      return keep(sha256(`dict ${JSON.stringify(parts)}`))
     }
     if (Array.isArray(value)) {
-      return sha256(`array ${JSON.stringify(value.map((entry) => this.digest(entry, depth + 1)))}`)
+      return keep(sha256(`array ${JSON.stringify(value.map((entry) => this.hash(entry, depth + 1, link)))}`))
     }
     if (value instanceof Name) return `/${value.value}`
     if (value instanceof Text) return sha256(`text ${value.value}`)
@@ -484,42 +599,53 @@ class PdfDocument {
     const resolved = this.resolve(contents)
     // A page without content is blank. A page whose content is not in the file is unread.
     const streams = Array.isArray(resolved) ? resolved.map((s) => this.resolve(s)) : contents === null ? [] : [resolved]
-    let trouble = 0
+    this.trouble = 0
     const parts = streams.map((stream) => {
       if (!(stream instanceof Stream)) {
-        trouble |= stream === null ? MISSING : DAMAGED
+        this.trouble |= stream === null ? MISSING : DAMAGED
         return ''
       }
       const { data, filter } = this.decode(stream)
       if (data) return data.toString('latin1')
-      if (DAMAGE.has(filter)) trouble |= DAMAGED
+      if (STREAM_TROUBLE.has(filter)) this.trouble |= STREAM_TROUBLE.get(filter)
       else unsupported.add('streamFilter', location)
       return `${filter} ${stream.raw.toString('latin1')}`
     })
-
-    const box = this.resolve(inherited.CropBox) ?? this.resolve(inherited.MediaBox)
-    const corners = Array.isArray(box) ? box.map((value) => this.resolve(value)) : []
-    const measured = corners.length === 4 && corners.every(Number.isFinite)
-    const unit = Number.isFinite(this.resolve(dict.get('UserUnit'))) ? this.resolve(dict.get('UserUnit')) : 1
-    const width = measured ? Math.abs(corners[2] - corners[0]) * unit : null
-    const height = measured ? Math.abs(corners[3] - corners[1]) * unit : null
-    const rotation = this.resolve(inherited.Rotate) ?? 0
+    const layout = this.readLayout(dict, inherited)
     const resources = this.inspect(inherited.Resources ?? null)
     const annotations = this.inspect(dict.get('Annots') ?? null)
     const below = resources.trouble | annotations.trouble
-    trouble |= below & ~UNDECODED
     if (below & UNDECODED) unsupported.add('streamFilter', `${location} resources`)
-    if (trouble & DAMAGED) unsupported.add('damagedStream', location)
-    if (trouble & MISSING) unsupported.add('missingPart', location)
+    const unread = UNREAD.filter(([bit]) => (this.trouble | below) & bit)
+    for (const [, kind] of unread) unsupported.add(kind, location)
     const facts = [sha256(Buffer.from(parts.join('\n'), 'latin1')), resources.digest, annotations.digest]
     return {
       index,
-      content: trouble === 0 ? `sha256:${sha256(facts.join(' '))}` : null,
-      rotation: Number.isSafeInteger(rotation) && rotation % 90 === 0 ? ((rotation % 360) + 360) % 360 : 0,
-      width: width > 0 ? width : null,
-      height: height > 0 ? height : null,
+      content: unread.length === 0 ? `sha256:${sha256(facts.join(' '))}` : null,
+      ...layout,
       text: null,
       extractor: null,
+    }
+  }
+
+  // A page without a box or a rotation is allowed. One whose box or rotation can't be read is unread.
+  readLayout(dict, inherited) {
+    const outer = this.trouble
+    this.trouble = 0
+    const box = this.resolve(inherited.CropBox) ?? this.resolve(inherited.MediaBox)
+    const corners = Array.isArray(box) ? box.map((value) => this.resolve(value)) : []
+    const unit = this.resolve(dict.get('UserUnit')) ?? 1
+    const rotation = this.resolve(inherited.Rotate) ?? 0
+    const measured = corners.length === 4 && corners.every(Number.isFinite) && Number.isFinite(unit)
+    const width = measured ? Math.abs(corners[2] - corners[0]) * unit : null
+    const height = measured ? Math.abs(corners[3] - corners[1]) * unit : null
+    const turned = Number.isSafeInteger(rotation) && rotation % 90 === 0
+    if (this.trouble === 0 && (!turned || !(unit > 0) || (box !== null && !(width > 0 && height > 0)))) this.trouble = MALFORMED
+    this.trouble |= outer
+    return {
+      rotation: turned ? ((rotation % 360) + 360) % 360 : 0,
+      width: width > 0 ? width : null,
+      height: height > 0 ? height : null,
     }
   }
 
@@ -537,7 +663,7 @@ class PdfDocument {
     const nameOf = (value) => (value instanceof Name ? value.value : null)
     const visit = (value) => {
       if (value instanceof Stream) {
-        if (value.dict.has('FFilter') || value.dict.get('F') instanceof Text) unsupported.add('externalLink', 'document')
+        if (value.dict.has('FFilter') || isExternal(value.dict)) unsupported.add('externalLink', 'document')
         visit(value.dict)
       } else if (Array.isArray(value)) {
         value.forEach(visit)

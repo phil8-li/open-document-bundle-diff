@@ -34,7 +34,8 @@ const state = {
   afterIndex: 1,
   endpointOk: false,
   files: { before: null, after: null },
-  loading: null,
+  // Sides whose file is still being read.
+  loading: new Set(),
   view: 'grouped',
   hidden: new Set(),
   selected: null,
@@ -79,8 +80,10 @@ function notice(kind, title, body, ...actions) {
     h('div', {}, h('h2', {}, title), body && h('p', {}, body), actions.length > 0 && h('div', { class: 'actions' }, actions)))
 }
 
+// Screen readers skip an update with the same words, so a repeat gets a space nobody hears.
 function announce(message) {
-  document.getElementById('live').textContent = message
+  const live = document.getElementById('live')
+  live.textContent = live.textContent === message ? `${message}\u00a0` : message
 }
 
 // Screen readers don't notice a redraw, so say what the new result is.
@@ -166,7 +169,10 @@ const latestFile = { before: null, after: null }
 async function openFile(side, file) {
   if (!file) return
   latestFile[side] = file
-  update({ loading: side, selected: null, showDetail: false })
+  // The list that was open here must not be compared while its replacement is read.
+  state.files[side] = null
+  state.loading.add(side)
+  update({ selected: null, showDetail: false })
   announce(`Reading ${file.name}`)
   let entry
   try {
@@ -191,7 +197,8 @@ async function openFile(side, file) {
   state.files[side] = entry
   // Clear the input, or choosing the same file again after fixing it would do nothing.
   if (entry.error) fileInputs[side].value = ''
-  update({ loading: null, endpointOk: false })
+  state.loading.delete(side)
+  update({ endpointOk: false })
   announce(entry.error ? `Couldn’t open ${file.name}` : `Opened ${file.name}`)
 }
 
@@ -214,7 +221,7 @@ function changesView() {
   const controls = h('div', { class: 'toolbar' }, sourcePicker(),
     state.source === 'sample' ? [versionPicker('before'), versionPicker('after')] : [filePicker('before'), filePicker('after')])
 
-  if (state.loading) {
+  if (state.source === 'files' && state.loading.size > 0) {
     return [controls, h('div', { 'aria-busy': 'true' }, notice('loading', 'Reading the list…', 'Your file stays on this device.'))]
   }
   const failed = state.source === 'files' && ['before', 'after'].find((side) => state.files[side]?.error)
@@ -526,14 +533,15 @@ function matchesView() {
   const matched = compare(before, { ...after, items: after.items.map((item) => ({ ...item, id: alias.get(item.id) ?? item.id })) })
   const counts = groupTransitions(matched).reduce((map, t) => ({ ...map, [t.status]: (map[t.status] ?? 0) + 1 }), {})
 
-  const decide = (id, decision) => {
+  const decide = ({ candidateId: id, before, after }, decision) => {
     if (decision) state.decisions.set(id, decision)
     else {
       state.decisions.delete(id)
       state.checkedCopies.delete(id)
     }
     update(null, `match-${id}`)
-    announce(decision === 'accept' ? 'Marked as the same file' : decision ? 'Marked as different files' : 'Decision cleared')
+    const did = decision === 'accept' ? 'Marked as the same file' : decision ? 'Marked as different files' : 'Decision cleared'
+    announce(`${did}: ${before.label} and ${after.label}`)
   }
   const card = (c) => {
     const decision = state.decisions.get(c.candidateId)
@@ -545,7 +553,7 @@ function matchesView() {
       h('ul', { class: 'evidence' }, evidence(c).map(([good, words]) => h('li', {}, icon(good ? 'check' : 'circle-alert'), words))),
       decision
         ? h('div', { class: 'actions' }, h('strong', { class: 'decision' }, icon(decision === 'accept' ? 'circle-check' : 'x'), decision === 'accept' ? 'Same file' : 'Different files'),
-          button('Undo', () => decide(c.candidateId, null), { 'aria-label': `Undo: ${names}` }))
+          button('Undo', () => decide(c, null), { 'aria-label': `Undo: ${names}` }))
         : blocked
           ? h('p', { class: 'quiet' }, 'One of these files is already matched.')
           : [c.ambiguous && h('label', { class: 'filter' }, h('input', {
@@ -557,8 +565,8 @@ function matchesView() {
             },
           }), h('span', {}, 'I checked the copies and this is the right one')),
           h('div', { class: 'actions' },
-            button('Same file', () => decide(c.candidateId, 'accept'), { disabled: needsCheck, 'aria-label': `Same file: ${names}` }),
-            button('Different files', () => decide(c.candidateId, 'reject'), { 'aria-label': `Different files: ${names}` }))])
+            button('Same file', () => decide(c, 'accept'), { disabled: needsCheck, 'aria-label': `Same file: ${names}` }),
+            button('Different files', () => decide(c, 'reject'), { 'aria-label': `Different files: ${names}` }))])
   }
 
   const title = open > 0 ? `${plural(open, 'possible match', 'possible matches')} to review` : 'Every match is reviewed'

@@ -46,7 +46,7 @@ function parseSide(set) {
 
   const months = monthNumbers(language)
   const lines = parsed.map((page) => (page.text ?? '').normalize('NFKC').split('\n').map((line) => line.trim()).filter(Boolean))
-  dropPageNumbers(lines)
+  dropPageNumbers(lines, parsed.map((page) => page.index))
   return {
     document, version, complete, language,
     pages: parsed.map((page, i) => {
@@ -74,13 +74,13 @@ function monthNumbers(language) {
 }
 
 /** Remove a first or last line that only counts pages, because the count shifts when a page is added. */
-function dropPageNumbers(pages) {
+function dropPageNumbers(pages, numbers) {
   for (const at of [0, -1]) {
     const groups = new Map()
     pages.forEach((lines, index) => {
       const line = lines.at(at)
       for (const [digits] of line?.matchAll(/\d+/g) ?? []) {
-        const key = JSON.stringify([line.replace(/\d+/g, '#'), Number(digits) - index])
+        const key = JSON.stringify([line.replace(/\d+/g, '#'), Number(digits) - numbers[index]])
         groups.set(key, new Set(groups.get(key)).add(index))
       }
     })
@@ -165,7 +165,8 @@ function rank(scores) {
   return { best, close: best ? order.filter((entry) => entry.score > best.score - MIN_LEAD).map((entry) => entry.at) : [] }
 }
 
-function pairPages(a, b, weight) {
+function pairPages(left, right, weight) {
+  const [a, b] = [left.pages, right.pages]
   const sizes = [a, b].map((pages) => pages.map((page) => sum(page.facts, weight)))
   const shared = a.map((page) => b.map((other) => overlap(page.facts, other.facts, weight)))
   const enough = (found) => found.shared.size >= MIN_SHARED
@@ -200,16 +201,22 @@ function pairPages(a, b, weight) {
     }
   }
   // The parts of one page follow each other. Anything else is two pages that quote the same numbers.
-  const near = (x, y) => (x.i === y.i && Math.abs(x.j - y.j) === 1) || (x.j === y.j && Math.abs(x.i - y.i) === 1)
+  const near = (x, y) => (x.i === y.i && Math.abs(b[x.j].index - b[y.j].index) === 1) || (x.j === y.j && Math.abs(a[x.i].index - a[y.i].index) === 1)
   const linked = [...pairs, ...tied]
   for (const pair of tied) if (linked.some((other) => near(pair, other))) pairs.push(pair)
   for (const pair of pairs) if (pairs.some((other) => near(pair, other))) pair.relation = 'split'
 
   // A page with too few numbers can still be placed by its neighbors, when they fit one page only.
   // Copies in one ambiguous group count as neighbors that fit, because any of them would do.
+  // The page next to `at`: its position, 'edge' at either end, or null where a page is not in the list.
+  const beside = ({ pages, complete }, at, step) => {
+    const index = pages[at].index + step
+    if (index === -1 || (complete && index === pages.length)) return 'edge'
+    return pages[at + step]?.index === index ? at + step : null
+  }
   const together = (i, j) => {
-    if (i === -1 || j === -1) return i === j
-    if (i === a.length || j === b.length) return i === a.length && j === b.length
+    if (i === null || j === null) return false
+    if (i === 'edge' || j === 'edge') return i === j
     return pairs.some((pair) => pair.i === i && pair.j === j) || ambiguous.some((group) => group.left.includes(i) && group.right.includes(j))
   }
   const open = (page, at, key, used) => page.readable && !uncertain[key].has(at) && !used.has(at)
@@ -219,7 +226,7 @@ function pairPages(a, b, weight) {
   for (const [i, page] of a.entries()) {
     if (!open(page, i, 'left', usedLeft)) continue
     for (const [j, other] of b.entries()) {
-      if (!open(other, j, 'right', usedRight) || !together(i - 1, j - 1) || !together(i + 1, j + 1)) continue
+      if (!open(other, j, 'right', usedRight) || !together(beside(left, i, -1), beside(right, j, -1)) || !together(beside(left, i, 1), beside(right, j, 1))) continue
       if (sameShape(page, other) && (alike[i][j] >= 0.5 || sameFacts(page, other))) placed.push({ i, j, relation: 'single', between: true })
     }
   }
@@ -234,7 +241,7 @@ const sameFacts = (a, b) => a.facts.size === b.facts.size && [...a.facts].every(
 /** The pairing alone, as evaluate.mjs scores it. */
 export function pair(left, right) {
   const [l, r] = [parseSide(left), parseSide(right)]
-  return { l, r, ...pairPages(l.pages, r.pages, weigher(l, r)) }
+  return { l, r, ...pairPages(l, r, weigher(l, r)) }
 }
 
 // --- suggestions and decisions ----------------------------------------------
@@ -290,6 +297,9 @@ export function adjudicatePageAlignment(proposal, decisions) {
   if (!isRecordObject(proposal) || !Array.isArray(proposal.candidates) || !Array.isArray(proposal.ambiguous) || !Array.isArray(decisions)) {
     throw new Error('invalid adjudication')
   }
+  const isUnmatched = (list) => Array.isArray(list) && list.every((page) => isRecordObject(page) && Number.isSafeInteger(page.index))
+  if (!isRecordObject(proposal.unmatched) || !isUnmatched(proposal.unmatched.left) || !isUnmatched(proposal.unmatched.right)) throw new Error('invalid adjudication')
+  if (!proposal.ambiguous.every((group) => isRecordObject(group) && Array.isArray(group.options))) throw new Error('invalid adjudication')
   const known = new Map()
   for (const candidate of [...proposal.candidates, ...proposal.ambiguous.flatMap((group) => group.options)]) {
     if (!isRecordObject(candidate) || candidate.candidateId !== idOf(proposal, candidate)) throw new Error('invalid adjudication')
