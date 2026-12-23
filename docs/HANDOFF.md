@@ -1,6 +1,6 @@
 # Handoff
 
-Version 0.4.0 implements BD-01 to BD-15. The 0.3.0 push workflow (`a994670`) passed on GitHub Actions `ubuntu-latest` on 2026-12-23. All 138 tests pass on Node.js 22.12.0, 22.23.5 and 24.22.3 on a clean clone. Nothing has been published.
+Version 0.4.0 implements BD-01 to BD-15. The 0.3.0 push workflow (`a994670`) passed on GitHub Actions `ubuntu-latest` on 2026-12-23. All 143 tests pass on Node.js 22.12.0, 22.23.5 and 24.22.3 on a clean clone. Nothing has been published.
 
 Read [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and [testing](TESTING.md) first.
 
@@ -22,7 +22,7 @@ These run in a checkout. The [tests](https://github.com/phil8-li/open-document-b
 - `compare` and `comparePartitions` must stay exactly compatible. `index.test.js` and `test/partitions.test.js` fix their results.
 - In-memory and external comparison share one per-item function in `src/flat.js` and one in `src/partitions.js`. Change behavior there, not in the callers.
 - `contentChanged: null` means "not comparable". Downstream graphs rely on it differing from `false`.
-- In `src/adapters/`, look up a PDF object with `resolve` and an Office part with `find`. `resolve` records a missing object as trouble, so a page that needs it becomes unread.
+- In `src/adapters/`, look up a PDF object with `resolve` and an Office part with `find`. `resolve` records a missing object as trouble, so a page that needs it becomes unread. Don't give up on a value without a word: set `damaged` or `trouble`, or call `doubt` for a stream that may be cut short.
 - An adapter manifest is `complete` exactly when no `unsupportedContent` entry has `coverage: 'none'`. Add an entry for anything a reader can't read, and never set `complete` by hand.
 - `fixtures/` holds files from other tools and the page alignment experiment. It isn't packed. Its hashes are checked by tests, so don't edit those files.
 - `scripts/browser-check.mjs` checks the explorer. Run it after changing `demo/`; see [testing](TESTING.md).

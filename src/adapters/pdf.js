@@ -31,6 +31,8 @@ class Stream {
   constructor(dict, raw) {
     this.dict = dict
     this.raw = raw
+    // Set when the data may go on after the place where it was cut.
+    this.doubtful = false
   }
 }
 class Text {
@@ -45,6 +47,8 @@ const UNREAD = [[DAMAGED, 'damagedStream'], [MISSING, 'missingPart'], [EXTERNAL,
 const STREAM_TROUBLE = new Map([
   ['damaged', DAMAGED], ['invalid', DAMAGED], ['predictor', DAMAGED], ['missing', MISSING], ['external', EXTERNAL],
 ])
+// The end of a stream, after an optional line break.
+const STREAM_END = /[\s\0]{0,4}endstream/y
 // Rounds spent on telling apart the objects of one loop, before their numbers are used instead.
 const MAX_LOOP_ROUNDS = 32
 
@@ -54,6 +58,7 @@ const isExternal = (dict) => (dict.get('F') ?? null) !== null
 // An annotation points back to its page as `P` and to its group as `Parent`. In a list of fonts or pictures,
 // where the keys are free names, those are a font or a picture like any other.
 const isList = (dict) => !['Type', 'Subtype', 'FT', 'S'].some((key) => dict.get(key) instanceof Name) && !(dict.get('T') instanceof Text)
+const asList = (value) => (Array.isArray(value) ? value : value === null ? [] : [value])
 const isSpace = (code) => code === 32 || (code >= 9 && code <= 13) || code === 0
 const isDelimiter = (char) => '()<>[]{}/%'.includes(char)
 
@@ -186,6 +191,14 @@ class Parser {
   }
 }
 
+/** Where a stream of this length ends, or null if the length is not a length or does not lead to `endstream`. */
+function streamEnd(source, start, length) {
+  // A negative length would send the reader back to objects it has read.
+  if (!Number.isSafeInteger(length) || length < 0 || start + length > source.length) return null
+  STREAM_END.lastIndex = start + length
+  return STREAM_END.test(source) ? STREAM_END.lastIndex : null
+}
+
 function undoPredictor(data, param) {
   const number = (key, fallback) => (Number.isSafeInteger(param(key)) ? param(key) : fallback)
   const predictor = number('Predictor', 1)
@@ -232,6 +245,10 @@ class PdfDocument {
     // Which revision of the file defined each object last.
     this.definedIn = new Map()
     this.revision = 0
+    // Where each stream was cut, until its length is checked.
+    this.cuts = []
+    // The whole numbers that each object number stood for, because they may be such lengths.
+    this.lengths = new Map()
     // Trouble met since the last reset. `resolve`, `hash` and `link` add to it.
     this.trouble = 0
     this.nodes = new Map()
@@ -258,6 +275,7 @@ class PdfDocument {
     if (this.definedIn.get(number) === this.revision) this.damaged = true
     this.definedIn.set(number, this.revision)
     this.definitions.push(value)
+    if (Number.isSafeInteger(value)) this.lengths.set(number, (this.lengths.get(number) ?? new Set()).add(value))
     this.objects.set(number, value)
   }
 
@@ -278,6 +296,9 @@ class PdfDocument {
       const marker = this.damaged ? loose : strict
       marker.lastIndex = at
       const match = marker.exec(source)
+      // A stream whose length points at the word `endstream` inside its data ends there. The real end is then left
+      // over, without a beginning.
+      if (match?.[0][0] !== '%' && /(?:end)?stream/.exec(source.slice(checked, match?.index).replace(/%[^\r\n]*/g, ' '))?.[0] === 'endstream') this.doubt(this.cuts.at(-1)?.stream)
       if (!match) break
       at = marker.lastIndex
       if (match[0][0] === '%') {
@@ -298,7 +319,7 @@ class PdfDocument {
       try {
         value = parser.value()
         if (match[2] === 'trailer' && !(value instanceof Map)) throw invalid()
-        if (match[1] !== undefined && value instanceof Map) value = this.readStream(parser, value, integers)
+        if (match[1] !== undefined && value instanceof Map) value = this.readStream(parser, value, integers, Number(match[1]))
       } catch (error) {
         if (error.message !== 'invalid pdf structure') throw error
         this.damaged = true
@@ -327,13 +348,40 @@ class PdfDocument {
         if (type instanceof Name && type.value === 'ObjStm') this.readObjectStream(value)
       }
     }
+    this.checkLengths(source)
+  }
+
+  doubt(stream) {
+    this.damaged = true
+    if (stream) stream.doubtful = true
+  }
+
+  /**
+   * A stream without a length that fits was cut at the first `endstream`, which may be part of its data. A
+   * length can be stored after the stream or in an object stream, so this waits until every object is read.
+   */
+  checkLengths(source) {
+    for (const { number, stream, start, close } of this.cuts) {
+      const declared = stream.dict.get('Length')
+      let lengths = new Set([declared])
+      if (declared instanceof Ref) {
+        // A stream that was replaced had its length from its own revision, not from the last one.
+        lengths = this.objects.get(number) === stream ? new Set([this.objects.get(declared.number)]) : this.lengths.get(declared.number)
+      }
+      // Up to four spaces or line breaks may follow the data.
+      const longest = close - 'endstream'.length - start
+      const length = [0, 1, 2, 3, 4].map((spaces) => longest - spaces).find((fit) => lengths?.has(fit) && streamEnd(source, start, fit) === close)
+      if (length === undefined) this.doubt(stream)
+      else stream.raw = this.bytes.subarray(start, start + length)
+    }
+    this.cuts = []
   }
 
   mergeTrailer(dict) {
     for (const key of ['Root', 'Encrypt']) if (dict.has(key)) this.trailer.set(key, dict.get(key))
   }
 
-  readStream(parser, dict, integers) {
+  readStream(parser, dict, integers, number) {
     const { source } = parser
     const afterDict = parser.at
     parser.skipSpace()
@@ -344,47 +392,49 @@ class PdfDocument {
       return dict
     }
     const start = opening.lastIndex
-    let length = dict.get('Length')
-    if (length instanceof Ref) length = integers.get(length.number)
-    // A negative length would send the reader back to objects it has read.
-    let end = Number.isSafeInteger(length) && length >= 0 ? start + length : NaN
-    const closing = /[\s\0]{0,4}endstream/y
-    closing.lastIndex = Number.isSafeInteger(end) ? end : source.length
-    if (!Number.isSafeInteger(end) || end > source.length || !closing.test(source)) {
+    const declared = dict.get('Length')
+    const length = declared instanceof Ref ? integers.get(declared.number) : declared
+    let end = start + length
+    let close = streamEnd(source, start, length)
+    if (close === null) {
       end = source.indexOf('endstream', start)
       if (end === -1) {
         parser.at = source.length
         throw invalid()
       }
-      closing.lastIndex = end
-      closing.test(source)
+      close = end + 'endstream'.length
       if (source[end - 1] === '\n') end -= 1
       if (source[end - 1] === '\r') end -= 1
       end = Math.max(start, end)
     }
-    parser.at = closing.lastIndex
-    return new Stream(dict, this.bytes.subarray(start, end))
+    parser.at = close
+    const stream = new Stream(dict, this.bytes.subarray(start, end))
+    this.cuts.push({ number, stream, start, close })
+    return stream
   }
 
   readObjectStream(stream) {
     const { data } = this.decode(stream)
     const count = this.resolve(stream.dict.get('N'))
     const first = this.resolve(stream.dict.get('First'))
-    if (!data || !Number.isSafeInteger(count) || !Number.isSafeInteger(first)) {
+    if (!data || !Number.isSafeInteger(count) || !Number.isSafeInteger(first) || first < 0 || first > data.length) {
       this.damaged = true
       return
     }
     this.parseAllowance += MAX_REREAD * data.length
     const source = data.toString('latin1')
-    const header = source.slice(0, Math.max(0, first)).split(/[\s\0]+/).filter(Boolean).map(Number)
-    // A count that is too small would leave objects out.
-    if (header.length !== count * 2) {
+    const header = source.slice(0, first).split(/[\s\0]+/).filter(Boolean)
+    // A count that is too small would leave objects out. A sign or a letter is not part of a position.
+    if (header.length !== count * 2 || !header.every((digits) => /^\d{1,10}$/.test(digits))) {
       this.damaged = true
       return
     }
     for (let i = 0; i < count; i += 1) {
-      const [number, offset] = [header[2 * i], header[2 * i + 1]]
-      if (!Number.isSafeInteger(number) || !Number.isSafeInteger(offset)) throw invalid()
+      const [number, offset] = [Number(header[2 * i]), Number(header[2 * i + 1])]
+      if (number === 0 || first + offset >= source.length) {
+        this.damaged = true
+        continue
+      }
       const parser = new Parser(source, first + offset)
       try {
         this.define(number, parser.value())
@@ -413,13 +463,15 @@ class PdfDocument {
     const result = this.applyFilters(stream)
     const missing = this.trouble & MISSING
     this.trouble = outer
-    return missing ? { data: null, filter: 'missing' } : result
+    if (missing) return { data: null, filter: 'missing' }
+    // Inflated data ends with a checksum, so it is whole wherever the stream was cut. Other data may lack its end.
+    if (stream.doubtful && (!result.data || result.data === stream.raw)) return { data: null, filter: 'damaged' }
+    return result
   }
 
   applyFilters(stream) {
-    const list = (value) => (Array.isArray(value) ? value : value === null ? [] : [value])
-    const filters = list(this.resolve(stream.dict.get('Filter')))
-    const params = list(this.resolve(stream.dict.get('DecodeParms')))
+    const filters = asList(this.resolve(stream.dict.get('Filter')))
+    const params = asList(this.resolve(stream.dict.get('DecodeParms')))
     let data = stream.raw
     for (const [i, rawFilter] of filters.entries()) {
       const filter = this.resolve(rawFilter)
@@ -609,7 +661,7 @@ class PdfDocument {
       if (data) return data.toString('latin1')
       if (STREAM_TROUBLE.has(filter)) this.trouble |= STREAM_TROUBLE.get(filter)
       else unsupported.add('streamFilter', location)
-      return `${filter} ${stream.raw.toString('latin1')}`
+      return this.encoded(stream, filter)
     })
     const layout = this.readLayout(dict, inherited)
     const resources = this.inspect(inherited.Resources ?? null)
@@ -628,6 +680,19 @@ class PdfDocument {
     }
   }
 
+  // The bytes of page content that is not decoded, with everything that says how to decode them.
+  encoded(stream, filter) {
+    const [filters, params] = ['Filter', 'DecodeParms'].map((key) => asList(this.resolve(stream.dict.get(key))))
+    const { digest, trouble } = this.inspect([filters, params])
+    const names = filters.map((entry) => this.resolve(entry)).map((entry) => (entry instanceof Name ? entry.value : null))
+    const plain = params.every((entry) => this.resolve(entry) === null)
+    this.trouble |= trouble
+    // Keys once named only the first filter. The two usual forms keep that key, so that stored manifests still fit:
+    // one filter, and ASCII85 around Flate. ASCII85 alone is rare, and gets the longer key like all others.
+    if (plain && (names.length === 1 ? names[0] !== 'ASCII85Decode' : names.join(' ') === 'ASCII85Decode FlateDecode')) return `${filter} ${stream.raw.toString('latin1')}`
+    return ` ${digest} ${sha256(stream.raw)}`
+  }
+
   // A page without a box or a rotation is allowed. One whose box or rotation can't be read is unread.
   readLayout(dict, inherited) {
     const outer = this.trouble
@@ -636,16 +701,17 @@ class PdfDocument {
     const corners = Array.isArray(box) ? box.map((value) => this.resolve(value)) : []
     const unit = this.resolve(dict.get('UserUnit')) ?? 1
     const rotation = this.resolve(inherited.Rotate) ?? 0
-    const measured = corners.length === 4 && corners.every(Number.isFinite) && Number.isFinite(unit)
-    const width = measured ? Math.abs(corners[2] - corners[0]) * unit : null
-    const height = measured ? Math.abs(corners[3] - corners[1]) * unit : null
+    // Numbers that can be read can still give a size that is too large for a number.
+    const isSize = (value) => Number.isFinite(value) && value > 0
+    const measured = corners.length === 4 && corners.every(Number.isFinite) && isSize(unit)
+    const [width, height] = [0, 1].map((side) => (measured ? Math.abs(corners[side + 2] - corners[side]) * unit : null))
     const turned = Number.isSafeInteger(rotation) && rotation % 90 === 0
-    if (this.trouble === 0 && (!turned || !(unit > 0) || (box !== null && !(width > 0 && height > 0)))) this.trouble = MALFORMED
+    if (this.trouble === 0 && (!turned || !isSize(unit) || (box !== null && !(isSize(width) && isSize(height))))) this.trouble = MALFORMED
     this.trouble |= outer
     return {
       rotation: turned ? ((rotation % 360) + 360) % 360 : 0,
-      width: width > 0 ? width : null,
-      height: height > 0 ? height : null,
+      width: isSize(width) ? width : null,
+      height: isSize(height) ? height : null,
     }
   }
 

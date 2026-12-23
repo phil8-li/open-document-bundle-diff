@@ -21,7 +21,11 @@ No function was added or removed. Manifests from the adapters gain two fields, a
 - **Missed change:** a font or picture named `P` or `Parent` was left out of the page's key (BD-15).
 - **False removal:** a second definition of an object inside an object stream, or an object stream whose count is wrong, went unnoticed. The structure is now `damaged` (BD-15).
 - A PDF page with a missing or malformed size, rotation, filter or filter setting was reported as rotated, resized or edited. It is now unread (BD-15).
-- A negative stream length made the PDF reader go back over the file, about 5 seconds for 308 bytes. It is now ignored (BD-15).
+- **Missed change:** PDF content with a missing or wrong length was cut at the first `endstream`, which can be part of its text. An edit after it went unseen. The structure is now `damaged`, and a page that needs such content is unread unless its data has a checksum. Lengths stored after a comment, with a sign or in an object stream are now found (BD-15).
+- **Missed change:** for page content with a filter that is not decoded, the key held only the name of the first such filter. It now covers all filters and their settings, and a missing one makes the page unread (BD-15).
+- An object stream whose numbers point outside its objects is now `damaged`. A position before the objects was read from the stream's own header (BD-15).
+- A PDF page size too large for a number was given as `Infinity`, and `comparePdfPages` refused the page list. The page is now unread (BD-15).
+- A negative stream length made the PDF reader go back over the file, about 5 seconds for 308 bytes. It now counts as damage (BD-15).
 - Word and Excel part names match in any case and when percent-encoded. Links, headers and tracked changes in such parts were left out, and such workbooks were refused (BD-15).
 - A PDF page whose content object is missing was read as a blank page, and a page with a damaged font or picture was read as an edited page. Both are now unread (BD-15).
 - Pictures and other resources with an undecoded filter are reported as `streamFilter` at `page N resources` (BD-15).

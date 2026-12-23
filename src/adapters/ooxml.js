@@ -30,7 +30,7 @@ const UNSUPPORTED_BY_NAME = [
   [/(?:^|\/)externalLinks\/[^/]+\.xml$/i, 'externalLink'],
 ]
 // Pictures, sound and video that no relationship names.
-const MEDIA_PART = /(?:^|\/)media\/[^/]+$/i
+const MEDIA_PART = /(?:^|\/)media\/./i
 const RELATIONSHIP_PART = /(^|\/)_rels\/([^/]*)\.rels$/i
 
 const attributeOf = (attributes, wanted) => {

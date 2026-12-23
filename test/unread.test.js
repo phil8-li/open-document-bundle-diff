@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { deflateSync } from 'node:zlib'
 import { compare, comparePdfPages } from '../index.js'
 import { extractDocx, extractPdf, extractXlsx } from '../src/adapters.js'
@@ -8,6 +9,7 @@ import { countHashedBytes, countRegexExecs } from './perf-harness.js'
 
 // Files where something was not read, or was read wrongly, and the manifest once said nothing about it.
 // Each case is the smallest form of a finding from the independent review of BD-15.
+const sha = (text) => createHash('sha256').update(text, 'latin1').digest('hex')
 const v = (n) => ({ scope: 's', bundle: 'file', version: `${n}` })
 const read = (body, n = 1) => extractPdf(Buffer.from(body, 'latin1'), v(n))
 const kinds = (manifest) => manifest.unsupportedContent.map((u) => [u.kind, u.location])
@@ -196,6 +198,123 @@ test('BD-15 regression: a page box, rotation or stream setting that is missing o
   }
 })
 
+test('BD-15 regression: a filter that is not decoded still counts, with every other filter and setting of the page content', () => {
+  const page = (dict, n = 1, ...objects) => read(pdf(['/Contents 9 0 R'], obj(9, stream(dict, '87cURD]i,"Ebo7')), ...objects), n)
+  for (const [one, two] of [
+    ['/Filter /LZWDecode /DecodeParms << /EarlyChange 0 >>', '/Filter /LZWDecode /DecodeParms << /EarlyChange 1 >>'],
+    ['/Filter /LZWDecode', '/Filter /LZWDecode /DecodeParms << /EarlyChange 0 >>'],
+    ['/Filter [/ASCII85Decode /FlateDecode]', '/Filter [/ASCII85Decode /ASCIIHexDecode]'],
+    ['/Filter [/ASCII85Decode /FlateDecode]', '/Filter [/ASCII85Decode]'],
+    ['/Filter [/ASCII85Decode /FlateDecode] /DecodeParms [null << /Predictor 12 >>]', '/Filter [/ASCII85Decode /FlateDecode] /DecodeParms [null << /Predictor 15 >>]'],
+  ]) {
+    const [before, after] = [page(one), page(two, 2)]
+    assert.deepEqual([before.complete, after.complete, changes(before, after)], [true, true, [['replaced', 0, 0]]], two)
+    assert.ok(compare(before, after).changes.some((change) => change.id === 'pdf:pages'), two)
+    assert.deepEqual(kinds(after), [['streamFilter', 'page 1'], ['textNotExtracted', 'document']])
+  }
+  // The usual forms keep the key they had in 0.3.0. All other forms differ from them and from each other.
+  const known = (data) => `sha256:${sha([sha(data), 'null', 'null'].join(' '))}`
+  assert.deepEqual(['/Filter /LZWDecode', '/Filter [/ASCII85Decode /FlateDecode] /DecodeParms [null null]'].map((dict) => keys(page(dict))[0]), ['LZWDecode', 'ASCII85Decode'].map((name) => known(`${name} 87cURD]i,"Ebo7`)))
+  const forms = ['/LZWDecode', '/ASCII85Decode', '[/ASCII85Decode /FlateDecode]', '[/ASCII85Decode /LZWDecode]', '[/FlateDecode /ASCII85Decode]', '[/ASCII85Decode /FlateDecode /FlateDecode]', '[/LZWDecode /FlateDecode]', '[/LZWDecode null]', '[/ASCII85Decode (FlateDecode)]']
+  const data = deflateSync(Buffer.from('BT ET')).toString('latin1')
+  assert.equal(new Set(forms.map((form) => keys(read(pdf(['/Contents 9 0 R'], obj(9, stream(`/Filter ${form}`, data)))))[0])).size, forms.length)
+  // The same settings stored as another object are the same page, and an edit to that object is an edit.
+  const stored = (value) => page('/Filter 20 0 R /DecodeParms 21 0 R', 2, obj(20, '/LZWDecode'), obj(21, `<< /EarlyChange ${value} >>`))
+  assert.deepEqual(keys(stored(0)), keys(page('/Filter /LZWDecode /DecodeParms << /EarlyChange 0 >>')))
+  assert.notDeepEqual(keys(stored(0)), keys(stored(1)))
+  for (const dict of ['/Filter [/ASCII85Decode 99 0 R]', '/Filter /LZWDecode /DecodeParms 99 0 R', '/Filter [/ASCII85Decode /FlateDecode] /DecodeParms [null 99 0 R]', '/Filter [/ASCII85Decode /FlateDecode] /DecodeParms [null << /Predictor 99 0 R >>]']) {
+    const manifest = page(dict)
+    assert.deepEqual([manifest.complete, keys(manifest), unread(manifest)], [false, [null], [['missingPart', 'page 1']]], dict)
+  }
+})
+
+// Stops where a reader stops that only looks for the word.
+const CUT = 'BT (endstream endobj) Tj\n'
+const TERMS = (price) => `${CUT}(Clause: pay $${price}) Tj ET`
+/** A page whose content says how long it is in `length`, with the objects that hold the length. */
+const terms = (price, length, objects = '', n = 1) => read(pdf(['/Contents 9 0 R'], `9 0 obj << ${length} >>\nstream\n${TERMS(price)}\nendstream\nendobj\n`, objects), n)
+
+test('BD-15 regression: page content is never cut short without a word when its length is missing, wrong or stored elsewhere', () => {
+  const size = TERMS(100).length
+  const wrong = [
+    ['no length', '', ''], ['too long', `/Length ${size + 9}`, ''], ['too short', '/Length 5', ''], ['negative', '/Length -5', ''], ['a name', '/Length /Long', ''],
+    ['a fraction', `/Length ${size}.5`, ''], ['beyond the file', '/Length 99999999', ''], ['a missing object', '/Length 20 0 R', ''], ['an object with text', '/Length 20 0 R', obj(20, `(${size})`)],
+    ['an object that names itself', '/Length 20 0 R', obj(20, '20 0 R')],
+    // The number says that the content ends at the first `endstream`. Then the second one belongs to nothing.
+    ['the first of two ends', `/Length ${CUT.indexOf('endstream')}`, ''],
+  ]
+  const elsewhere = [
+    ['after a comment', '/Length 20 0 R', `20 0 obj % length\n${size}\nendobj\n`], ['with a sign', '/Length 20 0 R', obj(20, `+${size}`)],
+    ['in an object stream', '/Length 20 0 R', obj(21, flate(`20 0 ${size}`, '/Type /ObjStm /N 1 /First 5'))],
+    ['replaced by a later revision', '/Length 20 0 R', `${obj(20, `${size}`)}${TRAILER}${obj(20, '1')}`],
+  ]
+  for (const [name, length, objects] of [...wrong, ...elsewhere]) {
+    const [before, after] = [terms(100, length, objects), terms(999, length, objects, 2)]
+    for (const manifest of [before, after]) assert.deepEqual([manifest.complete, keys(manifest), unread(manifest)], [false, [null], [['damagedStream', 'page 1'], ['damagedStructure', 'document']]], name)
+    assert.deepEqual(comparePdfPages(before.pageSet, after.pageSet).unreadablePages, { before: [0], after: [0] }, name)
+    assert.ok(!compare(before, after).changes.some((change) => change.kind === 'removed'), name)
+  }
+  // The same for a picture that the page uses, and for a filter that is not decoded.
+  const picture = (dict) => read(pdf(['/Resources << /XObject << /X 9 0 R >> >>'], `9 0 obj << /Length 5 ${dict} >>\nstream\n${TERMS(100)}\nendstream\nendobj\n`))
+  for (const dict of ['', '/Filter /DCTDecode']) assert.deepEqual([keys(picture(dict)), unread(picture(dict))[0]], [[null], ['damagedStream', 'page 1']], dict)
+  // Inflated data has a checksum. The page can still be compared, but the file is reported.
+  const packed = (length) => read(pdf(['/Contents 9 0 R'], obj(9, flate('BT ET').replace(/\/Length \d+/, length))))
+  assert.deepEqual([keys(packed('/Length 5')), unread(packed('/Length 5'))], [keys(packed('/Length 13')), [['damagedStructure', 'document']]])
+  assert.equal(packed('/Length 13').complete, true)
+  for (const [length, objects] of [[`/Length ${size}`, ''], ['/Length 20 0 R', obj(20, `${size}`)]]) {
+    const [before, after] = [terms(100, length, objects), terms(999, length, objects, 2)]
+    assert.deepEqual([before.complete, after.complete, changes(before, after)], [true, true, [['replaced', 0, 0]]], length)
+  }
+})
+
+test('BD-15 regression: a length stored in an unusual place does not make a good file look damaged', () => {
+  const content = (text, length, objects) => read(pdf(['/Contents 9 0 R'], `9 0 obj << /Length ${length} >>\nstream\n${text}endstream\nendobj\n`, objects))
+  // The last line break is part of the content here, and the length says so.
+  const direct = content('BT ET\n', 6, '')
+  assert.equal(direct.complete, true)
+  for (const objects of [obj(20, '6'), '20 0 obj % length\n6\nendobj\n', obj(20, '+6'), obj(21, flate('20 0 6', '/Type /ObjStm /N 1 /First 5'))]) {
+    const manifest = content('BT ET\n', '20 0 R', objects)
+    assert.deepEqual([manifest.complete, keys(manifest)], [true, keys(direct)], objects)
+  }
+  // A program saves the content and its length again under the same numbers. Both revisions are sound.
+  const save = (text) => `9 0 obj << /Length 20 0 R >>\nstream\n${text}\nendstream\nendobj\n${obj(20, `${text.length}`)}`
+  const updated = read(pdf(['/Contents 9 0 R'], save('BT (Old) Tj ET')) + save('BT (Much newer) Tj ET') + TRAILER)
+  assert.deepEqual([updated.complete, keys(updated)], [true, keys(read(pdf(['/Contents 9 0 R'], save('BT (Much newer) Tj ET'))))])
+  // Many revisions do not make this slow: each stream is tried with a few lengths, not with all of them.
+  const often = Array.from({ length: 1000 }, (_, i) => `${save('x'.repeat(i))}${TRAILER}`).join('')
+  const { result, execCalls } = countRegexExecs(() => read(pdf(['/Contents 9 0 R'], often)))
+  assert.deepEqual([result.complete, keys(result)], [true, keys(read(pdf(['/Contents 9 0 R'], save('x'.repeat(999)))))])
+  assert.ok(execCalls < 40_000, `${execCalls}`)
+})
+
+test('BD-15 regression: an object stream whose numbers point outside its objects is damage', () => {
+  const objects = (text, count, first) => read(pdf(['/Annots [20 0 R]'], obj(9, flate(text, `/Type /ObjStm /N ${count} /First ${first}`))))
+  assert.equal(objects('20 0 (a)', 1, 5).complete, true)
+  assert.equal(objects('20 1  (a)', 1, 5).complete, true)
+  for (const [name, text, count, first] of [
+    ['an offset back into the header', '20 -5', 1, 5], ['an offset past the end', '20 9 (a)', 1, 5], ['an offset at the end', '20 3 (a)', 1, 5],
+    ['no offset', '20 x (a)', 1, 5], ['a number written as a power', '2e1 0 (a)', 1, 6], ['object zero', '0 0 (a)', 1, 4], ['a negative object', '-20 0 (a)', 1, 6],
+    ['no count', '', 'null', 0], ['objects that start before the stream', '10 0 (a)', 0, -5], ['objects that start after its end', '', 0, 999],
+  ]) {
+    const manifest = objects(text, count, first)
+    assert.equal(manifest.complete, false, name)
+    assert.ok(unread(manifest).some(([kind]) => kind === 'damagedStructure'), name)
+  }
+})
+
+test('BD-15 regression: a page size too large for a number is unread, and never breaks a comparison', () => {
+  const big = `1${'0'.repeat(308)}`
+  const huge = `1${'0'.repeat(400)}`
+  const before = read(pdf(['/MediaBox [0 0 612 792]']))
+  for (const page of [`/MediaBox [0 0 ${big} ${big}] /UserUnit 10`, `/MediaBox [-${big} 0 ${big} 100]`, `/MediaBox [0 0 100 ${huge}]`, `/UserUnit ${huge}`, `/MediaBox [0 0 9 9] /UserUnit ${huge}`]) {
+    const after = read(pdf([page]), 2)
+    assert.deepEqual([after.complete, unread(after)], [false, [['damagedStructure', 'page 1']]], page.slice(0, 20))
+    assert.ok(after.pageSet.pages.every(({ width, height }) => [width, height].every((side) => side === null || Number.isFinite(side))))
+    assert.deepEqual(JSON.parse(JSON.stringify(after)), after)
+    assert.deepEqual(changes(before, after), [['unknownAfter', 0, null]])
+  }
+})
+
 test('BD-15 regression: a negative stream length does not send the reader back', () => {
   const head = pdf([''], obj(9, stream('', 'hi'))).slice(0, -TRAILER.length)
   const tail = (length) => `10 0 obj << /Length ${length} >>\nstream\n`
@@ -203,7 +322,7 @@ test('BD-15 regression: a negative stream length does not send the reader back',
   for (let i = 0; i < 5; i += 1) length = head.indexOf('endstream') - head.length - tail(length).length
   const { result, error, execCalls } = countRegexExecs(() => read(`${head}${tail(length)}abc\nendstream endobj\n${TRAILER}`))
   assert.equal(error, null)
-  assert.deepEqual([result.complete, result.pageSet.pages.length], [true, 1])
+  assert.deepEqual([result.complete, unread(result), result.pageSet.pages.length], [false, [['damagedStructure', 'document']], 1])
   assert.ok(execCalls < 100, `${execCalls}`)
 })
 
@@ -253,9 +372,9 @@ test('BD-15 regression: Office part names match in any case and when percent-enc
 test('BD-15 regression: video, unlisted pictures, pivot tables and query tables are named', () => {
   const word = extractDocx(makeZip(docxFiles(p('x'), {
     'word/_rels/document.xml.rels': rels([['r1', 'video', 'media/clip.mp4'], ['r2', 'http://schemas.microsoft.com/office/2007/relationships/media', 'media/clip2.mp4']]),
-    'word/media/clip.mp4': 'v', 'word/media/clip2.mp4': 'v', 'word/media/orphan.png': 'i',
+    'word/media/clip.mp4': 'v', 'word/media/clip2.mp4': 'v', 'word/media/orphan.png': 'i', 'word/media/more/orphan.png': 'i',
   })), v(1))
-  assert.deepEqual([word.outcome, kinds(word)], ['partial', [['image', 'word/media/orphan.png'], ['richMedia', 'word/media/clip.mp4'], ['richMedia', 'word/media/clip2.mp4']]])
+  assert.deepEqual([word.outcome, kinds(word)], ['partial', [['image', 'word/media/more/orphan.png'], ['image', 'word/media/orphan.png'], ['richMedia', 'word/media/clip.mp4'], ['richMedia', 'word/media/clip2.mp4']]])
   const book = extractXlsx(makeZip(xlsxFiles([{ id: 1, name: 'S', rows: '' }], [], {
     'xl/worksheets/_rels/sheet1.xml.rels': rels([['r1', 'pivotTable', '../pivotTables/pivotTable1.xml'], ['r2', 'queryTable', '../queryTables/queryTable1.xml']]),
     'xl/pivotTables/_rels/pivotTable1.xml.rels': rels([['r1', 'pivotCacheDefinition', '../pivotCache/pivotCacheDefinition1.xml']]),

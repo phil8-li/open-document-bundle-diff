@@ -185,9 +185,15 @@ async function run(name) {
     assert.match(await page.textContent('main'), /from march\.json to fast\.json/)
 
     // A new earlier list is slow and a new later list is fast. The old earlier list must not be compared meanwhile.
+    // Even the fast one takes a moment, so the check has to wait for it.
+    await page.evaluate(() => {
+      const { text } = Blob.prototype
+      Blob.prototype.text = function () { return this.name === 'next.json' ? new Promise((done) => setTimeout(() => done(text.call(this)), 100)) : text.call(this) }
+    })
     await page.setInputFiles('#file-before', file('slow.json', list('5', [item('a', 'Slow.pdf', 'y')])))
     await page.setInputFiles('#file-after', file('next.json', list('6', [item('a', 'Next.pdf', 'z')])))
-    await page.waitForFunction(() => /Opened next\.json/.test(document.querySelector('#live').textContent))
+    // Not waitForFunction: it needs eval, which the page's content policy refuses.
+    await page.locator('#live', { hasText: 'Opened next.json' }).waitFor({ state: 'attached' })
     assert.match(await page.textContent('.notice h2'), /Reading the list/)
     assert.equal(await page.locator('.row').count(), 0)
     // The sample can be used while a list is read.
