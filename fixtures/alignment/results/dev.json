@@ -1,0 +1,119 @@
+{
+  "corpus": "dev",
+  "documents": 24,
+  "methods": {
+    "prototype": {
+      "correct": 130,
+      "false": 0,
+      "abstained": 88,
+      "documentsWithFalse": 0,
+      "byKind": {
+        "oneToOne": {
+          "correct": 93,
+          "abstained": 53
+        },
+        "split": {
+          "correct": 31,
+          "abstained": 4
+        },
+        "repeated": {
+          "correct": 0,
+          "abstained": 22
+        },
+        "moved": {
+          "correct": 6,
+          "abstained": 7
+        },
+        "unreadable": {
+          "correct": 0,
+          "abstained": 2
+        }
+      }
+    },
+    "position": {
+      "correct": 99,
+      "false": 5,
+      "abstained": 119,
+      "documentsWithFalse": 3,
+      "byKind": {
+        "oneToOne": {
+          "correct": 88,
+          "abstained": 58
+        },
+        "split": {
+          "correct": 0,
+          "abstained": 35
+        },
+        "repeated": {
+          "correct": 11,
+          "abstained": 11
+        },
+        "moved": {
+          "correct": 0,
+          "abstained": 13
+        },
+        "unreadable": {
+          "correct": 0,
+          "abstained": 2
+        }
+      }
+    },
+    "inOrder": {
+      "correct": 142,
+      "false": 7,
+      "abstained": 76,
+      "documentsWithFalse": 3,
+      "byKind": {
+        "oneToOne": {
+          "correct": 118,
+          "abstained": 28
+        },
+        "split": {
+          "correct": 0,
+          "abstained": 35
+        },
+        "repeated": {
+          "correct": 20,
+          "abstained": 2
+        },
+        "moved": {
+          "correct": 4,
+          "abstained": 9
+        },
+        "unreadable": {
+          "correct": 0,
+          "abstained": 2
+        }
+      }
+    },
+    "uniqueNumbers": {
+      "correct": 85,
+      "false": 0,
+      "abstained": 133,
+      "documentsWithFalse": 0,
+      "byKind": {
+        "oneToOne": {
+          "correct": 79,
+          "abstained": 67
+        },
+        "split": {
+          "correct": 0,
+          "abstained": 35
+        },
+        "repeated": {
+          "correct": 0,
+          "abstained": 22
+        },
+        "moved": {
+          "correct": 6,
+          "abstained": 7
+        },
+        "unreadable": {
+          "correct": 0,
+          "abstained": 2
+        }
+      }
+    }
+  },
+  "keep": false
+}
