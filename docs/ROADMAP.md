@@ -1,22 +1,25 @@
 # Roadmap
 
-BD-01 to BD-14 are implemented (version remains 0.3.0 until BD-15 raises it to 0.4.0). See [requirements](REQUIREMENTS.md) for acceptance tests and where each is verified.
+BD-01 to BD-15 are implemented. The page alignment part of BD-15 was tested and not kept. See [requirements](REQUIREMENTS.md) for acceptance tests and where each is verified.
 
 | Version | Work |
 | --- | --- |
 | 0.1.0 | Flat comparison (BD-01 to BD-04) |
 | 0.2.0 | Partitions, JSONL import, version chains (BD-05 to BD-07) |
-| 0.3.0 | Adjacent comparison, large listings, PDF pages, document adapters, match suggestions, explorer (BD-08 to BD-13); reproducible performance checks and CI job separation (BD-14) |
+| 0.3.0 | Adjacent comparison, large listings, PDF pages, document adapters, match suggestions, explorer (BD-08 to BD-13) |
+| 0.4.0 | Reproducible performance checks and a separate CI job (BD-14); explicit outcomes for unread content, files from common tools, browser checks (BD-15) |
 
 ## Before a public release
 
-1. Verify the new `performance` CI job on push/PR (the baseline `0.3.0` `verify` matrix passed on `ubuntu-latest` on 2026-12-23).
-2. Try the adapters on files saved by Microsoft Office and by common PDF tools (BD-15).
+1. Check that the `performance` job and the browser workflow pass on GitHub. The `verify` jobs passed there for 0.3.0 on 2026-12-23.
+2. Try the adapters on files saved by Microsoft Office and LibreOffice. BD-15 covered 14 other tools.
 3. Have a person review the package contents, the [known limits](ARCHITECTURE.md#known-limits) and the license notices.
 4. Remove `private: true` only when the maintainer approves.
 
 ## Possible next work
 
 - Compare spreadsheets cell by cell. Today a sheet is the smallest item.
-- Decode more PDF filters.
+- Decode more PDF filters. ASCII85 comes first: reportlab uses it for every page by default.
+- Compare a PDF's own font subsets by glyph, so that a new character on one page doesn't mark the others as changed.
+- Tell apart two pages of a translation that hold the same numbers. The [alignment results](https://github.com/phil8-li/open-document-bundle-diff/blob/main/fixtures/alignment/README.md) say what is missing.
 - Let the explorer open PDF, Word and Excel files.

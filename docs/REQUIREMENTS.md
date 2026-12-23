@@ -75,7 +75,13 @@ Separate deterministic algorithmic scaling checks inside `npm test` from wall-cl
 
 **Acceptance test** — Reproduce load-induced wall-clock failures on the 10,000-partition BD-05 and BD-07 tests and separate contention from scaling using wall time, CPU time, and seeded `N, 2N, 4N` growth. Replace wall-clock assertions in `npm test` with deterministic operation/work bounds while preserving every functional assertion. Prove that deliberately quadratic negative controls match functionally and fail the scaling checks. Run `npm test` 20 consecutive times under heavy synthetic load without failure. Provide a separate serial performance script and fixed-runner CI job recording medians, CPU time, growth ratios, quadratic controls, stated wall/CPU limits, and raw JSON output.
 
-## Requirements status and traceability (BD-01..BD-14)
+### BD-15 | Files from common tools, explicit outcomes and page alignment
+
+Test the adapters on PDF, Word and Excel files made by independent tools with recorded provenance. Give every portion that was not read an explicit outcome. Show that a misleading page match can't clear a review. Try suggestions for matching the pages of a translation, and keep them only if they beat a simple baseline on a held-out corpus without more false matches.
+
+**Acceptance test** — Page counts, sizes, paragraphs, sheets and cells equal what pypdf, python-docx and openpyxl read in the same bytes. Encryption, unsupported filters, damaged streams, embedded objects, macros, password-protected Office files and external links each appear in the manifest. Damage at any position in a real PDF never gives a removal. Pages with the same numbers in another language, repeated template pages and swapped pages stay visible and need a named decision. The alignment rule is written and the held-out corpus frozen before the code exists.
+
+## Requirements status and traceability (BD-01..BD-15)
 
 | ID | Summary | Status | Implementing modules | Verification tests |
 | --- | --- | --- | --- | --- |
@@ -91,8 +97,11 @@ Separate deterministic algorithmic scaling checks inside `npm test` from wall-cl
 | **BD-10** | `comparePdfPages` with separate layout, content and extraction changes. | Implemented (CI passed on `ubuntu-latest` 2026-12-23; verified on Node 22.12.0, 22, 24) | `src/pdf-pages.js` | `test/pdf-pages.test.js` (8 tests, 500-case count check) |
 | **BD-11** | `extractDocument`, `extractPdf`, `extractDocx`, `extractXlsx`. | Implemented (CI passed on `ubuntu-latest` 2026-12-23; verified on Node 22.12.0, 22, 24) | `src/adapters.js`, `src/adapters/` | `test/adapters.test.js` (12 tests) |
 | **BD-12** | `proposeIdentityCandidates`, `adjudicateCandidates`. | Implemented (CI passed on `ubuntu-latest` 2026-12-23; verified on Node 22.12.0, 22, 24) | `src/identity.js` | `test/identity.test.js` (7 tests) |
-| **BD-13** | Revision explorer and browser entry. | Implemented (CI passed on `ubuntu-latest` 2026-12-23; checked in desktop Chrome and at phone size) | `demo/`, `browser.js` | `test/package.test.js` (5 tests, including packaging) |
+| **BD-13** | Revision explorer and browser entry. | Implemented (CI passed on `ubuntu-latest` 2026-12-23; checked in Chromium and WebKit on macOS with axe, by keyboard and at 320 px) | `demo/`, `browser.js` | `test/package.test.js` (5 tests, including packaging), `scripts/browser-check.mjs` (9 checks per browser) |
 | **BD-14** | Reproducible performance checks: exact API op + V8 precise inner basic-block (`ranges[1..]`) + V8 `HeapProfiler` sampled allocation bounds in `npm test`, quadratic negative controls (Proxy, Map, `for...of`, indexed loop, `reduce`, `map().includes()`, array spread/concat copies, object spread/assign/keys/values, `values()` spread, version-chain reachability, and unhashed XLSX shared strings), separate serial `N/2N/4N` performance job (`scripts/bench-perf.mjs`) and fixed-runner CI job. | Implemented (verified locally via `gate.py` on Node 22.12.0, 22.23.5, 24.22.3; new `performance` CI job pending push) | `test/perf-harness.js`, `test/perf-controls.js`, `test/perf-workload.js`, `scripts/bench-perf.mjs`, `.github/workflows/ci.yml` | `test/performance.test.js` (7 tests), `test/partitions.test.js`, `test/version-chain.test.js`, `test/adapters.test.js`, `scripts/bench-perf.mjs` |
+| **BD-15** files and outcomes | `outcome`, `coverage`, new kinds, and incomplete manifests for missing or damaged content; 23 files from 14 tools. | Implemented (verified locally on Node 22.12.0, 22, 24; CI pending push). Files saved by Microsoft Office or LibreOffice are not covered. | `src/adapters/`, `adapters.d.ts`, `fixtures/documents/` | `test/real-files.test.js` (8 tests), `fixtures/documents/read-back.py`, `scripts/check-package.mjs` |
+| **BD-15** misleading matches | Equal numbers in another language, repeated and swapped pages never become a match alone. | Implemented (verified locally; CI pending push) | `src/pdf-pages.js`, `src/identity.js` (unchanged) | `test/page-match.test.js` (3 tests) |
+| **BD-15** page alignment | Suggestions for the pages of a translation. | Tested and not kept: 203 correct and 0 false pairs on the held-out corpus, against 219 and 6 for the in-order baseline. Not in the package. | `fixtures/alignment/` | `test/page-match.test.js` (4 tests) |
 
 ## Non-functional requirements
 

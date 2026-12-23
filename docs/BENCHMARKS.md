@@ -1,5 +1,7 @@
 # Benchmarks
 
+The alignment prototype of BD-15 was scored for accuracy, not speed. Its results are [in the repository](https://github.com/phil8-li/open-document-bundle-diff/blob/main/fixtures/alignment/README.md).
+
 Measured on a shared Linux x64 machine (AMD EPYC 7B13), Node.js v22.23.2. Times vary with load, so compare rows within one table rather than across machines.
 
 ## 1,000,000-row JSONL comparison

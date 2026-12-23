@@ -63,7 +63,18 @@
 
 Every ZIP part becomes an item, so a changed macro or embedded file shows up as `replaced` even though the adapter can't read it. Content keys skip values that Word and Excel rewrite on every save (`rsid`, paragraph IDs, selection, spelling marks) and resolve shared strings to their text. Formatting still counts.
 
-PDF page keys hash decoded content streams, resources and annotations by meaning, not object number. Rotation and size are kept separate. A changed key can also mean that a tool rewrote the page's resources, for example with a new font subset name.
+`unsupportedContent` lists everything that was not interpreted, and `coverage` says what is left to compare:
+
+| `coverage` | Meaning | Examples |
+| --- | --- | --- |
+| `content` | Read and compared, but not evaluated | formulas, tracked changes |
+| `address` | Only where it points was compared | external links, data connections |
+| `bytes` | Only the stored bytes were compared | macros, embedded files, pictures, text in a PDF, streams with an undecoded filter |
+| `none` | Not read | encryption, damaged streams, missing parts, damaged structure |
+
+A manifest is `complete` exactly when no entry has `none`. `outcome` is `full` when every entry is `content`, `unsupported` when nothing inside could be read, and `partial` otherwise. A PDF is never `full`, because its text is not extracted. A file that breaks a limit, or whose ZIP or XML is malformed, still throws and gives no manifest: compare nothing in that case.
+
+PDF page keys hash decoded content streams, resources and annotations by meaning, not object number. Rotation and size are kept separate. A changed key can also mean that a tool rewrote the page's resources, for example with a new font subset. Chrome embeds one subset for the whole file, so a new character on page 2 also changes the key of page 1. A page is unread (`content: null`) when its content, or a font, picture or annotation it uses, is damaged or missing.
 
 The PDF reader takes the last definition of each object in file order. It ignores the cross-reference table, so a file built to show different pages in different viewers may be read differently from your viewer. The `pdf:file` item always reports that the bytes changed.
 
@@ -112,5 +123,6 @@ Accept plain JSON, structural JS objects, or UTF-8 JSONL streams from a caller t
 3. **Objects with changing getters:** `compareAdjacent` and `groupTransitions` read each top-level field once. `compare` does not. Pass plain JSON for untrusted input.
 4. **Schema patterns:** the `\\S` pattern follows ECMA-262. Other validators may treat Unicode spaces differently.
 5. **No branch field:** two branches from one parent are told apart only by `parentRevision`.
-6. **Adapter coverage:** the PDF reader decodes only Flate streams. Pages that use other filters are compared by their encoded bytes and reported as `streamFilter`. Password-protected files give an incomplete manifest.
-7. **Memory:** every function except `compareJsonlStreams` holds its input in memory.
+6. **Adapter coverage:** the PDF reader decodes only Flate streams. Pages that use other filters are compared by their encoded bytes and reported as `streamFilter`. Damage inside such a stream can't be told from an edit, so the page reads as `replaced`. Password-protected files give an incomplete manifest.
+7. **Damage that is not visible:** a changed byte in a PDF name or number can give another valid document, which reads as an edit. Damage in objects that no page uses, such as a cut-off end of a file, shows only as a change of `pdf:file`.
+8. **Memory:** every function except `compareJsonlStreams` holds its input in memory.

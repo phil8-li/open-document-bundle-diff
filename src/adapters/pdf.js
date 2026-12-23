@@ -239,6 +239,8 @@ class PdfDocument {
     for (const match of source.matchAll(/(\d{1,10})[\s\0]{1,20}\d{1,5}[\s\0]{1,20}obj[\s\0]{0,20}(\d{1,10})[\s\0]{0,20}endobj/g)) {
       integers.set(Number(match[1]), Number(match[2]))
     }
+    const definedIn = new Map()
+    let revision = 0
     const marker = /(?<!\d)(\d{1,10})[\s\0]{1,20}\d{1,5}[\s\0]{1,20}obj(?![a-zA-Z])|(?<![a-zA-Z])trailer(?![a-zA-Z])/g
     for (let match; (match = marker.exec(source)); ) {
       const parser = new Parser(source, marker.lastIndex)
@@ -256,14 +258,25 @@ class PdfDocument {
       marker.lastIndex = parser.at
       if (match[1] === undefined) {
         if (value instanceof Map) this.mergeTrailer(value)
+        revision += 1
         continue
       }
-      // Digits lost in front of a number would give this object the identity of another one.
+      // Damage to a header can give an object the number of another one and hide that one. Three signs:
+      // digits cut off, no `endobj` after the object before it, or a second definition before the
+      // next trailer. Only a later update may define an object again.
       if (!/(?:^|[\s\0]|endobj|endstream)$/.test(source.slice(Math.max(0, match.index - 9), match.index))) this.damaged = true
-      this.define(Number(match[1]), value)
+      const number = Number(match[1])
+      const ending = /[\s\0]{0,20}endobj/y
+      ending.lastIndex = parser.at
+      if (definedIn.get(number) === revision || !ending.test(source)) this.damaged = true
+      definedIn.set(number, revision)
+      this.define(number, value)
       if (value instanceof Stream) {
         const type = value.dict.get('Type')
-        if (type instanceof Name && type.value === 'XRef') this.mergeTrailer(value.dict)
+        if (type instanceof Name && type.value === 'XRef') {
+          this.mergeTrailer(value.dict)
+          revision += 1
+        }
         if (type instanceof Name && type.value === 'ObjStm') this.readObjectStream(value)
       }
     }

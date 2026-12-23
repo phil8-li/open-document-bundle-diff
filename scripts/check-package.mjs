@@ -51,7 +51,10 @@ assert.equal(result.changes.length, 2)
 assert.ok(!(await readdir('.')).some((name) => name.includes('spill')))
 
 const pdf = Buffer.from('%PDF-1.4\\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj 2 0 obj <</Type/Pages/Count 1/Kids[3 0 R]>> endobj 3 0 obj <</Type/Page/Parent 2 0 R>> endobj trailer <</Root 1 0 R>>')
-const { pageSet } = extractDocument(pdf, { scope: 's', bundle: 'f', version: '1' })
+const { pageSet, outcome, unsupportedContent } = extractDocument(pdf, { scope: 's', bundle: 'f', version: '1' })
+assert.deepEqual([outcome, unsupportedContent[0].coverage], ['partial', 'bytes'])
+const cut = extractDocument(Buffer.from(pdf.toString().replace('3 0 obj', '3 0 xxx')), { scope: 's', bundle: 'f', version: '2' })
+assert.deepEqual([cut.complete, cut.outcome, cut.unsupportedContent.map((u) => u.coverage)], [false, 'unsupported', ['none']])
 assert.equal(comparePdfPages(pageSet, { ...pageSet, version: '2' }).complete, true)
 
 const require = createRequire(import.meta.url)
@@ -67,7 +70,7 @@ import {
   type Manifest, type PartitionedManifest, type SpillStorage, type VersionChainSummary, type VersionTransition,
 } from 'open-document-bundle-diff'
 import { compare as browserCompare } from 'open-document-bundle-diff/browser'
-import { extractDocument, extractPdf, extractXlsx, type UnsupportedKind } from 'open-document-bundle-diff/adapters'
+import { extractDocument, extractPdf, extractXlsx, type UnsupportedCoverage, type UnsupportedKind } from 'open-document-bundle-diff/adapters'
 import { createTempDirSpill, removeStaleSpillDirs } from 'open-document-bundle-diff/spill'
 
 const flat: Manifest = { scope: 's', bundle: 'b', version: '1', complete: true, items: [], revision: 'r1', parentRevision: null }
@@ -105,6 +108,11 @@ use(compareJsonlStreams('x', ['y']), importManifestJsonlStream('x'))
 const options = { scope: 's', bundle: 'b', version: '1' }
 const pages = extractPdf(new Uint8Array(), options).pageSet
 const kinds: UnsupportedKind[] = extractDocument(new Uint8Array(), options).unsupportedContent.map((u) => u.kind)
+const unread = (coverage: UnsupportedCoverage) => coverage === 'none'
+const outcome: 'full' | 'partial' | 'unsupported' = extractXlsx(new Uint8Array(), options).outcome
+use(outcome, extractPdf(new Uint8Array(), options).unsupportedContent.some((u) => unread(u.coverage)))
+// @ts-expect-error every entry has an outcome of its own
+use(extractPdf(new Uint8Array(), options).unsupportedContent[0]!.outcome)
 use(comparePdfPages(pages, pages).layoutChanges, kinds, compare(extractXlsx(new Uint8Array(), options), flat))
 // @ts-expect-error unknown limit
 extractPdf(new Uint8Array(), { ...options, limits: { maxPage: 1 } })

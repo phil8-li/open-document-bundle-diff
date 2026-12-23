@@ -1,15 +1,34 @@
 # Changelog
 
-## Unreleased (BD-14, version remains 0.3.0)
+## 0.4.0
 
-No public API or package version change.
+No function was added or removed. Manifests from the adapters gain two fields, and some damaged files that used to look complete are now incomplete. See [upgrading](docs/MIGRATION.md).
 
-### Changed
+### Added
+
+- `outcome` (`full`, `partial` or `unsupported`) on every adapter manifest, and `coverage` (`content`, `address`, `bytes` or `none`) on every `unsupportedContent` entry (BD-15).
+- `unsupportedContent` kinds `damagedStream`, `damagedStructure`, `missingPart` and `image`. Imported parts (`altChunk`), old macro sheets, data connections, diagrams, equations and symbol-font characters are now reported (BD-15).
+- Tests on 23 files from Chrome, Quartz, reportlab, typst, pdfkit, pdf-lib, pikepdf, textutil, python-docx, docx, openpyxl, XlsxWriter, exceljs and msoffcrypto-tool, checked against pypdf, python-docx and openpyxl (BD-15).
+- `scripts/browser-check.mjs` and a separate browser workflow for the explorer (BD-15).
+
+### Fixed
+
+- **False removal:** an Office part that is listed but missing from the file was reported as `removed` from a `complete` manifest. The manifest is now incomplete and the part is `unknownAfter` (BD-15).
+- **False removal:** a PDF whose list of pages was damaged could show every page as `removed`. A page group without its list is no longer read as a page (BD-15).
+- A PDF page whose content object is missing was read as a blank page, and a page with a damaged font or picture was read as an edited page. Both are now unread (BD-15).
+- Pictures and other resources with an undecoded filter are reported as `streamFilter` at `page N resources` (BD-15).
+- Explorer: a slow file could replace one chosen after it, a corrected list could not be chosen again under the same name, details were cut off on narrow screens, and changed results were not announced. Repeated buttons now have different names (BD-15).
+
+### Tried and not kept
+
+- Suggestions for matching the pages of a translation. The prototype made no false pair on the held-out corpus but found fewer right pairs than a simple baseline, so it is not in the package. [Results](https://github.com/phil8-li/open-document-bundle-diff/blob/main/fixtures/alignment/README.md) (BD-15).
+
+### Changed (BD-14)
 
 - Replaced load-sensitive wall-clock assertions in `npm test` (BD-05 10,000-partition `< 250 ms`, BD-07 10,000-partition `< 300 ms`, and BD-11 pathological adapter `< 20,000 ms`) with exact API operation counts (including `Array` iterators/shifts and `Object` enumeration/copy methods), exact V8 precise bytecode inner basic-block counts (`Profiler.startPreciseCoverage`, summing `ranges[1..]` to exclude inlining-sensitive function-entry `ranges[0]`), V8 sampled allocated bytes (`HeapProfiler.startSampling`), regex-scan counts, and hashed-byte bounds over seeded inputs while keeping all functional assertions. Pure non-allocating native C++ scans (such as `String.prototype.includes`) remain covered by the serial `performance` job.
 - Updated documentation to reflect the 2026-12-23 passing GitHub Actions push workflow on `ubuntu-latest` at `a994670` and the new repeatable performance suite.
 
-### Added
+### Added (BD-14)
 
 - In-process API operation, V8 precise block, and V8 sampled allocation scaling harness (`test/perf-harness.js`, `test/perf-workload.js`) and deliberately quadratic negative controls (`test/perf-controls.js`, `test/performance.test.js`) covering Proxy scans, Map scans, `for...of`, indexed loops, `reduce`, `map().includes()`, array spread/concat copying accumulators, object spread/assign/keys/values, `values()` spread, quadratic version-chain reachability, and unhashed XLSX shared-string expansion (BD-14).
 - Separate repeatable performance script `scripts/bench-perf.mjs` (`npm run bench:perf`) with strict CLI argument validation and dedicated serial `performance` CI job on `ubuntu-24.04` with fixed Node.js `24.22.3`, multi-round medians, CPU time, `N / 2N / 4N` growth ratios (`<= 7.0x`), quadratic negative controls, stated wall/CPU limits, and pinned-SHA raw JSON artifact upload (BD-14).

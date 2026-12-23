@@ -14,6 +14,16 @@ npm run bench:jsonl               # 1,000,000 rows, about 400 MB of temporary sp
 
 `check-package.mjs` checks the exact file list, every relative link, each README example, every entry point, strict TypeScript 5.8.3 (`NodeNext`, `exactOptionalPropertyTypes`) and the schema in strict Ajv 8. It downloads TypeScript and Ajv; pass `--offline` to skip those two. Continuous integration runs the same script on Node 22.12.0, 22 and 24.
 
+The explorer has its own browser check. It isn't part of `npm test`, because it needs Playwright and axe-core in a folder you name:
+
+```sh
+npm install --prefix /tmp/browsers playwright@1.53.0 axe-core@4.10.3
+(cd /tmp/browsers && npx playwright install chromium firefox webkit)
+node scripts/browser-check.mjs --playwright /tmp/browsers --browsers chromium,firefox,webkit
+```
+
+`.github/workflows/browsers.yml` runs it on `ubuntu-24.04`, one job per browser. To check the document fixtures against other parsers, run `uv run fixtures/documents/read-back.py --check`. To score the page alignment experiment, run `node fixtures/alignment/evaluate.mjs`.
+
 After editing `demo/app.js`, `demo/sample.js` or the core, run `npm run build:demo`. A test fails if the bundle is out of date.
 
 ## Acceptance cases
@@ -22,6 +32,8 @@ After editing `demo/app.js`, `demo/sample.js` or the core, run `npm run build:de
 - **BD-05:** Folder A is unreadable (`complete: false`) and folder B is complete (`complete: true`). Top-level `complete: boolean` is required (omitted `complete` is rejected; `complete: false` with omitted folder A reports `unknownAfter`, never `removed`). Default `comparePartitions` marks omissions in both A (`partitionIncomplete`) and B (`possibleCrossPartitionMove`) as `unknownAfter`. Confirm B deletion only when movement into A is impossible (`allowCrossPartitionMoves: false` or `sealed: true` boundary). Combined move + rename + replace emits `replaced`, `renamed`, `moved`. Scales near-linearly (`O(p + n log n)`) on partition-heavy inputs.
 - **BD-06:** `manifest.schema.json` validates Draft 2020-12 structure in strict Ajv 8 mode. Shuffled 10,000-row paginated JSONL fixture split into irregular UTF-8 byte chunks produces deep-equal output to batch manifests and batch `compare`. Duplicate IDs across chunks, interrupted pagination (missing `end`, missing page index, missing page `itemCount`, lost page items, missing item `pageIndex`, missing `totalItems` on complete `end`), mixed revisions/scopes/bundles/versions, oversized UTF-8 rows (`maxRowBytes`), `maxItems`/`maxPartitions` overflow, UTF-8 BOMs (both bytes and strings), split code points across mixed `Uint8Array`/`string` chunks, and malformed JSON all fail atomically without leaking caller text.
 - **BD-07:** `complete (present) -> incomplete (unseen) -> complete (present)` classifies as `accessRecovered` with `continuousPresence: true`, `observedRemovalCount: 0`, and intermediate unknowns preserved in both `steps` and `observations`. `complete (present) -> complete (absent) -> complete (present)` records `removed` then `reappeared`. `complete (present) -> incomplete (unseen) -> complete (absent)` confirms `removed` at v3 with `lastSeenVersion`. `complete (absent) -> incomplete (unseen) -> complete (present)` records `added` with `lastAbsentVersion`. Partitioned chains evaluate reachability across every adjacent transition (never endpoint-only seal checks). Linear revision lineage is enforced once started. No automatic ID reassignment.
+
+- **BD-15:** The adapters give the same pages, paragraphs, sheets and cells as pypdf, python-docx and openpyxl on 20 readable files, and `unsupported` on 3 locked ones. Removing one listed header part gives `unknownAfter`. Overwriting 8 bytes at any tested position of six real PDFs never gives a removal, and every incomplete manifest names a reason. Equal numbers in another language, repeated forms and swapped pages never become a match without a named decision.
 
 ## Negative test requirements
 
@@ -49,22 +61,27 @@ Replay previous examples. Compare expected JSON outputs and errors, including un
 - `test/identity.test.js`: 7 tests covering BD-12, including decisions replayed on changed evidence.
 - `test/adapters.test.js`: 12 tests covering BD-11 on files built by `test/document-fixtures.js`, with deterministic regex-scan and hashed-byte bounds on pathological inputs.
 - `test/performance.test.js`: 7 tests covering BD-14 exact API operation and V8 precise inner basic-block (`ranges[1..]`) repeatability, fresh-isolate cold-to-warm V8 inner block invariance across helper inlining, V8 `HeapProfiler` sampled allocation ratio bounds, direct `countDeterministicOps` regression checks (`Array` iterators, `Object` ops, `unshift`, object spread allocations), deliberately quadratic negative controls for BD-05 (caller Proxy scan, internal Map scan, `for...of`, indexed `for` loop, `reduce`, `map().includes()`, array spread copying accumulator, object spread/assign/keys/values, `values()` spread), BD-07 (quadratic version-chain reachability and `concat` copying accumulator), BD-11 (real unhashed shared-strings XLSX extractor), and strict CLI/harness input validation (using `test/perf-harness.js`, `test/perf-controls.js`, `test/perf-workload.js`).
+- `test/real-files.test.js`: 8 tests covering BD-15 on the files in `fixtures/documents`: provenance and hashes, agreement with other parsers, edits and re-saves, an outcome for every unread portion, missing parts, damaged pages, and a sweep of more than 1,000 damaged copies.
+- `test/page-match.test.js`: 7 tests covering BD-15. Three show that misleading pages can't clear a review through `comparePdfPages` or `adjudicateCandidates`. Four cover the alignment prototype in `fixtures/alignment`, including its frozen inputs and recorded scores.
 - `test/package.test.js`: 5 tests covering packed links, Node-free core, the demo bundle and the demo server.
 
-**Total:** 110 tests across 12 files (`npm test`).
+**Total:** 125 tests across 14 files (`npm test`).
 
 ## What was checked locally
 
 - GitHub Actions push workflow (`verify` matrix on `ubuntu-latest`) passed at the 0.3.0 baseline (`a994670`) on 2026-12-23.
-- macOS arm64 (Apple M5 Pro): all 110 tests, `example.mjs`, `bench.mjs`, `scripts/bench-jsonl.mjs 100000`, `scripts/bench-perf.mjs`, and `scripts/check-package.mjs` on Node.js v22.12.0, v22.23.5, and v24.22.3 on clean clones of `HEAD`.
+- macOS arm64 (Apple M5 Pro): all 125 tests, `example.mjs`, `bench.mjs`, `scripts/bench-jsonl.mjs 100000`, `scripts/bench-perf.mjs`, and `scripts/check-package.mjs` on Node.js v22.12.0, v22.23.5, and v24.22.3 on clean clones of `HEAD`.
 - Filtered subset repeatability on Node.js v24.22.3 (10/10 serial and 25/25 concurrent runs), v22.23.5 (10/10), and v22.12.0 (10/10) for `--test-name-pattern='BD-05 regression: comparePartitions|deterministic API counts|V8 inner block counts remain invariant'`, confirming zero V8 inlining flakiness.
 - Heavy contention stress test (Node.js v24.22.3, 30 concurrent CPU-burner processes alongside parallel repo work): 20 consecutive `npm test` runs passed with 0 failures even as wall times reached 3,276.4 ms (BD-05), 6,283.3 ms (BD-07), and 13,678.5 ms (BD-11).
 - Linux x64 (baseline 0.3.0): 255,000 random calls to `compare`, `comparePartitions`, `summarizeVersionChain`, `isPartitionedManifest` and `importManifestJsonl` gave the same result or error as 0.2.0, apart from looped histories, which are now rejected.
 - The PDF adapter's page count matched `pdfinfo` on 243 of 244 PDFs installed with system documentation. The other file was refused by the default compression ratio limit. Page content keys were not checked against another reader.
-- The explorer in headless Chrome: every view and state, keyboard use, focus, text contrast of at least 4.5:1 in light and dark, no sideways scrolling at 375 px, and opening from `file://`.
+- The explorer in Chromium 138.0.7204.15 and WebKit 18.5 on macOS, with Playwright 1.53.0 and axe-core 4.10.3: `scripts/browser-check.mjs`, 9 checks in each, all passed. The same script on the 0.3.0 explorer passed 3 of 9 in each.
+- Fixtures: `fixtures/documents/read-back.py --check` passed on 2026-12-24.
 
 ## Not checked
 
-- The new `performance` CI job in `.github/workflows/ci.yml` has not run on GitHub Actions `ubuntu-24.04` yet (verified locally via `gate.py` on Node.js v22.12.0, v22.23.5, and v24.22.3).
-- Word and Excel files saved by Microsoft Office. The tests use small files built to the same format.
-- Other browsers, and screen readers.
+- The new `performance` job and `.github/workflows/browsers.yml` have not run on GitHub Actions yet. The steps of `ci.yml`, including the `performance` job, passed locally on a clean clone.
+- Firefox. The local build doesn't start on this macOS version; the browser workflow includes it.
+- The Safari app, and any screen reader or other assistive technology. WebKit from Playwright is not Safari.
+- Files saved by Microsoft Office or LibreOffice, and real VBA projects. The macro parts in the fixtures hold placeholder bytes.
+- Page alignment on real translations.

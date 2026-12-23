@@ -160,6 +160,16 @@ test('BD-15 regression: a page whose content, font or picture is lost or damaged
   // A page group that lost its list of pages is not a page.
   const list = damage('/Kids [', 0, Buffer.from('/Kidz '))
   assert.deepEqual([list.pageSet.pages.length, unread(list).map((u) => u.kind)], [0, ['damagedStructure']])
+  // Lost bytes turn object 11 into a second object 1, or into a second object 21, and hide the first one.
+  const report = file('typst-loans.pdf')
+  const at = report.indexOf('endobj\n11 0 obj')
+  for (const [text, from] of [['        ', at], ['2', at + 7]]) {
+    const bytes = Buffer.from(report)
+    bytes.write(text, from)
+    const renamed = extractPdf(bytes, v(2))
+    assert.deepEqual(unread(renamed).map((u) => u.kind), ['damagedStructure'])
+    assert.ok(!pageRows(extractPdf(report, v(1)), renamed).some(([kind]) => kind === 'removed'))
+  }
   // A page that never had content is blank, and that is fully read.
   const blank = extractPdf(Buffer.from('%PDF-1.4 1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj 2 0 obj <</Type/Pages/Count 1/Kids[3 0 R]>> endobj 3 0 obj <</Type/Page/Parent 2 0 R>> endobj trailer <</Root 1 0 R>>'), v(1))
   assert.equal(blank.complete, true)
