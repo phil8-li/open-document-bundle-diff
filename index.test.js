@@ -4,6 +4,7 @@ import vm from 'node:vm'
 import { compare } from './index.js'
 
 import './test/partitions.test.js'
+import './test/transitions.test.js'
 import './test/jsonl.test.js'
 import './test/version-chain.test.js'
 import './test/properties.test.js'

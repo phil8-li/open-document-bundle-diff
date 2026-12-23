@@ -40,7 +40,9 @@ Replay previous examples. Compare expected JSON outputs and errors, including un
 - `test/version-chain.test.js`: 15 tests covering BD-07 access recovery, removal + reappearance, delayed removal confirmation, edits during gaps, partitioned chain moves vs isolated removals, no ID reassignment, initial/trailing unknowns, negative rejections, critical endpoint-sealed source/target/backward regressions, legal unsealed-middle move vs truly sealed boundary violation regressions, omitted `parentRevision` lineage regression, `added.lastAbsentVersion` regression, and 10,000-partition near-linear scaling regression.
 - `test/properties.test.js`: 4 seeded property + independent oracle suites covering BD-05 (50 random partitioned pairs vs soundness & naive complete oracle), BD-06 (40 random shuffled/chunked flat & partitioned streams vs canonical batch oracle), BD-07 flat (60 random multi-version chains vs timeline soundness invariants), and BD-07 partitioned ground-truth fuzz (1,500 random chains with per-snapshot `sealed`, `complete`, and listing-completeness flags vs hidden ground-truth trajectories).
 
-**Total:** 53 tests across all 5 files (`npm test`).
+- `test/transitions.test.js`: 10 tests covering BD-08: the endpoint/adjacent regression, 17 lineage and shape rejections on both manifest forms, single-read getters, replace plus rename, metadata-only changes, unknown sides, contradictory rows, and a 400-pair oracle.
+
+**Total:** 63 tests across all 6 files (`npm test`).
 
 ## Local verification environment & untested environments
 

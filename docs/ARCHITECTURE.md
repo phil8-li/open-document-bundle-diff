@@ -8,6 +8,9 @@
 - **[src/validation.js](../src/validation.js)**: Structural object checks (`isRecordObject` for `0.1.0`-compatible class/cross-realm inputs; `isPlainObject` for JSONL/options), non-empty string validation, UTF-16 code-unit comparator, flat manifest indexing, pair compatibility checks, option parsers, and full `isPartitionedManifest` guard.
 - **[src/partitions.js](../src/partitions.js)**: BD-05 `comparePartitions` implementation with required top-level `complete: boolean`, reusable partition-indexing / boundary helpers, and `O(p)` unsealed-incomplete precomputation.
 - **[src/jsonl.js](../src/jsonl.js)**: BD-06 stateful `JsonlManifestAccumulator` (~600 LOC), `importManifestJsonl` (sync string / `Uint8Array` / `Iterable`), and `importManifestJsonlStream` (`AsyncIterable` / object `Iterable`).
+- **[src/flat.js](../src/flat.js)**: The flat diff shared by `compare`, `compareAdjacent` and `summarizeVersionChain`.
+- **[src/adjacent.js](../src/adjacent.js)**: BD-08 lineage checks and `compareAdjacent` / `compareAdjacentPartitions`.
+- **[src/transitions.js](../src/transitions.js)**: BD-08 single-read snapshot capture and `groupTransitions`.
 - **[src/version-chain.js](../src/version-chain.js)**: BD-07 `summarizeVersionChain` multi-snapshot state machine supporting both flat and partitioned chains via memoized adjacent-transition reachability plus linear revision-lineage verification.
 
 ### Core algorithmic guarantees
@@ -32,6 +35,9 @@
    - Computes pairwise `steps` (preserving all intermediate `unknownBefore`/`unknownAfter`) and per-ID `items` timelines with `observations` (`present` | `absent` | `unknown`), `unknownVersions`, and `events`.
    - For partitioned chains, evaluates reachability across **every adjacent transition** using memoized symbolic unsealed pools (never endpoint-only checks), both for observation soundness (`absent` vs `unknown`) and for cross-chain move boundary validation.
    - Distinguishes `unknownAfter` → `accessRecovered` (continuous presence across an incomplete gap, never inventing deletion) from `removed` → `reappeared` (proven absence followed by later presence), confirms delayed `removed` (with `lastSeenVersion`) and delayed `added` after an unknown gap (with `lastAbsentVersion`), and never reassigns IDs based on equal labels or content keys.
+
+5. **Adjacent comparison (`compareAdjacent`)**: Reads each manifest field once, so the lineage that was checked is the lineage that is reported. A `sealed` boundary only proves a removal when no revision happened in between, which is why the partitioned form needs adjacency too. Manifests have no branch field: a sibling revision is rejected because its `parentRevision` differs from `before.revision`.
+6. **Grouped transitions**: Reasons sort as `replaced`, `renamed`, `moved`. Every other reason stands alone, and contradictory rows are rejected. `before` and `after` are copied from the manifests, so an unobserved or absent side is `null` rather than a placeholder version.
 
 ### Schema vs runtime contract
 
