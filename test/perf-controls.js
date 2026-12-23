@@ -219,6 +219,101 @@ export function comparePartitionsQuadraticSpreadAccumulator(before, after, optio
   return { complete: real.complete, partitions: real.partitions, changes }
 }
 
+/** Keeps O(1) partition lookups, but rebuilds a `seen` object via `{ ...seen, [id]: true }` per item (mirrors BD14-R2-01 mutant S1). */
+export function comparePartitionsQuadraticObjectSpread(before, after, options) {
+  const opts = parseComparePartitionsOptions(options)
+  const real = compareIndexedPartitions(indexPartitionedManifest(before), indexPartitionedManifest(after), opts)
+  let seen = {}
+  for (let i = 0; i < real.changes.length; i += 1) {
+    seen = { ...seen, [real.changes[i].id]: true }
+  }
+  if (seen === null) throw new Error('unreachable')
+  return real
+}
+
+/** Keeps O(1) partition lookups, but rebuilds a `seen` object via `Object.assign` per item (mirrors BD14-R2-01 mutant S2). */
+export function comparePartitionsQuadraticObjectAssign(before, after, options) {
+  const opts = parseComparePartitionsOptions(options)
+  const real = compareIndexedPartitions(indexPartitionedManifest(before), indexPartitionedManifest(after), opts)
+  let seen = {}
+  for (let i = 0; i < real.changes.length; i += 1) {
+    seen = Object.assign({}, seen, { [real.changes[i].id]: true })
+  }
+  if (seen === null) throw new Error('unreachable')
+  return real
+}
+
+/** Calls `Object.keys` on a partition lookup object per absent item (mirrors BD14-R2-01 mutant S3). */
+export function comparePartitionsQuadraticObjectKeys(before, after, options) {
+  return comparePartitionsWithAbsenceCheck(before, after, options, (_bRaw, _aRaw, bIdx, aIdx) => {
+    const byId = {
+      before: Object.fromEntries(bIdx.partitions),
+      after: Object.fromEntries(aIdx.partitions),
+    }
+    const realUnsealed = {
+      before: [...bIdx.partitions.values()].filter(
+        (p) => !p.complete && !isPartitionSealedAcross(p.id, aIdx, bIdx),
+      ),
+      after: [...aIdx.partitions.values()].filter(
+        (p) => !p.complete && !isPartitionSealedAcross(p.id, bIdx, aIdx),
+      ),
+    }
+    return (side, excludePid) => {
+      const targetIndexed = side === 'before' ? bIdx : aIdx
+      if (!targetIndexed.listingComplete) return true
+      if (Object.keys(byId[side]).length < 0) return true
+      const list = realUnsealed[side]
+      return list.length > 1 || (list.length === 1 && list[0].id !== excludePid)
+    }
+  })
+}
+
+/** Calls `Object.values` on a partition lookup object per absent item (mirrors BD14-R2-01 mutant S4). */
+export function comparePartitionsQuadraticObjectValues(before, after, options) {
+  return comparePartitionsWithAbsenceCheck(before, after, options, (_bRaw, _aRaw, bIdx, aIdx) => {
+    const byId = {
+      before: Object.fromEntries(bIdx.partitions),
+      after: Object.fromEntries(aIdx.partitions),
+    }
+    const realUnsealed = {
+      before: [...bIdx.partitions.values()].filter(
+        (p) => !p.complete && !isPartitionSealedAcross(p.id, aIdx, bIdx),
+      ),
+      after: [...aIdx.partitions.values()].filter(
+        (p) => !p.complete && !isPartitionSealedAcross(p.id, bIdx, aIdx),
+      ),
+    }
+    return (side, excludePid) => {
+      const targetIndexed = side === 'before' ? bIdx : aIdx
+      if (!targetIndexed.listingComplete) return true
+      if (Object.values(byId[side]).length < 0) return true
+      const list = realUnsealed[side]
+      return list.length > 1 || (list.length === 1 && list[0].id !== excludePid)
+    }
+  })
+}
+
+/** Spreads `list.values()` per absent item (mirrors BD14-R2-01 mutant S6). */
+export function comparePartitionsQuadraticValuesSpread(before, after, options) {
+  return comparePartitionsWithAbsenceCheck(before, after, options, (_bRaw, _aRaw, bIdx, aIdx) => {
+    const lists = {
+      before: [...bIdx.partitions.values()],
+      after: [...aIdx.partitions.values()],
+    }
+    const realUnsealed = {
+      before: lists.before.filter((p) => !p.complete && !isPartitionSealedAcross(p.id, aIdx, bIdx)),
+      after: lists.after.filter((p) => !p.complete && !isPartitionSealedAcross(p.id, bIdx, aIdx)),
+    }
+    return (side, excludePid) => {
+      const targetIndexed = side === 'before' ? bIdx : aIdx
+      if (!targetIndexed.listingComplete) return true
+      if ([...lists[side].values()].length < 0) return true
+      const list = realUnsealed[side]
+      return list.length > 1 || (list.length === 1 && list[0].id !== excludePid)
+    }
+  })
+}
+
 // ---------------------------------------------------------------------------
 // BD-07 negative controls: summarizeVersionChain variants with quadratic work
 // inside the version-chain reachability / timeline assembly itself (steps use

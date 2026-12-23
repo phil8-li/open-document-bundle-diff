@@ -655,6 +655,10 @@ test('BD-07 regression: summarizeVersionChain over 10,000 one-item partitions al
     counts.blockExecs > 0 && counts.blockExecs <= 15 * n * Math.log2(n),
     `expected O(k * (p + n) + n log n) V8 block executions <= ${Math.floor(15 * n * Math.log2(n))}, got ${counts.blockExecs}`,
   )
+  assert.ok(
+    counts.allocatedBytes > 0 && counts.allocatedBytes <= 1536 * n * Math.log2(n),
+    `expected O(k * (p + n) + n log n) V8 sampled allocated bytes <= ${Math.floor(1536 * n * Math.log2(n))}, got ${counts.allocatedBytes}`,
+  )
 
   const scaling = measureOperationScaling((before, after) => summarizeVersionChain([before, after]), [250, 500, 1000])
   assertNearLinearOpScaling(scaling, {

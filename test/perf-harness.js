@@ -1,8 +1,18 @@
-// Test-only deterministic performance instrumentation (BD-14).
-// Measures BOTH exact API operation counts (caller Proxy reads, Map/Set ops, Array callbacks,
-// scans, iterators/spreads and element copies) AND V8 precise bytecode block execution counts
-// via node:inspector so ANY quadratic loop — regardless of which JS syntax or API it uses —
-// fails deterministically. Never imported by core library code or shipped in the tarball.
+// Test-only performance instrumentation (BD-14).
+// Measures three signals inside `npm test`:
+//   1. Exact API operation counts: caller Proxy reads, Map/Set ops and iterators, Array
+//      callbacks/scans/copies/shifts/iterators (`values`, `entries`, `keys`, spread), and Object
+//      enumeration/copy ops (`keys`, `values`, `entries`, `assign`, `fromEntries`,
+//      `getOwnPropertyNames`).
+//   2. V8 precise bytecode block execution counts (`Profiler.startPreciseCoverage`) across
+//      repository scripts outside this harness, catching plain JS `for`/`while` loops.
+//   3. V8 sampled allocated bytes (`HeapProfiler.startSampling`, including GC-collected objects),
+//      catching native allocating work that bypasses patched JS APIs (such as `{ ...obj }` spread
+//      accumulators, `JSON.stringify`, or native collection copies).
+// Non-allocating C++ work inside O(n) JS blocks (for example scanning a string with
+// `String.prototype.includes`) is not counted here and is covered by the serial CPU/wall-time
+// performance job (`scripts/bench-perf.mjs`).
+// Never imported by core library code or shipped in the tarball.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { Session } from 'node:inspector'
@@ -29,8 +39,13 @@ export {
   comparePartitionsQuadraticInputScan,
   comparePartitionsQuadraticMapIncludes,
   comparePartitionsQuadraticMapScan,
+  comparePartitionsQuadraticObjectAssign,
+  comparePartitionsQuadraticObjectKeys,
+  comparePartitionsQuadraticObjectSpread,
+  comparePartitionsQuadraticObjectValues,
   comparePartitionsQuadraticReduce,
   comparePartitionsQuadraticSpreadAccumulator,
+  comparePartitionsQuadraticValuesSpread,
   extractXlsxQuadraticSharedStrings,
   summarizeVersionChainQuadraticConcatAccumulator,
   summarizeVersionChainQuadraticReachability,
@@ -59,6 +74,20 @@ function postInspectorSync(method, params) {
 
 postInspectorSync('Profiler.enable')
 postInspectorSync('Profiler.startPreciseCoverage', { callCount: true, detailed: true })
+postInspectorSync('HeapProfiler.enable')
+
+const HEAP_SAMPLING_INTERVAL = 1024
+
+function sumProfileSelfSize(node) {
+  let total = node.selfSize || 0
+  const children = node.children
+  if (children) {
+    for (let i = 0; i < children.length; i += 1) {
+      total += sumProfileSelfSize(children[i])
+    }
+  }
+  return total
+}
 
 function sumRepoBlockExecs(coverageResult) {
   let total = 0
@@ -106,22 +135,36 @@ export function instrumentManifest(value, counter) {
 }
 
 /**
- * Run a synchronous function while deterministically counting:
+ * Run a synchronous function while counting:
  *   1. Exact API work: caller Proxy property reads (`inputReads`), Map/Set operations and
- *      iterator steps (`mapOps`, `setOps`), and Array sort comparisons, callbacks (including
+ *      iterator steps (`mapOps`, `setOps`), Array sort comparisons, callbacks (including
  *      `map`/`flatMap`/`reduce`/`reduceRight`/`some`/`every`/`find`/`filter`/`forEach`),
- *      linear scans (`includes`/`indexOf`/`lastIndexOf`), native element copies
+ *      linear scans (`includes`/`indexOf`/`lastIndexOf`), native element copies and shifts
  *      (`concat`/`slice`/`splice`/`flat`/`join`/`fill`/`copyWithin`/`reverse`/`toReversed`/
- *      `toSorted`/`toSpliced`/`Array.from`), and Array iterator steps (`for...of`, spread).
+ *      `toSorted`/`toSpliced`/`unshift`/`shift`/`Array.from`), Array iterator steps
+ *      (`values`/`entries`/`keys`/`Symbol.iterator` via `for...of` or spread), and Object
+ *      enumeration/copy operations (`keys`/`values`/`entries`/`assign`/`fromEntries`/
+ *      `getOwnPropertyNames`, counted in `objectOps`).
  *   2. V8 precise bytecode block execution counts (`blockExecs`) across all repository scripts
  *      outside `test/perf-harness.js`, catching plain indexed `for` / `while` loops that touch
- *      no patched APIs at all.
- * Restores all prototypes unconditionally in `finally`.
+ *      no patched APIs.
+ *   3. V8 sampled allocated bytes (`allocatedBytes`) via `HeapProfiler.startSampling`
+ *      (samplingInterval 1024, including minor and major GC-collected objects), catching native
+ *      allocating work such as `{ ...obj }` spread accumulators, `JSON.stringify`, or collection
+ *      copies that do not go through patched JS methods.
+ * Non-allocating C++ scans inside O(n) JS blocks (such as `String.prototype.includes` on a
+ * growing string) are not caught here and are covered by `scripts/bench-perf.mjs`.
+ * Restores all prototypes and stops heap sampling unconditionally in `finally`.
  */
 export function countDeterministicOps(fn, { inputCounter = null } = {}) {
-  const counter = { inputReads: 0, mapOps: 0, setOps: 0, arrayOps: 0 }
+  const counter = { inputReads: 0, mapOps: 0, setOps: 0, arrayOps: 0, objectOps: 0 }
   if (inputCounter) inputCounter.inputReads = 0
   const restores = []
+  let active = false
+
+  const origObjectKeys = Object.keys
+  const origGetOwnPropertySymbols = Object.getOwnPropertySymbols
+  const origPropertyIsEnumerable = Object.prototype.propertyIsEnumerable
 
   const patch = (target, key, wrap) => {
     const desc = Object.getOwnPropertyDescriptor(target, key)
@@ -133,7 +176,7 @@ export function countDeterministicOps(fn, { inputCounter = null } = {}) {
   const wrapIterator = (iter, bucket) => {
     const origNext = iter.next
     iter.next = function next() {
-      counter[bucket] += 1
+      if (active) counter[bucket] += 1
       return origNext.apply(this, arguments)
     }
     return iter
@@ -143,16 +186,17 @@ export function countDeterministicOps(fn, { inputCounter = null } = {}) {
   for (let i = 0; i < mapSimple.length; i += 1) {
     patch(Map.prototype, mapSimple[i], (orig) =>
       function wrappedMapOp() {
-        counter.mapOps += 1
+        if (active) counter.mapOps += 1
         return orig.apply(this, arguments)
       },
     )
   }
   patch(Map.prototype, 'forEach', (orig) =>
     function wrappedMapForEach(cb, thisArg) {
+      if (!active) return orig.apply(this, arguments)
       counter.mapOps += 1
       return orig.call(this, function counted(v, k, m) {
-        counter.mapOps += 1
+        if (active) counter.mapOps += 1
         return cb.call(thisArg, v, k, m)
       })
     },
@@ -161,8 +205,10 @@ export function countDeterministicOps(fn, { inputCounter = null } = {}) {
   for (let i = 0; i < mapIters.length; i += 1) {
     patch(Map.prototype, mapIters[i], (orig) =>
       function wrappedMapIter() {
+        const iter = orig.apply(this, arguments)
+        if (!active) return iter
         counter.mapOps += 1
-        return wrapIterator(orig.apply(this, arguments), 'mapOps')
+        return wrapIterator(iter, 'mapOps')
       },
     )
   }
@@ -171,16 +217,17 @@ export function countDeterministicOps(fn, { inputCounter = null } = {}) {
   for (let i = 0; i < setSimple.length; i += 1) {
     patch(Set.prototype, setSimple[i], (orig) =>
       function wrappedSetOp() {
-        counter.setOps += 1
+        if (active) counter.setOps += 1
         return orig.apply(this, arguments)
       },
     )
   }
   patch(Set.prototype, 'forEach', (orig) =>
     function wrappedSetForEach(cb, thisArg) {
+      if (!active) return orig.apply(this, arguments)
       counter.setOps += 1
       return orig.call(this, function counted(v, v2, s) {
-        counter.setOps += 1
+        if (active) counter.setOps += 1
         return cb.call(thisArg, v, v2, s)
       })
     },
@@ -189,17 +236,20 @@ export function countDeterministicOps(fn, { inputCounter = null } = {}) {
   for (let i = 0; i < setIters.length; i += 1) {
     patch(Set.prototype, setIters[i], (orig) =>
       function wrappedSetIter() {
+        const iter = orig.apply(this, arguments)
+        if (!active) return iter
         counter.setOps += 1
-        return wrapIterator(orig.apply(this, arguments), 'setOps')
+        return wrapIterator(iter, 'setOps')
       },
     )
   }
 
   patch(Array.prototype, 'sort', (orig) =>
     function wrappedSort(cmp) {
+      if (!active) return orig.apply(this, arguments)
       if (typeof cmp === 'function') {
         return orig.call(this, (a, b) => {
-          counter.arrayOps += 1
+          if (active) counter.arrayOps += 1
           return cmp(a, b)
         })
       }
@@ -209,10 +259,11 @@ export function countDeterministicOps(fn, { inputCounter = null } = {}) {
   )
   patch(Array.prototype, 'toSorted', (orig) =>
     function wrappedToSorted(cmp) {
+      if (!active) return orig.apply(this, arguments)
       counter.arrayOps += this.length >>> 0
       if (typeof cmp === 'function') {
         return orig.call(this, (a, b) => {
-          counter.arrayOps += 1
+          if (active) counter.arrayOps += 1
           return cmp(a, b)
         })
       }
@@ -236,8 +287,9 @@ export function countDeterministicOps(fn, { inputCounter = null } = {}) {
   for (let i = 0; i < arrayCallbacks.length; i += 1) {
     patch(Array.prototype, arrayCallbacks[i], (orig) =>
       function wrappedArrayCallback(cb, thisArg) {
+        if (!active) return orig.apply(this, arguments)
         return orig.call(this, function counted(val, idx, arr) {
-          counter.arrayOps += 1
+          if (active) counter.arrayOps += 1
           return cb.call(thisArg, val, idx, arr)
         })
       },
@@ -248,8 +300,9 @@ export function countDeterministicOps(fn, { inputCounter = null } = {}) {
   for (let i = 0; i < arrayReducers.length; i += 1) {
     patch(Array.prototype, arrayReducers[i], (orig) =>
       function wrappedArrayReduce(cb) {
+        if (!active) return orig.apply(this, arguments)
         const wrappedCb = function counted(acc, val, idx, arr) {
-          counter.arrayOps += 1
+          if (active) counter.arrayOps += 1
           return cb(acc, val, idx, arr)
         }
         if (arguments.length >= 2) {
@@ -262,6 +315,7 @@ export function countDeterministicOps(fn, { inputCounter = null } = {}) {
 
   patch(Array.prototype, 'indexOf', (orig) =>
     function wrappedIndexOf(searchElement, fromIndex) {
+      if (!active) return orig.apply(this, arguments)
       const len = this.length >>> 0
       const start = fromIndex === undefined ? 0 : Math.max(0, fromIndex < 0 ? len + fromIndex : fromIndex)
       const idx = orig.apply(this, arguments)
@@ -271,6 +325,7 @@ export function countDeterministicOps(fn, { inputCounter = null } = {}) {
   )
   patch(Array.prototype, 'lastIndexOf', (orig) =>
     function wrappedLastIndexOf(searchElement, fromIndex) {
+      if (!active) return orig.apply(this, arguments)
       const len = this.length >>> 0
       const end = fromIndex === undefined ? len - 1 : Math.min(len - 1, fromIndex < 0 ? len + fromIndex : fromIndex)
       const idx = orig.apply(this, arguments)
@@ -280,6 +335,7 @@ export function countDeterministicOps(fn, { inputCounter = null } = {}) {
   )
   patch(Array.prototype, 'includes', (orig) =>
     function wrappedIncludes(searchElement, fromIndex) {
+      if (!active) return orig.apply(this, arguments)
       const len = this.length >>> 0
       const start = fromIndex === undefined ? 0 : Math.max(0, fromIndex < 0 ? len + fromIndex : fromIndex)
       const found = orig.apply(this, arguments)
@@ -303,7 +359,7 @@ export function countDeterministicOps(fn, { inputCounter = null } = {}) {
     patch(Array.prototype, copyResultMethods[i], (orig) =>
       function wrappedArrayCopy() {
         const res = orig.apply(this, arguments)
-        counter.arrayOps += res.length
+        if (active) counter.arrayOps += res.length
         return res
       },
     )
@@ -312,39 +368,103 @@ export function countDeterministicOps(fn, { inputCounter = null } = {}) {
     function wrappedArraySplice() {
       const len = this.length >>> 0
       const res = orig.apply(this, arguments)
-      counter.arrayOps += Math.max(len, res.length)
+      if (active) counter.arrayOps += Math.max(len, res.length)
       return res
+    },
+  )
+  patch(Array.prototype, 'unshift', (orig) =>
+    function wrappedArrayUnshift() {
+      if (active) counter.arrayOps += (this.length >>> 0) + arguments.length
+      return orig.apply(this, arguments)
+    },
+  )
+  patch(Array.prototype, 'shift', (orig) =>
+    function wrappedArrayShift() {
+      if (active) counter.arrayOps += this.length >>> 0
+      return orig.apply(this, arguments)
     },
   )
   const scanSelfMethods = ['join', 'fill', 'copyWithin', 'reverse']
   for (let i = 0; i < scanSelfMethods.length; i += 1) {
     patch(Array.prototype, scanSelfMethods[i], (orig) =>
       function wrappedArraySelf() {
-        counter.arrayOps += this.length >>> 0
+        if (active) counter.arrayOps += this.length >>> 0
         return orig.apply(this, arguments)
       },
     )
   }
-  patch(Array.prototype, Symbol.iterator, (orig) =>
-    function wrappedArrayIter() {
-      return wrapIterator(orig.call(this), 'arrayOps')
-    },
-  )
+  const arrayIters = ['values', 'entries', 'keys', Symbol.iterator]
+  for (let i = 0; i < arrayIters.length; i += 1) {
+    patch(Array.prototype, arrayIters[i], (orig) =>
+      function wrappedArrayIter() {
+        const iter = orig.call(this)
+        return active ? wrapIterator(iter, 'arrayOps') : iter
+      },
+    )
+  }
   patch(Array, 'from', (orig) =>
     function wrappedArrayFrom() {
       const res = orig.apply(this, arguments)
-      counter.arrayOps += res.length
+      if (active) counter.arrayOps += res.length
       return res
     },
   )
 
+  const objectArrayMethods = ['keys', 'values', 'entries', 'getOwnPropertyNames']
+  for (let i = 0; i < objectArrayMethods.length; i += 1) {
+    patch(Object, objectArrayMethods[i], (orig) =>
+      function wrappedObjectEnum() {
+        const res = orig.apply(this, arguments)
+        if (active) counter.objectOps += res.length
+        return res
+      },
+    )
+  }
+  patch(Object, 'fromEntries', (orig) =>
+    function wrappedObjectFromEntries() {
+      const res = orig.apply(this, arguments)
+      if (active) counter.objectOps += origObjectKeys(res).length
+      return res
+    },
+  )
+  patch(Object, 'assign', (orig) =>
+    function wrappedObjectAssign() {
+      const res = orig.apply(this, arguments)
+      if (active) {
+        for (let i = 1; i < arguments.length; i += 1) {
+          const src = arguments[i]
+          if (src === null || src === undefined) continue
+          const obj = Object(src)
+          counter.objectOps += origObjectKeys(obj).length
+          const syms = origGetOwnPropertySymbols(obj)
+          for (let s = 0; s < syms.length; s += 1) {
+            if (origPropertyIsEnumerable.call(obj, syms[s])) counter.objectOps += 1
+          }
+        }
+      }
+      return res
+    },
+  )
+
+  let samplingStarted = false
   try {
     postInspectorSync('Profiler.takePreciseCoverage')
+    postInspectorSync('HeapProfiler.startSampling', {
+      samplingInterval: HEAP_SAMPLING_INTERVAL,
+      includeObjectsCollectedByMajorGC: true,
+      includeObjectsCollectedByMinorGC: true,
+    })
+    samplingStarted = true
+    active = true
     const result = fn(inputCounter ?? counter)
+    active = false
+    const { profile } = postInspectorSync('HeapProfiler.stopSampling')
+    samplingStarted = false
     const { result: cov } = postInspectorSync('Profiler.takePreciseCoverage')
     const blockExecs = sumRepoBlockExecs(cov)
+    const allocatedBytes = sumProfileSelfSize(profile.head)
     const inputReads = inputCounter ? inputCounter.inputReads : counter.inputReads
-    const totalOps = inputReads + counter.mapOps + counter.setOps + counter.arrayOps
+    const totalOps = inputReads + counter.mapOps + counter.setOps + counter.arrayOps + counter.objectOps
 
     return {
       result,
@@ -353,19 +473,29 @@ export function countDeterministicOps(fn, { inputCounter = null } = {}) {
         mapOps: counter.mapOps,
         setOps: counter.setOps,
         arrayOps: counter.arrayOps,
+        objectOps: counter.objectOps,
         blockExecs,
+        allocatedBytes,
         totalOps,
         totalWork: totalOps + blockExecs,
       },
     }
   } finally {
+    active = false
+    if (samplingStarted) {
+      try {
+        postInspectorSync('HeapProfiler.stopSampling')
+      } catch {
+        // Ignore cleanup failure if fn threw after sampling stopped.
+      }
+    }
     for (let i = restores.length - 1; i >= 0; i -= 1) restores[i]()
   }
 }
 
 /**
- * Measure deterministic operation counts and V8 precise block execution counts over seeded
- * N, 2N, 4N sizes and return growth ratios.
+ * Measure API operation counts, V8 precise block execution counts, and V8 sampled allocated
+ * bytes over seeded N, 2N, 4N sizes and return growth ratios.
  */
 export function measureOperationScaling(runWithInstrumentedPair, sizes = [250, 500, 1000], seed = BD14_SEED) {
   assertValidScalingSizes(sizes, 'sizes')
@@ -387,6 +517,7 @@ export function measureOperationScaling(runWithInstrumentedPair, sizes = [250, 5
       counts,
       opsPerNLogN: Number((counts.totalOps / denom).toFixed(3)),
       blocksPerNLogN: Number((counts.blockExecs / denom).toFixed(3)),
+      bytesPerNLogN: Number((counts.allocatedBytes / denom).toFixed(1)),
     }
   })
 
@@ -395,7 +526,13 @@ export function measureOperationScaling(runWithInstrumentedPair, sizes = [250, 5
   return {
     seed,
     sizes,
-    runs: runs.map(({ n, counts, opsPerNLogN, blocksPerNLogN }) => ({ n, counts, opsPerNLogN, blocksPerNLogN })),
+    runs: runs.map(({ n, counts, opsPerNLogN, blocksPerNLogN, bytesPerNLogN }) => ({
+      n,
+      counts,
+      opsPerNLogN,
+      blocksPerNLogN,
+      bytesPerNLogN,
+    })),
     results: runs.map((r) => r.result),
     ratios: {
       total_2N_over_N: ratio(r1.counts.totalOps, r2.counts.totalOps),
@@ -404,29 +541,34 @@ export function measureOperationScaling(runWithInstrumentedPair, sizes = [250, 5
       block_2N_over_N: ratio(r1.counts.blockExecs, r2.counts.blockExecs),
       block_4N_over_2N: ratio(r2.counts.blockExecs, r4.counts.blockExecs),
       block_4N_over_N: ratio(r1.counts.blockExecs, r4.counts.blockExecs),
+      alloc_2N_over_N: ratio(r1.counts.allocatedBytes, r2.counts.allocatedBytes),
+      alloc_4N_over_2N: ratio(r2.counts.allocatedBytes, r4.counts.allocatedBytes),
+      alloc_4N_over_N: ratio(r1.counts.allocatedBytes, r4.counts.allocatedBytes),
       work_2N_over_N: ratio(r1.counts.totalWork, r2.counts.totalWork),
       work_4N_over_2N: ratio(r2.counts.totalWork, r4.counts.totalWork),
       work_4N_over_N: ratio(r1.counts.totalWork, r4.counts.totalWork),
       input_4N_over_N: ratio(r1.counts.inputReads, r4.counts.inputReads),
       map_4N_over_N: ratio(r1.counts.mapOps, r4.counts.mapOps),
       array_4N_over_N: ratio(r1.counts.arrayOps, r4.counts.arrayOps),
+      object_4N_over_N: ratio(r1.counts.objectOps, r4.counts.objectOps),
     },
   }
 }
 
 /**
- * Assert that BOTH deterministic API operation counts AND V8 precise bytecode block execution
- * counts scale near-linearly (O(n log n)) rather than quadratically (O(n^2)).
+ * Assert that API operation counts, V8 precise bytecode block execution counts, and V8 sampled
+ * allocated bytes scale near-linearly (O(n log n)) rather than quadratically (O(n^2)).
  * For O(n log n) over [250, 500, 1000]:
  *   - 2N / N <= 2.251 (quadratic: ~4.0)
  *   - 4N / 2N <= 2.223 (quadratic: ~4.0)
- *   - 4N / N <= 5.004 (quadratic: ~16.0)
+ *   - 4N / N <= 5.004 (quadratic: ~16.0; object-spread allocation: ~54-60x)
  */
 export function assertNearLinearOpScaling(
   report,
   {
     maxDoubleRatio = 2.5,
     maxQuadrupleRatio = 5.5,
+    maxAllocQuadrupleRatio = maxQuadrupleRatio,
     maxOpsPerNLogN = 15,
     maxBlocksPerNLogN = 20,
     label = 'operation',
@@ -469,6 +611,14 @@ export function assertNearLinearOpScaling(
   assert.ok(
     largest.blocksPerNLogN <= maxBlocksPerNLogN,
     `${label}: expected blocks/(n log2 n) <= ${maxBlocksPerNLogN} at N=${largest.n}, got ${largest.blocksPerNLogN}`,
+  )
+  assert.ok(
+    largest.counts.allocatedBytes > 0,
+    `${label}: expected V8 sampled allocated bytes > 0 at N=${largest.n}, got ${largest.counts.allocatedBytes}`,
+  )
+  assert.ok(
+    ratios.alloc_4N_over_N <= maxAllocQuadrupleRatio,
+    `${label}: expected 4N/N alloc ratio <= ${maxAllocQuadrupleRatio}, got ${ratios.alloc_4N_over_N}`,
   )
 }
 

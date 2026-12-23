@@ -13,8 +13,14 @@ import {
   comparePartitionsQuadraticInputScan,
   comparePartitionsQuadraticMapIncludes,
   comparePartitionsQuadraticMapScan,
+  comparePartitionsQuadraticObjectAssign,
+  comparePartitionsQuadraticObjectKeys,
+  comparePartitionsQuadraticObjectSpread,
+  comparePartitionsQuadraticObjectValues,
   comparePartitionsQuadraticReduce,
   comparePartitionsQuadraticSpreadAccumulator,
+  comparePartitionsQuadraticValuesSpread,
+  countDeterministicOps,
   countHashedBytes,
   extractXlsxQuadraticSharedStrings,
   measureOperationScaling,
@@ -31,6 +37,7 @@ function exactApiCounts(report) {
     mapOps: counts.mapOps,
     setOps: counts.setOps,
     arrayOps: counts.arrayOps,
+    objectOps: counts.objectOps,
     totalOps: counts.totalOps,
     opsPerNLogN,
   }))
@@ -67,7 +74,7 @@ test('BD-14: deterministic API counts repeat identically and V8 block counts sat
   }
 })
 
-test('BD-14 negative controls: quadratic comparePartitions variants (Proxy, Map, for...of, indexed for, reduce, map+includes, spread copy) match functionally and fail the scaling bound', () => {
+test('BD-14 negative controls: quadratic comparePartitions variants (Proxy, Map, for...of, indexed for, reduce, map+includes, spread copy, object spread/assign/keys/values, values spread) match functionally and fail the scaling bound', () => {
   const sizes = [250, 500, 1000]
   const real = measureOperationScaling((before, after) => comparePartitions(before, after), sizes, BD14_SEED)
 
@@ -77,6 +84,7 @@ test('BD-14 negative controls: quadratic comparePartitions variants (Proxy, Map,
       fn: (before, after) => comparePartitionsQuadraticInputScan(before, after),
       expectOpRatioAbove: 10,
       expectBlockRatioAbove: 10,
+      expectAllocRatioAbove: null,
       extraAssert: (m) => {
         assert.ok(m.ratios.input_4N_over_N > 10, `expected quadratic inputReads 4N/N > 10, got ${m.ratios.input_4N_over_N}`)
       },
@@ -86,6 +94,7 @@ test('BD-14 negative controls: quadratic comparePartitions variants (Proxy, Map,
       fn: (before, after) => comparePartitionsQuadraticMapScan(before, after),
       expectOpRatioAbove: 10,
       expectBlockRatioAbove: 10,
+      expectAllocRatioAbove: null,
       extraAssert: (m) => {
         assert.ok(m.ratios.input_4N_over_N < 5, `expected O(n) inputReads 4N/N < 5, got ${m.ratios.input_4N_over_N}`)
         assert.ok(m.ratios.map_4N_over_N > 10, `expected quadratic mapOps 4N/N > 10, got ${m.ratios.map_4N_over_N}`)
@@ -96,6 +105,7 @@ test('BD-14 negative controls: quadratic comparePartitions variants (Proxy, Map,
       fn: (before, after) => comparePartitionsQuadraticForOf(before, after),
       expectOpRatioAbove: 10,
       expectBlockRatioAbove: 10,
+      expectAllocRatioAbove: null,
       extraAssert: (m) => {
         assert.ok(m.ratios.array_4N_over_N > 10, `expected quadratic arrayOps 4N/N > 10, got ${m.ratios.array_4N_over_N}`)
       },
@@ -106,6 +116,7 @@ test('BD-14 negative controls: quadratic comparePartitions variants (Proxy, Map,
       // Plain indexed loop uses no patched APIs, so API ops remain O(n log n) while V8 blockExecs catch it.
       expectOpRatioAbove: null,
       expectBlockRatioAbove: 10,
+      expectAllocRatioAbove: null,
       extraAssert: (m) => {
         assert.ok(m.ratios.total_4N_over_N < 5.5, `expected O(n log n) API ops for plain indexed loop, got ${m.ratios.total_4N_over_N}`)
       },
@@ -115,6 +126,7 @@ test('BD-14 negative controls: quadratic comparePartitions variants (Proxy, Map,
       fn: (before, after) => comparePartitionsQuadraticReduce(before, after),
       expectOpRatioAbove: 10,
       expectBlockRatioAbove: 10,
+      expectAllocRatioAbove: null,
       extraAssert: (m) => {
         assert.ok(m.ratios.array_4N_over_N > 10, `expected quadratic arrayOps 4N/N > 10, got ${m.ratios.array_4N_over_N}`)
       },
@@ -124,6 +136,7 @@ test('BD-14 negative controls: quadratic comparePartitions variants (Proxy, Map,
       fn: (before, after) => comparePartitionsQuadraticMapIncludes(before, after),
       expectOpRatioAbove: 10,
       expectBlockRatioAbove: 10,
+      expectAllocRatioAbove: null,
       extraAssert: (m) => {
         assert.ok(m.ratios.array_4N_over_N > 10, `expected quadratic arrayOps 4N/N > 10, got ${m.ratios.array_4N_over_N}`)
       },
@@ -131,19 +144,82 @@ test('BD-14 negative controls: quadratic comparePartitions variants (Proxy, Map,
     {
       name: 'comparePartitionsQuadraticSpreadAccumulator',
       fn: (before, after) => comparePartitionsQuadraticSpreadAccumulator(before, after),
-      // Native array spread copying stays O(n) in JS bytecode blocks, so arrayOps catches the quadratic element copies.
+      // Native array spread copying stays O(n) in JS bytecode blocks, so arrayOps and allocatedBytes catch it.
       expectOpRatioAbove: 10,
       expectBlockRatioAbove: null,
+      expectAllocRatioAbove: null,
       extraAssert: (m) => {
         assert.ok(m.ratios.array_4N_over_N > 10, `expected quadratic spread copy arrayOps 4N/N > 10, got ${m.ratios.array_4N_over_N}`)
       },
     },
+    {
+      name: 'comparePartitionsQuadraticObjectSpread',
+      fn: (before, after) => comparePartitionsQuadraticObjectSpread(before, after),
+      // Object spread `{ ...seen, [id]: true }` bypasses patched JS APIs and runs in O(n) JS blocks,
+      // so V8 HeapProfiler sampled allocatedBytes catches its quadratic object copies.
+      sizes: [160, 320, 640],
+      expectOpRatioAbove: null,
+      expectBlockRatioAbove: null,
+      expectAllocRatioAbove: 10,
+      extraAssert: (m) => {
+        assert.ok(m.ratios.total_4N_over_N < 5.5, `expected O(n log n) API ops for object spread, got ${m.ratios.total_4N_over_N}`)
+        assert.ok(m.ratios.block_4N_over_N < 5.5, `expected O(n log n) blockExecs for object spread, got ${m.ratios.block_4N_over_N}`)
+      },
+    },
+    {
+      name: 'comparePartitionsQuadraticObjectAssign',
+      fn: (before, after) => comparePartitionsQuadraticObjectAssign(before, after),
+      sizes: [160, 320, 640],
+      expectOpRatioAbove: 10,
+      expectBlockRatioAbove: null,
+      expectAllocRatioAbove: 10,
+      extraAssert: (m) => {
+        assert.ok(m.ratios.object_4N_over_N > 10, `expected quadratic Object.assign objectOps 4N/N > 10, got ${m.ratios.object_4N_over_N}`)
+      },
+    },
+    {
+      name: 'comparePartitionsQuadraticObjectKeys',
+      fn: (before, after) => comparePartitionsQuadraticObjectKeys(before, after),
+      expectOpRatioAbove: 10,
+      expectBlockRatioAbove: null,
+      expectAllocRatioAbove: 5.5,
+      extraAssert: (m) => {
+        assert.ok(m.ratios.object_4N_over_N > 10, `expected quadratic Object.keys objectOps 4N/N > 10, got ${m.ratios.object_4N_over_N}`)
+      },
+    },
+    {
+      name: 'comparePartitionsQuadraticObjectValues',
+      fn: (before, after) => comparePartitionsQuadraticObjectValues(before, after),
+      expectOpRatioAbove: 10,
+      expectBlockRatioAbove: null,
+      expectAllocRatioAbove: 5.5,
+      extraAssert: (m) => {
+        assert.ok(m.ratios.object_4N_over_N > 10, `expected quadratic Object.values objectOps 4N/N > 10, got ${m.ratios.object_4N_over_N}`)
+      },
+    },
+    {
+      name: 'comparePartitionsQuadraticValuesSpread',
+      fn: (before, after) => comparePartitionsQuadraticValuesSpread(before, after),
+      expectOpRatioAbove: 10,
+      expectBlockRatioAbove: null,
+      expectAllocRatioAbove: 5.5,
+      extraAssert: (m) => {
+        assert.ok(m.ratios.array_4N_over_N > 10, `expected quadratic values() spread arrayOps 4N/N > 10, got ${m.ratios.array_4N_over_N}`)
+      },
+    },
   ]
 
+  const realBySizes = new Map([[sizes.join(','), real]])
   for (const variant of variants) {
-    const measured = measureOperationScaling(variant.fn, sizes, BD14_SEED)
-    for (let i = 0; i < sizes.length; i += 1) {
-      assert.deepEqual(measured.results[i], real.results[i], `${variant.name} must match comparePartitions functionally`)
+    const vSizes = variant.sizes ?? sizes
+    const key = vSizes.join(',')
+    if (!realBySizes.has(key)) {
+      realBySizes.set(key, measureOperationScaling((before, after) => comparePartitions(before, after), vSizes, BD14_SEED))
+    }
+    const expectedReal = realBySizes.get(key)
+    const measured = measureOperationScaling(variant.fn, vSizes, BD14_SEED)
+    for (let i = 0; i < vSizes.length; i += 1) {
+      assert.deepEqual(measured.results[i], expectedReal.results[i], `${variant.name} must match comparePartitions functionally`)
     }
     if (variant.expectOpRatioAbove !== null) {
       assert.ok(
@@ -157,6 +233,12 @@ test('BD-14 negative controls: quadratic comparePartitions variants (Proxy, Map,
         `${variant.name}: expected blockExecs 4N/N > ${variant.expectBlockRatioAbove}, got ${measured.ratios.block_4N_over_N}`,
       )
     }
+    if (variant.expectAllocRatioAbove !== null) {
+      assert.ok(
+        measured.ratios.alloc_4N_over_N > variant.expectAllocRatioAbove,
+        `${variant.name}: expected allocatedBytes 4N/N > ${variant.expectAllocRatioAbove}, got ${measured.ratios.alloc_4N_over_N}`,
+      )
+    }
     variant.extraAssert(measured)
     assert.throws(
       () =>
@@ -167,9 +249,40 @@ test('BD-14 negative controls: quadratic comparePartitions variants (Proxy, Map,
           maxBlocksPerNLogN: 10,
           label: variant.name,
         }),
-      /expected 2N\/N (?:op|block) ratio <= 2\.5/,
+      /expected (?:2N\/N (?:op|block) ratio <= 2\.5|4N\/N alloc ratio <= 5\.5)/,
     )
   }
+})
+
+test('BD-14 regression: countDeterministicOps counts Array iterators, Object ops, unshift/shift, and object-spread allocations', () => {
+  const a = Array.from({ length: 1000 }, (_, i) => i)
+  const o = Object.fromEntries(a.map((i) => [`k${i}`, i]))
+
+  for (const [label, fn, minOps] of [
+    ['[...a]', () => [...a], 1001],
+    ['[...a.values()]', () => [...a.values()], 1001],
+    ['[...a.entries()]', () => [...a.entries()], 1001],
+    ['[...a.keys()]', () => [...a.keys()], 1001],
+    ['Object.assign({}, o)', () => Object.assign({}, o), 1000],
+    ['Object.keys(o)', () => Object.keys(o), 1000],
+    ['Object.values(o)', () => Object.values(o), 1000],
+    ['Object.entries(o)', () => Object.entries(o), 1000],
+    ['unshift', () => { const c = a.slice(); c.unshift(-1); return c.length }, 2001],
+  ]) {
+    const { counts } = countDeterministicOps(fn)
+    assert.ok(counts.totalOps >= minOps, `${label}: expected totalOps >= ${minOps}, got ${counts.totalOps}`)
+  }
+
+  // Object spread bypasses JS prototype methods, so V8 HeapProfiler sampled allocatedBytes measures it.
+  const spread = countDeterministicOps(() => {
+    let last = null
+    for (let i = 0; i < 4; i += 1) last = { ...o }
+    return last
+  })
+  assert.ok(
+    spread.counts.allocatedBytes > 10_000,
+    `{...o}: expected allocatedBytes > 10000, got ${spread.counts.allocatedBytes}`,
+  )
 })
 
 test('BD-14 negative controls: quadratic summarizeVersionChain reachability and concat-accumulator variants match functionally and fail the scaling bound', () => {

@@ -553,6 +553,10 @@ test('BD-05 regression: comparePartitions scales near-linearly across 10,000 one
     counts.blockExecs > 0 && counts.blockExecs <= 10 * 10000 * Math.log2(10000),
     `expected O(n log n) V8 block executions <= ${Math.floor(10 * 10000 * Math.log2(10000))}, got ${counts.blockExecs}`,
   )
+  assert.ok(
+    counts.allocatedBytes > 0 && counts.allocatedBytes <= 1024 * 10000 * Math.log2(10000),
+    `expected O(n log n) V8 sampled allocated bytes <= ${Math.floor(1024 * 10000 * Math.log2(10000))}, got ${counts.allocatedBytes}`,
+  )
 
   const scaling = measureOperationScaling((before, after) => comparePartitions(before, after), [250, 500, 1000])
   assertNearLinearOpScaling(scaling, {

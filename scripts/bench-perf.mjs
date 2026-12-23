@@ -1,8 +1,8 @@
 // Repeatable serial performance suite for BD-14:
 // Measures N, 2N, 4N medians of wall time and CPU time in an uninstrumented main isolate,
-// runs deterministic API operation + V8 precise block execution scaling in a fresh Worker
-// isolate, enforces growth ratios and absolute wall/CPU limits with stated rationale, and
-// verifies quadratic negative controls are rejected.
+// runs API operation + V8 precise block execution + V8 sampled allocation scaling in a fresh
+// Worker isolate, enforces growth ratios and absolute wall/CPU limits with stated rationale,
+// and verifies quadratic negative controls are rejected.
 //   node --expose-gc scripts/bench-perf.mjs [--out perf-report.json] [--rounds 9] [--sizes 2500,5000,10000]
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -243,6 +243,7 @@ const LIMITS = {
     maxCpu4NOverN: 7.0,
     maxOpDoubleRatio: 2.5,
     maxOpQuadrupleRatio: 5.5,
+    maxAllocQuadrupleRatio: 5.5,
     maxOpsPerNLogN: 10,
     maxBlocksPerNLogN: 10,
     rationale:
@@ -254,6 +255,7 @@ const LIMITS = {
     maxCpu4NOverN: 7.0,
     maxOpDoubleRatio: 2.5,
     maxOpQuadrupleRatio: 5.5,
+    maxAllocQuadrupleRatio: 5.5,
     maxOpsPerNLogN: 15,
     maxBlocksPerNLogN: 15,
     rationale:
@@ -263,7 +265,7 @@ const LIMITS = {
     minWorkQuadrupleRatio: 10.0,
     minCpu4NOverN: 9.0,
     rationale:
-      'Quadratic O(n^2) negative controls over [1000, 2000, 4000] must match functional output and fail both the deterministic scaling gate (max of API op 4N/N and V8 block 4N/N >= 10.0 vs <= 5.5 limit) and the empirical CPU scaling gate (4N/N >= 9.0 vs <= 7.0 limit).',
+      'Quadratic O(n^2) negative controls over [1000, 2000, 4000] must match functional output and fail both the op/block/alloc scaling gate (max of API op, V8 block, and V8 sampled alloc 4N/N >= 10.0 vs <= 5.5 limit) and the empirical CPU scaling gate (4N/N >= 9.0 vs <= 7.0 limit).',
   },
 }
 
@@ -354,7 +356,7 @@ try {
       ratios: det.comparePartitions.ratios,
     },
   }
-  check('comparePartitions: deterministic op and block scaling', det.comparePartitions.passed, det.comparePartitions.message)
+  check('comparePartitions: op, block and alloc scaling', det.comparePartitions.passed, det.comparePartitions.message)
   check(
     'comparePartitions: median wall time at 4N',
     cp4N.medianWallMs < LIMITS.comparePartitions.maxMedianWallMsAt4N,
@@ -382,7 +384,7 @@ try {
     },
   }
   check(
-    'summarizeVersionChain: deterministic op and block scaling',
+    'summarizeVersionChain: op, block and alloc scaling',
     det.summarizeVersionChain.passed,
     det.summarizeVersionChain.message,
   )
@@ -411,7 +413,7 @@ try {
     const timing = controlTimings[name]
     const ops = det[name]
     const rejectedByBound = !ops.passed
-    const peakDet4N = Math.max(ops.ratios.total_4N_over_N, ops.ratios.block_4N_over_N)
+    const peakDet4N = Math.max(ops.ratios.total_4N_over_N, ops.ratios.block_4N_over_N, ops.ratios.alloc_4N_over_N)
     report.quadraticControls[name] = {
       timing,
       deterministicOps: { sizes: ops.sizes, runs: ops.runs, ratios: ops.ratios },
@@ -419,9 +421,9 @@ try {
       rejectionMessage: rejectedByBound ? ops.message : '',
     }
     check(
-      `${name}: rejected by deterministic op/block scaling`,
+      `${name}: rejected by deterministic op/block/alloc scaling`,
       rejectedByBound && peakDet4N >= LIMITS.quadraticControls.minWorkQuadrupleRatio,
-      `rejected=${rejectedByBound}, ops 4N/N=${ops.ratios.total_4N_over_N}, blocks 4N/N=${ops.ratios.block_4N_over_N} (max ${peakDet4N} >= ${LIMITS.quadraticControls.minWorkQuadrupleRatio})`,
+      `rejected=${rejectedByBound}, ops 4N/N=${ops.ratios.total_4N_over_N}, blocks 4N/N=${ops.ratios.block_4N_over_N}, alloc 4N/N=${ops.ratios.alloc_4N_over_N} (max ${peakDet4N} >= ${LIMITS.quadraticControls.minWorkQuadrupleRatio})`,
     )
     check(
       `${name}: rejected by CPU 4N/N growth ratio`,
@@ -436,20 +438,20 @@ try {
     `BD-14 Performance Suite (${report.environment.platform} ${report.environment.arch}, ${report.environment.cpuModel}, Node.js ${report.environment.nodeVersion}, seed=${opts.seed}, rounds=${opts.rounds})`,
   )
   console.log('')
-  console.log('| Benchmark | Sizes (N, 2N, 4N) | Median wall at 4N | Median CPU at 4N | CPU 4N/N | Ops 4N/N | Blocks 4N/N |')
-  console.log('| --- | --- | ---: | ---: | ---: | ---: | ---: |')
+  console.log('| Benchmark | Sizes (N, 2N, 4N) | Median wall at 4N | Median CPU at 4N | CPU 4N/N | Ops 4N/N | Blocks 4N/N | Alloc 4N/N |')
+  console.log('| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |')
   for (const [name, entry] of Object.entries(report.benchmarks)) {
     const n4 = String(entry.timing.sizes[2])
     const s4 = entry.timing.bySize[n4]
     console.log(
-      `| \`${name}\` | ${entry.timing.sizes.join(', ')} | ${s4.medianWallMs} ms | ${s4.medianCpuMs} ms | ${entry.timing.growth.cpu_4N_over_N}x | ${entry.deterministicOps.ratios.total_4N_over_N}x | ${entry.deterministicOps.ratios.block_4N_over_N}x |`,
+      `| \`${name}\` | ${entry.timing.sizes.join(', ')} | ${s4.medianWallMs} ms | ${s4.medianCpuMs} ms | ${entry.timing.growth.cpu_4N_over_N}x | ${entry.deterministicOps.ratios.total_4N_over_N}x | ${entry.deterministicOps.ratios.block_4N_over_N}x | ${entry.deterministicOps.ratios.alloc_4N_over_N}x |`,
     )
   }
   for (const [name, entry] of Object.entries(report.quadraticControls)) {
     const n4 = String(entry.timing.sizes[2])
     const s4 = entry.timing.bySize[n4]
     console.log(
-      `| \`${name}\` (negative control) | ${entry.timing.sizes.join(', ')} | ${s4.medianWallMs} ms | ${s4.medianCpuMs} ms | ${entry.timing.growth.cpu_4N_over_N}x | ${entry.deterministicOps.ratios.total_4N_over_N}x | ${entry.deterministicOps.ratios.block_4N_over_N}x |`,
+      `| \`${name}\` (negative control) | ${entry.timing.sizes.join(', ')} | ${s4.medianWallMs} ms | ${s4.medianCpuMs} ms | ${entry.timing.growth.cpu_4N_over_N}x | ${entry.deterministicOps.ratios.total_4N_over_N}x | ${entry.deterministicOps.ratios.block_4N_over_N}x | ${entry.deterministicOps.ratios.alloc_4N_over_N}x |`,
     )
   }
   console.log('')
