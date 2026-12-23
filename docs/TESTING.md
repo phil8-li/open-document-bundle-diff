@@ -48,16 +48,16 @@ Replay previous examples. Compare expected JSON outputs and errors, including un
 - `test/pdf-pages.test.js`: 8 tests covering BD-10, including 500 random page lists whose counts must reconcile.
 - `test/identity.test.js`: 7 tests covering BD-12, including decisions replayed on changed evidence.
 - `test/adapters.test.js`: 12 tests covering BD-11 on files built by `test/document-fixtures.js`, with deterministic regex-scan and hashed-byte bounds on pathological inputs.
-- `test/performance.test.js`: 4 tests covering BD-14 exact operation-count repeatability and deliberately quadratic negative controls for BD-05 (caller-input scan and internal-Map scan), BD-07, and BD-11 (using `test/perf-harness.js`).
+- `test/performance.test.js`: 5 tests covering BD-14 API operation repeatability, V8 precise block execution ratio bounds, deliberately quadratic negative controls for BD-05 (caller Proxy scan, internal Map scan, `for...of`, indexed `for` loop, `reduce`, `map().includes()`, and spread copying accumulator), BD-07 (quadratic version-chain reachability and `concat` copying accumulator), BD-11 (real unhashed shared-strings XLSX extractor), and strict CLI/harness input validation (using `test/perf-harness.js`, `test/perf-controls.js`, `test/perf-workload.js`).
 - `test/package.test.js`: 5 tests covering packed links, Node-free core, the demo bundle and the demo server.
 
-**Total:** 107 tests across 12 files (`npm test`).
+**Total:** 108 tests across 12 files (`npm test`).
 
 ## What was checked locally
 
 - GitHub Actions push workflow (`verify` matrix on `ubuntu-latest`) passed at the 0.3.0 baseline (`a994670`) on 2026-12-23.
-- macOS arm64 (Apple M5 Pro): all 107 tests, `example.mjs`, `bench.mjs`, `scripts/bench-jsonl.mjs 100000`, `scripts/bench-perf.mjs`, and `scripts/check-package.mjs` on Node.js v22.12.0, v22.23.5, and v24.22.3 on clean clones of `HEAD`.
-- Heavy contention stress test (Node.js v24.22.3, 60 concurrent CPU-burner processes): 20 consecutive `npm test` runs passed 107/107 with 0 failures even as wall times reached 884.4 ms (BD-05), 629.6 ms (BD-07), and 2,486.0 ms (BD-11).
+- macOS arm64 (Apple M5 Pro): all 108 tests, `example.mjs`, `bench.mjs`, `scripts/bench-jsonl.mjs 100000`, `scripts/bench-perf.mjs`, and `scripts/check-package.mjs` on Node.js v22.12.0, v22.23.5, and v24.22.3 on clean clones of `HEAD`.
+- Heavy contention stress test (Node.js v24.22.3, 60 concurrent CPU-burner processes): 20 consecutive `npm test` runs passed 108/108 with 0 failures even as wall times reached 1,160.8 ms (BD-05), 941.7 ms (BD-07), and 7,888.3 ms (BD-11).
 - Linux x64 (baseline 0.3.0): 255,000 random calls to `compare`, `comparePartitions`, `summarizeVersionChain`, `isPartitionedManifest` and `importManifestJsonl` gave the same result or error as 0.2.0, apart from looped histories, which are now rejected.
 - The PDF adapter's page count matched `pdfinfo` on 243 of 244 PDFs installed with system documentation. The other file was refused by the default compression ratio limit. Page content keys were not checked against another reader.
 - The explorer in headless Chrome: every view and state, keyboard use, focus, text contrast of at least 4.5:1 in light and dark, no sideways scrolling at 375 px, and opening from `file://`.

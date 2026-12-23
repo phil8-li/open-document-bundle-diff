@@ -1,21 +1,42 @@
 // Repeatable serial performance suite for BD-14:
-// Measures N, 2N, 4N medians of wall time and CPU time, deterministic operation counts,
-// growth ratios, absolute wall/CPU limits with stated rationale, and quadratic negative controls.
+// Measures N, 2N, 4N medians of wall time and CPU time in an uninstrumented main isolate,
+// runs deterministic API operation + V8 precise block execution scaling in a fresh Worker
+// isolate, enforces growth ratios and absolute wall/CPU limits with stated rationale, and
+// verifies quadratic negative controls are rejected.
 //   node --expose-gc scripts/bench-perf.mjs [--out perf-report.json] [--rounds 9] [--sizes 2500,5000,10000]
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { performance } from 'node:perf_hooks'
+import { Worker } from 'node:worker_threads'
 import { comparePartitions, summarizeVersionChain } from '../index.js'
 import {
-  assertNearLinearOpScaling,
+  comparePartitionsQuadraticIndexedLoop,
+  comparePartitionsQuadraticMapScan,
+  summarizeVersionChainQuadraticReachability,
+} from '../test/perf-controls.js'
+import {
+  assertValidScalingSizes,
   BD14_SEED,
   buildSeededPartitionedPair,
-  comparePartitionsQuadraticMapScan,
-  measureOperationScaling,
-  summarizeVersionChainQuadratic,
-} from '../test/perf-harness.js'
+} from '../test/perf-workload.js'
+
+function parseStrictInt(raw, label) {
+  assert.ok(typeof raw === 'string' && /^-?\d+$/.test(raw.trim()), `${label} must be an integer, got ${String(raw)}`)
+  const value = Number(raw.trim())
+  assert.ok(Number.isSafeInteger(value), `${label} must be a safe integer, got ${raw}`)
+  return value
+}
+
+function parseSizeTriple(raw, label) {
+  assert.ok(typeof raw === 'string' && raw.trim().length > 0, `${label} must have 3 positive integers (N,2N,4N)`)
+  const parts = raw.split(',')
+  assert.equal(parts.length, 3, `${label} must have 3 values (N,2N,4N)`)
+  const sizes = parts.map((p, idx) => parseStrictInt(p, `${label}[${idx}]`))
+  assertValidScalingSizes(sizes, label)
+  return sizes
+}
 
 function parseArgs(argv) {
   const opts = {
@@ -34,20 +55,18 @@ function parseArgs(argv) {
       return argv[i]
     }
     if (arg === '--out') opts.out = next()
-    else if (arg === '--rounds') opts.rounds = Number(next())
-    else if (arg === '--warmup') opts.warmup = Number(next())
-    else if (arg === '--seed') opts.seed = Number(next())
-    else if (arg === '--sizes') opts.sizes = next().split(',').map(Number)
-    else if (arg === '--control-sizes') opts.controlSizes = next().split(',').map(Number)
+    else if (arg === '--rounds') opts.rounds = parseStrictInt(next(), '--rounds')
+    else if (arg === '--warmup') opts.warmup = parseStrictInt(next(), '--warmup')
+    else if (arg === '--seed') opts.seed = parseStrictInt(next(), '--seed')
+    else if (arg === '--sizes') opts.sizes = parseSizeTriple(next(), '--sizes')
+    else if (arg === '--control-sizes') opts.controlSizes = parseSizeTriple(next(), '--control-sizes')
     else throw new Error(`unknown argument: ${arg}`)
   }
-  assert.ok(Number.isInteger(opts.rounds) && opts.rounds >= 3, '--rounds must be an integer >= 3')
-  assert.equal(opts.sizes.length, 3, '--sizes must have 3 values (N,2N,4N)')
-  assert.equal(opts.sizes[1], opts.sizes[0] * 2, '--sizes second value must be 2N')
-  assert.equal(opts.sizes[2], opts.sizes[0] * 4, '--sizes third value must be 4N')
-  assert.equal(opts.controlSizes.length, 3, '--control-sizes must have 3 values (N,2N,4N)')
-  assert.equal(opts.controlSizes[1], opts.controlSizes[0] * 2, '--control-sizes second value must be 2N')
-  assert.equal(opts.controlSizes[2], opts.controlSizes[0] * 4, '--control-sizes third value must be 4N')
+  assert.ok(opts.rounds >= 3, '--rounds must be an integer >= 3')
+  assert.ok(opts.warmup >= 0, '--warmup must be an integer >= 0')
+  assert.ok(opts.seed >= 0, '--seed must be a non-negative integer')
+  assertValidScalingSizes(opts.sizes, '--sizes')
+  assertValidScalingSizes(opts.controlSizes, '--control-sizes')
   return opts
 }
 
@@ -126,38 +145,131 @@ function measureTimingSuite(sizes, seed, rounds, warmup, invoke) {
   }
 }
 
+/**
+ * Run deterministic API operation + V8 precise block execution scaling in an isolated Worker
+ * thread so the main timing isolate stays free of node:inspector coverage overhead and the
+ * worker compiles every measured function cleanly under Profiler.startPreciseCoverage.
+ */
+function measureDeterministicScalingInWorker(seed) {
+  const indexUrl = new URL('../index.js', import.meta.url).href
+  const harnessUrl = new URL('../test/perf-harness.js', import.meta.url).href
+  const workerSource = `
+    import { parentPort, workerData } from 'node:worker_threads'
+    const { comparePartitions, summarizeVersionChain } = await import(${JSON.stringify(indexUrl)})
+    const {
+      assertNearLinearOpScaling,
+      comparePartitionsQuadraticIndexedLoop,
+      comparePartitionsQuadraticMapScan,
+      measureOperationScaling,
+      summarizeVersionChainQuadraticReachability,
+    } = await import(${JSON.stringify(harnessUrl)})
+
+    const sizes = [250, 500, 1000]
+    const evalOne = (label, fn, bounds) => {
+      const m = measureOperationScaling(fn, sizes, workerData.seed)
+      let passed = true
+      let message = 'ratios=' + JSON.stringify(m.ratios)
+      try {
+        assertNearLinearOpScaling(m, { ...bounds, label })
+      } catch (err) {
+        passed = false
+        message = err.message
+      }
+      return {
+        sizes: m.sizes,
+        runs: m.runs,
+        ratios: m.ratios,
+        passed,
+        message,
+      }
+    }
+
+    parentPort.postMessage({
+      comparePartitions: evalOne('comparePartitions', (b, a) => comparePartitions(b, a), {
+        maxDoubleRatio: 2.5,
+        maxQuadrupleRatio: 5.5,
+        maxOpsPerNLogN: 10,
+        maxBlocksPerNLogN: 10,
+      }),
+      summarizeVersionChain: evalOne('summarizeVersionChain', (b, a) => summarizeVersionChain([b, a]), {
+        maxDoubleRatio: 2.5,
+        maxQuadrupleRatio: 5.5,
+        maxOpsPerNLogN: 15,
+        maxBlocksPerNLogN: 15,
+      }),
+      comparePartitionsQuadraticMapScan: evalOne(
+        'comparePartitionsQuadraticMapScan',
+        (b, a) => comparePartitionsQuadraticMapScan(b, a),
+        { maxDoubleRatio: 2.5, maxQuadrupleRatio: 5.5, maxOpsPerNLogN: 10, maxBlocksPerNLogN: 10 },
+      ),
+      comparePartitionsQuadraticIndexedLoop: evalOne(
+        'comparePartitionsQuadraticIndexedLoop',
+        (b, a) => comparePartitionsQuadraticIndexedLoop(b, a),
+        { maxDoubleRatio: 2.5, maxQuadrupleRatio: 5.5, maxOpsPerNLogN: 10, maxBlocksPerNLogN: 10 },
+      ),
+      summarizeVersionChainQuadraticReachability: evalOne(
+        'summarizeVersionChainQuadraticReachability',
+        (b, a) => summarizeVersionChainQuadraticReachability([b, a]),
+        { maxDoubleRatio: 2.5, maxQuadrupleRatio: 5.5, maxOpsPerNLogN: 15, maxBlocksPerNLogN: 15 },
+      ),
+    })
+  `
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(workerSource, { eval: true, workerData: { seed } })
+    let settled = false
+    worker.once('message', (msg) => {
+      settled = true
+      resolve(msg)
+    })
+    worker.once('error', (err) => {
+      if (!settled) {
+        settled = true
+        reject(err)
+      }
+    })
+    worker.once('exit', (code) => {
+      if (!settled) {
+        settled = true
+        reject(new Error(`deterministic scaling worker exited with code ${code}`))
+      }
+    })
+  })
+}
+
 const LIMITS = {
   comparePartitions: {
     maxMedianWallMsAt4N: 250,
     maxMedianCpuMsAt4N: 200,
-    maxCpu4NOverN: 7.5,
+    maxCpu4NOverN: 7.0,
     maxOpDoubleRatio: 2.5,
     maxOpQuadrupleRatio: 5.5,
     maxOpsPerNLogN: 10,
+    maxBlocksPerNLogN: 10,
     rationale:
-      'Retains the original BD-05 250 ms wall budget on 10,000 one-item partitions, evaluated on the median of 9 warmed serial rounds (~15x over Linux EPYC 16.8 ms baseline, well below ~410 ms quadratic). CPU cap (200 ms) and 4N/N CPU growth <= 7.5 (O(n log n) theory 4.71 vs quadratic 16.0) separate compute scaling from OS scheduling noise.',
+      'Retains the original BD-05 250 ms wall budget on 10,000 one-item partitions, evaluated on the median of 9 warmed serial rounds (~15x over Linux EPYC 16.8 ms baseline, well below ~410 ms quadratic). CPU cap (200 ms) and 4N/N CPU growth <= 7.0 (O(n log n) theory 4.71x plus ~1.5x GC/allocation headroom, tightened back from a temporary 7.5 after 12/12 repeats stayed <= 6.08x) separate compute scaling from OS scheduling noise.',
   },
   summarizeVersionChain: {
     maxMedianWallMsAt4N: 300,
     maxMedianCpuMsAt4N: 250,
-    maxCpu4NOverN: 7.5,
+    maxCpu4NOverN: 7.0,
     maxOpDoubleRatio: 2.5,
     maxOpQuadrupleRatio: 5.5,
     maxOpsPerNLogN: 15,
+    maxBlocksPerNLogN: 15,
     rationale:
-      'Retains the original BD-07 300 ms wall budget on 10,000 one-item partitions, evaluated on the median of 9 warmed serial rounds (~6.4x over Linux EPYC 46.7 ms baseline, well below ~810 ms quadratic). CPU cap (250 ms) and 4N/N CPU growth <= 7.5 separate compute scaling from OS scheduling noise.',
+      'Retains the original BD-07 300 ms wall budget on 10,000 one-item partitions, evaluated on the median of 9 warmed serial rounds (~6.4x over Linux EPYC 46.7 ms baseline, well below ~810 ms quadratic). CPU cap (250 ms) and 4N/N CPU growth <= 7.0 (O(n log n) theory 4.71x plus ~1.5x GC/allocation headroom, vs quadratic >= 9.0x) separate compute scaling from OS scheduling noise.',
   },
   quadraticControls: {
-    minOpQuadrupleRatio: 10.0,
+    minWorkQuadrupleRatio: 10.0,
     minCpu4NOverN: 9.0,
     rationale:
-      'Quadratic O(n^2) negative controls over [1000, 2000, 4000] must match functional output and fail both the deterministic op-scaling gate (4N/N >= 10 vs <= 5.5 limit) and the empirical CPU scaling gate (4N/N >= 9.0 vs <= 7.5 limit).',
+      'Quadratic O(n^2) negative controls over [1000, 2000, 4000] must match functional output and fail both the deterministic scaling gate (max of API op 4N/N and V8 block 4N/N >= 10.0 vs <= 5.5 limit) and the empirical CPU scaling gate (4N/N >= 9.0 vs <= 7.0 limit).',
   },
 }
 
 const opts = parseArgs(process.argv.slice(2))
 const report = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   ticket: 'BD-14',
   timestamp: new Date().toISOString(),
   environment: {
@@ -187,31 +299,62 @@ const check = (name, ok, detail) => {
 }
 
 try {
-  // 1. BD-05: comparePartitions
+  // 1. Run serial timing suites first in an uninstrumented V8 isolate.
   const cpTiming = measureTimingSuite(opts.sizes, opts.seed, opts.rounds, opts.warmup, (b, a) =>
     comparePartitions(b, a),
   )
-  const cpOps = measureOperationScaling((b, a) => comparePartitions(b, a), [250, 500, 1000], opts.seed)
-  report.benchmarks.comparePartitions = {
-    timing: cpTiming,
-    deterministicOps: { sizes: cpOps.sizes, runs: cpOps.runs, ratios: cpOps.ratios },
+  const vcTiming = measureTimingSuite(opts.sizes, opts.seed, opts.rounds, opts.warmup, (b, a) =>
+    summarizeVersionChain([b, a]),
+  )
+
+  // Functional parity check on quadratic negative controls.
+  const [parityBefore, parityAfter] = buildSeededPartitionedPair(opts.controlSizes[0], opts.seed + opts.controlSizes[0])
+  const expectedCp = comparePartitions(parityBefore, parityAfter)
+  assert.deepEqual(comparePartitionsQuadraticMapScan(parityBefore, parityAfter), expectedCp)
+  assert.deepEqual(comparePartitionsQuadraticIndexedLoop(parityBefore, parityAfter), expectedCp)
+  assert.deepEqual(
+    summarizeVersionChainQuadraticReachability([parityBefore, parityAfter]),
+    summarizeVersionChain([parityBefore, parityAfter]),
+  )
+
+  const controlTimings = {
+    comparePartitionsQuadraticMapScan: measureTimingSuite(
+      opts.controlSizes,
+      opts.seed,
+      opts.rounds,
+      opts.warmup,
+      (b, a) => comparePartitionsQuadraticMapScan(b, a),
+    ),
+    comparePartitionsQuadraticIndexedLoop: measureTimingSuite(
+      opts.controlSizes,
+      opts.seed,
+      opts.rounds,
+      opts.warmup,
+      (b, a) => comparePartitionsQuadraticIndexedLoop(b, a),
+    ),
+    summarizeVersionChainQuadraticReachability: measureTimingSuite(
+      opts.controlSizes,
+      opts.seed,
+      opts.rounds,
+      opts.warmup,
+      (b, a) => summarizeVersionChainQuadraticReachability([b, a]),
+    ),
   }
 
+  // 2. Run deterministic API op + V8 precise block scaling in a fresh Worker isolate.
+  const det = await measureDeterministicScalingInWorker(opts.seed)
+
+  // Record BD-05 comparePartitions results.
   const cp4N = cpTiming.bySize[String(opts.sizes[2])]
-  let cpOpOk = true
-  let cpOpMsg = `ratios=${JSON.stringify(cpOps.ratios)}`
-  try {
-    assertNearLinearOpScaling(cpOps, {
-      maxDoubleRatio: LIMITS.comparePartitions.maxOpDoubleRatio,
-      maxQuadrupleRatio: LIMITS.comparePartitions.maxOpQuadrupleRatio,
-      maxOpsPerNLogN: LIMITS.comparePartitions.maxOpsPerNLogN,
-      label: 'comparePartitions',
-    })
-  } catch (err) {
-    cpOpOk = false
-    cpOpMsg = err.message
+  report.benchmarks.comparePartitions = {
+    timing: cpTiming,
+    deterministicOps: {
+      sizes: det.comparePartitions.sizes,
+      runs: det.comparePartitions.runs,
+      ratios: det.comparePartitions.ratios,
+    },
   }
-  check('comparePartitions: deterministic op scaling', cpOpOk, cpOpMsg)
+  check('comparePartitions: deterministic op and block scaling', det.comparePartitions.passed, det.comparePartitions.message)
   check(
     'comparePartitions: median wall time at 4N',
     cp4N.medianWallMs < LIMITS.comparePartitions.maxMedianWallMsAt4N,
@@ -228,31 +371,21 @@ try {
     `${cpTiming.growth.cpu_4N_over_N} <= ${LIMITS.comparePartitions.maxCpu4NOverN}`,
   )
 
-  // 2. BD-07: summarizeVersionChain
-  const vcTiming = measureTimingSuite(opts.sizes, opts.seed, opts.rounds, opts.warmup, (b, a) =>
-    summarizeVersionChain([b, a]),
-  )
-  const vcOps = measureOperationScaling((b, a) => summarizeVersionChain([b, a]), [250, 500, 1000], opts.seed)
+  // Record BD-07 summarizeVersionChain results.
+  const vc4N = vcTiming.bySize[String(opts.sizes[2])]
   report.benchmarks.summarizeVersionChain = {
     timing: vcTiming,
-    deterministicOps: { sizes: vcOps.sizes, runs: vcOps.runs, ratios: vcOps.ratios },
+    deterministicOps: {
+      sizes: det.summarizeVersionChain.sizes,
+      runs: det.summarizeVersionChain.runs,
+      ratios: det.summarizeVersionChain.ratios,
+    },
   }
-
-  const vc4N = vcTiming.bySize[String(opts.sizes[2])]
-  let vcOpOk = true
-  let vcOpMsg = `ratios=${JSON.stringify(vcOps.ratios)}`
-  try {
-    assertNearLinearOpScaling(vcOps, {
-      maxDoubleRatio: LIMITS.summarizeVersionChain.maxOpDoubleRatio,
-      maxQuadrupleRatio: LIMITS.summarizeVersionChain.maxOpQuadrupleRatio,
-      maxOpsPerNLogN: LIMITS.summarizeVersionChain.maxOpsPerNLogN,
-      label: 'summarizeVersionChain',
-    })
-  } catch (err) {
-    vcOpOk = false
-    vcOpMsg = err.message
-  }
-  check('summarizeVersionChain: deterministic op scaling', vcOpOk, vcOpMsg)
+  check(
+    'summarizeVersionChain: deterministic op and block scaling',
+    det.summarizeVersionChain.passed,
+    det.summarizeVersionChain.message,
+  )
   check(
     'summarizeVersionChain: median wall time at 4N',
     vc4N.medianWallMs < LIMITS.summarizeVersionChain.maxMedianWallMsAt4N,
@@ -269,46 +402,26 @@ try {
     `${vcTiming.growth.cpu_4N_over_N} <= ${LIMITS.summarizeVersionChain.maxCpu4NOverN}`,
   )
 
-  // 3. Quadratic negative controls (must match functionally and be REJECTED by both op and CPU scaling)
-  const [parityBefore, parityAfter] = buildSeededPartitionedPair(opts.controlSizes[0], opts.seed + opts.controlSizes[0])
-  assert.deepEqual(
-    comparePartitionsQuadraticMapScan(parityBefore, parityAfter),
-    comparePartitions(parityBefore, parityAfter),
-  )
-  assert.deepEqual(
-    summarizeVersionChainQuadratic([parityBefore, parityAfter]),
-    summarizeVersionChain([parityBefore, parityAfter]),
-  )
-
-  for (const [name, fn, maxOpsPerNLogN] of [
-    ['comparePartitionsQuadraticMapScan', (b, a) => comparePartitionsQuadraticMapScan(b, a), 10],
-    ['summarizeVersionChainQuadratic', (b, a) => summarizeVersionChainQuadratic([b, a]), 15],
+  // Record quadratic negative controls.
+  for (const name of [
+    'comparePartitionsQuadraticMapScan',
+    'comparePartitionsQuadraticIndexedLoop',
+    'summarizeVersionChainQuadraticReachability',
   ]) {
-    const timing = measureTimingSuite(opts.controlSizes, opts.seed, opts.rounds, opts.warmup, fn)
-    const ops = measureOperationScaling(fn, [250, 500, 1000], opts.seed)
-    let rejectedByOpBound = false
-    let rejectionMessage = ''
-    try {
-      assertNearLinearOpScaling(ops, {
-        maxDoubleRatio: 2.5,
-        maxQuadrupleRatio: 5.5,
-        maxOpsPerNLogN,
-        label: name,
-      })
-    } catch (err) {
-      rejectedByOpBound = true
-      rejectionMessage = err.message
-    }
+    const timing = controlTimings[name]
+    const ops = det[name]
+    const rejectedByBound = !ops.passed
+    const peakDet4N = Math.max(ops.ratios.total_4N_over_N, ops.ratios.block_4N_over_N)
     report.quadraticControls[name] = {
       timing,
       deterministicOps: { sizes: ops.sizes, runs: ops.runs, ratios: ops.ratios },
-      rejectedByOpBound,
-      rejectionMessage,
+      rejectedByOpBound: rejectedByBound,
+      rejectionMessage: rejectedByBound ? ops.message : '',
     }
     check(
-      `${name}: rejected by deterministic op scaling`,
-      rejectedByOpBound && ops.ratios.total_4N_over_N >= LIMITS.quadraticControls.minOpQuadrupleRatio,
-      `rejected=${rejectedByOpBound}, ops 4N/N=${ops.ratios.total_4N_over_N} >= ${LIMITS.quadraticControls.minOpQuadrupleRatio}`,
+      `${name}: rejected by deterministic op/block scaling`,
+      rejectedByBound && peakDet4N >= LIMITS.quadraticControls.minWorkQuadrupleRatio,
+      `rejected=${rejectedByBound}, ops 4N/N=${ops.ratios.total_4N_over_N}, blocks 4N/N=${ops.ratios.block_4N_over_N} (max ${peakDet4N} >= ${LIMITS.quadraticControls.minWorkQuadrupleRatio})`,
     )
     check(
       `${name}: rejected by CPU 4N/N growth ratio`,
@@ -323,20 +436,20 @@ try {
     `BD-14 Performance Suite (${report.environment.platform} ${report.environment.arch}, ${report.environment.cpuModel}, Node.js ${report.environment.nodeVersion}, seed=${opts.seed}, rounds=${opts.rounds})`,
   )
   console.log('')
-  console.log('| Benchmark | Sizes (N, 2N, 4N) | Median wall at 4N | Median CPU at 4N | CPU 4N/N | Ops 4N/N |')
-  console.log('| --- | --- | ---: | ---: | ---: | ---: |')
+  console.log('| Benchmark | Sizes (N, 2N, 4N) | Median wall at 4N | Median CPU at 4N | CPU 4N/N | Ops 4N/N | Blocks 4N/N |')
+  console.log('| --- | --- | ---: | ---: | ---: | ---: | ---: |')
   for (const [name, entry] of Object.entries(report.benchmarks)) {
     const n4 = String(entry.timing.sizes[2])
     const s4 = entry.timing.bySize[n4]
     console.log(
-      `| \`${name}\` | ${entry.timing.sizes.join(', ')} | ${s4.medianWallMs} ms | ${s4.medianCpuMs} ms | ${entry.timing.growth.cpu_4N_over_N}x | ${entry.deterministicOps.ratios.total_4N_over_N}x |`,
+      `| \`${name}\` | ${entry.timing.sizes.join(', ')} | ${s4.medianWallMs} ms | ${s4.medianCpuMs} ms | ${entry.timing.growth.cpu_4N_over_N}x | ${entry.deterministicOps.ratios.total_4N_over_N}x | ${entry.deterministicOps.ratios.block_4N_over_N}x |`,
     )
   }
   for (const [name, entry] of Object.entries(report.quadraticControls)) {
     const n4 = String(entry.timing.sizes[2])
     const s4 = entry.timing.bySize[n4]
     console.log(
-      `| \`${name}\` (negative control) | ${entry.timing.sizes.join(', ')} | ${s4.medianWallMs} ms | ${s4.medianCpuMs} ms | ${entry.timing.growth.cpu_4N_over_N}x | ${entry.deterministicOps.ratios.total_4N_over_N}x |`,
+      `| \`${name}\` (negative control) | ${entry.timing.sizes.join(', ')} | ${s4.medianWallMs} ms | ${s4.medianCpuMs} ms | ${entry.timing.growth.cpu_4N_over_N}x | ${entry.deterministicOps.ratios.total_4N_over_N}x | ${entry.deterministicOps.ratios.block_4N_over_N}x |`,
     )
   }
   console.log('')

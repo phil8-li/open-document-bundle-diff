@@ -6,13 +6,13 @@ No public API or package version change.
 
 ### Changed
 
-- Replaced load-sensitive wall-clock assertions in `npm test` (BD-05 10,000-partition `< 250 ms`, BD-07 10,000-partition `< 300 ms`, and BD-11 pathological adapter `< 20,000 ms`) with deterministic operation-count, regex-scan, and hashed-byte bounds over seeded inputs while keeping all functional assertions.
+- Replaced load-sensitive wall-clock assertions in `npm test` (BD-05 10,000-partition `< 250 ms`, BD-07 10,000-partition `< 300 ms`, and BD-11 pathological adapter `< 20,000 ms`) with deterministic API operation counts, V8 precise bytecode block execution counts (`node:inspector`), regex-scan counts, and hashed-byte bounds over seeded inputs while keeping all functional assertions.
 - Updated documentation to reflect the 2026-12-23 passing GitHub Actions push workflow on `ubuntu-latest` at `a994670` and the new repeatable performance suite.
 
 ### Added
 
-- Deterministic operation-count scaling harness and deliberately quadratic negative controls in `test/perf-harness.js` and `test/performance.test.js` (BD-14).
-- Separate repeatable performance script `scripts/bench-perf.mjs` (`npm run bench:perf`) and dedicated serial `performance` CI job on `ubuntu-24.04` with fixed Node.js `24.22.3`, multi-round medians, CPU time, `N / 2N / 4N` growth ratios, quadratic negative controls, stated wall/CPU limits, and raw JSON artifact upload (BD-14).
+- Deterministic API operation and V8 precise block scaling harness (`test/perf-harness.js`, `test/perf-workload.js`) and deliberately quadratic negative controls (`test/perf-controls.js`, `test/performance.test.js`) covering Proxy scans, Map scans, `for...of`, indexed loops, `reduce`, `map().includes()`, spread/concat copying accumulators, quadratic version-chain reachability, and unhashed XLSX shared-string expansion (BD-14).
+- Separate repeatable performance script `scripts/bench-perf.mjs` (`npm run bench:perf`) with strict CLI argument validation and dedicated serial `performance` CI job on `ubuntu-24.04` with fixed Node.js `24.22.3`, multi-round medians, CPU time, `N / 2N / 4N` growth ratios (`<= 7.0x`), quadratic negative controls, stated wall/CPU limits, and pinned-SHA raw JSON artifact upload (BD-14).
 
 ## 0.3.0
 

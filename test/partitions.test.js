@@ -529,8 +529,12 @@ test('BD-05 regression: comparePartitions scales near-linearly across 10,000 one
   }
 
   const [b10k, a10k] = build(10000)
-  const { result: res, counts } = countDeterministicOps((counter) =>
-    comparePartitions(instrumentManifest(b10k, counter), instrumentManifest(a10k, counter)),
+  const inputCounter = { inputReads: 0 }
+  const wrappedBefore = instrumentManifest(b10k, inputCounter)
+  const wrappedAfter = instrumentManifest(a10k, inputCounter)
+  const { result: res, counts } = countDeterministicOps(
+    () => comparePartitions(wrappedBefore, wrappedAfter),
+    { inputCounter },
   )
 
   assert.equal(res.complete, true)
@@ -545,12 +549,17 @@ test('BD-05 regression: comparePartitions scales near-linearly across 10,000 one
     counts.totalOps <= 10 * 10000 * Math.log2(10000),
     `expected O(n log n) total ops <= ${Math.floor(10 * 10000 * Math.log2(10000))}, got ${counts.totalOps}`,
   )
+  assert.ok(
+    counts.blockExecs > 0 && counts.blockExecs <= 10 * 10000 * Math.log2(10000),
+    `expected O(n log n) V8 block executions <= ${Math.floor(10 * 10000 * Math.log2(10000))}, got ${counts.blockExecs}`,
+  )
 
   const scaling = measureOperationScaling((before, after) => comparePartitions(before, after), [250, 500, 1000])
   assertNearLinearOpScaling(scaling, {
     maxDoubleRatio: 2.5,
     maxQuadrupleRatio: 5.5,
     maxOpsPerNLogN: 10,
+    maxBlocksPerNLogN: 10,
     label: 'comparePartitions',
   })
 })

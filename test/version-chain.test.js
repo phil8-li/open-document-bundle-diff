@@ -632,8 +632,11 @@ test('BD-07 regression: summarizeVersionChain over 10,000 one-item partitions al
     { scope: 'perf', bundle: 'b', version: '2', complete: true, partitions: afterParts },
   ]
 
-  const { result: summary, counts } = countDeterministicOps((counter) =>
-    summarizeVersionChain(chain.map((snap) => instrumentManifest(snap, counter))),
+  const inputCounter = { inputReads: 0 }
+  const wrappedChain = chain.map((snap) => instrumentManifest(snap, inputCounter))
+  const { result: summary, counts } = countDeterministicOps(
+    () => summarizeVersionChain(wrappedChain),
+    { inputCounter },
   )
 
   assert.equal(summary.complete, true)
@@ -648,12 +651,17 @@ test('BD-07 regression: summarizeVersionChain over 10,000 one-item partitions al
     counts.totalOps <= 15 * n * Math.log2(n),
     `expected O(k * (p + n) + n log n) total ops <= ${Math.floor(15 * n * Math.log2(n))}, got ${counts.totalOps}`,
   )
+  assert.ok(
+    counts.blockExecs > 0 && counts.blockExecs <= 15 * n * Math.log2(n),
+    `expected O(k * (p + n) + n log n) V8 block executions <= ${Math.floor(15 * n * Math.log2(n))}, got ${counts.blockExecs}`,
+  )
 
   const scaling = measureOperationScaling((before, after) => summarizeVersionChain([before, after]), [250, 500, 1000])
   assertNearLinearOpScaling(scaling, {
     maxDoubleRatio: 2.5,
     maxQuadrupleRatio: 5.5,
     maxOpsPerNLogN: 15,
+    maxBlocksPerNLogN: 15,
     label: 'summarizeVersionChain',
   })
 })
