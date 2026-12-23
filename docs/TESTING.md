@@ -80,11 +80,12 @@ Replay previous examples. Compare expected JSON outputs and errors, including un
 - Fixtures: `fixtures/documents/read-back.py --check` passed on 2026-12-24.
 - Damage: 69,108 copies of six fixture PDFs with bytes zeroed, blanked, replaced by random bytes, cut out, or cut off. None gave a removed page or item, and every error had a fixed message. An earlier run of the same check found 3 false removals, which are now a regression test. After the review fixes, 42,350 further copies, now also with single bytes replaced by `%`, gave no false removal, and every incomplete manifest named a reason. After the second review the same 42,350 copies gave the same two results.
 - The new damage rules on 528 PDFs installed with macOS 27.2.1: 517 stayed complete, 5 were refused before and after, and 6 became incomplete. Neither round of review fixes changed any of these results or a page key. Five of those hold a color profile that doesn't decompress, and one holds a picture whose row size doesn't match its data.
+- GitHub Actions at `b7ab7d0` on 2026-12-24: `verify` passed on Node.js 22.12.0, 22 and 24. The explorer passed 9 of 9 checks each in Chromium 138, Firefox 139 and WebKit 18.5 on `ubuntu-24.04`.
+- The `performance` job passed there in both runs, with median wall times of 14 to 25 ms against limits of 250 and 300 ms. On the Mac the same step failed one or two timing limits on some runs while other work held the load average above 100. Shared runners can be busy too, so a failure of only this job needs a second run before it counts as a slowdown.
 
 ## Not checked
 
-- The new `performance` job and `.github/workflows/browsers.yml` have not run on GitHub Actions yet. The `verify` steps passed locally on a clean clone. The `performance` step failed one or two timing limits on each Node.js version while other work held the load average above 100, with every operation, block and allocation check passing. Run alone on Node.js 24.22.3, the version the job uses, it passed every check.
-- Firefox. The local build doesn't start on this macOS version; the browser workflow includes it.
+- Firefox on macOS and Windows. The local build doesn't start on this macOS version.
 - The Safari app, and any screen reader or other assistive technology. WebKit from Playwright is not Safari.
 - Files saved by Microsoft Office or LibreOffice, and real VBA projects. The macro parts in the fixtures hold placeholder bytes.
 - Page alignment on real translations.
