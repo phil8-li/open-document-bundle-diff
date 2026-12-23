@@ -1,17 +1,28 @@
 # Architecture
 
-## Contract and module layout
+## Modules
 
-[index.d.ts](../index.d.ts) defines all public TypeScript contracts (strict `NodeNext`), and [manifest.schema.json](../manifest.schema.json) publishes the strict canonical JSON Schema (Draft 2020-12) exported as `open-document-bundle-diff/manifest.schema.json`. Start with [example.mjs](../example.mjs).
+[index.d.ts](../index.d.ts), [adapters.d.ts](../adapters.d.ts) and [spill.d.ts](../spill.d.ts) define the TypeScript contracts. [manifest.schema.json](../manifest.schema.json) defines the JSON interchange format. Start with [example.mjs](../example.mjs).
 
-- **[index.js](../index.js)**: Pure ESM entry point exporting `compare`, `comparePartitions`, `importManifestJsonl`, `importManifestJsonlStream`, `isPartitionedManifest`, and `summarizeVersionChain`.
-- **[src/validation.js](../src/validation.js)**: Structural object checks (`isRecordObject` for `0.1.0`-compatible class/cross-realm inputs; `isPlainObject` for JSONL/options), non-empty string validation, UTF-16 code-unit comparator, flat manifest indexing, pair compatibility checks, option parsers, and full `isPartitionedManifest` guard.
-- **[src/partitions.js](../src/partitions.js)**: BD-05 `comparePartitions` implementation with required top-level `complete: boolean`, reusable partition-indexing / boundary helpers, and `O(p)` unsealed-incomplete precomputation.
-- **[src/jsonl.js](../src/jsonl.js)**: BD-06 stateful `JsonlManifestAccumulator` (~600 LOC), `importManifestJsonl` (sync string / `Uint8Array` / `Iterable`), and `importManifestJsonlStream` (`AsyncIterable` / object `Iterable`).
-- **[src/flat.js](../src/flat.js)**: The flat diff shared by `compare`, `compareAdjacent` and `summarizeVersionChain`.
-- **[src/adjacent.js](../src/adjacent.js)**: BD-08 lineage checks and `compareAdjacent` / `compareAdjacentPartitions`.
-- **[src/transitions.js](../src/transitions.js)**: BD-08 single-read snapshot capture and `groupTransitions`.
-- **[src/version-chain.js](../src/version-chain.js)**: BD-07 `summarizeVersionChain` multi-snapshot state machine supporting both flat and partitioned chains via memoized adjacent-transition reachability plus linear revision-lineage verification.
+**Core, no Node imports.** [index.js](../index.js) and [browser.js](../browser.js) export the same functions.
+
+- [src/validation.js](../src/validation.js): shape checks, ordering and option parsing.
+- [src/bytes.js](../src/bytes.js): typed-array check and UTF-8 length for Node and browsers.
+- [src/flat.js](../src/flat.js): the per-item flat diff used by `compare`, `compareAdjacent`, `summarizeVersionChain` and `compareJsonlStreams`.
+- [src/partitions.js](../src/partitions.js): `comparePartitions` and the per-item partitioned diff used by the same callers.
+- [src/adjacent.js](../src/adjacent.js) and [src/transitions.js](../src/transitions.js): lineage checks, and one transition per ID.
+- [src/version-chain.js](../src/version-chain.js): `summarizeVersionChain`.
+- [src/jsonl.js](../src/jsonl.js): the JSONL parser and importers.
+- [src/external.js](../src/external.js): `compareJsonlStreams`.
+- [src/pdf-pages.js](../src/pdf-pages.js): `comparePdfPages`.
+- [src/identity.js](../src/identity.js): `proposeIdentityCandidates` and `adjudicateCandidates`.
+
+**Opt-in, Node only.**
+
+- [src/spill.js](../src/spill.js): temporary-file storage for `compareJsonlStreams`.
+- [src/adapters.js](../src/adapters.js) and `src/adapters/`: PDF, Word and Excel readers.
+
+[demo/](../demo/) is the revision explorer. `scripts/build-demo.mjs` packs `demo/app.js` and the core into `demo/app.bundle.js`, a plain script, because browsers block module imports from `file://` pages.
 
 ### Core algorithmic guarantees
 
@@ -39,6 +50,30 @@
 5. **Adjacent comparison (`compareAdjacent`)**: Reads each manifest field once, so the lineage that was checked is the lineage that is reported. A `sealed` boundary only proves a removal when no revision happened in between, which is why the partitioned form needs adjacency too. Manifests have no branch field: a sibling revision is rejected because its `parentRevision` differs from `before.revision`.
 6. **Grouped transitions**: Reasons sort as `replaced`, `renamed`, `moved`. Every other reason stands alone, and contradictory rows are rejected. `before` and `after` are copied from the manifests, so an unobserved or absent side is `null` rather than a placeholder version.
 
+7. **External comparison (`compareJsonlStreams`)**:
+   - Each side goes through the same row validation as `importManifestJsonl`, but items are sorted in batches of about `runBytes` and written as runs. More than 64 runs are first merged into longer ones, so open files and buffers stay bounded.
+   - Partition metadata, page counts and the set of partition names stay in memory, bounded by `maxPartitions` and `maxPages`.
+   - A duplicate ID in two different runs, or a move across a sealed boundary, can only be found during the merge. With `onRow`, the result is therefore written to storage first, read back once to check it, and only then delivered. A callback that throws, or a disk that fails between the two reads, can still stop delivery partway, and the promise rejects. A cleanup failure after success sets `storageReleased: false` instead of rejecting, because a rejection would make callers retry a finished comparison.
+   - The temporary directory is private, new for each comparison and deleted afterwards. Row counts and ID order are checked for any storage, and `createTempDirSpill` also checks size and CRC-32. A killed process can leave a directory behind, but no later comparison reads it.
+   - [Benchmarks](BENCHMARKS.md) records the rejected in-memory design.
+8. **PDF pages (`comparePdfPages`)**: Pages that kept their order are found as the longest common subsequence of content keys. Remaining pages with equal keys are `moved`. Leftovers in equal-sized gaps pair up as `replaced`, marked `basis: 'samePosition'` because the pairing is inferred. All other leftovers are `removed` or `inserted`, or unknown when the other side is incomplete or has unreadable pages. `text` and `extractor` never affect matching.
+9. **Identity candidates**: Pass one pairs unmatched items with equal content. Pass two pairs leftovers with equal labels. Copies are counted over every item on a side, including ones already matched by ID, so a second copy of a file never looks unique. A `candidateId` covers the bundle, both versions and all the evidence shown, so a stored decision can't be applied to a later proposal whose facts differ.
+
+### Document adapters
+
+Every ZIP part becomes an item, so a changed macro or embedded file shows up as `replaced` even though the adapter can't read it. Content keys skip values that Word and Excel rewrite on every save (`rsid`, paragraph IDs, selection, spelling marks) and resolve shared strings to their text. Formatting still counts.
+
+PDF page keys hash decoded content streams, resources and annotations by meaning, not object number. Rotation and size are kept separate. A changed key can also mean that a tool rewrote the page's resources, for example with a new font subset name.
+
+The PDF reader takes the last definition of each object in file order. It ignores the cross-reference table, so a file built to show different pages in different viewers may be read differently from your viewer. The `pdf:file` item always reports that the bytes changed.
+
+Limits:
+
+- The ZIP reader rejects overlapping entries, names that differ only by case, sizes or checksums that don't match, appended data, ZIP64 and encrypted entries.
+- The XML reader rejects every document type declaration, so there are no entities to expand and nothing external to load.
+- The PDF reader stops after parsing four times the size of the file, so a file full of unclosed objects can't stall it.
+- Compression ratio is checked above 1 MiB. A scanned or flat-color PDF can exceed the default of 200; raise `maxCompressionRatio` for trusted files.
+
 ### Schema vs runtime contract
 
 `manifest.schema.json` defines the **strict canonical JSON interchange format** (`additionalProperties: false`) for JSONL rows and serialized manifests, and matches every output of `importManifestJsonl` / `importManifestJsonlStream`. The JSONL importer strictly enforces `additionalProperties: false` on every row. In-memory JS APIs (`compare`, `comparePartitions`, `summarizeVersionChain`) remain structurally open to extra properties on caller objects (and accept class instances and cross-realm objects) to preserve `0.1.0` compatibility and TypeScript structural typing.
@@ -64,17 +99,18 @@ Evaluated real open-source packages directly against the public npm registry (`h
 
 ## Trust boundary
 
-Accept plain JSON, structural JS objects, or UTF-8 JSONL streams from a caller that has authorized the input and chosen its revision ordering. Never resolve network locations, touch the filesystem, or assume an ID proves access. Scope/bundle/revision equality is an integrity check only. The host owns permissions, persistence, evidence collection, human decisions, and redaction.
+Accept plain JSON, structural JS objects, or UTF-8 JSONL streams from a caller that has authorized the input and chosen its revision ordering. The core never uses the network or the filesystem. `open-document-bundle-diff/spill` writes only to its own temporary directory, and the adapters read only the bytes they are given. Never assume an ID proves access. Scope/bundle/revision equality is an integrity check only. The host owns permissions, persistence, evidence collection, human decisions, and redaction.
 
 - **No identifier leakage:** Every thrown `Error` uses a static, generic message describing only the structural fault (e.g., `'invalid manifest'`, `'malformed jsonl row'`, `'partition boundary violation'`). `JSON.parse` `SyntaxError` messages are caught and replaced so V8 never echoes raw caller JSON snippets.
 - **Atomic failure:** Invalid input, duplicate IDs, boundary violations, or truncated/corrupted streams fail the entire call with zero partial results and zero mutation of caller inputs.
-- **Optional adapters:** Any future transport or storage adapters must live behind optional entry points and keep core tests passing with zero dependencies.
+- **Optional adapters:** Adapters live behind their own entry points and must not add a runtime dependency.
 
-## Residual risks and explicit model assumptions
+## Known limits
 
-1. **GitHub Actions runtime coverage:** CI (`.github/workflows/ci.yml`) targets Node `22.12.0`, `22`, and `24` on `ubuntu-latest`, but has not yet executed on GitHub Actions; local verification ran on macOS `darwin arm64` with Node `v26.8.2`.
-2. **Partitioned-chain delete/re-create model:** The partitioned version-chain model assumes a stable item ID is never deleted in one partition and re-created in a different partition across a sealed boundary (it may be deleted and re-created within its reachable partition trajectory). Under a looser model where deleted IDs can re-materialize behind sealed boundaries, more absences would be unprovable.
-3. **One-sided sealed partitions:** When a partition ID is listed on only one side of an adjacent transition (e.g. present in `before` with `sealed: true` and absent in `after`), `isPartitionSealedAcross` takes the listed side's `sealed` flag. Callers that change a partition's seal status while omitting it from a listing must represent it explicitly.
-4. **Getter/Proxy inputs (TOCTOU):** Passing hostile JS objects with stateful getters or `Proxy` traps that return different values across property reads (e.g. between `compare`'s `assertCompatiblePair` check and `indexFlatManifest`) is outside the trust boundary; callers handling untrusted JS objects should pass plain deserialized JSON or import via `importManifestJsonl`.
-5. **Regex portability across JSON Schema validators:** `manifest.schema.json` was verified in strict Draft 2020-12 mode with Ajv 8 (`ajv/dist/2020`). The `nonEmptyString` `pattern: "\\S"` follows ECMA-262 regex semantics; non-ECMA validators may classify Unicode whitespace differently.
-6. **Very large in-memory heaps (`10^6+` partitions/items):** All operations index snapshots in RAM (`O(n)` space). While `importManifestJsonl` bounds memory via `maxRowBytes`, `maxItems`, `maxPages`, and `maxPartitions`, end-to-end heap growth for `10^6+` partition rows was not measured and out-of-core snapshots remain out of scope.
+1. **Sealed partitions and re-created IDs:** a version chain assumes that an ID is never deleted in one partition and created again in another across a sealed boundary.
+2. **Partitions listed on one side:** the listed side's `sealed` flag applies. State a changed seal explicitly on both sides.
+3. **Objects with changing getters:** `compareAdjacent` and `groupTransitions` read each top-level field once. `compare` does not. Pass plain JSON for untrusted input.
+4. **Schema patterns:** the `\\S` pattern follows ECMA-262. Other validators may treat Unicode spaces differently.
+5. **No branch field:** two branches from one parent are told apart only by `parentRevision`.
+6. **Adapter coverage:** the PDF reader decodes only Flate streams. Pages that use other filters are compared by their encoded bytes and reported as `streamFilter`. Password-protected files give an incomplete manifest.
+7. **Memory:** every function except `compareJsonlStreams` holds its input in memory.

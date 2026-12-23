@@ -13,7 +13,7 @@ The next listing omits a manual because a folder is unreadable. Mark it `unknown
 - **BD-03** Emit added, removed, replaced and renamed where justified. Return both replaced and renamed when both changed.
 - **BD-04** If the absent side is incomplete, use unknownBefore or unknownAfter. Expose incomplete coverage even when no changes were found.
 
-## Deliverables and acceptance criteria (BD-05..BD-07)
+## Deliverables and acceptance criteria (BD-05..BD-13)
 
 ### BD-05 | Partition-aware coverage
 
@@ -39,18 +39,53 @@ Add an adjacent comparison that enforces causal lineage, and a grouped view with
 
 **Acceptance test** — Compare complete `r1` holding item A with complete `r2` whose `parentRevision` is `other` and which has no items. `compare` reports `removed`. `compareAdjacent` and `summarizeVersionChain` both reject the pair. Replacing and renaming one ID gives two raw reasons and one transition. A rename alone never reads as a content replacement.
 
-## Requirements status and traceability (BD-01..BD-08)
+### BD-09 | Listings larger than memory
+
+Compare 1,000,000-row JSONL listings in bounded memory with optional temporary storage.
+
+**Acceptance test** — Output equals the in-memory comparison, including mixed sealed and partial partitions, moves, access loss and recovery. A fault in the input, the merge or the stored result delivers no rows. Every outcome removes temporary files or reports that it couldn't.
+
+### BD-10 | PDF pages
+
+Compare pages across insertion, reordering, rotation, repeated pages and OCR changes.
+
+**Acceptance test** — Layout, content and extraction changes never mix. New OCR text on an unchanged page is not a content change. An unread page never proves a removal.
+
+### BD-11 | Document adapters
+
+Read PDF, Word and Excel files into manifests without runtime dependencies.
+
+**Acceptance test** — Every manifest states its provenance and lists content that was not interpreted. Nothing in a file is run or fetched. Oversized and malformed files fail with fixed messages.
+
+### BD-12 | Files without stable IDs
+
+Suggest matches with evidence and require a person's decision.
+
+**Acceptance test** — Duplicate content is always flagged and never merged. No match exists without a named decision.
+
+### BD-13 | Revision explorer
+
+Ship a local side-by-side explorer that uses the library's browser entry.
+
+**Acceptance test** — A person can filter by reason, switch between grouped and raw changes, see why something is unknown, inspect page changes and decide matches, by keyboard, on desktop and phone.
+
+## Requirements status and traceability (BD-01..BD-13)
 
 | ID | Summary | Status | Implementing modules | Verification tests |
 | --- | --- | --- | --- | --- |
-| **BD-01** | Reject duplicate IDs, mismatched scope or bundle, same revision comparisons, and empty content identifiers without leaking caller text; preserve `0.1.0` compatibility. | Implemented (locally verified; Node 22/24 CI pending) | `index.js`, `src/validation.js` | `index.test.js` (9 tests: reference suite, hardening, class/cross-realm compat, error precedence) |
-| **BD-02** | Compare independently of input order; prototype-safe keys; equal labels or content must never merge different IDs. | Implemented (locally verified; Node 22/24 CI pending) | `index.js`, `src/validation.js` | `index.test.js` (`identical bytes do not merge IDs`, `order has no meaning`) |
-| **BD-03** | Emit `added`, `removed`, `replaced`, and `renamed` where justified; return `replaced` before `renamed` when both changed. | Implemented (locally verified; Node 22/24 CI pending) | `index.js` | `index.test.js` (`same ID can change both content and label`, `identical bytes do not merge IDs`) |
-| **BD-04** | If the absent side is incomplete, use `unknownBefore` or `unknownAfter`. Expose incomplete coverage even when no changes were found. | Implemented (locally verified; Node 22/24 CI pending) | `index.js` | `index.test.js` (`inaccessible is not removed`, `old coverage unknown`, `BD-01..BD-04 hardening`) |
-| **BD-05** | Partition-aware coverage (`comparePartitions`) with required top-level `complete: boolean`, per-directory completeness, `sealed` boundaries, conservative cross-partition fallback, `O(n log n)` scaling, and stable IDs across moves. Preserve `compare` unchanged. | Implemented (locally verified; Node 22/24 CI pending) | `src/partitions.js`, `index.js` | `test/partitions.test.js` (14 tests), `test/properties.test.js` (BD-05 oracle & permutation property) |
-| **BD-06** | Formal JSON Schema (`manifest.schema.json`) and deterministic atomic JSONL importers (`importManifestJsonl`, `importManifestJsonlStream`) with `maxRowBytes`, `maxItems`, `maxPages`, `maxPartitions`, explicit revision lineage (`revision`, `parentRevision`), per-page `itemCount` + item `pageIndex` + complete `totalItems` pagination integrity, consistent BOM rejection, and mixed-chunk safety. | Implemented (locally verified; Node 22/24 CI pending) | `manifest.schema.json`, `src/jsonl.js`, `index.js` | `test/jsonl.test.js` (11 tests including shuffled 10,000-row parity, negative matrix, and regressions), `test/properties.test.js` (BD-06 chunking/shuffling oracle) |
-| **BD-07** | Version chain timeline summaries (`summarizeVersionChain`) over 2+ ordered flat or partitioned snapshots using adjacent-transition reachability, separating observed removal from reappearance and access recovery, preserving intermediate unknowns, enforcing linear revision lineage once started, and preventing automatic ID reassignment. | Implemented (locally verified; Node 22/24 CI pending) | `src/version-chain.js`, `index.js` | `test/version-chain.test.js` (15 tests), `test/properties.test.js` (BD-07 flat + partitioned ground-truth fuzz oracles) |
-| **BD-08** | Separate endpoint comparison from adjacent history. `compareAdjacent` / `compareAdjacentPartitions` require `after.parentRevision === before.revision`; `groupTransitions` and `transitions` give one entry per scoped ID with ordered reasons, observed before/after identities and `contentChanged`. `compare` and `comparePartitions` unchanged. | Implemented (locally verified; CI pending) | `src/adjacent.js`, `src/transitions.js`, `src/flat.js` | `test/transitions.test.js` (10 tests: Gate 1 regression, lineage rejection matrix, 400-pair oracle) |
+| **BD-01** | Reject duplicate IDs, mismatched scope or bundle, same revision comparisons, and empty content identifiers without leaking caller text; preserve `0.1.0` compatibility. | Implemented (verified locally on Node 22 and 24) | `index.js`, `src/validation.js` | `index.test.js` (9 tests: reference suite, hardening, class/cross-realm compat, error precedence) |
+| **BD-02** | Compare independently of input order; prototype-safe keys; equal labels or content must never merge different IDs. | Implemented (verified locally on Node 22 and 24) | `index.js`, `src/validation.js` | `index.test.js` (`identical bytes do not merge IDs`, `order has no meaning`) |
+| **BD-03** | Emit `added`, `removed`, `replaced`, and `renamed` where justified; return `replaced` before `renamed` when both changed. | Implemented (verified locally on Node 22 and 24) | `index.js` | `index.test.js` (`same ID can change both content and label`, `identical bytes do not merge IDs`) |
+| **BD-04** | If the absent side is incomplete, use `unknownBefore` or `unknownAfter`. Expose incomplete coverage even when no changes were found. | Implemented (verified locally on Node 22 and 24) | `index.js` | `index.test.js` (`inaccessible is not removed`, `old coverage unknown`, `BD-01..BD-04 hardening`) |
+| **BD-05** | Partition-aware coverage (`comparePartitions`) with required top-level `complete: boolean`, per-directory completeness, `sealed` boundaries, conservative cross-partition fallback, `O(n log n)` scaling, and stable IDs across moves. Preserve `compare` unchanged. | Implemented (verified locally on Node 22 and 24) | `src/partitions.js`, `index.js` | `test/partitions.test.js` (14 tests), `test/properties.test.js` (BD-05 oracle & permutation property) |
+| **BD-06** | Formal JSON Schema (`manifest.schema.json`) and deterministic atomic JSONL importers (`importManifestJsonl`, `importManifestJsonlStream`) with `maxRowBytes`, `maxItems`, `maxPages`, `maxPartitions`, explicit revision lineage (`revision`, `parentRevision`), per-page `itemCount` + item `pageIndex` + complete `totalItems` pagination integrity, consistent BOM rejection, and mixed-chunk safety. | Implemented (verified locally on Node 22 and 24) | `manifest.schema.json`, `src/jsonl.js`, `index.js` | `test/jsonl.test.js` (11 tests including shuffled 10,000-row parity, negative matrix, and regressions), `test/properties.test.js` (BD-06 chunking/shuffling oracle) |
+| **BD-07** | Version chain timeline summaries (`summarizeVersionChain`) over 2+ ordered flat or partitioned snapshots using adjacent-transition reachability, separating observed removal from reappearance and access recovery, preserving intermediate unknowns, enforcing linear revision lineage once started, and preventing automatic ID reassignment. | Implemented (verified locally on Node 22 and 24) | `src/version-chain.js`, `index.js` | `test/version-chain.test.js` (16 tests), `test/properties.test.js` (BD-07 flat + partitioned ground-truth fuzz oracles) |
+| **BD-08** | Separate endpoint comparison from adjacent history. `compareAdjacent` / `compareAdjacentPartitions` require `after.parentRevision === before.revision`; `groupTransitions` and `transitions` give one entry per scoped ID with ordered reasons, observed before/after identities and `contentChanged`. `compare` and `comparePartitions` unchanged. | Implemented (verified locally on Node 22 and 24) | `src/adjacent.js`, `src/transitions.js`, `src/flat.js` | `test/transitions.test.js` (10 tests: Gate 1 regression, lineage rejection matrix, 400-pair oracle) |
+| **BD-09** | `compareJsonlStreams` with sorted runs and optional `createTempDirSpill` storage. | Implemented (verified locally on Node 22 and 24) | `src/external.js`, `src/spill.js` | `test/external.test.js` (7 tests: 120-case oracle, damaged files, killed process), `scripts/bench-jsonl.mjs` |
+| **BD-10** | `comparePdfPages` with separate layout, content and extraction changes. | Implemented (verified locally on Node 22 and 24) | `src/pdf-pages.js` | `test/pdf-pages.test.js` (8 tests, 500-case count check) |
+| **BD-11** | `extractDocument`, `extractPdf`, `extractDocx`, `extractXlsx`. | Implemented (verified locally on Node 22 and 24) | `src/adapters.js`, `src/adapters/` | `test/adapters.test.js` (12 tests) |
+| **BD-12** | `proposeIdentityCandidates`, `adjudicateCandidates`. | Implemented (verified locally on Node 22 and 24) | `src/identity.js` | `test/identity.test.js` (7 tests) |
+| **BD-13** | Revision explorer and browser entry. | Implemented (checked in desktop Chrome and at phone size) | `demo/`, `browser.js` | `test/package.test.js` (5 tests, including packaging) |
 
 ## Non-functional requirements
 
@@ -58,4 +93,4 @@ Add an adjacent comparison that enforces causal lineage, and a grouped view with
 - Core code works offline in any unrelated Node 22.12+ / 24 ESM project with zero required runtime dependencies. No shell, server, network, or framework required.
 - Distinguish incomplete evidence (`unknownBefore`, `unknownAfter`, `complete: false`, `finalStatus: 'unknown'`) from verified removals or additions. No output authorizes a real-world action.
 - Keep documented public contracts compatible. Specify migration behavior and old fixtures before introducing incompatible schema changes.
-- Publish benchmark input sizes, runtime, environment, memory observations, and limitations in `README.md` and `docs/TESTING.md` before making performance claims.
+- Publish benchmark input sizes, runtime, environment, memory observations, and limitations in [benchmarks](BENCHMARKS.md) before making performance claims.

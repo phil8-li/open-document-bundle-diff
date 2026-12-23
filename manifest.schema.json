@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/phil8-li/open-document-bundle-diff/v0.2.0/manifest.schema.json",
+  "$id": "https://raw.githubusercontent.com/phil8-li/open-document-bundle-diff/main/manifest.schema.json",
   "title": "Open Document Bundle Diff Manifest Schema",
   "description": "Strict canonical JSON Schema for flat manifests, partitioned manifests, and JSON Lines (JSONL) manifest stream records.",
   "oneOf": [

@@ -1,0 +1,111 @@
+import { createHash } from 'node:crypto'
+import { isUint8Array } from '../bytes.js'
+import { compareCodeUnits, isNonEmptyString, isPlainObject } from '../validation.js'
+
+// Recorded in provenance. Bump with the package version: a new parser can produce new content keys.
+export const PARSER = 'open-document-bundle-diff/adapters'
+export const PARSER_VERSION = '0.3.0'
+
+const DEFAULT_LIMITS = {
+  maxBytes: 64 * 1024 * 1024,
+  maxUncompressedBytes: 256 * 1024 * 1024,
+  maxCompressionRatio: 200,
+  maxEntries: 10_000,
+  maxPages: 10_000,
+  maxSheets: 1_000,
+  maxCells: 1_000_000,
+  maxObjects: 500_000,
+}
+
+const OPTION_KEYS = ['scope', 'bundle', 'version', 'revision', 'parentRevision', 'extractedAt', 'limits']
+
+export function parseOptions(options) {
+  if (!isPlainObject(options)) throw new Error('invalid options')
+  for (const key of Object.keys(options)) if (!OPTION_KEYS.includes(key)) throw new Error('invalid options')
+  const { scope, bundle, version, revision, parentRevision, extractedAt = null, limits = {} } = options
+  if (!isNonEmptyString(scope) || !isNonEmptyString(bundle) || !isNonEmptyString(version)) {
+    throw new Error('invalid options')
+  }
+  if (revision !== undefined && !isNonEmptyString(revision)) throw new Error('invalid options')
+  if (parentRevision !== undefined && parentRevision !== null && !isNonEmptyString(parentRevision)) {
+    throw new Error('invalid options')
+  }
+  if (extractedAt !== null && !isNonEmptyString(extractedAt)) throw new Error('invalid options')
+  if (!isPlainObject(limits)) throw new Error('invalid options')
+  for (const [key, value] of Object.entries(limits)) {
+    if (!Object.hasOwn(DEFAULT_LIMITS, key) || !Number.isSafeInteger(value) || value <= 0) {
+      throw new Error('invalid options')
+    }
+  }
+  return {
+    identity: {
+      scope,
+      bundle,
+      version,
+      ...(revision !== undefined && { revision }),
+      ...(parentRevision !== undefined && { parentRevision }),
+    },
+    extractedAt,
+    limits: { ...DEFAULT_LIMITS, ...limits },
+  }
+}
+
+export function readInput(input, limits) {
+  if (!isUint8Array(input)) throw new Error('invalid document input')
+  if (input.byteLength > limits.maxBytes) throw new Error('document exceeds maxBytes')
+  // Copy, so a caller changing the buffer later cannot affect the result.
+  return Buffer.from(input)
+}
+
+export const sha256 = (data) => createHash('sha256').update(data).digest('hex')
+
+/** Counts decompressed bytes across the whole document. */
+export class ByteBudget {
+  constructor({ maxUncompressedBytes }) {
+    this.remaining = maxUncompressedBytes
+  }
+
+  spend(bytes) {
+    this.remaining -= bytes
+    if (this.remaining < 0) throw new Error('document exceeds maxUncompressedBytes')
+  }
+}
+
+/** Collects content that was found but not interpreted. */
+export class UnsupportedContent {
+  constructor() {
+    this.entries = new Map()
+  }
+
+  add(kind, location, count = 1) {
+    if (count === 0) return
+    const key = JSON.stringify([kind, location])
+    const entry = this.entries.get(key) ?? { kind, location, count: 0 }
+    entry.count += count
+    this.entries.set(key, entry)
+  }
+
+  list() {
+    return [...this.entries.values()].sort(
+      (a, b) => compareCodeUnits(a.kind, b.kind) || compareCodeUnits(a.location, b.location),
+    )
+  }
+}
+
+export function buildManifest({ bytes, format, opts, complete, items, unsupported, ...extra }) {
+  return {
+    ...opts.identity,
+    complete,
+    items: items.sort((a, b) => compareCodeUnits(a.id, b.id)),
+    provenance: {
+      format,
+      parser: PARSER,
+      parserVersion: PARSER_VERSION,
+      byteLength: bytes.length,
+      sha256: sha256(bytes),
+      extractedAt: opts.extractedAt,
+    },
+    unsupportedContent: unsupported.list(),
+    ...extra,
+  }
+}

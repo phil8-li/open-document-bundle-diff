@@ -295,3 +295,262 @@ export function summarizeVersionChain(
   snapshots: readonly (Manifest | PartitionedManifest)[],
   options?: ComparePartitionsOptions,
 ): VersionChainSummary
+
+/** One comparison's private storage. `close` runs once, on success and on failure. */
+export type SpillSession = {
+  write(name: string, chunks: AsyncIterable<Uint8Array>): Promise<void>
+  read(name: string): AsyncIterable<Uint8Array>
+  remove(name: string): Promise<void>
+  close(): Promise<void>
+}
+
+/** Where sorted runs go. See `open-document-bundle-diff/spill` for temporary files on disk. */
+export type SpillStorage = {
+  open(): Promise<SpillSession>
+}
+
+export type JsonlDiffRow = Change | PartitionChange
+
+export type CompareJsonlOptions = Omit<ImportManifestJsonlOptions, 'partitioned'> &
+  ComparePartitionsOptions & {
+    /** Require `after.parentRevision === before.revision`. Default `false`. */
+    adjacent?: boolean
+    /** Approximate bytes of items held in memory before writing a sorted run. Default 16 MiB. */
+    runBytes?: number
+    /** Default: keep runs in memory. Pass temporary-file storage for inputs larger than memory. */
+    spill?: SpillStorage
+    /** Checked between chunks and batches. */
+    signal?: AbortSignal
+  }
+
+export type JsonlDiffSummary = {
+  relation: 'adjacent' | 'endpoint'
+  scope: string
+  bundle: string
+  fromVersion: string
+  toVersion: string
+  fromRevision: string
+  toRevision: string
+  complete: boolean
+  /** Present for partitioned manifests. */
+  partitions?: PartitionCoverage[]
+  /** Raw change rows by kind. Kinds with no rows are omitted. */
+  counts: Partial<Record<TransitionReason, number>>
+  stats: {
+    beforeItems: number
+    afterItems: number
+    rows: number
+    sortedRuns: number
+    spilledBytes: number
+  }
+  /** `false` when the spill storage could not be cleaned up. The result is still correct. */
+  storageReleased: boolean
+}
+
+/**
+ * Compare two JSONL manifest streams without holding either in memory. Results equal
+ * `compare` / `comparePartitions` over the imported manifests. Raise `maxItems` (default
+ * 100,000) for larger inputs.
+ *
+ * With `onRow`, rows are delivered one at a time after the whole comparison has succeeded.
+ * Delivery itself can still stop early if `onRow` throws or storage fails while being read, and
+ * then the promise rejects. Act on rows only after it resolves, for example by committing a
+ * database transaction then.
+ * Both inputs are consumed, or destroyed on failure if they are Node streams.
+ */
+export function compareJsonlStreams(
+  before: JsonlStreamInput,
+  after: JsonlStreamInput,
+  options: CompareJsonlOptions & {
+    output: 'transitions'
+    onRow: (row: VersionTransition) => void | Promise<void>
+  },
+): Promise<JsonlDiffSummary>
+export function compareJsonlStreams(
+  before: JsonlStreamInput,
+  after: JsonlStreamInput,
+  options: CompareJsonlOptions & {
+    output?: 'changes'
+    onRow: (row: JsonlDiffRow) => void | Promise<void>
+  },
+): Promise<JsonlDiffSummary>
+export function compareJsonlStreams(
+  before: JsonlStreamInput,
+  after: JsonlStreamInput,
+  options: CompareJsonlOptions & { output: 'transitions' },
+): Promise<JsonlDiffSummary & { transitions: VersionTransition[] }>
+export function compareJsonlStreams(
+  before: JsonlStreamInput,
+  after: JsonlStreamInput,
+  options?: CompareJsonlOptions & { output?: 'changes' },
+): Promise<JsonlDiffSummary & { changes: JsonlDiffRow[] }>
+
+export type PdfPage = {
+  /** Zero-based position. */
+  index: number
+  /** Key of what the page shows. Leave extracted text out of it. `null` when the page could not be read. */
+  content: string | null
+  /** Clockwise degrees, a multiple of 90. Default 0. */
+  rotation?: number
+  width?: number | null
+  height?: number | null
+  /** Text from an extractor or OCR. `null` when not extracted. */
+  text?: string | null
+  /** Which tool and version produced `text`. */
+  extractor?: string | null
+}
+
+export type PdfPageSet = {
+  document: string
+  version: string
+  /** Every page from 0 to N-1 is listed. */
+  complete: boolean
+  pages: readonly PdfPage[]
+}
+
+type PagePair = {
+  beforeIndex: number
+  afterIndex: number
+  /** An identical copy exists, or a side is incomplete, so this exact pairing is not proven. */
+  ambiguous: boolean
+}
+
+export type PdfLayoutChange =
+  | (PagePair & { kind: 'moved' })
+  | (PagePair & { kind: 'rotated'; beforeRotation: number; afterRotation: number })
+  | (PagePair & {
+      kind: 'resized'
+      beforeSize: { width: number; height: number }
+      afterSize: { width: number; height: number }
+    })
+
+export type PdfContentChange =
+  /** Paired because one page left and one arrived at the same place. This is inferred, not proven. */
+  | (PagePair & { kind: 'replaced'; basis: 'samePosition' })
+  | { kind: 'removed' | 'unknownAfter'; beforeIndex: number; afterIndex: null; ambiguous: boolean }
+  | { kind: 'inserted' | 'unknownBefore'; beforeIndex: null; afterIndex: number; ambiguous: boolean }
+
+/** The page itself is unchanged. Only what a tool read from it differs. */
+export type PdfExtractionChange = PagePair & {
+  kind: 'textChanged' | 'textRecovered' | 'textLost' | 'extractorChanged'
+  beforeExtractor: string | null
+  afterExtractor: string | null
+}
+
+export type PdfPageDiff = {
+  document: string
+  fromVersion: string
+  toVersion: string
+  /** Both sides list every page and every page was readable. */
+  complete: boolean
+  beforePageCount: number | null
+  afterPageCount: number | null
+  unreadablePages: { before: number[]; after: number[] }
+  layoutChanges: PdfLayoutChange[]
+  contentChanges: PdfContentChange[]
+  extractionChanges: PdfExtractionChange[]
+  /** Pages with the same content key on both sides. */
+  alignment: PagePair[]
+}
+
+export function comparePdfPages(before: PdfPageSet, after: PdfPageSet): PdfPageDiff
+
+export type ProposeIdentityOptions = {
+  /**
+   * `stable` (default): equal IDs are the same item, and only unmatched IDs are considered.
+   * `local`: IDs mean nothing across versions, so every item is considered.
+   */
+  ids?: 'stable' | 'local'
+  /** Pairs listed per group of duplicates. Default 100. */
+  maxPairsPerGroup?: number
+}
+
+export type IdentitySignal =
+  | { signal: 'content'; match: boolean }
+  /** Character-pair similarity from 0 to 1. 1 means equal apart from case, spacing and punctuation. */
+  | { signal: 'label'; similarity: number }
+  | { signal: 'partition'; match: boolean }
+  /** How many items on each side share this content or label. */
+  | { signal: 'copies'; of: 'content' | 'label'; before: number; after: number }
+  /** `false` when a side is incomplete, so another copy may exist. */
+  | { signal: 'coverage'; complete: boolean }
+
+export type IdentityCandidate = {
+  /**
+   * Opaque. Covers the bundle, both versions and all the evidence shown, so a decision made on
+   * one proposal does not apply to a later one with different facts.
+   */
+  candidateId: string
+  beforeId: string
+  afterId: string
+  before: ObservedIdentity
+  after: ObservedIdentity
+  impliedReasons: ('replaced' | 'renamed' | 'moved')[]
+  /** More than one item on a side fits. Never pick one automatically. */
+  ambiguous: boolean
+  signals: IdentitySignal[]
+  /** `strong`: identical content, one copy per side, complete listings. */
+  strength: 'strong' | 'weak'
+  status: 'proposed'
+}
+
+export type IdentityProposal = {
+  scope: string
+  bundle: string
+  fromVersion: string
+  toVersion: string
+  complete: boolean
+  candidates: IdentityCandidate[]
+  duplicateGroups: {
+    of: 'content' | 'label'
+    key: string
+    beforeIds: string[]
+    afterIds: string[]
+    candidatesOmitted: number
+  }[]
+  unmatched: { beforeIds: string[]; afterIds: string[] }
+}
+
+/** Suggest pairs that may be one item under a new ID. Suggestions change nothing on their own. */
+export function proposeIdentityCandidates(
+  before: Manifest,
+  after: Manifest,
+  options?: ProposeIdentityOptions,
+): IdentityProposal
+export function proposeIdentityCandidates(
+  before: PartitionedManifest,
+  after: PartitionedManifest,
+  options?: ProposeIdentityOptions,
+): IdentityProposal
+
+export type IdentityDecision = {
+  candidateId: string
+  decision: 'accept' | 'reject'
+  /** The person who decided. */
+  decidedBy: string
+  /** Required to accept an ambiguous candidate. */
+  acknowledgeAmbiguity?: boolean
+}
+
+type DecidedPair = {
+  candidateId: string
+  beforeId: string
+  afterId: string
+  ambiguous: boolean
+}
+
+export type IdentityAdjudication = {
+  accepted: (DecidedPair & { decidedBy: string })[]
+  rejected: (DecidedPair & { decidedBy: string })[]
+  /** `ruledOut` when an accepted pair already uses one of the items. */
+  unresolved: (DecidedPair & { ruledOut: boolean })[]
+}
+
+/**
+ * Record a person's decisions. Throws if two accepted pairs share an item, or if a decision was
+ * made on a proposal with other versions or evidence (`unknown candidate`).
+ */
+export function adjudicateCandidates(
+  proposal: IdentityProposal,
+  decisions: readonly IdentityDecision[],
+): IdentityAdjudication

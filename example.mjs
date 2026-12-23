@@ -1,7 +1,11 @@
 import {
+  adjudicateCandidates,
   compare,
+  compareAdjacent,
   comparePartitions,
+  comparePdfPages,
   importManifestJsonl,
+  proposeIdentityCandidates,
   summarizeVersionChain,
 } from './index.js'
 
@@ -60,3 +64,49 @@ const chain = summarizeVersionChain([
   v3,
 ])
 console.log('summarizeVersionChain:', JSON.stringify(chain.items, null, 2))
+
+// 5. One revision step, one entry per file (BD-08)
+const step = compareAdjacent(
+  { ...before, revision: 'rev-1', parentRevision: null },
+  {
+    ...before,
+    version: '2',
+    revision: 'rev-2',
+    parentRevision: 'rev-1',
+    items: [{ id: 'manual', label: 'Manual 2.pdf', content: 'revision-b' }],
+  },
+)
+console.log('compareAdjacent raw rows:', step.changes)
+console.log('compareAdjacent transitions:', step.transitions)
+
+// 6. PDF pages: an inserted page and new OCR text stay separate (BD-10)
+const scan = { content: 'scan-key', extractor: 'ocr 1.0', text: 'Dear farnilies' }
+console.log(
+  'comparePdfPages:',
+  comparePdfPages(
+    { document: 'handbook', version: '1', complete: true, pages: [{ index: 0, ...scan }] },
+    {
+      document: 'handbook',
+      version: '2',
+      complete: true,
+      pages: [
+        { index: 0, content: 'cover-key' },
+        { index: 1, ...scan, extractor: 'ocr 2.0', text: 'Dear families' },
+      ],
+    },
+  ),
+)
+
+// 7. Suggested matches when IDs were lost, decided by a person (BD-12)
+const proposal = proposeIdentityCandidates(before, {
+  ...before,
+  version: '2',
+  items: [{ id: 'doc-7', label: 'Manual (final).pdf', content: 'revision-a' }],
+})
+console.log('proposeIdentityCandidates:', JSON.stringify(proposal.candidates, null, 2))
+console.log(
+  'adjudicateCandidates:',
+  adjudicateCandidates(proposal, [
+    { candidateId: proposal.candidates[0].candidateId, decision: 'accept', decidedBy: 'Dana' },
+  ]).accepted,
+)

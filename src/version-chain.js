@@ -52,6 +52,16 @@ function validateChainLineage(snapshots) {
       lineageStarted = true
     }
   }
+
+  // The first declared parent has no predecessor to match, but it must not be a later member of
+  // the chain. That would make the history a loop.
+  const positions = new Map(snapshots.map((snap, i) => [snap.revision, i]))
+  positions.delete(undefined)
+  snapshots.forEach(({ parentRevision }, i) => {
+    if (positions.has(parentRevision) && positions.get(parentRevision) !== i - 1) {
+      throw new Error('broken revision lineage')
+    }
+  })
 }
 
 function buildPartitionReachability(indexed, allowCrossPartitionMoves) {

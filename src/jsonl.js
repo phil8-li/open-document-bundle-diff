@@ -1,4 +1,4 @@
-import { types } from 'node:util'
+import { isUint8Array, utf8ByteLength } from './bytes.js'
 import {
   compareCodeUnits,
   isNonEmptyString,
@@ -77,7 +77,7 @@ function assertAllowedKeys(obj, allowedKeys, errorMessage) {
   }
 }
 
-function parseImportOptions(options) {
+export function parseImportOptions(options) {
   if (options === undefined) {
     return {
       maxRowBytes: DEFAULT_MAX_ROW_BYTES,
@@ -118,7 +118,8 @@ function parseImportOptions(options) {
   return { maxRowBytes, maxItems, maxPages, maxPartitions, partitioned }
 }
 
-class JsonlManifestAccumulator {
+// Parses and validates one manifest stream. Subclasses may replace `storeItem` to keep items elsewhere.
+export class JsonlManifestAccumulator {
   constructor(opts) {
     this.maxRowBytes = opts.maxRowBytes
     this.maxItems = opts.maxItems
@@ -138,6 +139,7 @@ class JsonlManifestAccumulator {
     this.itemsWithoutPageIndex = 0
     this.partitions = new Map()
     this.items = new Map()
+    this.itemCount = 0
   }
 
   pushChunk(chunk) {
@@ -150,7 +152,7 @@ class JsonlManifestAccumulator {
         throw new Error('invalid utf-8 sequence')
       }
       text = flushed.length > 0 ? flushed + chunk : chunk
-    } else if (types.isUint8Array(chunk)) {
+    } else if (isUint8Array(chunk)) {
       try {
         text = this.decoder.decode(chunk, { stream: true })
       } catch {
@@ -165,7 +167,7 @@ class JsonlManifestAccumulator {
       const nl = text.indexOf('\n', start)
       if (nl === -1) {
         const tail = text.slice(start)
-        const tailBytes = Buffer.byteLength(tail, 'utf8')
+        const tailBytes = utf8ByteLength(tail)
         // Allow up to maxRowBytes + 1 bytes while waiting for a possible trailing \r before \n
         if (this.pendingBytes + tailBytes > this.maxRowBytes + 1) {
           throw new Error('row exceeds maxRowBytes')
@@ -176,7 +178,7 @@ class JsonlManifestAccumulator {
       }
 
       const segment = text.slice(start, nl)
-      const segmentBytes = Buffer.byteLength(segment, 'utf8')
+      const segmentBytes = utf8ByteLength(segment)
       if (this.pendingBytes + segmentBytes > this.maxRowBytes + 1) {
         throw new Error('row exceeds maxRowBytes')
       }
@@ -193,7 +195,8 @@ class JsonlManifestAccumulator {
     }
   }
 
-  finish() {
+  // Flush the last row and check every cross-row invariant.
+  validateEnd() {
     let tail
     try {
       tail = this.decoder.decode()
@@ -201,7 +204,7 @@ class JsonlManifestAccumulator {
       throw new Error('invalid utf-8 sequence')
     }
     if (tail.length > 0) {
-      const tailBytes = Buffer.byteLength(tail, 'utf8')
+      const tailBytes = utf8ByteLength(tail)
       if (this.pendingBytes + tailBytes > this.maxRowBytes + 1) {
         throw new Error('row exceeds maxRowBytes')
       }
@@ -225,7 +228,7 @@ class JsonlManifestAccumulator {
     if (this.end.complete && this.end.totalItems === undefined) {
       throw new Error('missing totalItems on complete manifest')
     }
-    if (this.end.totalItems !== undefined && this.end.totalItems !== this.items.size) {
+    if (this.end.totalItems !== undefined && this.end.totalItems !== this.itemCount) {
       throw new Error('item count mismatch')
     }
 
@@ -275,6 +278,10 @@ class JsonlManifestAccumulator {
         }
       }
     }
+  }
+
+  finish() {
+    this.validateEnd()
 
     if (this.header.partitioned) {
       const itemsByPartition = new Map()
@@ -328,7 +335,7 @@ class JsonlManifestAccumulator {
   }
 
   processLine(line) {
-    const byteLength = Buffer.byteLength(line, 'utf8')
+    const byteLength = utf8ByteLength(line)
     if (byteLength === 0) throw new Error('malformed jsonl row')
     if (byteLength > this.maxRowBytes) throw new Error('row exceeds maxRowBytes')
 
@@ -507,7 +514,8 @@ class JsonlManifestAccumulator {
       }
     }
 
-    if (this.header.partitioned) {
+    const isPartitioned = this.header.partitioned
+    if (isPartitioned) {
       if (!isNonEmptyString(partition)) {
         throw new Error('missing item partition')
       }
@@ -515,24 +523,24 @@ class JsonlManifestAccumulator {
       throw new Error('unexpected item partition')
     }
 
-    if (this.items.has(id)) {
-      throw new Error('duplicate item id')
-    }
-    if (this.items.size >= this.maxItems) {
+    this.storeItem(id, { label, content, partition: isPartitioned ? partition : undefined })
+    if (this.itemCount >= this.maxItems) {
       throw new Error('manifest exceeds maxItems')
     }
+    this.itemCount += 1
 
     if (pageIndex !== undefined) {
       this.itemCountsByPage.set(pageIndex, (this.itemCountsByPage.get(pageIndex) ?? 0) + 1)
     } else {
       this.itemsWithoutPageIndex += 1
     }
+  }
 
-    this.items.set(id, {
-      label,
-      content,
-      partition: this.header.partitioned ? partition : undefined,
-    })
+  storeItem(id, entry) {
+    if (this.items.has(id)) {
+      throw new Error('duplicate item id')
+    }
+    this.items.set(id, entry)
   }
 
   handleEnd(row) {
@@ -564,7 +572,7 @@ export function importManifestJsonl(input, options) {
   const opts = parseImportOptions(options)
   const acc = new JsonlManifestAccumulator(opts)
 
-  if (typeof input === 'string' || types.isUint8Array(input)) {
+  if (typeof input === 'string' || isUint8Array(input)) {
     acc.pushChunk(input)
   } else if (input !== null && typeof input === 'object' && Symbol.iterator in input) {
     for (const chunk of input) {
@@ -577,25 +585,23 @@ export function importManifestJsonl(input, options) {
   return acc.finish()
 }
 
+// Accepts an async or sync iterable of chunks, but not a bare string.
+export function assertStreamInput(input) {
+  if (
+    input === null ||
+    typeof input !== 'object' ||
+    !(Symbol.asyncIterator in input || Symbol.iterator in input)
+  ) {
+    throw new Error('invalid jsonl input')
+  }
+}
+
 export async function importManifestJsonlStream(input, options) {
   const opts = parseImportOptions(options)
   const acc = new JsonlManifestAccumulator(opts)
-
-  if (input === null || typeof input !== 'object') {
-    throw new Error('invalid jsonl input')
+  assertStreamInput(input)
+  for await (const chunk of input) {
+    acc.pushChunk(chunk)
   }
-
-  if (Symbol.asyncIterator in input) {
-    for await (const chunk of input) {
-      acc.pushChunk(chunk)
-    }
-  } else if (Symbol.iterator in input) {
-    for (const chunk of input) {
-      acc.pushChunk(chunk)
-    }
-  } else {
-    throw new Error('invalid jsonl input')
-  }
-
   return acc.finish()
 }

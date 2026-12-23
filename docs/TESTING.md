@@ -1,18 +1,19 @@
 # Verification
 
-Run these commands in a disposable clean clone with Node.js 22.12+ or 24. No installation is needed to test the core.
+Run these in a checkout with Node.js 22.12 or later, or 24. The core tests need no installation.
 
 ```sh
+npm ci
 npm test
 node example.mjs
-node bench.mjs
-npm pack --dry-run
-npm pack
+node scripts/check-package.mjs    # packs, installs in a separate project, checks types and schema
+npm run bench
+npm run bench:jsonl               # 1,000,000 rows, about 400 MB of temporary space
 ```
 
-Install the tarball in an empty ESM project (`npm init -y && npm pkg set type=module && npm install /abs/path/to/open-document-bundle-diff-0.2.0.tgz`). Copy the package-name import example from `README.md` to `smoke.mjs` and run `node smoke.mjs` from there. Confirm that it runs without the source checkout, verify `open-document-bundle-diff/manifest.schema.json` and `open-document-bundle-diff/package.json` resolve cleanly, validate `manifest.schema.json` with Ajv 8 (`ajv/dist/2020`, strict mode), and verify declarations (including the verbatim `README.md` example) with a strict `NodeNext` TypeScript consumer (`tsc --noEmit`). Inspect packed files for unintended data, absolute paths, temp files, or private imports.
+`check-package.mjs` checks the exact file list, every relative link, each README example, every entry point, strict TypeScript 5.8.3 (`NodeNext`, `exactOptionalPropertyTypes`) and the schema in strict Ajv 8. It downloads TypeScript and Ajv; pass `--offline` to skip those two. Continuous integration runs the same script on Node 22.12.0, 22 and 24.
 
-Continuous integration (`.github/workflows/ci.yml`) runs this entire workflow on Node `22.12.0`, `22`, and `24` (including `npm ci`, `npm test`, `node example.mjs`, `node bench.mjs`, exact packed allow-list assertion, packed ESM smoke test, strict TypeScript `NodeNext` check with pinned `typescript@5.8.3`, and strict Draft 2020-12 validation with pinned `ajv@8.20.0`).
+After editing `demo/app.js`, `demo/sample.js` or the core, run `npm run build:demo`. A test fails if the bundle is out of date.
 
 ## Acceptance cases
 
@@ -37,14 +38,28 @@ Replay previous examples. Compare expected JSON outputs and errors, including un
 - `index.test.js`: 9 tests covering BD-01..BD-04 (original 6 reference tests preserved verbatim + frozen-input/non-leakage hardening + 2 `0.1.0` compatibility regressions for class/cross-realm inputs and error precedence) and orchestrating all modular suites below.
 - `test/partitions.test.js`: 14 tests covering BD-05 acceptance scenarios, sealed boundaries, mid-transition unsealing, symmetric `unknownBefore`, top-level incomplete listings, combined moves, prototype-safe IDs, negative rejections, required `complete` regression, 10,000-partition near-linear scaling regression, and `isPartitionedManifest` guard regression.
 - `test/jsonl.test.js`: 11 tests covering BD-06 JSON Schema structure and contract parity, CRLF and split multi-byte UTF-8 streaming (sync + async), partitioned manifest import, shuffled 10,000-row paginated parity against batch output, 14+ atomic negative failure modes, interrupted-page/per-page `itemCount`/`pageIndex`/`totalItems` regressions, `maxPartitions` regression, `partitioned` format option regression, mixed `string`/`Uint8Array` + cross-realm `Uint8Array` regression, and consistent BOM rejection regression.
-- `test/version-chain.test.js`: 15 tests covering BD-07 access recovery, removal + reappearance, delayed removal confirmation, edits during gaps, partitioned chain moves vs isolated removals, no ID reassignment, initial/trailing unknowns, negative rejections, critical endpoint-sealed source/target/backward regressions, legal unsealed-middle move vs truly sealed boundary violation regressions, omitted `parentRevision` lineage regression, `added.lastAbsentVersion` regression, and 10,000-partition near-linear scaling regression.
+- `test/version-chain.test.js`: 16 tests covering BD-07 access recovery, removal + reappearance, delayed removal confirmation, edits during gaps, partitioned chain moves vs isolated removals, no ID reassignment, initial/trailing unknowns, negative rejections, critical endpoint-sealed source/target/backward regressions, legal unsealed-middle move vs truly sealed boundary violation regressions, omitted `parentRevision` lineage regression, `added.lastAbsentVersion` regression, and 10,000-partition near-linear scaling regression.
 - `test/properties.test.js`: 4 seeded property + independent oracle suites covering BD-05 (50 random partitioned pairs vs soundness & naive complete oracle), BD-06 (40 random shuffled/chunked flat & partitioned streams vs canonical batch oracle), BD-07 flat (60 random multi-version chains vs timeline soundness invariants), and BD-07 partitioned ground-truth fuzz (1,500 random chains with per-snapshot `sealed`, `complete`, and listing-completeness flags vs hidden ground-truth trajectories).
 
 - `test/transitions.test.js`: 10 tests covering BD-08: the endpoint/adjacent regression, 17 lineage and shape rejections on both manifest forms, single-read getters, replace plus rename, metadata-only changes, unknown sides, contradictory rows, and a 400-pair oracle.
 
-**Total:** 63 tests across all 6 files (`npm test`).
+- `test/external.test.js`: 7 tests covering BD-09: 120 random pairs against the in-memory functions with tiny and large runs, partial partitions and recovery, delivery only after success, 12 failure cases with cleanup, storage faults after the merge, damaged temporary files, and a killed process.
+- `test/pdf-pages.test.js`: 8 tests covering BD-10, including 500 random page lists whose counts must reconcile.
+- `test/identity.test.js`: 7 tests covering BD-12, including decisions replayed on changed evidence.
+- `test/adapters.test.js`: 12 tests covering BD-11 on files built by `test/document-fixtures.js`.
+- `test/package.test.js`: 5 tests covering packed links, Node-free core, the demo bundle and the demo server.
 
-## Local verification environment & untested environments
+**Total:** 103 tests across 11 files (`npm test`).
 
-- **Tested locally:** macOS (`darwin arm64`, Apple M5 Pro), Node.js `v26.8.2` — `npm test` (53/53 pass), `node example.mjs`, `node --expose-gc bench.mjs`, `npm pack --dry-run` (16 files), packed ESM consumer smoke test, strict TypeScript `NodeNext` check (`typescript@5.8.3`, including verbatim `README.md` example), and strict Draft 2020-12 schema check (`ajv@8.20.0`).
-- **Untested locally (configured in CI):** Linux (`ubuntu-latest`) runners for Node `22.12.0`, `22`, and `24` via `.github/workflows/ci.yml` — must pass on GitHub Actions before any release.
+## What was checked locally
+
+- Linux x64: all 103 tests on Node.js v22.12.0, v22.23.2 and v24.23.0. The example and the package check on v22.23.2.
+- 255,000 random calls to `compare`, `comparePartitions`, `summarizeVersionChain`, `isPartitionedManifest` and `importManifestJsonl` gave the same result or error as 0.2.0, apart from looped histories, which are now rejected.
+- The PDF adapter's page count matched `pdfinfo` on 243 of 244 PDFs installed with system documentation. The other file was refused by the default compression ratio limit. Page content keys were not checked against another reader.
+- The explorer in headless Chrome: every view and state, keyboard use, focus, text contrast of at least 4.5:1 in light and dark, no sideways scrolling at 375 px, and opening from `file://`.
+
+## Not checked
+
+- GitHub Actions has not run on this version.
+- Word and Excel files saved by Microsoft Office. The tests use small files built to the same format.
+- Other browsers, and screen readers.
