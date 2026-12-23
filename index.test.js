@@ -12,6 +12,7 @@ import './test/properties.test.js'
 import './test/pdf-pages.test.js'
 import './test/identity.test.js'
 import './test/adapters.test.js'
+import './test/performance.test.js'
 import './test/package.test.js'
 
 const item = { id: 'a', label: 'x', content: 'v1' }

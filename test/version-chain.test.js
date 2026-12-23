@@ -1,7 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { performance } from 'node:perf_hooks'
 import { summarizeVersionChain } from '../index.js'
+import {
+  assertNearLinearOpScaling,
+  countDeterministicOps,
+  instrumentManifest,
+  measureOperationScaling,
+} from './perf-harness.js'
 
 function deepFreeze(obj) {
   if (obj && typeof obj === 'object' && !Object.isFrozen(obj)) {
@@ -627,15 +632,30 @@ test('BD-07 regression: summarizeVersionChain over 10,000 one-item partitions al
     { scope: 'perf', bundle: 'b', version: '2', complete: true, partitions: afterParts },
   ]
 
-  const start = performance.now()
-  const summary = summarizeVersionChain(chain)
-  const elapsedMs = performance.now() - start
+  const { result: summary, counts } = countDeterministicOps((counter) =>
+    summarizeVersionChain(chain.map((snap) => instrumentManifest(snap, counter))),
+  )
 
   assert.equal(summary.complete, true)
   assert.equal(summary.items.length, n)
   assert.equal(summary.items[0].finalStatus, 'removed')
-  // Previously ~810ms; O(k * (p + n) + n log n) finishes well below 300ms
-  assert.ok(elapsedMs < 300, `expected near-linear runtime < 300ms, got ${elapsedMs.toFixed(1)}ms`)
+  // Deterministic bound replacing load-sensitive wall-clock check (< 300 ms); see BD-14.
+  assert.ok(
+    counts.inputReads <= 30 * n,
+    `expected O(n) caller property reads <= ${30 * n}, got ${counts.inputReads}`,
+  )
+  assert.ok(
+    counts.totalOps <= 15 * n * Math.log2(n),
+    `expected O(k * (p + n) + n log n) total ops <= ${Math.floor(15 * n * Math.log2(n))}, got ${counts.totalOps}`,
+  )
+
+  const scaling = measureOperationScaling((before, after) => summarizeVersionChain([before, after]), [250, 500, 1000])
+  assertNearLinearOpScaling(scaling, {
+    maxDoubleRatio: 2.5,
+    maxQuadrupleRatio: 5.5,
+    maxOpsPerNLogN: 15,
+    label: 'summarizeVersionChain',
+  })
 })
 
 test('BD-07 regression: a revision loop is rejected instead of being summarized as history', () => {

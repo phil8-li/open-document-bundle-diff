@@ -8,6 +8,7 @@ npm test
 node example.mjs
 node scripts/check-package.mjs    # packs, installs in a separate project, checks types and schema
 npm run bench
+npm run bench:perf                # serial N/2N/4N scaling, CPU time, wall limits and quadratic controls
 npm run bench:jsonl               # 1,000,000 rows, about 400 MB of temporary space
 ```
 
@@ -46,20 +47,23 @@ Replay previous examples. Compare expected JSON outputs and errors, including un
 - `test/external.test.js`: 7 tests covering BD-09: 120 random pairs against the in-memory functions with tiny and large runs, partial partitions and recovery, delivery only after success, 12 failure cases with cleanup, storage faults after the merge, damaged temporary files, and a killed process.
 - `test/pdf-pages.test.js`: 8 tests covering BD-10, including 500 random page lists whose counts must reconcile.
 - `test/identity.test.js`: 7 tests covering BD-12, including decisions replayed on changed evidence.
-- `test/adapters.test.js`: 12 tests covering BD-11 on files built by `test/document-fixtures.js`.
+- `test/adapters.test.js`: 12 tests covering BD-11 on files built by `test/document-fixtures.js`, with deterministic regex-scan and hashed-byte bounds on pathological inputs.
+- `test/performance.test.js`: 4 tests covering BD-14 exact operation-count repeatability and deliberately quadratic negative controls for BD-05 (caller-input scan and internal-Map scan), BD-07, and BD-11 (using `test/perf-harness.js`).
 - `test/package.test.js`: 5 tests covering packed links, Node-free core, the demo bundle and the demo server.
 
-**Total:** 103 tests across 11 files (`npm test`).
+**Total:** 107 tests across 12 files (`npm test`).
 
 ## What was checked locally
 
-- Linux x64: all 103 tests on Node.js v22.12.0, v22.23.2 and v24.23.0. The example and the package check on v22.23.2.
-- 255,000 random calls to `compare`, `comparePartitions`, `summarizeVersionChain`, `isPartitionedManifest` and `importManifestJsonl` gave the same result or error as 0.2.0, apart from looped histories, which are now rejected.
+- GitHub Actions push workflow (`verify` matrix on `ubuntu-latest`) passed at the 0.3.0 baseline (`a994670`) on 2026-12-23.
+- macOS arm64 (Apple M5 Pro): all 107 tests, `example.mjs`, `bench.mjs`, `scripts/bench-jsonl.mjs 100000`, `scripts/bench-perf.mjs`, and `scripts/check-package.mjs` on Node.js v22.12.0, v22.23.5, and v24.22.3 on clean clones of `HEAD`.
+- Heavy contention stress test (Node.js v24.22.3, 60 concurrent CPU-burner processes): 20 consecutive `npm test` runs passed 107/107 with 0 failures even as wall times reached 884.4 ms (BD-05), 629.6 ms (BD-07), and 2,486.0 ms (BD-11).
+- Linux x64 (baseline 0.3.0): 255,000 random calls to `compare`, `comparePartitions`, `summarizeVersionChain`, `isPartitionedManifest` and `importManifestJsonl` gave the same result or error as 0.2.0, apart from looped histories, which are now rejected.
 - The PDF adapter's page count matched `pdfinfo` on 243 of 244 PDFs installed with system documentation. The other file was refused by the default compression ratio limit. Page content keys were not checked against another reader.
 - The explorer in headless Chrome: every view and state, keyboard use, focus, text contrast of at least 4.5:1 in light and dark, no sideways scrolling at 375 px, and opening from `file://`.
 
 ## Not checked
 
-- GitHub Actions has not run on this version.
+- The new `performance` CI job in `.github/workflows/ci.yml` has not run on GitHub Actions `ubuntu-24.04` yet (verified locally via `gate.py` on Node.js v22.12.0, v22.23.5, and v24.22.3).
 - Word and Excel files saved by Microsoft Office. The tests use small files built to the same format.
 - Other browsers, and screen readers.

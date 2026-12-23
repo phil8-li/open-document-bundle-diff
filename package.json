@@ -32,6 +32,7 @@
     "demo": "node demo/serve.mjs",
     "bench": "node --expose-gc bench.mjs",
     "bench:jsonl": "node scripts/bench-jsonl.mjs",
+    "bench:perf": "node --expose-gc scripts/bench-perf.mjs",
     "build:demo": "node scripts/build-demo.mjs",
     "check:package": "node scripts/check-package.mjs"
   },

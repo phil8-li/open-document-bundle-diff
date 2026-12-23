@@ -6,6 +6,7 @@ import { deflateSync } from 'node:zlib'
 import { compare, compareAdjacent, comparePdfPages } from '../index.js'
 import { extractDocument, extractDocx, extractPdf, extractXlsx } from '../src/adapters.js'
 import { docxFiles, makePdf, makeZip, rels, xlsxFiles } from './document-fixtures.js'
+import { countHashedBytes, countRegexExecs } from './perf-harness.js'
 
 const v = (n) => ({ scope: 's', bundle: 'file', version: `${n}`, revision: `r${n}`, parentRevision: n === 1 ? null : `r${n - 1}` })
 const kinds = (manifest) => manifest.unsupportedContent.map((u) => [u.kind, u.location, u.count])
@@ -84,17 +85,20 @@ test('BD-11 Office: macros, embedded files, charts, controls and external links 
 })
 
 test('BD-11: small files built to waste time are refused or finish quickly', () => {
-  const started = performance.now()
   for (const unclosed of ['1 0 obj (', '1 0 obj <', '1 0 obj %', '1 0 obj <<>> stream\n']) {
-    assert.throws(() => extractPdf(Buffer.from(`%PDF-1.7\n${unclosed.repeat(200_000)}`), v(1)), {
-      message: 'document exceeds parsing limit',
-    })
+    const bytes = Buffer.from(`%PDF-1.7\n${unclosed.repeat(200_000)}`)
+    const { error, execCalls } = countRegexExecs(() => extractPdf(bytes, v(1)))
+    assert.ok(error instanceof Error && error.message === 'document exceeds parsing limit')
+    // Parse allowance aborts after a handful of scans instead of scanning all 200,000 objects.
+    assert.ok(execCalls <= 32, `expected bounded PDF parse scans <= 32, got ${execCalls}`)
   }
   const long = 'x'.repeat(500_000)
   const rows = Array.from({ length: 50_000 }, (_, i) => cell(`A${i + 1}`, 's', 0)).join('')
   const zip = makeZip(xlsxFiles([{ id: 1, name: 'S', rows }], [long]))
-  assert.equal(extractXlsx(zip, v(1)).sheets[0].cellCount, 50_000)
-  assert.ok(performance.now() - started < 20_000)
+  const { result: manifest, hashedBytes } = countHashedBytes(() => extractXlsx(zip, v(1)))
+  assert.equal(manifest.sheets[0].cellCount, 50_000)
+  // Pre-hashing shared strings keeps hashed bytes ~6 MB instead of 50,000 * 500 KB = 25 GB (BD-14).
+  assert.ok(hashedBytes < 10_000_000, `expected bounded hashed bytes < 10MB, got ${hashedBytes}`)
 })
 
 const cell = (ref, type, value, formula = '') => `<c r="${ref}"${type ? ` t="${type}"` : ''}>${formula && `<f>${formula}</f>`}<v>${value}</v></c>`

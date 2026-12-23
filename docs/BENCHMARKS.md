@@ -47,3 +47,25 @@ One run each after a warm-up, with `node --expose-gc bench.mjs`.
 | `summarizeVersionChain` | 2 versions of 10,000 one-item partitions | 46.7 ms | 14.9 MB |
 | `comparePdfPages` | 2,000 pages, 200 of them blank, one inserted | 11.5 ms | 7.7 MB |
 | `proposeIdentityCandidates` | 10,000 items, every ID replaced | 72.3 ms | 19.1 MB |
+
+## Reproducible scaling and load investigation (BD-14)
+
+Concurrent local runs on Node.js v24.22.3 exceeded the original 250 ms (BD-05) and 300 ms (BD-07) wall-clock limits on 10,000 one-item partitions (561.2 ms and 629.8 ms), while isolated reruns passed. We tested load sensitivity against algorithmic scaling on Node.js v24.22.3 (darwin arm64, Apple M5 Pro, 15 CPUs, seed `20261223`, 7 warmed rounds per size) across `N = 2,500`, `2N = 5,000`, and `4N = 10,000`, comparing idle runs with 60 concurrent CPU-burner processes:
+
+| Operation | Mode | 2,500 wall / CPU | 5,000 wall / CPU | 10,000 wall / CPU | 4N/N wall | 4N/N CPU |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `comparePartitions` | Idle | 2.20 / 2.09 ms | 4.62 / 4.78 ms | 8.18 / 8.01 ms | 3.73x | 3.84x |
+| `comparePartitions` | Loaded (60 burners) | 3.92 / 3.01 ms | 5.62 / 5.35 ms (max 166.98 ms) | 15.68 / 10.50 ms (max 118.74 ms) | 4.00x | 3.48x |
+| `summarizeVersionChain` | Idle | 3.00 / 5.19 ms | 5.93 / 5.93 ms | 13.32 / 14.22 ms | 4.45x | 2.74x |
+| `summarizeVersionChain` | Loaded (60 burners) | 3.95 / 3.25 ms | 9.36 / 7.82 ms | 80.23 / 14.88 ms (max 149.01 ms) | 20.30x | 4.58x |
+
+Under contention, CPU time stayed near-linear (`3.48x` and `4.58x` across 4× input growth) and nearly identical to idle CPU time (`10.50 ms` vs `8.01 ms`, `14.88 ms` vs `14.22 ms`), while wall time inflated up to 25.7× on individual samples and broke the cold single-shot BD-05 (338.7 ms, 510.3 ms) and BD-07 (307.5 ms) assertions under 120–150 burners. The defect was OS scheduler contention on single-shot wall-clock checks, not quadratic scaling.
+
+### Deterministic checks in `npm test` vs serial performance job (`npm run bench:perf`)
+
+- **Inside `npm test`:** Wall-clock assertions for BD-05, BD-07, and BD-11 are replaced by deterministic operation-count, regex-scan, and hashed-byte bounds (`test/perf-harness.js`, `test/performance.test.js`). Over seeded `N, 2N, 4N` (`250, 500, 1000`), `comparePartitions` and `summarizeVersionChain` consistently measure `4.271x` and `4.260x` total operation growth (`<= 5.5x` bound), while functionally identical quadratic negative controls measure `13.811x` and `11.190x` and fail.
+- **Serial performance job (`npm run bench:perf`, `scripts/bench-perf.mjs`):** Runs 3 warm-up rounds plus 9 serial rounds on seeded `N = 2,500`, `2N = 5,000`, `4N = 10,000` (and `[1000, 2000, 4000]` for quadratic negative controls), writing a raw JSON report (`--out`). Limits and rationale:
+  - `comparePartitions` at 10,000 partitions: median wall `< 250 ms` (retains the original BD-05 budget on a 9-round median, ~15× headroom over AMD EPYC 16.8 ms and well below ~410 ms quadratic), median CPU `< 200 ms`, CPU `4N/N <= 7.5x`, deterministic op `4N/N <= 5.5x`.
+  - `summarizeVersionChain` at 10,000 partitions: median wall `< 300 ms` (retains the original BD-07 budget on a 9-round median, ~6.4× headroom over AMD EPYC 46.7 ms and well below ~810 ms quadratic), median CPU `< 250 ms`, CPU `4N/N <= 7.5x`, deterministic op `4N/N <= 5.5x`.
+  - Quadratic negative controls (`comparePartitionsQuadraticMapScan`, `summarizeVersionChainQuadratic`): must match functionally and fail both deterministic op scaling (`4N/N >= 10.0x`) and CPU growth (`4N/N >= 9.0x`; observed `16.31x` and `14.83x` on Node.js v24.22.3).
+- **CI separation:** `.github/workflows/ci.yml` keeps the functional `verify` matrix (`22.12.0`, `22`, `24`) free of wall-clock checks and runs `scripts/bench-perf.mjs` in a separate serial `performance` job on fixed `ubuntu-24.04` and Node.js `24.22.3`, uploading the raw JSON report as an artifact.

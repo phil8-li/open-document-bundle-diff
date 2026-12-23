@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased (BD-14, version remains 0.3.0)
+
+No public API or package version change.
+
+### Changed
+
+- Replaced load-sensitive wall-clock assertions in `npm test` (BD-05 10,000-partition `< 250 ms`, BD-07 10,000-partition `< 300 ms`, and BD-11 pathological adapter `< 20,000 ms`) with deterministic operation-count, regex-scan, and hashed-byte bounds over seeded inputs while keeping all functional assertions.
+- Updated documentation to reflect the 2026-12-23 passing GitHub Actions push workflow on `ubuntu-latest` at `a994670` and the new repeatable performance suite.
+
+### Added
+
+- Deterministic operation-count scaling harness and deliberately quadratic negative controls in `test/perf-harness.js` and `test/performance.test.js` (BD-14).
+- Separate repeatable performance script `scripts/bench-perf.mjs` (`npm run bench:perf`) and dedicated serial `performance` CI job on `ubuntu-24.04` with fixed Node.js `24.22.3`, multi-round medians, CPU time, `N / 2N / 4N` growth ratios, quadratic negative controls, stated wall/CPU limits, and raw JSON artifact upload (BD-14).
+
 ## 0.3.0
 
 Nothing was removed. Results from 0.2.0 calls are unchanged, except that a looped revision history is now rejected. See [upgrading](docs/MIGRATION.md).

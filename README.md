@@ -9,6 +9,7 @@ Use it for release attachments, publishing packages, shared folders and any othe
 ```sh
 npm test
 node example.mjs
+npm run bench:perf  # serial N/2N/4N scaling and quadratic control checks
 npm run demo        # side-by-side revision explorer at http://127.0.0.1:4173
 npm pack
 ```
