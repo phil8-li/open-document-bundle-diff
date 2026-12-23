@@ -55,8 +55,11 @@ jobs:
               "index.js",
               "manifest.schema.json",
               "package.json",
+              "src/adjacent.js",
+              "src/flat.js",
               "src/jsonl.js",
               "src/partitions.js",
+              "src/transitions.js",
               "src/validation.js",
               "src/version-chain.js",
             ]

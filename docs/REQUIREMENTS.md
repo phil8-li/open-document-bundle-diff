@@ -33,7 +33,13 @@ Add timeline summaries that separate observed removal from reappearance and acce
 
 **Acceptance test** — A complete, incomplete, complete sequence must never invent delete and recreate events. Preserve intermediate unknowns. No automatic ID reassignment.
 
-## Requirements status and traceability (BD-01..BD-07)
+### BD-08 | Endpoint comparison and adjacent history
+
+Add an adjacent comparison that enforces causal lineage, and a grouped view with one transition per ID. Keep `compare` and `comparePartitions` backward compatible.
+
+**Acceptance test** — Compare complete `r1` holding item A with complete `r2` whose `parentRevision` is `other` and which has no items. `compare` reports `removed`. `compareAdjacent` and `summarizeVersionChain` both reject the pair. Replacing and renaming one ID gives two raw reasons and one transition. A rename alone never reads as a content replacement.
+
+## Requirements status and traceability (BD-01..BD-08)
 
 | ID | Summary | Status | Implementing modules | Verification tests |
 | --- | --- | --- | --- | --- |
@@ -44,6 +50,7 @@ Add timeline summaries that separate observed removal from reappearance and acce
 | **BD-05** | Partition-aware coverage (`comparePartitions`) with required top-level `complete: boolean`, per-directory completeness, `sealed` boundaries, conservative cross-partition fallback, `O(n log n)` scaling, and stable IDs across moves. Preserve `compare` unchanged. | Implemented (locally verified; Node 22/24 CI pending) | `src/partitions.js`, `index.js` | `test/partitions.test.js` (14 tests), `test/properties.test.js` (BD-05 oracle & permutation property) |
 | **BD-06** | Formal JSON Schema (`manifest.schema.json`) and deterministic atomic JSONL importers (`importManifestJsonl`, `importManifestJsonlStream`) with `maxRowBytes`, `maxItems`, `maxPages`, `maxPartitions`, explicit revision lineage (`revision`, `parentRevision`), per-page `itemCount` + item `pageIndex` + complete `totalItems` pagination integrity, consistent BOM rejection, and mixed-chunk safety. | Implemented (locally verified; Node 22/24 CI pending) | `manifest.schema.json`, `src/jsonl.js`, `index.js` | `test/jsonl.test.js` (11 tests including shuffled 10,000-row parity, negative matrix, and regressions), `test/properties.test.js` (BD-06 chunking/shuffling oracle) |
 | **BD-07** | Version chain timeline summaries (`summarizeVersionChain`) over 2+ ordered flat or partitioned snapshots using adjacent-transition reachability, separating observed removal from reappearance and access recovery, preserving intermediate unknowns, enforcing linear revision lineage once started, and preventing automatic ID reassignment. | Implemented (locally verified; Node 22/24 CI pending) | `src/version-chain.js`, `index.js` | `test/version-chain.test.js` (15 tests), `test/properties.test.js` (BD-07 flat + partitioned ground-truth fuzz oracles) |
+| **BD-08** | Separate endpoint comparison from adjacent history. `compareAdjacent` / `compareAdjacentPartitions` require `after.parentRevision === before.revision`; `groupTransitions` and `transitions` give one entry per scoped ID with ordered reasons, observed before/after identities and `contentChanged`. `compare` and `comparePartitions` unchanged. | Implemented (locally verified; CI pending) | `src/adjacent.js`, `src/transitions.js`, `src/flat.js` | `test/transitions.test.js` (10 tests: Gate 1 regression, lineage rejection matrix, 400-pair oracle) |
 
 ## Non-functional requirements
 
