@@ -53,11 +53,11 @@
 7. **External comparison (`compareJsonlStreams`)**:
    - Each side goes through the same row validation as `importManifestJsonl`, but items are sorted in batches of about `runBytes` and written as runs. More than 64 runs are first merged into longer ones, so open files and buffers stay bounded.
    - Partition metadata, page counts and the set of partition names stay in memory, bounded by `maxPartitions` and `maxPages`.
-   - A duplicate ID in two different runs, or a move across a sealed boundary, can only be found during the merge. With `onRow`, the result is therefore written to storage first and delivered only after the merge succeeds.
+   - A duplicate ID in two different runs, or a move across a sealed boundary, can only be found during the merge. With `onRow`, the result is therefore written to storage first, read back once to check it, and only then delivered. A callback that throws, or a disk that fails between the two reads, can still stop delivery partway, and the promise rejects. A cleanup failure after success sets `storageReleased: false` instead of rejecting, because a rejection would make callers retry a finished comparison.
    - The temporary directory is private, new for each comparison and deleted afterwards. Row counts and ID order are checked for any storage, and `createTempDirSpill` also checks size and CRC-32. A killed process can leave a directory behind, but no later comparison reads it.
    - [Benchmarks](BENCHMARKS.md) records the rejected in-memory design.
 8. **PDF pages (`comparePdfPages`)**: Pages that kept their order are found as the longest common subsequence of content keys. Remaining pages with equal keys are `moved`. Leftovers in equal-sized gaps pair up as `replaced`, marked `basis: 'samePosition'` because the pairing is inferred. All other leftovers are `removed` or `inserted`, or unknown when the other side is incomplete or has unreadable pages. `text` and `extractor` never affect matching.
-9. **Identity candidates**: Pass one pairs unmatched items with equal content. Pass two pairs leftovers with equal labels. Copies are counted over every item on a side, including ones already matched by ID, so a second copy of a file never looks unique.
+9. **Identity candidates**: Pass one pairs unmatched items with equal content. Pass two pairs leftovers with equal labels. Copies are counted over every item on a side, including ones already matched by ID, so a second copy of a file never looks unique. A `candidateId` covers the bundle, both versions and all the evidence shown, so a stored decision can't be applied to a later proposal whose facts differ.
 
 ### Document adapters
 

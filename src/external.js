@@ -416,9 +416,11 @@ async function compareInSession(beforeInput, afterInput, store, opts) {
   let collected
   let rowCount
   if (opts.onRow) {
-    // Rows reach the caller only once the whole comparison has succeeded.
+    // Rows reach the caller only once the whole comparison has succeeded and the stored result
+    // has been read back in full. The second read can still fail, so callers stage their work.
     const output = await store.write(rows)
     rowCount = output.rows
+    for await (const _batch of store.read(output)) assertNotAborted(opts.signal)
     for await (const batch of store.read(output)) {
       for (const row of batch) await opts.onRow(row)
     }
@@ -480,10 +482,13 @@ export async function compareJsonlStreams(before, after, options) {
     }
     throw error
   }
+  // The result is final and may already have been delivered. Rejecting here would make callers
+  // retry a comparison that succeeded, so a failed cleanup is reported instead.
+  let storageReleased = true
   try {
     await session.close()
-  } catch (error) {
-    throw storageError(error)
+  } catch {
+    storageReleased = false
   }
-  return result
+  return { ...result, storageReleased }
 }

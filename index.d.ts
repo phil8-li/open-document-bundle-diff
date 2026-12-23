@@ -343,6 +343,8 @@ export type JsonlDiffSummary = {
     sortedRuns: number
     spilledBytes: number
   }
+  /** `false` when the spill storage could not be cleaned up. The result is still correct. */
+  storageReleased: boolean
 }
 
 /**
@@ -351,6 +353,9 @@ export type JsonlDiffSummary = {
  * 100,000) for larger inputs.
  *
  * With `onRow`, rows are delivered one at a time after the whole comparison has succeeded.
+ * Delivery itself can still stop early if `onRow` throws or storage fails while being read, and
+ * then the promise rejects. Act on rows only after it resolves, for example by committing a
+ * database transaction then.
  * Both inputs are consumed, or destroyed on failure if they are Node streams.
  */
 export function compareJsonlStreams(
@@ -471,6 +476,10 @@ export type IdentitySignal =
   | { signal: 'coverage'; complete: boolean }
 
 export type IdentityCandidate = {
+  /**
+   * Opaque. Covers the bundle, both versions and all the evidence shown, so a decision made on
+   * one proposal does not apply to a later one with different facts.
+   */
   candidateId: string
   beforeId: string
   afterId: string
@@ -537,8 +546,11 @@ export type IdentityAdjudication = {
   unresolved: (DecidedPair & { ruledOut: boolean })[]
 }
 
-/** Record a person's decisions. Throws if two accepted pairs share an item. */
+/**
+ * Record a person's decisions. Throws if two accepted pairs share an item, or if a decision was
+ * made on a proposal with other versions or evidence (`unknown candidate`).
+ */
 export function adjudicateCandidates(
-  proposal: Pick<IdentityProposal, 'candidates'>,
+  proposal: IdentityProposal,
   decisions: readonly IdentityDecision[],
 ): IdentityAdjudication

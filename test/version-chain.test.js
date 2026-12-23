@@ -637,3 +637,18 @@ test('BD-07 regression: summarizeVersionChain over 10,000 one-item partitions al
   // Previously ~810ms; O(k * (p + n) + n log n) finishes well below 300ms
   assert.ok(elapsedMs < 300, `expected near-linear runtime < 300ms, got ${elapsedMs.toFixed(1)}ms`)
 })
+
+test('BD-07 regression: a revision loop is rejected instead of being summarized as history', () => {
+  const snap = (n, parentRevision, items = []) => ({
+    scope: 's', bundle: 'b', version: `${n}`, revision: `r${n}`, parentRevision, complete: true, items,
+  })
+  const x = [{ id: 'x', label: 'X', content: 'c' }]
+  const broken = { message: 'broken revision lineage' }
+  assert.throws(() => summarizeVersionChain([snap(1, 'r2', x), snap(2, 'r1')]), broken)
+  assert.throws(() => summarizeVersionChain([snap(1, 'r3', x), snap(2, 'r1'), snap(3, 'r2')]), broken)
+  // The loop may also start after an unrevisioned snapshot.
+  const { revision: _r, parentRevision: _p, ...plain } = snap(0, null, x)
+  assert.throws(() => summarizeVersionChain([plain, snap(1, 'r2'), snap(2, 'r1')]), broken)
+  // A first parent outside the chain is an ordinary partial history.
+  assert.equal(summarizeVersionChain([snap(1, 'r0', x), snap(2, 'r1')]).items[0].observedRemovalCount, 1)
+})

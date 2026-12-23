@@ -71,20 +71,36 @@ const isListingComplete = (snapshot) =>
   snapshot.complete &&
   (!snapshot.partitioned || [...snapshot.indexed.partitions.values()].every((part) => part.complete))
 
-function describe(left, right, sameContent, copies, complete) {
+// The ID covers everything a person sees when deciding. If a later proposal shows different
+// versions or evidence for the same pair, an old decision no longer matches it.
+function candidateIdOf(proposal, { beforeId, afterId, before, after }, copies, complete) {
+  return JSON.stringify([
+    proposal.scope, proposal.bundle, proposal.fromVersion, proposal.toVersion,
+    beforeId, before.content, before.label, before.partition,
+    afterId, after.content, after.label, after.partition,
+    copies.before, copies.after, complete,
+  ])
+}
+
+const isAmbiguous = (copies) => copies.before > 1 || copies.after > 1
+
+function describe(proposal, left, right, sameContent, copies, complete) {
   const similarity = labelSimilarity(left.label, right.label)
   const samePartition = left.partition === right.partition
   const kinds = []
   if (!sameContent) kinds.push('replaced')
   if (left.label !== right.label) kinds.push('renamed')
   if (!samePartition) kinds.push('moved')
-  const ambiguous = copies.before > 1 || copies.after > 1
-  return {
-    candidateId: JSON.stringify([left.id, right.id]),
+  const ambiguous = isAmbiguous(copies)
+  const pair = {
     beforeId: left.id,
     afterId: right.id,
     before: { content: left.content, label: left.label, partition: left.partition },
     after: { content: right.content, label: right.label, partition: right.partition },
+  }
+  return {
+    candidateId: candidateIdOf(proposal, pair, copies, complete),
+    ...pair,
     // What accepting this pair would mean. Empty when only the ID differs.
     impliedReasons: kinds,
     ambiguous,
@@ -117,6 +133,12 @@ export function proposeIdentityCandidates(before, after, options) {
     throw new Error('incompatible manifests')
   }
 
+  const subject = {
+    scope: left.scope,
+    bundle: left.bundle,
+    fromVersion: left.version,
+    toVersion: right.version,
+  }
   const beforeItems = itemList(left)
   const afterItems = itemList(right)
   const complete = isListingComplete(left) && isListingComplete(right)
@@ -145,7 +167,7 @@ export function proposeIdentityCandidates(before, after, options) {
       for (const l of open) {
         for (const r of openOthers) {
           if (pairs.length === maxPairsPerGroup) break
-          pairs.push(describe(l, r, sameContent, copies, complete))
+          pairs.push(describe(subject, l, r, sameContent, copies, complete))
         }
       }
       candidates.push(...pairs)
@@ -182,10 +204,7 @@ export function proposeIdentityCandidates(before, after, options) {
   const beforeProposed = inCandidates('beforeId')
   const afterProposed = inCandidates('afterId')
   return {
-    scope: left.scope,
-    bundle: left.bundle,
-    fromVersion: left.version,
-    toVersion: right.version,
+    ...subject,
     complete,
     candidates,
     duplicateGroups,
@@ -194,6 +213,22 @@ export function proposeIdentityCandidates(before, after, options) {
       afterIds: afterItems.filter((i) => isOpen(i, beforeIds) && !afterProposed.has(i.id)).map((i) => i.id),
     },
   }
+}
+
+// Recompute the ID, so a candidate whose facts were edited or mixed in from another proposal fails.
+function isIntactCandidate(proposal, candidate) {
+  if (!isRecordObject(candidate) || !Array.isArray(candidate.signals)) return false
+  const { beforeId, afterId, before, after, ambiguous, signals } = candidate
+  if (!isNonEmptyString(beforeId) || !isNonEmptyString(afterId)) return false
+  if (!isRecordObject(before) || !isRecordObject(after)) return false
+  const copies = signals.find((entry) => entry?.signal === 'copies')
+  const coverage = signals.find((entry) => entry?.signal === 'coverage')
+  return (
+    copies !== undefined &&
+    coverage !== undefined &&
+    ambiguous === isAmbiguous(copies) &&
+    candidate.candidateId === candidateIdOf(proposal, candidate, copies, coverage.complete)
+  )
 }
 
 /**
@@ -206,14 +241,7 @@ export function adjudicateCandidates(proposal, decisions) {
   }
   const byId = new Map()
   for (const candidate of proposal.candidates) {
-    if (
-      !isRecordObject(candidate) ||
-      !isNonEmptyString(candidate.beforeId) ||
-      !isNonEmptyString(candidate.afterId) ||
-      candidate.candidateId !== JSON.stringify([candidate.beforeId, candidate.afterId]) ||
-      typeof candidate.ambiguous !== 'boolean' ||
-      byId.has(candidate.candidateId)
-    ) {
+    if (!isIntactCandidate(proposal, candidate) || byId.has(candidate.candidateId)) {
       throw new Error('invalid adjudication')
     }
     byId.set(candidate.candidateId, candidate)

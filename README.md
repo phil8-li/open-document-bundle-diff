@@ -103,7 +103,7 @@ const { counts, stats } = await compareJsonlStreams(
 console.log(counts, stats)
 ```
 
-Comparing 1,000,000 rows per side peaked near 204 MB of memory, against 736 MB in memory. `onRow` is called only after the whole comparison has succeeded, and temporary files are deleted on success and on failure. See [benchmarks](docs/BENCHMARKS.md).
+Comparing 1,000,000 rows per side peaked near 195 MB of memory, against 736 MB in memory. `onRow` is called only after the whole comparison has succeeded, so bad input never delivers a row. Delivery can still stop early if `onRow` throws or the disk fails, so act on the rows only after the promise resolves. Temporary files are deleted on success and on failure; `storageReleased: false` in the result means that cleanup failed. See [benchmarks](docs/BENCHMARKS.md).
 
 ## PDF pages
 
@@ -162,7 +162,7 @@ const { accepted } = adjudicateCandidates(proposal, [
 console.log(accepted)
 ```
 
-Every suggestion lists its evidence and waits for a named person. Duplicates are marked `ambiguous` and need `acknowledgeAmbiguity: true`. Two accepted pairs can never share a file, so files are never merged.
+Every suggestion lists its evidence and waits for a named person. Duplicates are marked `ambiguous` and need `acknowledgeAmbiguity: true`. Two accepted pairs can never share a file, so files are never merged. If the versions or the evidence change, an old decision is refused and the pair needs a new look.
 
 ## API
 

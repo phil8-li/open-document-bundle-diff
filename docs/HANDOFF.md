@@ -1,6 +1,6 @@
 # Handoff
 
-Version 0.3.0 implements BD-01 to BD-13. All 100 tests pass on Linux with Node.js v22.12.0, v22.23.2 and v24.23.0. Continuous integration has not run on this version, and nothing has been published.
+Version 0.3.0 implements BD-01 to BD-13. All 103 tests pass on Linux with Node.js v22.12.0, v22.23.2 and v24.23.0. Continuous integration has not run on this version, and nothing has been published.
 
 Read [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and [testing](TESTING.md) first.
 

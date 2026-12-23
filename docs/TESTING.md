@@ -38,23 +38,23 @@ Replay previous examples. Compare expected JSON outputs and errors, including un
 - `index.test.js`: 9 tests covering BD-01..BD-04 (original 6 reference tests preserved verbatim + frozen-input/non-leakage hardening + 2 `0.1.0` compatibility regressions for class/cross-realm inputs and error precedence) and orchestrating all modular suites below.
 - `test/partitions.test.js`: 14 tests covering BD-05 acceptance scenarios, sealed boundaries, mid-transition unsealing, symmetric `unknownBefore`, top-level incomplete listings, combined moves, prototype-safe IDs, negative rejections, required `complete` regression, 10,000-partition near-linear scaling regression, and `isPartitionedManifest` guard regression.
 - `test/jsonl.test.js`: 11 tests covering BD-06 JSON Schema structure and contract parity, CRLF and split multi-byte UTF-8 streaming (sync + async), partitioned manifest import, shuffled 10,000-row paginated parity against batch output, 14+ atomic negative failure modes, interrupted-page/per-page `itemCount`/`pageIndex`/`totalItems` regressions, `maxPartitions` regression, `partitioned` format option regression, mixed `string`/`Uint8Array` + cross-realm `Uint8Array` regression, and consistent BOM rejection regression.
-- `test/version-chain.test.js`: 15 tests covering BD-07 access recovery, removal + reappearance, delayed removal confirmation, edits during gaps, partitioned chain moves vs isolated removals, no ID reassignment, initial/trailing unknowns, negative rejections, critical endpoint-sealed source/target/backward regressions, legal unsealed-middle move vs truly sealed boundary violation regressions, omitted `parentRevision` lineage regression, `added.lastAbsentVersion` regression, and 10,000-partition near-linear scaling regression.
+- `test/version-chain.test.js`: 16 tests covering BD-07 access recovery, removal + reappearance, delayed removal confirmation, edits during gaps, partitioned chain moves vs isolated removals, no ID reassignment, initial/trailing unknowns, negative rejections, critical endpoint-sealed source/target/backward regressions, legal unsealed-middle move vs truly sealed boundary violation regressions, omitted `parentRevision` lineage regression, `added.lastAbsentVersion` regression, and 10,000-partition near-linear scaling regression.
 - `test/properties.test.js`: 4 seeded property + independent oracle suites covering BD-05 (50 random partitioned pairs vs soundness & naive complete oracle), BD-06 (40 random shuffled/chunked flat & partitioned streams vs canonical batch oracle), BD-07 flat (60 random multi-version chains vs timeline soundness invariants), and BD-07 partitioned ground-truth fuzz (1,500 random chains with per-snapshot `sealed`, `complete`, and listing-completeness flags vs hidden ground-truth trajectories).
 
 - `test/transitions.test.js`: 10 tests covering BD-08: the endpoint/adjacent regression, 17 lineage and shape rejections on both manifest forms, single-read getters, replace plus rename, metadata-only changes, unknown sides, contradictory rows, and a 400-pair oracle.
 
-- `test/external.test.js`: 6 tests covering BD-09: 120 random pairs against the in-memory functions with tiny and large runs, partial partitions and recovery, delivery only after success, 12 failure cases with cleanup, damaged temporary files, and a killed process.
+- `test/external.test.js`: 7 tests covering BD-09: 120 random pairs against the in-memory functions with tiny and large runs, partial partitions and recovery, delivery only after success, 12 failure cases with cleanup, storage faults after the merge, damaged temporary files, and a killed process.
 - `test/pdf-pages.test.js`: 8 tests covering BD-10, including 500 random page lists whose counts must reconcile.
-- `test/identity.test.js`: 6 tests covering BD-12.
+- `test/identity.test.js`: 7 tests covering BD-12, including decisions replayed on changed evidence.
 - `test/adapters.test.js`: 12 tests covering BD-11 on files built by `test/document-fixtures.js`.
 - `test/package.test.js`: 5 tests covering packed links, Node-free core, the demo bundle and the demo server.
 
-**Total:** 100 tests across 11 files (`npm test`).
+**Total:** 103 tests across 11 files (`npm test`).
 
 ## What was checked locally
 
-- Linux x64: all 100 tests on Node.js v22.12.0, v22.23.2 and v24.23.0. The example and the package check on v22.23.2.
-- 255,000 random calls to `compare`, `comparePartitions`, `summarizeVersionChain`, `isPartitionedManifest` and `importManifestJsonl` gave the same result or error as 0.2.0.
+- Linux x64: all 103 tests on Node.js v22.12.0, v22.23.2 and v24.23.0. The example and the package check on v22.23.2.
+- 255,000 random calls to `compare`, `comparePartitions`, `summarizeVersionChain`, `isPartitionedManifest` and `importManifestJsonl` gave the same result or error as 0.2.0, apart from looped histories, which are now rejected.
 - The PDF adapter's page count matched `pdfinfo` on 243 of 244 PDFs installed with system documentation. The other file was refused by the default compression ratio limit. Page content keys were not checked against another reader.
 - The explorer in headless Chrome: every view and state, keyboard use, focus, text contrast of at least 4.5:1 in light and dark, no sideways scrolling at 375 px, and opening from `file://`.
 

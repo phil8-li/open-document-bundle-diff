@@ -13,18 +13,18 @@ Each row is a separate process, so its peak memory is its own. Version 2 of the 
 
 | Rows per side | Design | Heap limit | Time | Peak RSS | Temp disk | Result rows |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: |
-| 100,000 | A: in-memory maps | default | 0.94 s | 169 MB | 0 MB | 12,000 |
-| 100,000 | B: sorted runs on disk | default | 1.04 s | 132 MB | 15 MB | 12,000 |
-| 100,000 | A: in-memory maps | 192 MB | 0.94 s | 166 MB | 0 MB | 12,000 |
-| 100,000 | B: sorted runs on disk | 192 MB | 0.98 s | 119 MB | 15 MB | 12,000 |
-| 1,000,000 | A: in-memory maps | default | 12.26 s | 736 MB | 0 MB | 120,000 |
-| 1,000,000 | B: sorted runs on disk | default | 8.55 s | 204 MB | 153 MB | 120,000 |
+| 100,000 | A: in-memory maps | default | 0.86 s | 173 MB | 0 MB | 12,000 |
+| 100,000 | B: sorted runs on disk | default | 1.01 s | 131 MB | 15 MB | 12,000 |
+| 100,000 | A: in-memory maps | 192 MB | 1.03 s | 166 MB | 0 MB | 12,000 |
+| 100,000 | B: sorted runs on disk | 192 MB | 1.04 s | 117 MB | 15 MB | 12,000 |
+| 1,000,000 | A: in-memory maps | default | 11.38 s | 736 MB | 0 MB | 120,000 |
+| 1,000,000 | B: sorted runs on disk | default | 8.44 s | 195 MB | 153 MB | 120,000 |
 | 1,000,000 | A: in-memory maps | 192 MB | out of memory | | | |
-| 1,000,000 | B: sorted runs on disk | 192 MB | 9.12 s | 142 MB | 153 MB | 120,000 |
+| 1,000,000 | B: sorted runs on disk | 192 MB | 9.16 s | 139 MB | 153 MB | 120,000 |
 
 One side is 12 MB at 100,000 rows and 125 MB at 1,000,000 rows. Both designs returned identical rows, checked by SHA-256 over every row in order.
 
-**Kept: B.** Its memory stays near one run plus merge buffers, while A grows with the input and runs out of memory under a 192 MB heap. B was about 10% slower at 100,000 rows and was not slower at 1,000,000.
+**Kept: B.** Its memory stays near one run plus merge buffers, while A grows with the input and runs out of memory under a 192 MB heap. Their times were close at 100,000 rows, and B was faster at 1,000,000 in these runs.
 
 **Rejected: A** for large inputs. It has two real advantages: it needs no disk, and results are available as objects. It remains the better choice when both listings fit comfortably in memory, which is why `compare` and `importManifestJsonl` stay.
 

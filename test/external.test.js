@@ -189,6 +189,64 @@ test('BD-09: rows reach onRow only after the whole comparison succeeds', async (
   assert.equal(received.length, 0)
 })
 
+test('BD-09 regression: storage faults after the merge neither deliver bad rows nor fail a finished result', async () => {
+  const input = () => [[flat(1, [{ id: 'a', label: 'L', content: 'c' }, { id: 'b', label: 'L', content: 'c' }])], [flat(2, [])]]
+  const wrap = (change) => ({
+    async open() {
+      const files = new Map()
+      return change({
+        async write(name, chunks) {
+          const parts = []
+          for await (const chunk of chunks) parts.push(chunk)
+          files.set(name, parts)
+        },
+        async *read(name) {
+          yield* files.get(name)
+        },
+        async remove() {},
+        async close() {},
+      })
+    },
+  })
+  const closeFails = wrap((session) => ({ ...session, close: async () => { throw new Error('SECRET path') } }))
+
+  // Cleanup fails after success: rows were delivered, so the promise must not reject.
+  const received = []
+  const delivered = await compareJsonlStreams(...input(), { spill: closeFails, onRow: (row) => received.push(row) })
+  assert.equal(received.length, 2)
+  assert.equal(delivered.storageReleased, false)
+  const collected = await compareJsonlStreams(...input(), { spill: closeFails })
+  assert.equal(collected.changes.length, 2)
+  assert.equal(collected.storageReleased, false)
+  assert.equal((await compareJsonlStreams(...input())).storageReleased, true)
+  // Cleanup fails after a failure: the first problem is the one reported.
+  await assert.rejects(compareJsonlStreams(['bad'], [flat(2)], { spill: closeFails }), { message: 'malformed jsonl row' })
+
+  // The stored result loses its last row. It is checked before the first row is delivered.
+  const losesRow = wrap((session) => ({
+    ...session,
+    async *read(name) {
+      for await (const chunk of session.read(name)) {
+        const text = Buffer.from(chunk).toString()
+        yield Buffer.from(text.includes('"kind"') ? text.slice(0, text.indexOf('\n') + 1) : text)
+      }
+    },
+  }))
+  received.length = 0
+  await assert.rejects(compareJsonlStreams(...input(), { spill: losesRow, onRow: (row) => received.push(row) }), {
+    message: 'spill storage failure',
+  })
+  assert.equal(received.length, 0)
+
+  // A callback that throws partway rejects after the rows it already took. This is documented.
+  await assert.rejects(compareJsonlStreams(...input(), {
+    onRow: (row) => {
+      if (received.push(row) === 2) throw new Error('host failed')
+    },
+  }), { message: 'host failed' })
+  assert.equal(received.length, 2)
+})
+
 test('BD-09: every failure rejects with a fixed message, returns nothing and removes its files', async () => {
   await withDir(async (dir) => {
     const spill = createTempDirSpill({ parentDir: dir })

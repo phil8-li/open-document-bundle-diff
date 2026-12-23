@@ -2,7 +2,7 @@
 
 ## 0.3.0
 
-Nothing was removed, and results from 0.2.0 calls are unchanged. See [upgrading](docs/MIGRATION.md).
+Nothing was removed. Results from 0.2.0 calls are unchanged, except that a looped revision history is now rejected. See [upgrading](docs/MIGRATION.md).
 
 ### Added
 
@@ -21,6 +21,7 @@ Nothing was removed, and results from 0.2.0 calls are unchanged. See [upgrading]
 
 ### Fixed
 
+- `summarizeVersionChain` rejects a history whose first parent is a later revision in the same chain. It used to report removals from it (BD-07).
 - Links in the README and docs that were broken in the installed package.
 
 ## 0.2.0

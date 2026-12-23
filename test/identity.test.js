@@ -83,7 +83,7 @@ test('BD-12: only explicit, named, non-conflicting decisions are accepted', () =
     flat('1', [item('x1', 'A', 'same'), item('x2', 'B', 'same'), item('u', 'U', 'only')]),
     flat('2', [item('y1', 'A', 'same'), item('y2', 'B', 'same'), item('v', 'V', 'only')]),
   )
-  const id = (b, a) => JSON.stringify([b, a])
+  const id = (b, a) => proposal.candidates.find((c) => c.beforeId === b && c.afterId === a).candidateId
   const accept = (candidateId, extra) => ({ candidateId, decision: 'accept', decidedBy: 'Dana', ...extra })
   const result = adjudicateCandidates(proposal, [
     accept(id('x1', 'y1'), { acknowledgeAmbiguity: true }),
@@ -110,6 +110,36 @@ test('BD-12: only explicit, named, non-conflicting decisions are accepted', () =
     assert.throws(() => adjudicateCandidates(proposal, decisions), { message })
   }
   assert.throws(() => adjudicateCandidates({ candidates: [{ candidateId: 'x' }] }, []), { message: 'invalid adjudication' })
+})
+
+test('BD-12 regression: a decision cannot be replayed on another version or on changed evidence', () => {
+  const before = flat('1', [item('x', 'Plan.pdf', 'a')])
+  const first = proposeIdentityCandidates(before, flat('2', [item('y', 'Other.pdf', 'a')]))
+  assert.equal(first.candidates[0].strength, 'strong')
+  const decision = { candidateId: first.candidates[0].candidateId, decision: 'accept', decidedBy: 'Dana' }
+  assert.equal(adjudicateCandidates(first, [decision]).accepted.length, 1)
+  // Decisions still apply to the same proposal built again.
+  const again = proposeIdentityCandidates(before, flat('2', [item('y', 'Other.pdf', 'a')]))
+  assert.equal(adjudicateCandidates(again, [decision]).accepted.length, 1)
+
+  for (const after of [
+    flat('3', [item('y', 'Plan.pdf', 'b')]),
+    flat('3', [item('y', 'Other.pdf', 'a')]),
+    flat('2', [item('y', 'Renamed.pdf', 'a')]),
+    flat('2', [item('y', 'Other.pdf', 'a')], { complete: false }),
+    flat('2', [item('y', 'Other.pdf', 'a'), item('z', 'Copy.pdf', 'a')]),
+  ]) {
+    const later = proposeIdentityCandidates(before, after)
+    assert.ok(later.candidates.some((c) => c.beforeId === 'x' && c.afterId === 'y'))
+    assert.throws(() => adjudicateCandidates(later, [decision]), { message: 'unknown candidate' })
+  }
+
+  // A candidate copied into another proposal, or with its warning removed, is rejected.
+  const moved = { ...proposeIdentityCandidates(before, flat('3', [])), candidates: first.candidates }
+  assert.throws(() => adjudicateCandidates(moved, [decision]), { message: 'invalid adjudication' })
+  const twins = proposeIdentityCandidates(before, flat('2', [item('y', 'P', 'a'), item('z', 'Q', 'a')]))
+  const unflagged = { ...twins, candidates: twins.candidates.map((c) => ({ ...c, ambiguous: false })) }
+  assert.throws(() => adjudicateCandidates(unflagged, []), { message: 'invalid adjudication' })
 })
 
 test('BD-12: output is order independent, and huge duplicate groups are cut with the omission reported', () => {
