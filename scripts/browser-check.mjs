@@ -54,7 +54,7 @@ async function run(name) {
     const seen = []
     for (let i = 0; i < 60; i += 1) {
       seen.push(await focus(page))
-      if (seen.at(-1) === id) return
+      if (seen.at(-1) === id) return seen
       await page.keyboard.press(TAB)
     }
     throw new Error(`${id} was not reached by keyboard: ${seen.join(' > ')}`)
@@ -96,14 +96,14 @@ async function run(name) {
   })
 
   await check('keyboard only: skip link, tabs, versions, rows and filters, with focus kept after each redraw', async () => {
+    const first = await open()
+    await first.keyboard.press(TAB)
+    assert.equal(await first.evaluate(() => document.activeElement.textContent), 'Skip to results')
+    await first.keyboard.press('Enter')
+    assert.equal(await focus(first), 'main')
+    await first.close()
+    // A new page, not a reload: after a reload Firefox goes on from main, past the tabs.
     const page = await open()
-    await page.keyboard.press(TAB)
-    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Skip to results')
-    await page.keyboard.press('Enter')
-    assert.equal(await focus(page), 'main')
-    await page.evaluate(() => document.activeElement.blur())
-    await page.reload()
-    await page.waitForSelector('#panel')
     await tabTo(page, 'tab-changes')
     for (const [key, id] of [['ArrowRight', 'tab-pages'], ['End', 'tab-matches'], ['ArrowRight', 'tab-changes'], ['ArrowLeft', 'tab-matches'], ['Home', 'tab-changes']]) {
       await page.keyboard.press(key)
@@ -258,6 +258,9 @@ async function run(name) {
       const page = await open(hash, { viewport: { width: 320, height: 700 } })
       await audit(page, `narrow-${hash.slice(1).split('/')[0]}`)
       if (hash.startsWith('#changes')) {
+        // Firefox puts a box that scrolls in the Tab order. The row of tabs scrolls at this width.
+        const stops = await tabTo(page, 'tab-changes')
+        assert.ok(!stops.includes('tabs'), 'the row of tabs is a stop of its own')
         await page.locator('.row').first().focus()
         const row = await focus(page)
         await page.keyboard.press('Enter')
