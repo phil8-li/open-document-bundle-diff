@@ -20,7 +20,7 @@ const EXPECTED_FILES = [
   'docs/ABOUT.md', 'docs/ARCHITECTURE.md', 'docs/BENCHMARKS.md', 'docs/HANDOFF.md', 'docs/MIGRATION.md',
   'docs/REQUIREMENTS.md', 'docs/ROADMAP.md', 'docs/TESTING.md',
   'example.mjs', 'index.d.ts', 'index.js', 'manifest.schema.json', 'package.json', 'spill.d.ts',
-  'src/adapters.js', 'src/adapters/common.js', 'src/adapters/ooxml.js', 'src/adapters/pdf.js', 'src/adapters/xml.js', 'src/adapters/zip.js',
+  'src/adapters.js', 'src/adapters/common.js', 'src/adapters/ooxml.js', 'src/adapters/pdf-fonts.js', 'src/adapters/pdf-glyphs.js', 'src/adapters/pdf.js', 'src/adapters/xml.js', 'src/adapters/zip.js',
   'src/adjacent.js', 'src/bytes.js', 'src/external.js', 'src/flat.js', 'src/identity.js', 'src/jsonl.js', 'src/partitions.js',
   'src/pdf-pages.js', 'src/spill.js', 'src/transitions.js', 'src/validation.js', 'src/version-chain.js',
 ]
@@ -32,7 +32,7 @@ import { createRequire } from 'node:module'
 import { compareAdjacent, compareJsonlStreams, comparePdfPages } from 'open-document-bundle-diff'
 import * as core from 'open-document-bundle-diff'
 import * as browser from 'open-document-bundle-diff/browser'
-import { extractDocument } from 'open-document-bundle-diff/adapters'
+import { extractDocument, extractPdf } from 'open-document-bundle-diff/adapters'
 import { createTempDirSpill } from 'open-document-bundle-diff/spill'
 
 assert.deepEqual(Object.keys(browser), Object.keys(core))
@@ -58,6 +58,9 @@ assert.deepEqual([cut.complete, cut.outcome, cut.unsupportedContent.map((u) => u
 const elsewhere = extractDocument(Buffer.from(pdf.toString().replace('R>> endobj trailer', 'R/Contents 4 0 R>> endobj 4 0 obj <</F(page.dat)/Length 0>>\\nstream\\n\\nendstream endobj trailer')), { scope: 's', bundle: 'f', version: '3' })
 assert.deepEqual([elsewhere.complete, elsewhere.pageSet.pages[0].content, elsewhere.unsupportedContent.some((u) => u.kind === 'externalStream')], [false, null, true])
 assert.equal(comparePdfPages(pageSet, { ...pageSet, version: '2' }).complete, true)
+const byGlyphs = extractPdf(pdf, { scope: 's', bundle: 'f', version: '2', fontKeys: 'glyphs' })
+assert.deepEqual(byGlyphs.fontKeys, { kind: 'glyphs', fonts: 0, fontsByBytes: 0, pagesByBytes: 0 })
+assert.equal(comparePdfPages(pageSet, byGlyphs.pageSet).alignment.length, 0)
 
 const require = createRequire(import.meta.url)
 assert.equal(require('open-document-bundle-diff/package.json').version, ${JSON.stringify(JSON.parse(readFileSync(path.join(root, 'package.json'))).version)})
@@ -117,6 +120,11 @@ use(outcome, extractPdf(new Uint8Array(), options).unsupportedContent.some((u) =
 // @ts-expect-error every entry has an outcome of its own
 use(extractPdf(new Uint8Array(), options).unsupportedContent[0]!.outcome)
 use(comparePdfPages(pages, pages).layoutChanges, kinds, compare(extractXlsx(new Uint8Array(), options), flat))
+use(extractPdf(new Uint8Array(), { ...options, fontKeys: 'glyphs' }).fontKeys?.fontsByBytes)
+// @ts-expect-error unknown kind of key
+extractPdf(new Uint8Array(), { ...options, fontKeys: 'outlines' })
+// @ts-expect-error only for PDF files
+extractXlsx(new Uint8Array(), { ...options, fontKeys: 'glyphs' })
 // @ts-expect-error unknown limit
 extractPdf(new Uint8Array(), { ...options, limits: { maxPage: 1 } })
 

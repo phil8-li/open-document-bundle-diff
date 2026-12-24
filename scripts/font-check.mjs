@@ -173,7 +173,7 @@ for (let i = 0; cases.length < count; i += 1) {
     if (kinds.map((kind) => mutations[kind](f, random)).some((result) => result === false)) continue
   } catch (error) {
     // The first mutation can take away what the second one looks for.
-    if (kinds.length === 1) throw error
+    if (kinds.length === 1) throw new Error(`${kinds[0]} in ${name}: ${error.message}`, { cause: f.objects })
     continue
   }
   const bytes = putTogether(f)
