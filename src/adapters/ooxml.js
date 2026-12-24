@@ -32,6 +32,8 @@ const UNSUPPORTED_BY_NAME = [
 // Pictures, sound and video that no relationship names.
 const MEDIA_PART = /(?:^|\/)media\/./i
 const RELATIONSHIP_PART = /(^|\/)_rels\/([^/]*)\.rels$/i
+// Attributes in this namespace hold the ID of a relationship, whatever their name is.
+const ID_NAMESPACE = /xmlns:([^\s=:]+)\s*=\s*["']http:\/\/(?:schemas\.openxmlformats\.org\/officeDocument\/2006|purl\.oclc\.org\/ooxml\/officeDocument)\/relationships["']/g
 
 const attributeOf = (attributes, wanted) => {
   for (const [name, value] of attributes) if (localName(name) === wanted) return value
@@ -52,13 +54,15 @@ function resolveTarget(source, target) {
   return segments.join('/')
 }
 
-function partKey(name) {
+function decodeName(name) {
   try {
-    return decodeURIComponent(name).toLowerCase()
+    return decodeURIComponent(name)
   } catch {
-    return name.toLowerCase()
+    return name
   }
 }
+
+const partKey = (name) => decodeName(name).toLowerCase()
 
 class OfficePackage {
   constructor(bytes, limits) {
@@ -67,11 +71,15 @@ class OfficePackage {
     if (!this.find('[Content_Types].xml')) throw invalid()
   }
 
+  matches(target) {
+    this.names ??= Map.groupBy(this.entries.keys(), partKey)
+    return this.names.get(partKey(target)) ?? []
+  }
+
   // Part names ignore case and may be percent-encoded. Always look a part up here, never in `entries`.
   find(target) {
     if (this.entries.has(target)) return target
-    this.names ??= Map.groupBy(this.entries.keys(), partKey)
-    const names = this.names.get(partKey(target)) ?? []
+    const names = this.matches(target)
     if (names.length > 1) throw invalid()
     return names[0]
   }
@@ -89,9 +97,39 @@ class OfficePackage {
     return xmlEvents(decodeXml(this.read(name)))
   }
 
-  relationships(source) {
+  relationshipPart(source) {
     const slash = source.lastIndexOf('/') + 1
-    const name = this.find(`${source.slice(0, slash)}_rels/${source.slice(slash)}.rels`)
+    const name = `${source.slice(0, slash)}_rels/${source.slice(slash)}.rels`
+    return { name, part: this.find(name) }
+  }
+
+  /** The parts that the package says it holds, besides those that relationships lead to. */
+  declaredParts() {
+    const names = []
+    for (const event of this.events(this.find('[Content_Types].xml'))) {
+      const name = event.type === 'open' && localName(event.name) === 'Override' ? event.attributes.get('PartName') : undefined
+      if (name) names.push(name.replace(/^\//, ''))
+    }
+    return names
+  }
+
+  /** Whether a part refers to a relationship that no part describes. */
+  hasOpenLink(source) {
+    const bytes = this.read(source)
+    if (!/\.xml$/i.test(source) || !bytes.includes('/relationships')) return false
+    const text = bytes.toString('latin1')
+    const prefixes = [...text.matchAll(ID_NAMESPACE)].map((match) => match[1])
+    if (prefixes.length === 0) return false
+    const known = this.relationships(source)
+    const isOpen = (name, id) => id !== '' && prefixes.includes(name.split(':')[0]) && name.includes(':') && !known.has(id)
+    // Reading a large sheet as XML takes long, so do it only if something in it looks like an unknown ID.
+    if (![...text.matchAll(/\s([^\s=<>"':]+:[^\s=<>"':]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].some(([, name, one, two]) => isOpen(name, one ?? two))) return false
+    for (const event of this.events(source)) if (event.type === 'open' && [...event.attributes].some(([name, id]) => isOpen(name, id))) return true
+    return false
+  }
+
+  relationships(source) {
+    const { part: name } = this.relationshipPart(source)
     const list = new Map()
     if (!name) return list
     for (const event of this.events(name)) {
@@ -118,6 +156,7 @@ class OfficePackage {
 
 function reportUnsupported(pkg, unsupported) {
   const kindByPart = new Map()
+  const lost = new Set()
   for (const name of pkg.entries.keys()) {
     const kind = UNSUPPORTED_BY_NAME.find(([pattern]) => pattern.test(name))?.[1]
     if (kind) kindByPart.set(name, kind)
@@ -131,9 +170,21 @@ function reportUnsupported(pkg, unsupported) {
       if (external || target === null) continue
       // A listed part that is not in the file was lost. It must not look like a removal.
       const part = pkg.find(target)
-      if (part === undefined) unsupported.add('missingPart', target)
-      else if (typed && !kindByPart.has(part)) kindByPart.set(part, typed)
+      if (part === undefined) {
+        unsupported.add('missingPart', target)
+        lost.add(partKey(target))
+      } else if (typed && !kindByPart.has(part)) kindByPart.set(part, typed)
     }
+  }
+  for (const name of pkg.declaredParts()) {
+    if (pkg.matches(name).length > 0 || lost.has(partKey(name))) continue
+    unsupported.add('missingPart', decodeName(name))
+    lost.add(partKey(name))
+  }
+  for (const source of pkg.entries.keys()) {
+    // Its relationships are lost, and what they led to may be lost with them.
+    const { name, part } = pkg.hasOpenLink(source) ? pkg.relationshipPart(source) : {}
+    if (name && !lost.has(partKey(name))) unsupported.add('missingPart', part ?? name)
   }
   for (const name of pkg.entries.keys()) if (MEDIA_PART.test(name) && !kindByPart.has(name)) kindByPart.set(name, 'image')
   for (const [name, kind] of kindByPart) unsupported.add(kind, name)
@@ -168,7 +219,13 @@ const partItem = (name, content) => ({ id: `part:${name}`, label: name, content:
 // --- Word ---------------------------------------------------------------
 
 const WORD_TEXT_PART = /^word\/(?:document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$/i
-const WORD_TEXT_TYPE = /\/(?:header|footer|footnotes|endnotes|comments)$/
+const WORD_TEXT_TYPE = /\/(?:header|footer|footnotes|endnotes|comments)$/i
+// Fallback repeats the content of Choice. The others hold formatting: tab stops, and what a tracked change replaced.
+const NOT_TEXT = new Set(['Fallback', 'tabs', 'pPrChange'])
+// Elements of a run that stand for a character, as python-docx reads them.
+const CHARACTERS = new Map([['tab', '\t'], ['ptab', '\t'], ['br', '\n'], ['cr', '\n'], ['noBreakHyphen', '-']])
+// Equations, symbol-font characters, and page numbers and dates that Word fills in: seen on the page, but not in `text`.
+const SKIPPED_TEXT = /^(?:oMath|sym|pgNum|(?:day|month|year)(?:Short|Long))$/
 
 function wordPrefix(attributes) {
   for (const [name, value] of attributes) {
@@ -186,18 +243,16 @@ function readParagraphs(pkg, part, unsupported) {
   let trackedChanges = 0
   let skippedText = 0
   let inText = false
-  // moveFrom text also appears at its destination. Fallback repeats the content of Choice.
-  const events = skipElements(pkg.events(part), new Set(['Fallback']))
-  let movedAway = 0
-  for (const event of events) {
+  // How many deletions and moves away this place is inside of. Moved text also appears at its destination.
+  let gone = 0
+  for (const event of skipElements(pkg.events(part), NOT_TEXT)) {
     if (event.type === 'text') {
-      if (inText && open.length > 0 && movedAway === 0) open.at(-1).text += event.text
+      if (inText && open.length > 0 && gone === 0) open.at(-1).text += event.text
       continue
     }
     if (prefix === null) prefix = wordPrefix(event.attributes)
     const opening = event.type === 'open'
-    // Equations and symbol-font characters are text on the page that `text` leaves out.
-    if (opening && /^(?:oMath|sym)$/.test(localName(event.name))) skippedText += 1
+    if (opening && SKIPPED_TEXT.test(localName(event.name))) skippedText += 1
     if (!event.name.startsWith(prefix)) continue
     const name = event.name.slice(prefix.length)
     if (name === 'p') {
@@ -216,15 +271,14 @@ function readParagraphs(pkg, part, unsupported) {
       }
     } else if (name === 't') {
       inText = opening
-    } else if (name === 'moveFrom') {
-      movedAway += opening ? 1 : -1
+    } else if (name === 'moveFrom' || name === 'del') {
+      gone += opening ? 1 : -1
       if (opening) trackedChanges += 1
     } else if (opening) {
-      if (name === 'ins' || name === 'del' || name === 'moveTo') trackedChanges += 1
+      if (name === 'ins' || name === 'moveTo') trackedChanges += 1
       const current = open.at(-1)
       if (current && name === 'pStyle') current.style = attributeOf(event.attributes, 'val') ?? null
-      if (current && movedAway === 0 && name === 'tab') current.text += '\t'
-      if (current && movedAway === 0 && (name === 'br' || name === 'cr')) current.text += '\n'
+      if (current && gone === 0) current.text += CHARACTERS.get(name) ?? ''
     }
   }
   unsupported.add('trackedChange', part, trackedChanges)
@@ -246,7 +300,7 @@ export function readDocx(bytes, opts) {
   const items = []
   const paragraphs = []
   for (const name of pkg.entries.keys()) {
-    const isWordXml = /^word\/[^/]+\.xml$/.test(name) || name === main
+    const isWordXml = /^word\/[^/]+\.xml$/i.test(name) || textParts.has(name)
     items.push(partItem(name, isWordXml ? hashEvents(stableEvents(pkg.events(name))) : sha256(pkg.read(name))))
     if (textParts.has(name) || WORD_TEXT_PART.test(name)) paragraphs.push(...readParagraphs(pkg, name, unsupported))
   }
