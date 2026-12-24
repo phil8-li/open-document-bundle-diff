@@ -74,9 +74,9 @@ Replay previous examples. Compare expected JSON outputs and errors, including un
 
 ## What was checked for 0.5.0
 
-On macOS arm64 (Apple M5 Pro), 2026-12-24, while other work kept the load average between 30 and 440:
+On macOS arm64 (Apple M5 Pro), on 2026-12-24, while other work kept the load average between 30 and 440:
 
-- @GATE@
+- Every step of the `verify` and `performance` jobs in `ci.yml`, on a clean clone, with Node.js v22.12.0, v22.23.5 and v24.22.3: all 183 tests, `example.mjs`, the benchmarks, and the packed package with strict TypeScript and JSON Schema.
 - Page keys, items and paragraphs of the 23 fixtures are the same as in 0.4.0. So is `comparePdfPages` without options, byte for byte, on 60,000 random pairs and on three lists just below the search bound.
 - 3,000 random PDF models written twice with other numbers, updates and layouts gave the same keys, and one edit reached exactly its pages. 12,000 damaged copies of three fixture PDFs gave no removed page.
 - Predictor 2: 44 random pictures that Pillow 13.0.0 (libtiff) stored give the key of their plain samples. Word characters: python-docx 1.2.0 reads the test paragraphs the same way.
