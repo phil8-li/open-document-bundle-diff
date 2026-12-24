@@ -1,6 +1,6 @@
 import { isNonEmptyString, isRecordObject } from './validation.js'
 
-// Above this many candidate matches, repeated pages are paired in order instead of searched.
+// Above this many candidate matches, pages that occur once are placed first, and repeated pages only between them.
 const MAX_MATCH_PAIRS = 2_000_000
 
 function parsePage(page, seen) {
@@ -46,29 +46,20 @@ function parsePageSet(set) {
   }
 }
 
-function positionsByContent(pages) {
+function positionsByKey(keys) {
   const map = new Map()
-  pages.forEach((page, position) => {
-    const list = map.get(page.content)
+  keys.forEach((key, position) => {
+    const list = map.get(key)
     if (list) list.push(position)
-    else map.set(page.content, [position])
+    else map.set(key, [position])
   })
   return map
 }
 
-// Longest common subsequence of page contents (Hunt-Szymanski). Returns before -> after positions.
-function pagesInOrder(before, after, beforeByContent, afterByContent) {
-  let pairs = 0
-  for (const [content, list] of beforeByContent) {
-    pairs += list.length * (afterByContent.get(content)?.length ?? 0)
-  }
+// Longest common subsequence (Hunt-Szymanski). `options[i]` lists the after positions that before position i may take.
+function longestInOrder(options) {
   const tails = []
-  before.forEach((page, i) => {
-    let candidates = afterByContent.get(page.content) ?? []
-    if (pairs > MAX_MATCH_PAIRS) {
-      const nth = beforeByContent.get(page.content).indexOf(i)
-      candidates = candidates.slice(nth, nth + 1)
-    }
+  options.forEach((candidates, i) => {
     // Descending order keeps one before page from extending its own match.
     for (let c = candidates.length - 1; c >= 0; c -= 1) {
       const j = candidates[c]
@@ -82,9 +73,47 @@ function pagesInOrder(before, after, beforeByContent, afterByContent) {
       if (tails[low]?.j !== j) tails[low] = { i, j, previous: tails[low - 1] ?? null }
     }
   })
-  const matched = new Map()
-  for (let node = tails.at(-1) ?? null; node; node = node.previous) matched.set(node.i, node.j)
-  return matched
+  const pairs = []
+  for (let node = tails.at(-1) ?? null; node; node = node.previous) pairs.push([node.i, node.j])
+  return pairs.reverse()
+}
+
+const oneAt = (list, at) => (at < list.length ? [list[at]] : [])
+
+// Equal keys that keep their order on both sides, as [before, after] positions.
+function keysInOrder(before, after) {
+  const places = positionsByKey(after)
+  const options = before.map((key) => places.get(key) ?? [])
+  const count = (lists) => lists.reduce((sum, list) => sum + list.length, 0)
+  if (count(options) <= MAX_MATCH_PAIRS) return longestInOrder(options)
+
+  // Too many copies for a full search. Pages that occur once on each side fix the order first.
+  const copies = positionsByKey(before)
+  const anchors = longestInOrder(options.map((list, i) => (list.length === 1 && copies.get(before[i]).length === 1 ? list : [])))
+  const pairs = [...anchors]
+  const gaps = []
+  let [i, j] = [0, 0]
+  for (const [nextI, nextJ] of [...anchors, [before.length, after.length]]) {
+    let [endI, endJ] = [nextI, nextJ]
+    for (; i < endI && j < endJ && before[i] === after[j]; i += 1, j += 1) pairs.push([i, j])
+    for (; i < endI && j < endJ && before[endI - 1] === after[endJ - 1]; endI -= 1, endJ -= 1) pairs.push([endI - 1, endJ - 1])
+    const [startI, startJ] = [i, j]
+    const inside = positionsByKey(after.slice(startJ, endJ))
+    const lists = before.slice(startI, endI).map((key) => inside.get(key) ?? [])
+    if (count(lists) > 0) gaps.push({ startI, startJ, lists, size: count(lists), keys: before.slice(startI, endI) })
+    i = nextI + 1
+    j = nextJ + 1
+  }
+  // Small gaps are searched in full. In one that is too large, the first copy goes to the first copy, and so on.
+  let allowance = MAX_MATCH_PAIRS
+  for (const { startI, startJ, lists, size, keys } of gaps.sort((x, y) => x.size - y.size)) {
+    allowance -= size
+    const seen = new Map()
+    const nth = (key) => seen.set(key, (seen.get(key) ?? -1) + 1).get(key)
+    const found = longestInOrder(allowance >= 0 ? lists : lists.map((list, at) => oneAt(list, nth(keys[at]))))
+    for (const [x, y] of found) pairs.push([startI + x, startJ + y])
+  }
+  return pairs.sort((x, y) => x[0] - y[0])
 }
 
 function comparePair(left, right, ambiguous, out) {
@@ -129,23 +158,25 @@ export function comparePdfPages(before, after) {
 
   const a = left.readable
   const b = right.readable
-  const aByContent = positionsByContent(a)
-  const bByContent = positionsByContent(b)
+  const aByContent = positionsByKey(a.map((page) => page.content))
+  const bByContent = positionsByKey(b.map((page) => page.content))
   const complete = left.complete && right.complete
   const repeated = (content) =>
     (aByContent.get(content)?.length ?? 0) > 1 || (bByContent.get(content)?.length ?? 0) > 1
   // Unread pages may hold more copies, so an identity is certain only when both sides are complete.
   const isAmbiguous = (content) => !complete || repeated(content)
 
-  const inOrder = pagesInOrder(a, b, aByContent, bByContent)
+  const inOrder = keysInOrder(a.map((page) => page.content), b.map((page) => page.content))
   const matched = new Map(inOrder)
-  const usedAfter = new Set(inOrder.values())
+  const usedAfter = new Set(inOrder.map(([, j]) => j))
   const movedFrom = new Set()
   for (const [content, positions] of aByContent) {
     const free = (bByContent.get(content) ?? []).filter((j) => !usedAfter.has(j))
+    let next = 0
     for (const i of positions) {
-      if (matched.has(i) || free.length === 0) continue
-      const j = free.shift()
+      if (matched.has(i) || next === free.length) continue
+      const j = free[next]
+      next += 1
       matched.set(i, j)
       usedAfter.add(j)
       movedFrom.add(i)
@@ -164,10 +195,9 @@ export function comparePdfPages(before, after) {
   }
 
   // Walk the gaps between pages that kept their order. Equal-sized gaps pair up as replacements.
-  const anchors = [...inOrder].sort((x, y) => x[0] - y[0])
   let i = 0
   let j = 0
-  for (const [nextI, nextJ] of [...anchors, [a.length, b.length]]) {
+  for (const [nextI, nextJ] of [...inOrder, [a.length, b.length]]) {
     const removed = []
     const inserted = []
     for (; i < nextI; i += 1) if (!matched.has(i)) removed.push(a[i])
