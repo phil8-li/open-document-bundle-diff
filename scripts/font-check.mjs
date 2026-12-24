@@ -3,6 +3,7 @@
 // draws every page that kept its key before and after the change: with PDF.js in Chrome, and with Quartz on macOS.
 // Checkout tooling, not packed. Playwright and pdfjs-dist are not dependencies: name a folder that has them.
 // Usage: node scripts/font-check.mjs --tools <folder> [--count 400] [--seed 1] [--quartz] [--out file.json] [--save folder]
+// With --out, the results so far are saved after every 25 mutations.
 import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -213,8 +214,11 @@ await page.evaluate(async (scales) => {
       await task.destroy()
     }
   }
-  window.compare = async (a, b, index) => {
-    const [left, right] = [await draw(a, index), await draw(b, index)]
+  const known = new Map()
+  window.compare = async (name, a, b, index) => {
+    const base = `${name} ${index}`
+    if (!known.has(base)) known.set(base, await draw(a, index))
+    const [left, right] = [known.get(base), await draw(b, index)]
     const pixels = scales.map((_, i) => {
       const [x, y] = [left.images[i], right.images[i]]
       if (!x || !y) return x === y ? 0 : -1
@@ -236,9 +240,10 @@ const save = flag('--save')
 const equal = []
 const encoded = new Map(Object.entries(before).map(([name, { bytes }]) => [name, bytes.toString('base64')]))
 for (const [i, entry] of cases.entries()) {
+  if (i % 25 === 0 && flag('--out')) writeFileSync(flag('--out'), `${JSON.stringify({ ...report, unfinished: i }, null, 2)}\n`)
   for (const [index, key] of before[entry.base].keys.entries()) {
     const isEqual = entry.keys[index] === key
-    const result = await page.evaluate(([a, b, at]) => window.compare(a, b, at), [encoded.get(entry.base), entry.bytes.toString('base64'), index])
+    const result = await page.evaluate(([name, a, b, at]) => window.compare(name, a, b, at), [entry.base, encoded.get(entry.base), entry.bytes.toString('base64'), index])
     const label = { case: i, base: entry.base, kinds: entry.kinds, page: index, pixels: result.pixels }
     const isSame = result.pixels.every((value) => value === 0)
     report.pairs += 1

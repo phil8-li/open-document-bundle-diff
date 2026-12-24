@@ -11,8 +11,8 @@ const read = (bytes, fontKeys = 'glyphs', version = '1') => extractPdf(bytes, { 
 const keys = (bytes, fontKeys) => read(bytes, fontKeys).pageSet.pages.map((page) => page.content)
 const kept = (before, after, fontKeys) => comparePdfPages(read(before, fontKeys).pageSet, read(after, fontKeys, '2').pageSet).alignment.length
 
-test('BD-18: a new character in a font subset changes only the page that draws it, for each exporter', () => {
-  for (const [name, count] of [['chrome-report', 200], ['chrome-chinese', 40], ['quartz-report', 200], ['pdfkit-report', 40], ['pdfkit-chinese', 40]]) {
+test('BD-18: a new character in a font subset, or another order of its characters, changes only the page that draws it, for each exporter', () => {
+  for (const [name, count] of [['chrome-report', 200], ['chrome-chinese', 40], ['quartz-report', 200], ['pdfkit-report', 40], ['pdfkit-chinese', 40], ['pdfkit-date', 20]]) {
     const [before, after] = [file(`${name}-1`), file(`${name}-2`)]
     assert.equal(kept(before, after, 'bytes'), 0, name)
     assert.equal(kept(before, after), count - 1, name)

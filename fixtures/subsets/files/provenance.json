@@ -108,5 +108,27 @@
     "embeddedFonts": [
       "subset.ttf or subset.otf from make-fonts.py (MIT)"
     ]
+  },
+  "pdfkit-date-1.pdf": {
+    "tool": "pdfkit",
+    "version": "0.17.1",
+    "command": "node fixtures/subsets/generate.mjs",
+    "date": "2026-12-24",
+    "sha256": "2bdfc3a6a9db9683f7e8ea32cfa7572f7a0f5a6b18e806422970978080632d49",
+    "contentLicense": "MIT",
+    "embeddedFonts": [
+      "subset.ttf or subset.otf from make-fonts.py (MIT)"
+    ]
+  },
+  "pdfkit-date-2.pdf": {
+    "tool": "pdfkit",
+    "version": "0.17.1",
+    "command": "node fixtures/subsets/generate.mjs",
+    "date": "2026-12-24",
+    "sha256": "174225906e619517b36ad03b9da90408953bf4d6b80f8579f5fd396dc69b092c",
+    "contentLicense": "MIT",
+    "embeddedFonts": [
+      "subset.ttf or subset.otf from make-fonts.py (MIT)"
+    ]
   }
 }
