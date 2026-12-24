@@ -21,7 +21,7 @@ const EXPECTED_FILES = [
   'docs/REQUIREMENTS.md', 'docs/ROADMAP.md', 'docs/TESTING.md',
   'example.mjs', 'index.d.ts', 'index.js', 'manifest.schema.json', 'package.json', 'spill.d.ts',
   'src/adapters.js', 'src/adapters/common.js', 'src/adapters/ooxml.js', 'src/adapters/pdf-fonts.js', 'src/adapters/pdf-glyphs.js', 'src/adapters/pdf.js', 'src/adapters/xml.js', 'src/adapters/zip.js',
-  'src/adjacent.js', 'src/bytes.js', 'src/external.js', 'src/flat.js', 'src/identity.js', 'src/jsonl.js', 'src/partitions.js',
+  'src/adjacent.js', 'src/bytes.js', 'src/edited-pages.js', 'src/external.js', 'src/flat.js', 'src/identity.js', 'src/jsonl.js', 'src/partitions.js',
   'src/pdf-pages.js', 'src/spill.js', 'src/text.js', 'src/transitions.js', 'src/validation.js', 'src/version-chain.js',
 ]
 
