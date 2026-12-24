@@ -2988,6 +2988,12 @@ function readLine(text, frameIds) {
   return { text, frame: frameIds.get(frame), numbers }
 }
 
+/**
+ * One line in a text that is compared: what it says, or a mark for its frame, for a line whose numbers may differ. In what
+ * a line says, `z` follows each `\0`, so nothing reads like a mark.
+ */
+const markLine = ({ text, frame }, isFrame) => (isFrame ? `\0${frame};` : text.replaceAll('\0', '\0z'))
+
 const add = (map, key, by = 1) => map.set(key, (map.get(key) ?? 0) + by)
 
 /**
@@ -3053,7 +3059,7 @@ function onlyNumbering(left, i, right, j) {
   const known = new Set(right.numbering[j].map(({ frame }) => frame))
   const frames = new Set(left.numbering[i].map(({ frame }) => frame).filter((frame) => known.has(frame)))
   const [one, two] = [left.lines[i], right.lines[j]].map((list) => list.filter(({ frame }) => frames.has(frame)))
-  const around = (list) => list.map(({ frame, text }) => (frames.has(frame) ? `\0${frame};` : text)).join(' ')
+  const around = (list) => list.map((line) => markLine(line, frames.has(line.frame))).join(' ')
   if (one.length !== two.length || around(left.lines[i]) !== around(right.lines[j])) return false
   const shift = right.pages[j].index - left.pages[i].index
   let changed = 0
@@ -3235,7 +3241,7 @@ function pairEditedPages({ before, after, beforeCount, afterCount, matched, inOr
     // in those. Pages of which the first is equal differ in no more than their numbering.
     side.rest = textOf((line, i) => !numbering[i].has(line))
     side.body = textOf((line) => !isRepeated(line))
-    side.frame = side.lines.map((list) => list.map((line) => (isRepeated(line) ? `\0${line.frame};` : line.text)).join(' '))
+    side.frame = side.lines.map((list) => list.map((line) => markLine(line, isRepeated(line))).join(' '))
     // Nothing on such a page tells it from another one.
     side.isBare = side.body.map((text) => !HAS_WORD.test(text))
     // On how many pages each text stands.
