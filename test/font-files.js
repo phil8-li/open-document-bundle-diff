@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { deflateSync, inflateSync } from 'node:zlib'
 
 // Takes a small PDF apart, so that a test can change one thing in a font and put the file together again.
@@ -205,4 +206,111 @@ export function makeCff(glyphs, { local = [], shared = [], hint = 60, nominal = 
     at += size
   }
   return Buffer.concat([start, names, index([top(places)]), strings, globals, charset, select, outlines, group(places.settings), settings, index(local)])
+}
+
+export const replace = (object, from, to) => {
+  const next = object.dict.replace(from, to)
+  assert.notEqual(next, object.dict, `${from}`)
+  object.dict = next
+}
+export const swapText = (object, from, to) => {
+  const text = object.data.toString('latin1')
+  const next = text.replace(from, to)
+  assert.notEqual(next, text, `${from}`)
+  object.data = Buffer.from(next, 'latin1')
+}
+export const content = (f) => target(f, f.objects.get(pageNumbers(f)[0]).dict, 'Contents')
+
+export const isComposite = (outline) => outline.length > 0 && outline.readInt16BE(0) < 0
+export const isSimple = (outline) => outline.length > 0 && outline.readInt16BE(0) > 0
+
+/** Change the outlines of a font program in place. */
+export const editOutlines = (stream, change) => editTables(stream, (tables) => {
+  const list = readOutlines(tables)
+  change(list, tables)
+  writeOutlines(tables, list)
+})
+
+export const box = [100, 'vlineto', 100, 'hlineto', -100, 'vlineto', 'return']
+const usual = { local: [charstring(...box)], shared: [charstring(0, 'hmoveto', 'return')], glyph: [50, 0, 'rmoveto', -107, 'callsubr', -107, 'callgsubr', 'endchar'], matrix: null }
+/** One page with a CFF font that is made here, because no exporter in the fixtures uses subroutines. */
+export const cffPage = (settings = {}, { text = '<00050007>', extra = [], hint } = {}) => {
+  const { local, shared, glyph, matrix } = { ...usual, ...settings }
+  return {
+    root: 1,
+    objects: new Map(Object.entries({
+      1: { dict: '<< /Type /Catalog /Pages 2 0 R >>', data: null },
+      2: { dict: '<< /Type /Pages /Count 1 /Kids [3 0 R] >>', data: null },
+      3: { dict: '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>', data: null },
+      4: { dict: '<< >>', data: Buffer.from(`BT /F1 40 Tf 20 60 Td ${text} Tj ET`) },
+      5: { dict: '<< /Type /Font /Subtype /Type0 /BaseFont /ABCDEF+Made /Encoding /Identity-H /DescendantFonts [6 0 R] >>', data: null },
+      6: { dict: '<< /Type /Font /Subtype /CIDFontType0 /BaseFont /ABCDEF+Made /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW 500 /FontDescriptor 7 0 R >>', data: null },
+      7: { dict: '<< /Type /FontDescriptor /FontName /ABCDEF+Made /Flags 4 /FontBBox [0 0 500 500] /ItalicAngle 0 /Ascent 500 /Descent 0 /CapHeight 500 /StemV 60 /FontFile3 8 0 R >>', data: null },
+      8: { dict: '<< /Subtype /CIDFontType0C >>', data: makeCff([[5, charstring(...glyph)], [7, charstring(10, 'hmoveto', 90, 'hlineto', 200, 'vlineto', 'endchar')], ...extra], { local, shared, matrix, hint }) },
+    }).map(([number, object]) => [Number(number), object])),
+  }
+}
+
+/** Draw text in a form, a pattern, a mask, an annotation, a Type 3 glyph, or with the font of a graphics state. */
+export const addDrawing = (f, { inside = 'BT /F9 20 Tf <0028> Tj ET', at = 'form', looks = '' } = {}) => {
+  const [name] = /\/F\d+/.exec(f.objects.get(pageNumbers(f)[0]).dict)
+  const font = new RegExp(`${name} (\\d+) 0 R`).exec(f.objects.get(pageNumbers(f)[0]).dict)[1]
+  const page = f.objects.get(pageNumbers(f)[0])
+  const resources = `/Resources << /Font << /F9 ${font} 0 R >> ${looks} >>`
+  f.objects.set(9000, { dict: `<< /Type /XObject /Subtype /Form /BBox [0 0 90 90] ${resources} >>`, data: Buffer.from(inside) })
+  f.objects.set(9001, { dict: `<< /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /XStep 90 /YStep 90 /BBox [0 0 90 90] ${resources} >>`, data: Buffer.from(inside) })
+  f.objects.set(9002, { dict: '<< /Type /Annot /Subtype /Stamp /Rect [10 10 99 99] /AP << /N 9000 0 R >> >>', data: null })
+  f.objects.set(9003, { dict: `<< /Type /ExtGState /Font [${font} 0 R 12] >>`, data: null })
+  f.objects.set(9004, { dict: '<< /Type /ExtGState /SMask << /Type /Mask /S /Luminosity /G 9000 0 R >> >>', data: null })
+  f.objects.set(9005, { dict: `<< /Type /Font /Subtype /Type3 /FontMatrix [.01 0 0 .01 0 0] /FontBBox [0 0 90 90] /FirstChar 65 /LastChar 65 /Widths [90] /Encoding << /Differences [65 /a] >> /CharProcs << /a 9006 0 R >> ${resources} >>`, data: null })
+  f.objects.set(9006, { dict: '<< >>', data: Buffer.from(`90 0 d0 ${inside}`) })
+  if (at === 'annotation') page.dict = page.dict.replace(/\/Annots ?\[[^\]]*\]/, '').replace(/>>$/, '/Annots [9002 0 R] >>')
+  replace(page, /\/Font ?<</, `/XObject << /X9 9000 0 R >> /Pattern << /P9 9001 0 R >> /Font << /T9 9005 0 R `)
+  page.dict = page.dict.replace(/\/ExtGState ?<</, '/ExtGState << /G9 9003 0 R /M9 9004 0 R ')
+  const added = { form: '/X9 Do', pattern: '/Pattern cs /P9 scn 0 0 99 99 re f', mask: 'q /M9 gs 0 0 99 99 re f Q', glyph: 'BT /T9 12 Tf (A) Tj ET', state: '/G9 gs BT <0028> Tj ET', annotation: '' }[at]
+  const stream = content(f)
+  stream.data = Buffer.concat([stream.data, Buffer.from(`\n${added}`)])
+  return f
+}
+
+/** Give the glyphs 40 to 90 of a Chrome page the opposite order, in the font, in the page and in every list that names them. */
+export function renumber(f) {
+  const turn = (id) => (id >= 40 && id <= 90 ? 130 - id : id)
+  const inHex = (text) => text.replace(/<([0-9A-F]+)>/gi, (_, hex) => `<${hex.replace(/..../g, (code) => turn(parseInt(code, 16)).toString(16).padStart(4, '0'))}>`)
+  editOutlines(target(f, find(f, /\/FontFile2/).dict, 'FontFile2'), (list, tables) => {
+    const old = list.slice()
+    const metrics = Buffer.from(tables.get('hmtx'))
+    assert.ok(tables.get('hhea').readUInt16BE(34) > 90)
+    old.forEach((outline, i) => {
+      list[turn(i)] = outline
+      metrics.copy(tables.get('hmtx'), 4 * turn(i), 4 * i, 4 * i + 4)
+    })
+    for (const outline of list.filter(isComposite)) {
+      let at = 10
+      for (let flags = 0x20; flags & 0x20;) {
+        flags = outline.readUInt16BE(at)
+        outline.writeUInt16BE(turn(outline.readUInt16BE(at + 2)), at + 2)
+        at += flags & 1 ? 8 : 6
+      }
+    }
+  })
+  content(f).data = Buffer.from(inHex(content(f).data.toString('latin1')).replace(/\/F4 /g, '/Other '))
+  replace(f.objects.get(pageNumbers(f)[0]), '/F4 ', '/Other ')
+  const widths = new Map()
+  const list = find(f, /\/W \[/)
+  const text = /\/W \[(.*)\]\s*\/DW/.exec(list.dict)[1]
+  for (const [, first, inner, last, width] of text.matchAll(/(\d+) (?:\[([^\]]*)\]|(\d+) (\d+))/g)) {
+    if (inner !== undefined) inner.split(' ').forEach((value, i) => widths.set(Number(first) + i, value))
+    else for (let cid = Number(first); cid <= Number(last); cid += 1) widths.set(cid, width)
+  }
+  replace(list, /\/W \[.*\]\s*\/DW/, `/W [${[...widths].map(([cid, width]) => [turn(cid), width]).sort(([a], [b]) => a - b).map(([cid, width]) => `${cid} [${width}]`).join(' ')}] /DW`)
+  const map = target(f, find(f, /\/ToUnicode/).dict, 'ToUnicode')
+  const pairs = []
+  for (const [, first, second, third] of map.data.toString('latin1').matchAll(/^<(....)> <(....+?)>(?: <(....)>)?$/gm)) {
+    if (first === '0000' && second.toUpperCase() === 'FFFF') continue
+    if (third === undefined) pairs.push([parseInt(first, 16), second])
+    else for (let code = parseInt(first, 16); code <= parseInt(second, 16); code += 1) pairs.push([code, (parseInt(third, 16) + code - parseInt(first, 16)).toString(16).padStart(4, '0')])
+  }
+  const four = (value) => value.toString(16).padStart(4, '0')
+  map.data = Buffer.from(`begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange ${pairs.length} beginbfchar ${pairs.map(([code, to]) => `<${four(turn(code))}> <${to}>`).join('\n')} endbfchar endcmap`)
 }
