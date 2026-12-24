@@ -288,6 +288,7 @@ if (args.includes('--quartz')) {
     // refuses never draws the same picture, so a pair that differs is drawn again, up to 12 times over a minute.
     let unstable = 0
     for (const [k, [same]] of results.entries()) {
+      if (!same) console.error(`Quartz draws case ${equal[k].i} (${equal[k].entry.kinds}) on ${equal[k].entry.base} in another way. Drawing it again.`)
       for (let tries = 0; !same && tries < 12 && !results[k][0]; tries += 1) {
         await new Promise((resolve) => setTimeout(resolve, 5000))
         if (draw([all[k]])[0][0]) {
