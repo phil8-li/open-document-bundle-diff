@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { deflateSync } from 'node:zlib'
 import { compare, comparePdfPages } from '../index.js'
-import { extractDocx, extractPdf, extractXlsx } from '../src/adapters.js'
+import { extractDocument, extractDocx, extractPdf, extractXlsx } from '../src/adapters.js'
 import { docxFiles, makeZip, rels, xlsxFiles } from './document-fixtures.js'
 import { countHashedBytes, countRegexExecs } from './perf-harness.js'
 
@@ -574,4 +574,102 @@ test('BD-15 regression: video, unlisted pictures, pivot tables and query tables 
   assert.deepEqual([book.outcome, kinds(book)], ['partial', [
     ['externalLink', 'xl/queryTables/queryTable1.xml'], ['textNotExtracted', 'xl/pivotCache/pivotCacheDefinition1.xml'], ['textNotExtracted', 'xl/pivotTables/pivotTable1.xml'],
   ]])
+})
+
+const word = (body, extra, n = 1) => extractDocx(makeZip(docxFiles(body, extra)), v(n))
+const texts = (manifest) => manifest.paragraphs.map((row) => row.text)
+
+test('BD-15 regression: paragraph text holds every character that reads as text, and none that does not', () => {
+  const run = (inside) => `<w:r>${inside}</w:r>`
+  for (const [body, text] of [
+    // python-docx 1.2.0 reads the first six the same way.
+    [`${run('<w:t>Balance </w:t><w:noBreakHyphen/><w:t>500</w:t>')}`, 'Balance -500'],
+    ['<w:pPr><w:tabs><w:tab w:val="left" w:pos="720"/><w:tab w:val="left" w:pos="1440"/></w:tabs></w:pPr><w:r><w:t>Total</w:t></w:r>', 'Total'],
+    [run('<w:t>A</w:t><w:tab/><w:br/><w:t>B</w:t><w:cr/><w:t>C</w:t>'), 'A\t\nB\nC'],
+    [run('<w:t>A</w:t><w:ptab w:relativeTo="margin" w:alignment="right" w:leader="none"/><w:t>B</w:t>'), 'A\tB'],
+    [run('<w:t>micro</w:t><w:softHyphen/><w:t>scope</w:t>'), 'microscope'],
+    [`<w:del>${run('<w:delText>Gone</w:delText><w:br/><w:tab/><w:noBreakHyphen/>')}</w:del>${run('<w:t>End</w:t>')}`, 'End'],
+    [`${run('<w:t>Keep</w:t>')}<w:moveFrom>${run('<w:t>x</w:t><w:cr/><w:noBreakHyphen/>')}</w:moveFrom><w:ins><w:del>${run('<w:tab/>')}</w:del>${run('<w:t>!</w:t>')}</w:ins>`, 'Keep!'],
+  ]) assert.deepEqual(texts(word(`<w:p>${body}</w:p>`)), [text], body)
+  // The formatting a tracked change replaced is not the paragraph's style.
+  const styled = word('<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:pPrChange w:id="1"><w:pPr><w:pStyle w:val="Normal"/><w:tabs><w:tab w:val="left" w:pos="9"/></w:tabs></w:pPr></w:pPrChange></w:pPr><w:r><w:t>Fees</w:t></w:r></w:p>')
+  assert.deepEqual(styled.paragraphs.map((row) => [row.style, row.text]), [['Heading1', 'Fees']])
+  // Page numbers and dates that Word fills in have no text to read, and the manifest says so.
+  const filled = word(`<w:p>${run('<w:t>Page </w:t><w:pgNum/>')}${run('<w:yearLong/>')}</w:p>`)
+  assert.deepEqual([filled.outcome, texts(filled), filled.unsupportedContent.map((u) => [u.kind, u.count])], ['partial', ['Page '], [['textNotExtracted', 2]]])
+})
+
+test('BD-15 regression: a Word text part with an unusual name is not edited by a save, and is found by its relationship in any case', () => {
+  const header = (rsid, text = 'Top') => `<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p w:rsidR="${rsid}"><w:r><w:t>${text}</w:t></w:r></w:p></w:hdr>`
+  for (const [part, type] of [['word/header1.xml', 'header'], ['word/Header1.XML', 'header'], ['word/parts/top.xml', 'header'], ['word/custom.xml', 'Header'], ['top/first.xml', 'header']]) {
+    const target = part.startsWith('word/') ? part.slice(5) : `/${part}`
+    const file = (n, ...args) => word(p('Body'), { 'word/_rels/document.xml.rels': rels([['r1', type, target]]), [part]: header(...args) }, n)
+    const before = file(1, '0A')
+    assert.deepEqual(before.paragraphs.filter((row) => row.part === part).map((row) => row.text), ['Top'], part)
+    assert.deepEqual(compare(before, file(2, 'FF')).changes, [], part)
+    assert.deepEqual(compare(before, file(2, '0A', 'Tip')).changes, [{ id: `part:${part}`, kind: 'replaced' }], part)
+  }
+})
+
+const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+const types = (...names) => `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/>${names.map((name) => `<Override PartName="${name}" ContentType="x/y"/>`).join('')}</Types>`
+
+test('BD-15 regression: a part that only the list of types names, or only an ID in the text points to, is not removed when it is lost', () => {
+  const linked = `<w:p><w:r><w:t>x</w:t></w:r></w:p><w:sectPr><w:headerReference xmlns:r="${R}" w:type="default" r:id="r5"/></w:sectPr>`
+  const all = { '[Content_Types].xml': types('/word/document.xml', '/word/custom%20one.xml', '/word/header1.xml'), 'word/_rels/document.xml.rels': rels([['r5', 'header', 'header1.xml']]), 'word/header1.xml': '<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>', 'word/custom one.xml': '<c/>' }
+  const before = word(linked, all)
+  assert.deepEqual([before.complete, before.outcome], [true, 'full'])
+  const without = (...names) => word(linked, Object.fromEntries(Object.entries(all).filter(([name]) => !names.includes(name))), 2)
+  for (const [lost, entries] of [
+    [['word/custom one.xml'], ['word/custom one.xml']], [['word/header1.xml'], ['word/header1.xml']],
+    [['word/_rels/document.xml.rels'], ['word/_rels/document.xml.rels']], [['word/_rels/document.xml.rels', 'word/header1.xml'], ['word/_rels/document.xml.rels', 'word/header1.xml']],
+  ]) {
+    const after = without(...lost)
+    assert.deepEqual([after.complete, after.unsupportedContent.filter((u) => u.coverage === 'none')], [false, entries.map((location) => ({ kind: 'missingPart', location, count: 1, coverage: 'none' }))], lost.join())
+    assert.deepEqual(compare(before, after).changes, lost.map((name) => ({ id: `part:${name}`, kind: 'unknownAfter' })).sort((a, b) => (a.id < b.id ? -1 : 1)), lost.join())
+  }
+  // The list still names the relationship's own ID, but not where it leads.
+  const other = word(linked, { ...all, 'word/_rels/document.xml.rels': rels([['r6', 'header', 'header1.xml']]) }, 2)
+  assert.deepEqual(unread(other), [['missingPart', 'word/_rels/document.xml.rels']])
+  // The same in a workbook, where a picture hangs on a sheet.
+  const book = xlsxFiles([{ id: 1, name: 'S', rows: '' }], [], { 'xl/worksheets/_rels/sheet1.xml.rels': rels([['d1', 'drawing', '../drawings/drawing1.xml']]), 'xl/drawings/drawing1.xml': '<d/>' })
+  book['xl/worksheets/sheet1.xml'] = book['xl/worksheets/sheet1.xml'].replace('<worksheet ', `<worksheet xmlns:rel="${R}" `).replace('</worksheet>', "<drawing rel:id='d1'/></worksheet>")
+  assert.equal(extractXlsx(makeZip(book), v(1)).complete, true)
+  delete book['xl/worksheets/_rels/sheet1.xml.rels']
+  delete book['xl/drawings/drawing1.xml']
+  assert.deepEqual(unread(extractXlsx(makeZip(book), v(2))), [['missingPart', 'xl/worksheets/_rels/sheet1.xml.rels']])
+  // An empty ID points nowhere, and words that look like an ID are only words. A part that is not XML has no IDs.
+  const plain = word(`<w:p><w:hyperlink xmlns:r="${R}" r:id=""><w:r><w:t>write r:id="r9" here</w:t></w:r></w:hyperlink></w:p>`, { 'word/notes.txt': `xmlns:r="${R}" r:id="r9"` })
+  assert.deepEqual([plain.complete, plain.outcome], [true, 'full'])
+  // A workbook without a listed sheet or string table has nothing to compare, so it is refused.
+  const parts = xlsxFiles([{ id: 1, name: 'S', rows: '<c r="A1" t="s"><v>0</v></c>' }], ['Rent'])
+  for (const lost of ['xl/worksheets/sheet1.xml', 'xl/sharedStrings.xml', 'xl/_rels/workbook.xml.rels']) assert.throws(() => extractXlsx(makeZip(Object.fromEntries(Object.entries(parts).filter(([name]) => name !== lost))), v(1)), { message: 'invalid office document' }, lost)
+})
+
+test('BD-15 regression: an Office file that mentions a PDF near its start is still an Office file', () => {
+  const files = { 'word/embeddings/%PDF-report.pdf': '%PDF-1.4', ...docxFiles(p('Read %PDF-1.7 first')) }
+  const stored = makeZip(files, { patch: Object.fromEntries(Object.keys(files).map((name) => [name, { method: 0 }])) })
+  assert.ok(stored.subarray(0, 1024).includes('%PDF-'))
+  for (const bytes of [stored, makeZip(files)]) assert.deepEqual(extractDocument(bytes, v(1)), extractDocx(bytes, v(1)))
+  const locked = Buffer.concat([Buffer.from('d0cf11e0a1b11ae1', 'hex'), Buffer.from(' %PDF-1.7 '), Buffer.alloc(600), Buffer.from('EncryptedPackage', 'utf16le')])
+  assert.equal(extractDocument(locked, v(1)).provenance.format, 'office-encrypted')
+  // A PDF may have other bytes before its header.
+  assert.equal(extractDocument(Buffer.from(`junk\n${pdf([''])}`, 'latin1'), v(1)).provenance.format, 'pdf')
+})
+
+test('BD-15: rules for Excel values and strings that no other test holds', () => {
+  const S = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+  const file = (views, strings = '<si><t>Rent</t></si>', n = 1) => {
+    const files = xlsxFiles([{ id: 1, name: 'S', rows: '<c r="A1" t="s"><v>0</v></c>' }], [])
+    files['xl/worksheets/sheet1.xml'] = files['xl/worksheets/sheet1.xml'].replace('<sheetData>', `<sheetViews><sheetView ${views}</sheetView></sheetViews><sheetData>`)
+    return extractXlsx(makeZip({ ...files, 'xl/sharedStrings.xml': `<sst xmlns="${S}">${strings}</sst>` }), v(n))
+  }
+  const sheet = (after) => compare(file('workbookViewId="0">'), after).changes.filter((change) => change.id === 'sheet:1').map((change) => change.kind)
+  // Where the reader last looked is written by every save. The zoom is chosen.
+  assert.deepEqual(sheet(file('workbookViewId="0" tabSelected="1" topLeftCell="A9"><selection activeCell="B2" sqref="B2"/>', undefined, 2)), [])
+  assert.deepEqual(sheet(file('workbookViewId="0" zoomScale="80">', undefined, 2)), ['replaced'])
+  // Formatting inside a shared string counts, and so does the text.
+  const rich = (format) => `<si><r><rPr>${format}</rPr><t>Rent</t></r></si>`
+  assert.deepEqual(sheet(file('workbookViewId="0">', rich('<b/>'), 2)), ['replaced'])
+  assert.deepEqual(compare(file('workbookViewId="0">', rich('<b/>')), file('workbookViewId="0">', rich('<strike/>'), 2)).changes.filter((change) => change.id === 'sheet:1').length, 1)
 })
