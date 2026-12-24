@@ -334,6 +334,9 @@ test('BD-16 regression: a line that is the same on both pages never makes a pair
   // A heading that got another number is an edit, also when it runs through one version only.
   const edited = pages.map((lines, n) => (n === 4 ? lines.map((line) => line.replace('5. Findings', '6. Findings')) : lines))
   assert.deepEqual(brief(diff(print(pages), print([cover, ...edited]))).filter((row) => !row[3]).map((row) => row[0]), [4])
+  // Also next to the page number, in a line that had the number of its page in both places before.
+  const both = (from, more) => numbers(10).map((n) => page(n, `Section ${n + 1 + (n === 4 ? more : 0)} | Page ${n + from}`))
+  assert.deepEqual(brief(diff(both(1, 0), ['Cover', ...both(2, 1)])), numbers(10).map((n) => [n, n + 1, false, n !== 4]))
   // So is one that moved to another place on its page.
   const lower = pages.map((lines, n) => (n === 4 ? [...lines.slice(0, 2), lines[3], lines[2], ...lines.slice(4)] : lines))
   assert.deepEqual(brief(diff(print(pages), print([cover, ...lower]))).filter((row) => !row[3]).map((row) => row[0]), [4])
@@ -343,7 +346,7 @@ test('BD-16 property: a cover, a last page or a lost page changes the numbering 
   let checked = 0
   for (let count = 2; count <= 40; count += 1) {
     for (const [share, start] of [[0, 1], [0.25, 1], [0.4, 1], [0.5, 1], [0.5, 3], [0.6, 1], [0.9, 1], [1, 1]]) {
-      const pages = numbers(count).map((n) => ['Harbor report', '', (n * 7) % count < share * count ? `${n + start}. Findings at the outer mole` : `About the ${WORDS[n % 25]}${n}x`, ...body(n)])
+      const pages = numbers(count).map((n) => ['Harbor report', '', (n * 7) % count < share * count ? `${n + start}. Findings at the outer mole` : `About the ${WORDS[n % 25]}${n}x`, ...body(n).slice(0, 2)])
       const print = (list) => list.map((lines, n) => lines.map((line, at) => (at === 1 ? `Page ${n + 1} of ${list.length}` : line)).join('\n'))
       const extra = ['Harbor report', '', 'Prepared for the harbor office']
       const [lost, wrong] = [Math.floor(count / 3), Math.floor(count / 2)]

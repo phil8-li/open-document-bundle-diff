@@ -3048,9 +3048,13 @@ const isWrittenAlike = (one, two) => one.length === two.length || ![one, two].so
 
 /** Whether only printed page numbers differ. On sides with a page that is missing or unread, that can't be proven. */
 function onlyNumbering(left, i, right, j) {
-  if (left.rest[i] !== right.rest[j] || left.numbering[i].length !== right.numbering[j].length) return false
-  const byFrame = (side, at) => [...side.numbering[at]].sort((x, y) => x.frame - y.frame)
-  const [one, two] = [byFrame(left, i), byFrame(right, j)]
+  // Only a line that numbers the pages of both versions may differ. Everything else must be the same text around it: a
+  // heading can run through one version and just miss half of the pages of the other.
+  const known = new Set(right.numbering[j].map(({ frame }) => frame))
+  const frames = new Set(left.numbering[i].map(({ frame }) => frame).filter((frame) => known.has(frame)))
+  const [one, two] = [left.lines[i], right.lines[j]].map((list) => list.filter(({ frame }) => frames.has(frame)))
+  const around = (list) => list.map(({ frame, text }) => (frames.has(frame) ? `\0${frame};` : text)).join(' ')
+  if (one.length !== two.length || around(left.lines[i]) !== around(right.lines[j])) return false
   const shift = right.pages[j].index - left.pages[i].index
   let changed = 0
   for (const [n, line] of one.entries()) {
