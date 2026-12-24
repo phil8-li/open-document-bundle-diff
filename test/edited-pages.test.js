@@ -170,7 +170,7 @@ test('BD-16: pairs keep page order, use each page once, and leave a page that mo
   assert.deepEqual(rows(swapped).map(([kind]) => kind).sort(), ['inserted', 'removed', 'replaced'])
   // Swapped around a page that stayed. The same position would be the wrong page.
   const around = diff([a, 'middle', b], [`${b} more`, 'middle', `${a} more`])
-  assert.deepEqual([around.contentChanges.filter((row) => row.kind === 'replaced'), around.alignment.length], [[], 1])
+  assert.deepEqual([around.alignment.length, rows(around)], [1, [['removed', 0, null, true], ['inserted', null, 0, true], ['removed', 2, null, true], ['inserted', null, 2, true]]])
   // A page that moved without an edit keeps its own row, and does not disturb its neighbors.
   const moved = diff([a, 'Rules', 'Map', b, c], ['Rules', 'Map', `${b} more`, a, `${c} more`])
   assert.deepEqual([brief(moved), moved.layoutChanges.map((row) => [row.kind, row.beforeIndex, row.afterIndex])], [[[3, 2, false, false], [4, 4, false, false]], [['moved', 0, 3]]])

@@ -19,21 +19,21 @@ const KINDS = [
 // Between two digits these are part of the number: 1,240.50 and 10:30.
 const SEPARATORS = new Set(".,:'’٫٬．，：")
 
-function kindReader() {
-  const known = new Map()
-  return (char) => {
-    let kind = known.get(char)
-    if (kind === undefined) {
-      kind = KINDS.find(([pattern]) => pattern.test(char))?.[1] ?? OTHER
-      known.set(char, kind)
-    }
-    return kind
+// Kinds met before, because asking for them is slow. No text uses many of the million code points.
+const known = new Map()
+const MAX_KNOWN = 20_000
+function kindOf(char) {
+  let kind = known.get(char)
+  if (kind === undefined) {
+    kind = KINDS.find(([pattern]) => pattern.test(char))?.[1] ?? OTHER
+    if (known.size >= MAX_KNOWN) known.clear()
+    known.set(char, kind)
   }
+  return kind
 }
 
 /** The words of a text, with the code point offsets where each one starts and ends. */
 export function readWords(text) {
-  const kindOf = kindReader()
   const [values, starts, ends] = [[], [], []]
   // `at` counts code points, `unit` counts UTF-16 units.
   let at = 0

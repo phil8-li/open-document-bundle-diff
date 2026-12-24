@@ -1,4 +1,5 @@
-import { isNonEmptyString, isRecordObject } from './validation.js'
+import { pairEditedPages } from './edited-pages.js'
+import { isNonEmptyString, isPlainObject, isRecordObject } from './validation.js'
 
 // Above this many candidate matches, pages that occur once are placed first, and repeated pages only between them.
 const MAX_MATCH_PAIRS = 2_000_000
@@ -144,12 +145,21 @@ function comparePair(left, right, ambiguous, out) {
   }
 }
 
+function parseOptions(options = {}) {
+  if (!isPlainObject(options)) throw new Error('invalid options')
+  const { matchEdited = false, ...rest } = options
+  if (Object.keys(rest).length > 0 || typeof matchEdited !== 'boolean') throw new Error('invalid options')
+  return { matchEdited }
+}
+
 /**
  * Compare two versions of one PDF page by page. A page is matched by its content key, so
  * inserting a page does not make every later page look changed, and new OCR text for an
- * unchanged page is reported as an extraction change only.
+ * unchanged page is reported as an extraction change only. With `matchEdited`, pages that no key
+ * matches are also paired by their words.
  */
-export function comparePdfPages(before, after) {
+export function comparePdfPages(before, after, options) {
+  const { matchEdited } = parseOptions(options)
   const left = parsePageSet(before)
   const right = parsePageSet(after)
   if (left.document !== right.document || left.version === right.version) {
@@ -194,43 +204,61 @@ export function comparePdfPages(before, after) {
     comparePair(a[i], b[j], ambiguous, out)
   }
 
+  const edited = matchEdited
+    ? pairEditedPages({ before: a, after: b, beforeCount: left.pageCount, afterCount: right.pageCount, matched, inOrder, complete, keysInOrder })
+    : { pairs: [], hasWords: () => false, fitsElsewhere: () => false }
+  const anchors = [...inOrder.map(([i, j]) => ({ i, j })), ...edited.pairs].sort((x, y) => x.i - y.i)
+
   // Walk the gaps between pages that kept their order. Equal-sized gaps pair up as replacements.
   let i = 0
   let j = 0
-  for (const [nextI, nextJ] of [...inOrder, [a.length, b.length]]) {
+  let unsureStart = false
+  for (const anchor of [...anchors, { i: a.length, j: b.length }]) {
     const removed = []
     const inserted = []
-    for (; i < nextI; i += 1) if (!matched.has(i)) removed.push(a[i])
-    for (; j < nextJ; j += 1) if (!usedAfter.has(j)) inserted.push(b[j])
-    i = nextI + 1
-    j = nextJ + 1
+    for (; i < anchor.i; i += 1) if (!matched.has(i)) removed.push(i)
+    for (; j < anchor.j; j += 1) if (!usedAfter.has(j)) inserted.push(j)
+    i = anchor.i + 1
+    j = anchor.j + 1
+    const unsure = unsureStart || Boolean(anchor.ambiguous)
+    unsureStart = Boolean(anchor.ambiguous)
+    const strays = removed.some((at) => edited.fitsElsewhere('before', at)) || inserted.some((at) => edited.fitsElsewhere('after', at))
 
     const replaceable =
       complete &&
       removed.length === inserted.length &&
-      [...removed, ...inserted].every((page) => !(aByContent.has(page.content) && bByContent.has(page.content)))
+      !strays &&
+      [...removed.map((at) => a[at]), ...inserted.map((at) => b[at])].every((page) => !(aByContent.has(page.content) && bByContent.has(page.content)))
     if (replaceable) {
-      removed.forEach((page, n) => {
+      removed.forEach((at, n) => {
         out.contentChanges.push({
-          kind: 'replaced', beforeIndex: page.index, afterIndex: inserted[n].index,
-          ambiguous: false, basis: 'samePosition',
+          kind: 'replaced', beforeIndex: a[at].index, afterIndex: b[inserted[n]].index,
+          // Both pages have words, and too few in common to be paired by them.
+          ambiguous: unsure || (edited.hasWords('before', at) && edited.hasWords('after', inserted[n])),
+          basis: 'samePosition',
         })
       })
-      continue
+    } else {
+      for (const at of removed) {
+        out.contentChanges.push({
+          kind: right.complete ? 'removed' : 'unknownAfter',
+          beforeIndex: a[at].index, afterIndex: null,
+          // An identical copy survived, so which copy was removed cannot be known. Or a page with its words stands elsewhere.
+          ambiguous: bByContent.has(a[at].content) || edited.fitsElsewhere('before', at),
+        })
+      }
+      for (const at of inserted) {
+        out.contentChanges.push({
+          kind: left.complete ? 'inserted' : 'unknownBefore',
+          beforeIndex: null, afterIndex: b[at].index,
+          ambiguous: aByContent.has(b[at].content) || edited.fitsElsewhere('after', at),
+        })
+      }
     }
-    for (const page of removed) {
+    if (anchor.similarity !== undefined) {
+      const { ambiguous, similarity, numberingOnly } = anchor
       out.contentChanges.push({
-        kind: right.complete ? 'removed' : 'unknownAfter',
-        beforeIndex: page.index, afterIndex: null,
-        // An identical copy survived, so which copy was removed cannot be known.
-        ambiguous: bByContent.has(page.content),
-      })
-    }
-    for (const page of inserted) {
-      out.contentChanges.push({
-        kind: left.complete ? 'inserted' : 'unknownBefore',
-        beforeIndex: null, afterIndex: page.index,
-        ambiguous: aByContent.has(page.content),
+        kind: 'replaced', beforeIndex: a[anchor.i].index, afterIndex: b[anchor.j].index, ambiguous, basis: 'similarText', similarity, numberingOnly,
       })
     }
   }

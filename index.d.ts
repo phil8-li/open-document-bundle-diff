@@ -427,6 +427,25 @@ export type PdfLayoutChange =
 export type PdfContentChange =
   /** Paired because one page left and one arrived at the same place. This is inferred, not proven. */
   | (PagePair & { kind: 'replaced'; basis: 'samePosition' })
+  /**
+   * Only with `matchEdited`. Paired because the two pages have many words in common. This is a proposal: it never says
+   * that the page is unchanged. `ambiguous` is also `true` when another page fits about as well.
+   */
+  | (PagePair & {
+      kind: 'replaced'
+      basis: 'similarText'
+      /** Share of words in common, 0 to 1. It is 1 when only something other than the text changed, such as a picture. */
+      similarity: number
+      /**
+       * Nothing in the text changed but printed page numbers. Every line that differs is a running line: with its whole
+       * numbers left out, the same line stands on at least half of the pages with text of its version, and on 3 or more.
+       * On that many pages its number follows the position of the page. And every number that differs in it changed by
+       * exactly the shift of this page, or is the page count and changed with it. `false` whenever that is not proven,
+       * so for roman numerals, for a document of one or two pages, and when the text did not change at all. It says
+       * nothing about pictures.
+       */
+      numberingOnly: boolean
+    })
   | { kind: 'removed' | 'unknownAfter'; beforeIndex: number; afterIndex: null; ambiguous: boolean }
   | { kind: 'inserted' | 'unknownBefore'; beforeIndex: null; afterIndex: number; ambiguous: boolean }
 
@@ -453,7 +472,16 @@ export type PdfPageDiff = {
   alignment: PagePair[]
 }
 
-export function comparePdfPages(before: PdfPageSet, after: PdfPageSet): PdfPageDiff
+export type ComparePdfPagesOptions = {
+  /**
+   * Also pair pages that no content key matches, by the words on them. Needs `text` on the pages. Pairs keep page order,
+   * so a page that moved and was edited stays unpaired; its rows are then `ambiguous`. A `samePosition` pair is
+   * `ambiguous` when both pages have words and too few in common. Default false.
+   */
+  matchEdited?: boolean
+}
+
+export function comparePdfPages(before: PdfPageSet, after: PdfPageSet, options?: ComparePdfPagesOptions): PdfPageDiff
 
 export type ProposeIdentityOptions = {
   /**
