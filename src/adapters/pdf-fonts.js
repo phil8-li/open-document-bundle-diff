@@ -7,6 +7,8 @@ import { sha256 } from './common.js'
 const MAX_COMPONENT_DEPTH = 8
 const MAX_SUBR_DEPTH = 10
 const MAX_STACK = 48
+// Numbers and operators of one glyph, after its subroutines are put in their places. Large glyphs have a few thousand.
+const MAX_GLYPH_PARTS = 50_000
 
 /** Something that is not understood completely. */
 export function fail() {
@@ -467,7 +469,7 @@ function flatten(program, own, shared, spend) {
   const run = (code, depth) => {
     spend(code.length + 1)
     for (let at = 0; at < code.length;) {
-      need(!ended)
+      need(!ended && out.length < MAX_GLYPH_PARTS)
       const from = at
       const byte = code[at++]
       if (byte >= 32 || byte === 28) {

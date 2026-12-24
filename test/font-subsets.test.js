@@ -142,8 +142,9 @@ test('BD-18: a change to a Type 3 font, or to a CFF font and its subroutines, ch
     'a character that the font does not have': made({}, { text: '<00050008>' }),
     'other characters': made({}, { text: '<00070005>' }),
   })) assert.notEqual(keys(other)[0], key, name)
-  // A subroutine that calls itself, one that is missing, and one without an end.
-  for (const local of [[charstring(-107, 'callsubr', 'return')], [], [charstring(5, 'hlineto')]]) {
+  // A subroutine that calls itself, one that is missing, one without an end, and nine that each call the next one 40 times.
+  const growing = Array.from({ length: 9 }, (_, i) => charstring(...(i === 8 ? [1, 'hmoveto'] : Array.from({ length: 40 }, () => [i + 1 - 107, 'callsubr']).flat()), 'return'))
+  for (const local of [[charstring(-107, 'callsubr', 'return')], [], [charstring(5, 'hlineto')], growing]) {
     const { fontKeys } = read(made({ local }))
     assert.equal(fontKeys.fontsByBytes, 1)
   }

@@ -118,7 +118,7 @@ const mutations = {
   width: (f, random) => inDict(pick(findAll(f, /\/(?:W|Widths) ?\[/), random), /(?<=\/(?:W|Widths) ?\[[^/]*)\d+(?=[ \]])/g, random, digit(random)),
   'usual width': (f, random) => inDict(pick(findAll(f, /\/W \[/), random), /(?:\/DW \d+)?\s*>>$/g, random, () => ` /DW ${Math.floor(random() * 1200)} >>`),
   'number of the font': (f, random) => inDict(pick(fonts(f), random), /(?<=\/(?:FirstChar|LastChar|Supplement) )\d+/g, random, digit(random)),
-  'number of the descriptor': (f, random) => inDict(pick(findAll(f, /\/FontDescriptor[\s/][^]*\/FontName/), random), /(?<=[ [])-?\d+(?=[ \]>\s])(?! 0 R)/g, random, digit(random)),
+  'number of the descriptor': (f, random) => inDict(pick(findAll(f, /\/FontDescriptor[\s/][^]*\/FontName/), random), /(?<=[ [])-?\d+(?=[ \]>\s])(?! \d+ R)(?! R)/g, random, digit(random)),
   'text map': (f, random) => { const owner = pick(findAll(f, /\/ToUnicode \d/), random); return owner ? inData(target(f, owner.dict, 'ToUnicode'), /(?<=<)[0-9A-Fa-f]+(?=>)/g, random, hex(random)) : false },
   'no text map': (f, random) => inDict(pick(findAll(f, /\/ToUnicode \d/), random), /\/ToUnicode \d+ 0 R/g, random, () => ''),
   'font name': (f, random) => inDict(pick(findAll(f, /\+/), random), /[A-Z]{6}\+\w/g, random, (text) => (random() < 0.5 ? `QWERTY+${text[7]}` : `${text}x`)),
@@ -169,7 +169,13 @@ for (let i = 0; cases.length < count; i += 1) {
   const f = copyOf(bases[name])
   // Every kind of mutation comes up, and a third of the files get a second one.
   const kinds = [names[i % names.length], ...(random() < 0.33 ? [pick(names, random)] : [])]
-  if (kinds.map((kind) => mutations[kind](f, random)).some((result) => result === false)) continue
+  try {
+    if (kinds.map((kind) => mutations[kind](f, random)).some((result) => result === false)) continue
+  } catch (error) {
+    // The first mutation can take away what the second one looks for.
+    if (kinds.length === 1) throw error
+    continue
+  }
   const bytes = putTogether(f)
   if (bytes.equals(before[name].bytes)) continue
   cases.push({ base: name, kinds, bytes, ...read(bytes) })

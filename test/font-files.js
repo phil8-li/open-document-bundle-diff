@@ -161,13 +161,12 @@ const number = (value) => {
 const wide = (value) => [29, (value >>> 24) & 255, (value >>> 16) & 255, (value >>> 8) & 255, value & 255]
 const index = (entries) => {
   if (entries.length === 0) return Buffer.from([0, 0])
-  const head = Buffer.alloc(3 + 2 * (entries.length + 1))
+  const head = Buffer.alloc(3 + 4 * (entries.length + 1))
   head.writeUInt16BE(entries.length, 0)
-  head[2] = 2
-  entries.reduce((at, entry, i) => {
-    head.writeUInt16BE(at + entry.length, 5 + 2 * i)
-    return at + entry.length
-  }, head.writeUInt16BE(1, 3) && 1)
+  head[2] = 4
+  let at = 1
+  head.writeUInt32BE(at, 3)
+  entries.forEach((entry, i) => head.writeUInt32BE(at += entry.length, 7 + 4 * i))
   return Buffer.concat([head, ...entries])
 }
 
@@ -192,7 +191,7 @@ export function makeCff(glyphs, { local = [], shared = [], hint = 60, nominal = 
   settings[settings.length - 2] = 139 + settings.length
   const outlines = index([charstring('endchar'), ...glyphs.map(([, code]) => code)])
   const charset = Buffer.from([0, ...glyphs.flatMap(([cid]) => [cid >> 8, cid & 255])])
-  const select = Buffer.from([3, 0, 1, 0, 0, 0, 0, glyphs.length + 1])
+  const select = Buffer.from([3, 0, 1, 0, 0, 0, (glyphs.length + 1) >> 8, (glyphs.length + 1) & 255])
   const top = (places) => Buffer.from([
     ...number(391), ...number(392), ...number(0), 12, 30, ...(matrix ? [...matrix.flatMap(real), 12, 7] : []),
     ...wide(places.charset), 15, ...wide(places.outlines), 17, ...wide(places.select), 12, 37, ...wide(places.groups), 12, 36,
