@@ -433,6 +433,8 @@ export function readCidCff(data, spend) {
   }
   const kept = (dict, keys) => keys.filter((key) => dict.has(key)).map((key) => [key, dict.get(key).raw])
 
+  // The names say nothing about a glyph, but a viewer can refuse a font for them. The tag of a subset is made up.
+  const texts = [names.at(0).toString('latin1').replace(/^[A-Z]{6}\+/, ''), ...Array.from({ length: strings.count }, (_, i) => strings.at(i).toString('latin1'))]
   const glyphs = readIndex(data, offset(top, 17), spend)
   need(glyphs.count > 0)
   const byCid = readCharset(data, offset(top, 15), glyphs.count)
@@ -445,14 +447,14 @@ export function readCidCff(data, spend) {
     need([size, start].every((value) => Number.isSafeInteger(value) && value >= 0) && start + size <= data.length)
     const settings = readDict(data.subarray(start, start + size), [...PRIVATE_KEPT, 19])
     const own = settings.has(19) ? readIndex(data, start + offset(settings, 19), spend) : null
-    return { own, facts: digest(kept(dict, CFF_KEPT), kept(settings, PRIVATE_KEPT)) }
+    return { own, facts: digest(kept(dict, [...CFF_NAMES, ...CFF_KEPT]), kept(settings, PRIVATE_KEPT)) }
   })
   const read = (id) => {
     const group = groups[groupOf(id)] ?? fail()
     return digest(sha256(flatten(glyphs.at(id), group.own, shared, spend)), group.facts)
   }
   for (let id = 0; id < glyphs.count; id += 1) read(id)
-  return { frame: digest('cff', data[1], kept(top, CFF_KEPT)), glyph: (cid) => read(cid < cidCount ? byCid.get(cid) ?? fail() : fail()) }
+  return { frame: digest('cff', data.toString('hex', 0, 4), texts, kept(top, [...CFF_NAMES, ...CFF_KEPT])), glyph: (cid) => read(cid < cidCount ? byCid.get(cid) ?? fail() : fail()) }
 }
 
 function readIndex(data, start, spend) {
