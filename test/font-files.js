@@ -108,7 +108,7 @@ export function readTables(data) {
   }))
 }
 
-export function writeTables(tables, version = 0x00010000) {
+export function writeTables(tables, version = 0x00010000, areSumsRight = true) {
   const count = tables.size
   const power = Math.floor(Math.log2(count))
   const head = Buffer.alloc(12 + 16 * count)
@@ -121,7 +121,7 @@ export function writeTables(tables, version = 0x00010000) {
     let sum = 0
     for (let k = 0; k < padded.length; k += 4) if (tag !== 'head' || k !== 8) sum = (sum + padded.readUInt32BE(k)) >>> 0
     head.write(tag, 12 + 16 * i, 'latin1')
-    ;[sum, at, table.length].forEach((value, k) => head.writeUInt32BE(value, 16 + 16 * i + 4 * k))
+    ;[areSumsRight ? sum : 0, at, table.length].forEach((value, k) => head.writeUInt32BE(value, 16 + 16 * i + 4 * k))
     parts.push(padded)
     at += padded.length
   })
@@ -149,11 +149,11 @@ export function writeOutlines(tables, outlines) {
 
 /** Change the tables of a font program in place. */
 export function editTables(stream, change) {
-  // Quartz and pdfkit write `true` as the version, and it must stay, or every change would count.
+  // Quartz and pdfkit write `true` as the version, and wrong checksums. Both must stay, or every change would count.
   const version = stream.data.readUInt32BE(0)
   const tables = readTables(stream.data)
   change(tables)
-  stream.data = writeTables(tables, version)
+  stream.data = writeTables(tables, version, version === 0x00010000)
 }
 
 const number = (value) => {

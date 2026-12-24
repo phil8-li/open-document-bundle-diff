@@ -277,8 +277,30 @@ if (args.includes('--quartz')) {
     for (const { i, entry } of equal) writeFileSync(path.join(folder, `${i}.pdf`), entry.bytes)
     writeFileSync(path.join(folder, 'pairs.json'), JSON.stringify(equal.map(({ i, index, entry }) => [`${folder}/${Object.keys(before).indexOf(entry.base)}-base.pdf`, `${folder}/${i}.pdf`, index + 1])))
     writeFileSync(path.join(folder, 'draw.js'), QUARTZ())
-    const results = JSON.parse(execFileSync('osascript', ['-l', 'JavaScript', path.join(folder, 'draw.js'), path.join(folder, 'pairs.json')], { encoding: 'utf8', maxBuffer: 2 ** 26 }))
-    report.quartz = { pairs: results.length, blank: results.filter(([, ink]) => !ink).length, defects: results.flatMap(([same], k) => (same ? [] : [{ case: equal[k].i, base: equal[k].entry.base, kinds: equal[k].entry.kinds, page: equal[k].index }])) }
+    const all = JSON.parse(readFileSync(path.join(folder, 'pairs.json')))
+    const draw = (pairs) => {
+      writeFileSync(path.join(folder, 'some.json'), JSON.stringify(pairs))
+      return JSON.parse(execFileSync('osascript', ['-l', 'JavaScript', path.join(folder, 'draw.js'), path.join(folder, 'some.json')], { encoding: 'utf8', maxBuffer: 2 ** 26, stdio: ['ignore', 'pipe', 'ignore'] }))
+    }
+    const results = []
+    for (let at = 0; at < all.length; at += 40) results.push(...draw(all.slice(at, at + 40)))
+    // Quartz loads fonts through a system service, which fails now and then on a busy machine. So each pair that differs is
+    // drawn again, after an equal copy of the first file. A defect differs each time that the copy does not.
+    let unstable = 0
+    let unproven = 0
+    for (const [k, [same]] of results.entries()) {
+      if (same) continue
+      const [before, , index] = all[k]
+      const copy = path.join(folder, 'copy.pdf')
+      writeFileSync(copy, readFileSync(before))
+      const again = Array.from({ length: 6 }, () => draw([[before, copy, index], all[k]])).filter(([control]) => control[0])
+      if (again.length === 0) unproven += 1
+      else if (again.some(([, pair]) => pair[0])) {
+        unstable += 1
+        results[k][0] = true
+      }
+    }
+    report.quartz = { pairs: results.length, unstable, unproven, blank: results.filter(([, ink]) => !ink).length, defects: results.flatMap(([same], k) => (same ? [] : [{ case: equal[k].i, base: equal[k].entry.base, kinds: equal[k].entry.kinds, page: equal[k].index }])) }
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }
