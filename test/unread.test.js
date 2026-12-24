@@ -363,6 +363,56 @@ test('BD-15 regression: a page that shows another part of the same content is a 
   assert.deepEqual(unread(page('/MediaBox 70 0 R /CropBox [0 0 612 396]')), [['missingPart', 'page 1']])
 })
 
+test('BD-15 regression: a page box counts where the sheet cuts it off, and a unit counts whatever the size is', () => {
+  const page = (boxes, n = 1) => read(pdf([`${boxes} /Contents 9 0 R`], obj(9, flate(TEXT))), n)
+  const sheet = '/MediaBox [0 0 600 800]'
+  // Twice the unit and half the box give the same size, but show a quarter of the content.
+  for (const [one, two] of [[sheet, '/MediaBox [0 0 300 400] /UserUnit 2'], [`${sheet} /UserUnit 2`, '/MediaBox [0 0 1200 1600]'], ['/MediaBox [0 9 600 809]', '/MediaBox [0 9 300 409] /UserUnit 2']]) {
+    const [before, after] = [page(one), page(two, 2)]
+    assert.deepEqual([before.complete, after.complete, changes(before, after)], [true, true, [['replaced', 0, 0]]], two)
+    assert.ok(compare(before, after).changes.some((change) => change.id === 'pdf:pages'), two)
+  }
+  // A box that goes over an edge of the sheet shows no more than the sheet holds.
+  const size = (boxes) => page(boxes).pageSet.pages.map(({ width, height }) => [width, height])[0]
+  for (const [box, expected] of [['-100 -100 500 700', [500, 700]], ['-100 0 500 800', [500, 800]], ['100 100 700 900', [500, 700]], ['0 0 900 900', [600, 800]], ['0 0 600 700', [600, 700]]]) {
+    assert.deepEqual(size(`${sheet} /CropBox [${box}]`), expected, box)
+    assert.deepEqual(size(`${sheet} /CropBox [${box}] /UserUnit 2`), expected.map((side) => 2 * side), box)
+  }
+  assert.deepEqual(changes(page(sheet), page(`${sheet} /CropBox [-100 -100 500 700]`, 2)), [['resized', 0, 0]])
+  assert.deepEqual(changes(page(`${sheet} /CropBox [0 0 500 700]`), page(`${sheet} /CropBox [100 100 700 900]`, 2)), [['replaced', 0, 0]])
+  // Two ways to show the same part are the same page.
+  for (const box of ['0 0 900 900', '-5 -5 600 800']) assert.deepEqual(changes(page(sheet), page(`${sheet} /CropBox [${box}]`, 2)), [], box)
+})
+
+test('BD-15 regression: a layer counts without the word that says it is one, and a view that is not in the file leaves its pages unread', () => {
+  // Only the name of a layer is required (ISO 32000-1, table 98). "other" is no layer, but looks like one.
+  const file = (properties, n = 1, layer = '<< /Name (Watermark) >>') => read(pdf(['/Contents 9 0 R /Resources << /Properties << /L1 12 0 R >> >>', '/Resources << /Properties << /P1 13 0 R >> >>', '/Contents 9 0 R'],
+    obj(9, flate('/OC /L1 BDC BT (Void) Tj ET EMC')), obj(12, layer), obj(13, '<< /Kind (Watermark) >>'),
+    obj(1, `<< /Type /Catalog /Pages 2 0 R /OCProperties << ${properties} >> >>`)).replace(obj(1, '<< /Type /Catalog /Pages 2 0 R >>'), ''), n)
+  const listed = '/OCGs [12 0 R]'
+  for (const [one, two] of [
+    [`${listed} /D << /ON [12 0 R] >>`, `${listed} /D << /OFF [12 0 R] >>`], [`${listed} /D << /BaseState /ON >>`, `${listed} /D << /BaseState /OFF >>`],
+    // Named by the settings only.
+    ['/D << >>', '/D << /OFF [12 0 R] >>'], ['/D << /BaseState /OFF /ON [12 0 R] >>', '/D << /BaseState /OFF /AS [<< /Event /View /Category [/View] /OCGs [12 0 R] >>] >>'],
+  ]) {
+    const [before, after] = [file(one), file(two, 2)]
+    assert.deepEqual([before.complete, after.complete, changes(before, after)], [true, true, [['replaced', 0, 0]]], two)
+  }
+  const usage = (event) => `${listed} /D << /AS [<< ${event} /OCGs [12 0 R] >>] >>`
+  for (const [properties, kind] of [
+    [usage('/Event 99 0 R /Category [/View]'), 'missingPart'], [usage('/Event /View /Category 99 0 R'), 'missingPart'], [usage('/Event /View /Category [99 0 R]'), 'missingPart'],
+    [usage('/Event (View) /Category [/View]'), 'damagedStructure'], [usage('/Event /View /Category /View'), 'damagedStructure'], [`${listed} /D << /Intent << /A 12 0 R >> >>`, 'damagedStructure'],
+    ['/OCGs 99 0 R /D << >>', 'missingPart'], ['/OCGs 12 /D << >>', 'damagedStructure'], ['/D 99 0 R', 'missingPart'],
+  ]) {
+    for (const layer of ['<< /Name (Watermark) >>', '<< /Type /OCG /Name (Watermark) >>']) {
+      const after = file(properties, 2, layer)
+      assert.deepEqual([after.complete, keys(after).map((key) => key === null), unread(after)], [false, [true, false, false], [[kind, 'page 1']]], `${properties} ${layer}`)
+    }
+  }
+  // A lost entry in the list of all layers says nothing about the others.
+  assert.equal(file('/OCGs [12 0 R 99 0 R] /D << >>').complete, true)
+})
+
 test('BD-15 regression: a layer that the document switches on or off changes the pages that use it, and no other page', () => {
   const file = (settings, n = 1) => read(pdf(['/Contents 9 0 R /Resources << /Properties << /L1 12 0 R >> >>', '/Contents 10 0 R', '/Resources << /XObject << /X 14 0 R >> >>', '/Resources << /Properties << /M 15 0 R >> >>'],
     obj(9, flate('/OC /L1 BDC BT (Clause 7 is void) Tj ET EMC')), obj(10, flate('BT (Clause 8) Tj ET')),
@@ -645,6 +695,25 @@ test('BD-15 regression: a part that only the list of types names, or only an ID 
   // A workbook without a listed sheet or string table has nothing to compare, so it is refused.
   const parts = xlsxFiles([{ id: 1, name: 'S', rows: '<c r="A1" t="s"><v>0</v></c>' }], ['Rent'])
   for (const lost of ['xl/worksheets/sheet1.xml', 'xl/sharedStrings.xml', 'xl/_rels/workbook.xml.rels']) assert.throws(() => extractXlsx(makeZip(Object.fromEntries(Object.entries(parts).filter(([name]) => name !== lost))), v(1)), { message: 'invalid office document' }, lost)
+})
+
+test('BD-15 regression: an ID that no relationship describes is found in every encoding that is read', () => {
+  const swap = (bytes) => Buffer.from(bytes).swap16()
+  const plain = docxFiles(`<w:p><w:hyperlink xmlns:r="${R}" r:id="r5"><w:r><w:t>合同 Hello</w:t></w:r></w:hyperlink></w:p>`)
+  const text = plain['word/document.xml']
+  const little = Buffer.from(`\ufeff${text}`, 'utf16le')
+  for (const [name, bytes] of [['UTF-8', Buffer.from(text)], ['UTF-8 with a mark', Buffer.from(`\ufeff${text}`)], ['UTF-16LE', little], ['UTF-16BE', swap(little)]]) {
+    const open = (more, n) => extractDocx(makeZip({ ...plain, 'word/document.xml': bytes, ...more }), v(n))
+    const before = open({ 'word/_rels/document.xml.rels': rels([['r5', 'hyperlink', 'https://example.com/', 'External']]) }, 1)
+    const after = open({}, 2)
+    assert.deepEqual([before.complete, before.paragraphs[0].text], [true, '合同 Hello'], name)
+    assert.deepEqual([after.complete, unread(after)], [false, [['missingPart', 'word/_rels/document.xml.rels']]], name)
+    assert.ok(compare(before, after).changes.every((change) => change.kind !== 'removed'), name)
+  }
+  // A part that is only compared by its bytes may be written in any encoding, and is not refused for it.
+  for (const bytes of [Buffer.from('<c>\xe9 /relationships</c>', 'latin1'), Buffer.concat([Buffer.from('\ufeff<c>/relationships</c>', 'utf16le'), Buffer.from('x')])]) {
+    assert.equal(extractDocx(makeZip({ ...plain, 'word/document.xml': text.replace('r:id="r5"', ''), 'customXml/item1.xml': bytes }), v(1)).paragraphs.length, 1)
+  }
 })
 
 test('BD-15 regression: an Office file that mentions a PDF near its start is still an Office file', () => {

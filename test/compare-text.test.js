@@ -50,6 +50,8 @@ test('BD-17: the unit is a word of any script, one ideograph or kana, or any oth
     ['ありがとう', 'ありがたう', [['と', 'た']]],
     ['カード番号', 'カート番号', [['ド', 'ト']]],
     ['A4 paper', 'A5 paper', [['A4', 'A5']]],
+    // Without a space between them, a number or a letter and an ideograph are still two words.
+    ['100円', '100元', [['円', '元']]], ['v2案', 'v2件', [['案', '件']]], ['第3条', '第4条', [['3', '4']]], ['Aか', 'Aが', [['か', 'が']]],
     ['(yes)', '[yes]', [['(', '['], [')', ']']]],
     ['a-b', 'a+b', [['-', '+']]],
   ]) assert.deepEqual(words(before, after), expected, before)
