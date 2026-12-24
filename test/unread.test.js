@@ -11,7 +11,19 @@ import { countHashedBytes, countRegexExecs } from './perf-harness.js'
 // Each case is the smallest form of a finding from the independent review of BD-15.
 const sha = (text) => createHash('sha256').update(text, 'latin1').digest('hex')
 const v = (n) => ({ scope: 's', bundle: 'file', version: `${n}` })
-const read = (body, n = 1) => extractPdf(Buffer.from(body, 'latin1'), v(n))
+let fontKeys = 'bytes'
+const read = (body, n = 1) => extractPdf(Buffer.from(body, 'latin1'), { ...v(n), fontKeys })
+/** Run a test with both kinds of page keys. */
+const withBothKinds = (run) => () => {
+  for (const kind of ['bytes', 'glyphs']) {
+    fontKeys = kind
+    try {
+      run()
+    } finally {
+      fontKeys = 'bytes'
+    }
+  }
+}
 const kinds = (manifest) => manifest.unsupportedContent.map((u) => [u.kind, u.location])
 const unread = (manifest) => manifest.unsupportedContent.filter((u) => u.coverage === 'none').map((u) => [u.kind, u.location])
 const keys = (manifest) => manifest.pageSet.pages.map((page) => page.content)
@@ -31,7 +43,7 @@ const pdf = (pages, ...objects) => [
   ...pages.map((page, i) => obj(3 + i, `<< /Type /Page /Parent 2 0 R ${page} >>`)), ...objects, TRAILER,
 ].join('')
 
-test('BD-15 regression: objects that refer to each other hide neither damage nor an edit, on any page that reaches them', () => {
+test('BD-15 regression: objects that refer to each other hide neither damage nor an edit, on any page that reaches them', withBothKinds(() => {
   for (const key of ['Resources', 'Annots']) {
     // Page 1 enters the loop at object 10, page 2 at object 11. Only object 10 names the font.
     const loop = (font) => pdf([`/${key} 10 0 R`, `/${key} 11 0 R`], obj(10, '<< /A 11 0 R /Font << /F1 98 0 R >> >>'), obj(11, '<< /B 10 0 R >>'), font)
@@ -44,9 +56,9 @@ test('BD-15 regression: objects that refer to each other hide neither damage nor
     }
     assert.deepEqual(changes(before, read(loop(obj(98, flate('edited'))), 2)), [['replaced', 0, 0], ['replaced', 1, 1]])
   }
-})
+}))
 
-test('BD-15 regression: the key of a loop does not depend on object numbers, page order or the way in', () => {
+test('BD-15 regression: the key of a loop does not depend on object numbers, page order or the way in', withBothKinds(() => {
   // A ring of notes, where each one names the next and the one before it.
   const ring = (texts, first, enter) => pdf(enter.map((at) => `/Annots [${first + at} 0 R]`), ...texts.map((text, i) =>
     obj(first + i, `<< /Contents (${text}) /Next ${first + ((i + 1) % texts.length)} 0 R /Last ${first + ((i + texts.length - 1) % texts.length)} 0 R >>`)))
@@ -70,7 +82,7 @@ test('BD-15 regression: the key of a loop does not depend on object numbers, pag
   assert.ok(countHashedBytes(() => read(heavy)).hashedBytes < 4_000_000)
   const self = (text) => keys(read(pdf(['/Annots [10 0 R]'], obj(10, `<< /Contents (${text}) /Self 10 0 R >>`))))[0]
   assert.notEqual(self('x'), self('y'))
-})
+}))
 
 test('BD-15 regression: a font or picture named like a link back is still read', () => {
   const page = (name, n, ...objects) => read(pdf([`/Resources << /Font << /${name} 9 0 R >> >>`], ...objects), n)
@@ -83,7 +95,7 @@ test('BD-15 regression: a font or picture named like a link back is still read',
   assert.deepEqual(note('/P 3 0 R /Parent 70 0 R /StructParent 4'), note(''))
 })
 
-test('BD-15 property: over 300 random object graphs, a page is unread exactly when it reaches damage, and edited when it reaches an edit', () => {
+test('BD-15 property: over 300 random object graphs, a page is unread exactly when it reaches damage, and edited when it reaches an edit', withBothKinds(() => {
   let seed = 1501
   const rand = (n) => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
@@ -110,7 +122,7 @@ test('BD-15 property: over 300 random object graphs, a page is unread exactly wh
     assert.deepEqual(keys(read(build(obj(500, flate('one')), 200))), keys(before), `trial ${trial}`)
   }
   assert.ok(loops > 100, `${loops}`)
-})
+}))
 
 test('BD-15 regression: a stream whose data is in another file is unread, whatever the bytes in this file say', () => {
   for (const file of ['(page-v1.dat)', '<< /Type /Filespec /F (page-v1.dat) >>', '50 0 R']) {
@@ -234,7 +246,7 @@ const TERMS = (price) => `${CUT}(Clause: pay $${price}) Tj ET`
 /** A page whose content says how long it is in `length`, with the objects that hold the length. */
 const terms = (price, length, objects = '', n = 1) => read(pdf(['/Contents 9 0 R'], `9 0 obj << ${length} >>\nstream\n${TERMS(price)}\nendstream\nendobj\n`, objects), n)
 
-test('BD-15 regression: page content is never cut short without a word when its length is missing, wrong or stored elsewhere', () => {
+test('BD-15 regression: page content is never cut short without a word when its length is missing, wrong or stored elsewhere', withBothKinds(() => {
   const size = TERMS(100).length
   const wrong = [
     ['no length', '', ''], ['too long', `/Length ${size + 9}`, ''], ['too short', '/Length 5', ''], ['negative', '/Length -5', ''], ['a name', '/Length /Long', ''],
@@ -265,7 +277,7 @@ test('BD-15 regression: page content is never cut short without a word when its 
     const [before, after] = [terms(100, length, objects), terms(999, length, objects, 2)]
     assert.deepEqual([before.complete, after.complete, changes(before, after)], [true, true, [['replaced', 0, 0]]], length)
   }
-})
+}))
 
 test('BD-15 regression: a length stored in an unusual place does not make a good file look damaged', () => {
   const content = (text, length, objects) => read(pdf(['/Contents 9 0 R'], `9 0 obj << /Length ${length} >>\nstream\n${text}endstream\nendobj\n`, objects))
@@ -335,7 +347,7 @@ test('BD-15 regression: a PDF is never full, not even one without pages', () => 
 
 const TEXT = 'BT 20 700 Td (Price 100) Tj 0 -600 Td (Penalty 500) Tj ET'
 
-test('BD-15 regression: a page that shows another part of the same content is a replaced page', () => {
+test('BD-15 regression: a page that shows another part of the same content is a replaced page', withBothKinds(() => {
   const page = (boxes, n = 1) => read(pdf([`${boxes} /Contents 9 0 R`], obj(9, flate(TEXT))), n)
   const shown = '/MediaBox [0 0 612 792]'
   for (const [name, one, two] of [
@@ -356,14 +368,15 @@ test('BD-15 regression: a page that shows another part of the same content is a 
   ]) assert.deepEqual(changes(page(one), page(two, 2)), [], two)
   // A box at 0 0 keeps the key it had in 0.4.0, and a smaller one still counts as another size.
   const known = `sha256:${sha([sha(TEXT), 'null', 'null'].join(' '))}`
-  assert.deepEqual([keys(page(shown)), keys(page(''))], [[known], [known]])
+  if (fontKeys === 'bytes') assert.deepEqual([keys(page(shown)), keys(page(''))], [[known], [known]])
+  assert.deepEqual(keys(page(shown)), keys(page('')))
   assert.deepEqual(changes(page(shown), page(`${shown} /CropBox [0 0 300 400]`, 2)), [['resized', 0, 0]])
   // What a page shows is not known when its media box can't be read.
   assert.deepEqual(unread(page('/MediaBox [0 0 612] /CropBox [0 0 612 396]')), [['damagedStructure', 'page 1']])
   assert.deepEqual(unread(page('/MediaBox 70 0 R /CropBox [0 0 612 396]')), [['missingPart', 'page 1']])
-})
+}))
 
-test('BD-15 regression: a page box counts where the sheet cuts it off, and a unit counts whatever the size is', () => {
+test('BD-15 regression: a page box counts where the sheet cuts it off, and a unit counts whatever the size is', withBothKinds(() => {
   const page = (boxes, n = 1) => read(pdf([`${boxes} /Contents 9 0 R`], obj(9, flate(TEXT))), n)
   const sheet = '/MediaBox [0 0 600 800]'
   // Twice the unit and half the box give the same size, but show a quarter of the content.
@@ -382,9 +395,9 @@ test('BD-15 regression: a page box counts where the sheet cuts it off, and a uni
   assert.deepEqual(changes(page(`${sheet} /CropBox [0 0 500 700]`), page(`${sheet} /CropBox [100 100 700 900]`, 2)), [['replaced', 0, 0]])
   // Two ways to show the same part are the same page.
   for (const box of ['0 0 900 900', '-5 -5 600 800']) assert.deepEqual(changes(page(sheet), page(`${sheet} /CropBox [${box}]`, 2)), [], box)
-})
+}))
 
-test('BD-15 regression: a layer counts without the word that says it is one, and a view that is not in the file leaves its pages unread', () => {
+test('BD-15 regression: a layer counts without the word that says it is one, and a view that is not in the file leaves its pages unread', withBothKinds(() => {
   // Only the name of a layer is required (ISO 32000-1, table 98). "other" is no layer, but looks like one.
   const file = (properties, n = 1, layer = '<< /Name (Watermark) >>') => read(pdf(['/Contents 9 0 R /Resources << /Properties << /L1 12 0 R >> >>', '/Resources << /Properties << /P1 13 0 R >> >>', '/Contents 9 0 R'],
     obj(9, flate('/OC /L1 BDC BT (Void) Tj ET EMC')), obj(12, layer), obj(13, '<< /Kind (Watermark) >>'),
@@ -411,12 +424,12 @@ test('BD-15 regression: a layer counts without the word that says it is one, and
   }
   // A lost entry in the list of all layers says nothing about the others.
   assert.equal(file('/OCGs [12 0 R 99 0 R] /D << >>').complete, true)
-})
+}))
 
-test('BD-15 regression: a layer that the document switches on or off changes the pages that use it, and no other page', () => {
-  const file = (settings, n = 1) => read(pdf(['/Contents 9 0 R /Resources << /Properties << /L1 12 0 R >> >>', '/Contents 10 0 R', '/Resources << /XObject << /X 14 0 R >> >>', '/Resources << /Properties << /M 15 0 R >> >>'],
+test('BD-15 regression: a layer that the document switches on or off changes the pages that use it, and no other page', withBothKinds(() => {
+  const file = (settings, n = 1) => read(pdf(['/Contents 9 0 R /Resources << /Properties << /L1 12 0 R >> >>', '/Contents 10 0 R', '/Contents 16 0 R /Resources << /XObject << /X 14 0 R >> >>', '/Contents 17 0 R /Resources << /Properties << /M 15 0 R >> >>'],
     obj(9, flate('/OC /L1 BDC BT (Clause 7 is void) Tj ET EMC')), obj(10, flate('BT (Clause 8) Tj ET')),
-    obj(12, '<< /Type /OCG /Name (Draft) >>'), obj(13, '<< /Type /OCG /Name (Other) >>'), obj(14, flate('BT ET', '/Subtype /Form /OC 12 0 R')), obj(15, '<< /Type /OCMD /OCGs [13 0 R 12 0 R] >>'),
+    obj(12, '<< /Type /OCG /Name (Draft) >>'), obj(13, '<< /Type /OCG /Name (Other) >>'), obj(14, flate('BT ET', '/Subtype /Form /OC 12 0 R')), obj(15, '<< /Type /OCMD /OCGs [13 0 R 12 0 R] >>'), obj(16, flate('/X Do')), obj(17, flate('/OC /M BDC 0 0 9 9 re f EMC')),
     obj(1, `<< /Type /Catalog /Pages 2 0 R ${settings && `/OCProperties << /OCGs [12 0 R 13 0 R] ${settings} >>`} >>`)).replace(obj(1, '<< /Type /Catalog /Pages 2 0 R >>'), ''), n)
   const shown = file('/D << /ON [12 0 R] >>')
   const edited = [['replaced', 0, 0], ['replaced', 2, 2], ['replaced', 3, 3]]
@@ -435,7 +448,7 @@ test('BD-15 regression: a layer that the document switches on or off changes the
     const after = file(settings || ' ', 2)
     assert.deepEqual([keys(after).map((key) => key === null), unread(after)], [[true, false, true, true], [[kind, 'page 1'], [kind, 'page 3'], [kind, 'page 4']]], settings)
   }
-})
+}))
 
 /** Flate data that a tool stored as differences, as ISO 32000-1, 7.4.4.4 defines them. `rows` holds the samples of each row. */
 function differences(rows, { predictor, colors, bits }) {
@@ -489,7 +502,7 @@ test('BD-15 regression: a filter setting that is malformed leaves the page unrea
   for (const settings of ['null', '[null]', '<< >>', '<< /Predictor null >>', '<< /Predictor 1 /Columns 5 >>']) assert.deepEqual(keys(page(settings, words)), plain, settings)
 })
 
-test('BD-15 regression: the end of a stream that is left over always leaves the page unread, whatever stands before it', () => {
+test('BD-15 regression: the end of a stream that is left over always leaves the page unread, whatever stands before it', withBothKinds(() => {
   const file = (price, tail, n) => read(pdf(['/Contents 9 0 R', '/Contents 8 0 R'], obj(8, flate('BT (whole) Tj ET')), `9 0 obj << /Length 11 >>\nstream\nBT (ok) Tj\n${tail(price)}\nendobj\n`), n)
   for (const [name, tail] of [
     ['a word that holds "stream"', (price) => `endstream\nendobj\n(Upstream clause: pay $${price}) Tj ET\nendstream`],
@@ -508,9 +521,9 @@ test('BD-15 regression: the end of a stream that is left over always leaves the 
   const sound = pdf(['/Contents 9 0 R'], obj(9, stream('', 'BT (ok) Tj')))
   const broken = read(sound.replace(TRAILER, `7 0 obj << /A ] /Length 2 >>\nstream\nhi\nendstream\nendobj\n${TRAILER}`))
   assert.deepEqual([keys(broken), unread(broken)], [keys(read(sound)), [['damagedStructure', 'document']]])
-})
+}))
 
-test('BD-15 regression: a stream of an older revision is cut where its own length says, although a later one changed that length', () => {
+test('BD-15 regression: a stream of an older revision is cut where its own length says, although a later one changed that length', withBothKinds(() => {
   const save = (text) => `9 0 obj << /Length 20 0 R >>\nstream\n${text}\nendstream\nendobj\n${obj(20, `${text.length}`)}`
   const file = (...texts) => read(pdf(['/Contents 9 0 R'], ...texts.flatMap((text, i) => (i ? [TRAILER, save(text)] : [save(text)]))))
   const long = 'BT (endstream) Tj (Clause 1: long old text) Tj ET'
@@ -521,13 +534,13 @@ test('BD-15 regression: a stream of an older revision is cut where its own lengt
   // The length may also stand before the stream.
   const first = read(pdf(['/Contents 9 0 R'], obj(20, `${long.length}`), save(long).slice(0, -obj(20, `${long.length}`).length), TRAILER, obj(20, '5'), `9 0 obj << /Length 20 0 R >>\nstream\nBT ET\nendstream\nendobj\n`))
   assert.equal(first.complete, true)
-})
+}))
 
-test('BD-15 regression: an object of a loop that names itself is not the same as one that names its neighbor', () => {
+test('BD-15 regression: an object of a loop that names itself is not the same as one that names its neighbor', withBothKinds(() => {
   const loop = (a, b, n = 1) => read(pdf(['/Annots [10 0 R]'], obj(10, a), obj(11, b)), n)
   const [before, after] = [loop('<< /A 10 0 R /B 11 0 R >>', '<< /A 11 0 R /B 10 0 R >>'), loop('<< /A 11 0 R /B 10 0 R >>', '<< /A 10 0 R /B 11 0 R >>', 2)]
   assert.deepEqual(changes(before, after), [['replaced', 0, 0]])
-})
+}))
 
 test('BD-15 regression: a page stays out of the key of another page, also when its type is stored as another object', () => {
   const file = (text, n) => read(pdf(['/Contents 30 0 R', '/Annots [<< /Subtype /Link /Dest [3 0 R /Fit] >>]'], obj(21, '/Page'), obj(30, flate(text))).replace('3 0 obj << /Type /Page', '3 0 obj << /Type 21 0 R'), n)

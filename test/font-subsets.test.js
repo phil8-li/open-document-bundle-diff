@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { comparePdfPages } from '../index.js'
 import { extractDocument, extractPdf } from '../src/adapters.js'
-import { addDrawing, box, cffPage, charstring, content, copyOf, editOutlines, editTables, find, findAll, isComposite, isSimple, keepPages, putTogether, renumber, replace, seeded, swapText, takeApart, target } from './font-files.js'
+import { addDrawing, box, cffPage, charstring, content, copyOf, editOutlines, editTables, find, findAll, isComposite, isSimple, keepPages, pageNumbers, putTogether, renumber, replace, seeded, swapText, takeApart, target } from './font-files.js'
 
 const file = (name) => readFileSync(new URL(`../fixtures/subsets/files/${name}.pdf`, import.meta.url))
 const document = (name) => readFileSync(new URL(`../fixtures/documents/files/${name}.pdf`, import.meta.url))
@@ -179,6 +179,51 @@ test('BD-18: text in forms, patterns, annotations and Type 3 glyphs counts, and 
     assert.equal(read(change(copyOf(english), { at, inside: 'BT <0028> Tj ET' })).fontKeys.pagesByBytes, 1, at)
   }
   assert.equal(read(change(copyOf(english), { at: 'state' })).fontKeys.pagesByBytes, 1)
+})
+
+test('BD-18: the part of a page that is shown, its unit and its layers count next to characters that are read by glyph', () => {
+  const made = cffPage()
+  // `at` says what the layer holds: the text of the page, or a form that it draws.
+  const page = (base, { box = null, layer = '', settings = null, at = 'text' } = {}) => {
+    const f = at === 'form' ? addDrawing(copyOf(base), { inside: `BT /F9 20 Tf <${base === made ? '0005' : '0028'}> Tj ET` }) : copyOf(base)
+    const sheet = f.objects.get(pageNumbers(f)[0])
+    if (box !== null) sheet.dict = sheet.dict.replace(/\/(?:MediaBox|CropBox) ?\[[^\]]*\]/g, '').replace(/>>\s*$/, `${box} >>`)
+    if (settings !== null) {
+      f.objects.set(9100, { dict: `<< ${layer} /Name (Draft) >>`, data: null })
+      if (at === 'form') {
+        assert.match(content(f).data.toString('latin1'), /\/X9 Do/)
+        replace(f.objects.get(9000), '/Subtype /Form', '/Subtype /Form /OC 9100 0 R')
+      }
+      else {
+        replace(sheet, /\/Resources ?<</, '/Resources << /Properties << /Own 9100 0 R >>')
+        const text = content(f)
+        text.data = Buffer.concat([Buffer.from('/OC /Own BDC\n'), text.data, Buffer.from('\nEMC')])
+      }
+      replace(f.objects.get(f.root), /<</, `<< /OCProperties << /OCGs [9100 0 R] ${settings} >>`)
+    }
+    const { complete, fontKeys, pageSet } = read(putTogether(f))
+    // Otherwise the page was compared by its bytes, and this says nothing about glyph keys.
+    if (complete) assert.deepEqual([fontKeys.fontsByBytes, fontKeys.pagesByBytes, fontKeys.fonts > 0], [0, 0, true])
+    return pageSet.pages[0]
+  }
+  for (const base of [made, one('chrome-report-2', 131)]) {
+    const plain = page(base, { box: '/MediaBox [0 0 200 200]' })
+    for (const box of ['/MediaBox [0 0 100 100] /UserUnit 2', '/MediaBox [0 9 200 209]', '/MediaBox [0 0 200 200] /CropBox [9 9 150 150]', '/MediaBox [0 0 200 200] /CropBox [300 0 400 200]']) assert.notEqual(page(base, { box }).content, plain.content, box)
+    for (const box of ['/MediaBox [200 200 0 0]', '/MediaBox [0 0 200 200] /CropBox [-9 -9 300 300]']) assert.deepEqual(page(base, { box }), plain, box)
+    const cut = page(base, { box: '/MediaBox [0 0 200 200] /CropBox [-50 -50 150 150]' })
+    assert.deepEqual([cut.width, cut.height], [150, 150])
+    for (const at of ['text', 'form']) {
+      for (const layer of ['', '/Type /OCG']) {
+        const shown = page(base, { at, layer, settings: '/D << >>' }).content
+        assert.equal(page(base, { at, layer, settings: '/D << /ON [9100 0 R] >>' }).content, shown)
+        for (const settings of ['/D << /OFF [9100 0 R] >>', '/D << /BaseState /OFF >>', '/D << /AS [<< /Event /View /Category [/View] /OCGs [9100 0 R] >>] >>']) {
+          const other = page(base, { at, layer, settings }).content
+          assert.ok(other !== null && other !== shown, `${at} ${layer} ${settings}`)
+        }
+        for (const settings of ['/D << /AS [<< /Event 9999 0 R /OCGs [9100 0 R] >>] >>', '/D 9999 0 R']) assert.equal(page(base, { at, layer, settings }).content, null, `${at} ${layer} ${settings}`)
+      }
+    }
+  }
 })
 
 test('BD-18: other glyph numbers, object numbers, font labels and resource names don\'t change the key', () => {
