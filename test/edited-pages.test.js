@@ -323,6 +323,48 @@ test('BD-16 regression: another number that is written in a new way is not numbe
   }
 })
 
+test('BD-16 regression: a line that is the same on both pages never makes a pair an edit, whatever share of the pages has one like it', () => {
+  const report = (heading, count) => numbers(count).map((n) => ['Harbor report', '', heading(n), ...body(n)])
+  const print = (list) => list.map((lines, n) => lines.map((line, at) => (at === 1 ? `Page ${n + 1} of ${list.length}` : line)).join('\n'))
+  // The heading stands on 6 of 12 pages, and with a cover on 6 of 13. Its number is the one of its page.
+  const heads = [3, 4, 6, 7, 9, 10]
+  const pages = report((n) => (heads.includes(n) ? `${n + 1}. Findings at the outer mole` : `Notes ${WORDS[n]}`), 12)
+  const cover = ['Harbor report', '', 'Prepared for the harbor office']
+  assert.deepEqual(brief(diff(print(pages), print([cover, ...pages]))), numbers(12).map((n) => [n, n + 1, false, true]))
+  // A heading that got another number is an edit, also when it runs through one version only.
+  const edited = pages.map((lines, n) => (n === 4 ? lines.map((line) => line.replace('5. Findings', '6. Findings')) : lines))
+  assert.deepEqual(brief(diff(print(pages), print([cover, ...edited]))).filter((row) => !row[3]).map((row) => row[0]), [4])
+  // So is one that moved to another place on its page.
+  const lower = pages.map((lines, n) => (n === 4 ? [...lines.slice(0, 2), lines[3], lines[2], ...lines.slice(4)] : lines))
+  assert.deepEqual(brief(diff(print(pages), print([cover, ...lower]))).filter((row) => !row[3]).map((row) => row[0]), [4])
+})
+
+test('BD-16 property: a cover, a last page or a lost page changes the numbering of 2 to 40 pages only, whatever share of them has the same heading', () => {
+  let checked = 0
+  for (let count = 2; count <= 40; count += 1) {
+    for (const [share, start] of [[0, 1], [0.25, 1], [0.4, 1], [0.5, 1], [0.5, 3], [0.6, 1], [0.9, 1], [1, 1]]) {
+      const pages = numbers(count).map((n) => ['Harbor report', '', (n * 7) % count < share * count ? `${n + start}. Findings at the outer mole` : `About the ${WORDS[n % 25]}${n}x`, ...body(n)])
+      const print = (list) => list.map((lines, n) => lines.map((line, at) => (at === 1 ? `Page ${n + 1} of ${list.length}` : line)).join('\n'))
+      const extra = ['Harbor report', '', 'Prepared for the harbor office']
+      const [lost, wrong] = [Math.floor(count / 3), Math.floor(count / 2)]
+      for (const [name, change] of [['cover', (list) => [extra, ...list]], ['last page', (list) => [...list, extra]], ['lost page', (list) => list.toSpliced(lost, 1)]]) {
+        const label = `${name}, ${count} pages, ${share}, from ${start}`
+        const after = change(pages)
+        // Two pages of a version are too few to prove anything.
+        const proven = Math.min(count, after.length) >= 3
+        const expected = pages.flatMap((lines, n) => (after.includes(lines) ? [[n, after.indexOf(lines), false, proven]] : []))
+        assert.deepEqual(brief(diff(print(pages), print(after))), expected, label)
+        // One changed word is an edit of that page, and of no other.
+        const edited = pages.map((lines, n) => (n === wrong ? lines.with(4, lines[4].replace('kept', 'sold')) : lines))
+        const flags = brief(diff(print(pages), print(change(edited)))).map(([n, , , only]) => [n, only])
+        assert.deepEqual(flags, expected.map(([n]) => [n, proven && n !== wrong]), label)
+        checked += flags.length
+      }
+    }
+  }
+  assert.ok(checked > 15_000, `${checked}`)
+})
+
 test('BD-16 property: over 200 random edits of random documents, no sure pair is wrong and few are missed', () => {
   let seed = 1601
   const rand = (n) => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % n
