@@ -329,6 +329,20 @@ test('BD-16 regression: another number that is written in a new way is not numbe
   }
 })
 
+test('BD-16 regression: text that reads like the mark for a running line does not stand for one', () => {
+  // A running line counts as `\0`, its number and `;`. Here the line itself went below that text, so the order of the lines changed.
+  const [a, b, c, d] = [0, 1, 2, 3].map((n) => body(n).join('\n'))
+  for (const mark of numbers(4).map((n) => `\0${n};`)) {
+    const before = [`Page 1\n${mark}\n${a}`, `Page 2\n${b}`, `Page 3\n${c}`, `Page 4\n${d}`]
+    const after = ['Cover', `${mark}\nPage 2\n${a}`, `Page 3\n${b}`, `Page 4\n${c}`, `Page 5\n${d}`]
+    assert.deepEqual(brief(diff(before, after)), numbers(4).map((n) => [n, n + 1, false, n > 0]), JSON.stringify(mark))
+    // And a page that lost its running line was edited, so it is not found in another place.
+    const head = (list) => list.map((text) => `Harbor report\n${text}`)
+    const moved = diff(head([a, b, c, d]), [...head([b, c, d].map((text) => `${text}\nNew`)), `${mark}\n${a}`])
+    assert.equal(pairs(moved).some((row) => row.beforeIndex === 0), false, JSON.stringify(mark))
+  }
+})
+
 test('BD-16 regression: a line that is the same on both pages never makes a pair an edit, whatever share of the pages has one like it', () => {
   const report = (heading, count) => numbers(count).map((n) => ['Harbor report', '', heading(n), ...body(n)])
   const print = (list) => list.map((lines, n) => lines.map((line, at) => (at === 1 ? `Page ${n + 1} of ${list.length}` : line)).join('\n'))

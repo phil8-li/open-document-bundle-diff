@@ -181,6 +181,113 @@ test('BD-18: word spacing makes code 32 differ from another code with the same g
   assert.notEqual(space, one)
 })
 
+// The same two characters in a TrueType font and in a Type 3 font, with this table of widths.
+const drawnPage = (widths, codes = '[65 /A /B]') => ({
+  root: 1,
+  objects: new Map(Object.entries({
+    1: { dict: '<< /Type /Catalog /Pages 2 0 R >>', data: null },
+    2: { dict: '<< /Type /Pages /Count 1 /Kids [3 0 R] >>', data: null },
+    3: { dict: '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 120 60] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>', data: null },
+    4: { dict: '<< >>', data: Buffer.from('BT /F1 40 Tf 5 9 Td (BA) Tj ET') },
+    5: { dict: `<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /A 6 0 R /B 7 0 R >> /Encoding << /Differences ${codes} >> ${widths} >>`, data: null },
+    6: { dict: '<< >>', data: Buffer.from('200 0 0 0 400 700 d1 0 0 400 700 re f') },
+    7: { dict: '<< >>', data: Buffer.from('400 0 0 0 300 300 d1 0 0 300 300 re f') },
+  }).map(([number, object]) => [Number(number), object])),
+})
+const simplePage = (widths) => {
+  const f = simplePages({ maps: { '3 1': { 65: 1, 66: 2 } }, texts: ['(BA)'] })
+  replace(f.objects.get(5), /\/FirstChar.*\/Widths \[[^\]]*\]/, widths)
+  return f
+}
+
+test('BD-18 regression: a table of widths that a viewer refuses changes the key of a font with codes of one byte', () => {
+  // Quartz then takes other widths for all characters, and PDF.js does not.
+  const list = (count) => Array(count).fill(200).join(' ')
+  const refused = {
+    'no last code': '/FirstChar 65 /Widths [200 1500]',
+    'a last code that is a name': '/FirstChar 65 /LastChar /Bad /Widths [200 1500]',
+    'a last code with a fraction': '/FirstChar 65 /LastChar 66.5 /Widths [200 1500]',
+    'a last code with a decimal point': '/FirstChar 65 /LastChar 66.0 /Widths [200 1500]',
+    'a first code with a decimal point': '/FirstChar 65. /LastChar 66 /Widths [200 1500]',
+    'a last code with a decimal point, stored elsewhere': '/FirstChar 65 /LastChar 90 0 R /Widths [200 1500]',
+    'a last code before the first': '/FirstChar 65 /LastChar 64 /Widths [200 1500]',
+    'a last code of 0': '/FirstChar 65 /LastChar 0 /Widths [200 1500]',
+    'a last code above 255': `/FirstChar 65 /LastChar 256 /Widths [200 1500 ${list(190)}]`,
+    'a first code below 0': `/FirstChar -1 /LastChar 66 /Widths [${list(66)} 200 1500]`,
+    'too few widths': '/FirstChar 65 /LastChar 67 /Widths [200 1500]',
+    'too many widths': '/FirstChar 65 /LastChar 66 /Widths [200 1500 9]',
+    'a width that is no number': '/FirstChar 65 /LastChar 67 /Widths [200 1500 /Bad]',
+    'a character without a width': '/FirstChar 65 /LastChar 65 /Widths [200]',
+  }
+  for (const [kind, page] of [['TrueType', simplePage], ['Type 3', drawnPage]]) {
+    const made = (widths) => {
+      const f = page(widths)
+      f.objects.set(90, { dict: '66.0', data: null })
+      return read(putTogether(f))
+    }
+    const usual = made('/FirstChar 65 /LastChar 66 /Widths [200 1500]')
+    assert.equal(usual.fontKeys.fontsByBytes + usual.fontKeys.pagesByBytes, 0, kind)
+    // Entries for characters that nothing draws don't count.
+    for (const widths of [`/FirstChar 0 /LastChar 66 /Widths [${list(65)} 200 1500]`, `/FirstChar 65 /LastChar 255 /Widths [200 1500 ${list(189)}]`]) assert.deepEqual(same(usual, made(widths)), [true], `${kind} ${widths}`)
+    for (const [name, widths] of Object.entries(refused)) {
+      const other = made(widths)
+      assert.deepEqual([same(usual, other), other.fontKeys.fontsByBytes], [[false], 1], `${kind}: ${name}`)
+    }
+  }
+})
+
+test('BD-18 regression: a whole number with a decimal point is another value, because Quartz refuses it as a code or a size', () => {
+  const pair = (one, two) => [one, two].map((f) => read(putTogether(f)))
+  const widths = '/FirstChar 65 /LastChar 66 /Widths [200 1500]'
+  assert.deepEqual(same(...pair(drawnPage(widths), drawnPage(widths, '[65.0 /A /B]'))), [false])
+  const wide = (list) => {
+    const f = cffPage()
+    replace(f.objects.get(6), '/DW 500', `/DW 500 /W ${list}`)
+    return f
+  }
+  for (const list of ['[5.0 [700] 7 7 300]', '[5 [700] 7.0 7 300]', '[5 [700] 7 7.0 300]']) assert.deepEqual(same(...pair(wide('[5 [700] 7 7 300]'), wide(list))), [false], list)
+  // A width can have a fraction, so there a decimal point says nothing.
+  assert.deepEqual(same(...pair(wide('[5 [700] 7 7 300]'), wide('[5 [700.0] 7 7 300.0]'))), [true])
+
+  const picture = (settings) => {
+    const f = cffPage()
+    replace(f.objects.get(3), '/Resources <<', '/Resources << /XObject << /I 9 0 R >>')
+    f.objects.get(4).data = Buffer.concat([Buffer.from('q 90 0 0 90 9 9 cm /I Do Q '), f.objects.get(4).data])
+    f.objects.set(9, { dict: `<< /Type /XObject /Subtype /Image /ColorSpace /DeviceGray ${settings} >>`, data: Buffer.from([1, 0, 99, 2, 50, 50]) })
+    return f
+  }
+  const usual = '/Width 2 /Height 2 /BitsPerComponent 8 /DecodeParms << /Predictor 12 /Columns 2 >>'
+  for (const [from, to] of [['Width 2', 'Width 2.0'], ['BitsPerComponent 8', 'BitsPerComponent 8.0'], ['Columns 2', 'Columns 2.0'], ['Predictor 12', 'Predictor 12.']]) {
+    const [before, after] = pair(picture(usual), picture(usual.replace(from, to)))
+    assert.deepEqual([same(before, after), after.complete, after.fontKeys.pagesByBytes], [[false], true, 0], to)
+  }
+  // The same settings for the content of the page, where they are not part of what is drawn.
+  const stored = (settings, change = () => {}) => {
+    const f = cffPage()
+    const { data } = f.objects.get(4)
+    const row = 1 + data.length
+    f.objects.set(4, { dict: `<< /DecodeParms << /Predictor 12 /Columns ${settings(row - 1)} >> >>`, data: Buffer.concat([Buffer.from([0]), data]) })
+    change(f)
+    return f
+  }
+  for (const change of [undefined, (f) => replace(f.objects.get(5), '/Identity-H', '/Identity-V')]) assert.deepEqual(same(...pair(stored((size) => size, change), stored((size) => `${size}.0`, change))), [false])
+})
+
+test('BD-18 regression: a map to glyphs that has more entries than there are codes changes the key', () => {
+  // Quartz draws other glyphs when the map has 140,000 bytes. A code has two bytes, so 65,536 entries are all.
+  const mapped = (size) => {
+    const f = copyOf(english)
+    const map = Buffer.alloc(size)
+    for (let cid = 0; cid < 90; cid += 1) map.writeUInt16BE(cid, 2 * cid)
+    f.objects.set(9000, { dict: '<< >>', data: map })
+    replace(find(f, /\/CIDToGIDMap/), '/CIDToGIDMap /Identity', '/CIDToGIDMap 9000 0 R')
+    return read(putTogether(f))
+  }
+  const [usual, full, large] = [2048, 131072, 140000].map(mapped)
+  assert.deepEqual([usual, full, large].map(({ fontKeys }) => fontKeys.fontsByBytes), [0, 0, 1])
+  assert.deepEqual([same(usual, full), same(usual, large)], [[true], [false]])
+})
+
 test('BD-18: a change to a Type 3 font, or to a CFF font and its subroutines, changes the key', () => {
   const font = (f) => find(f, /\/Type3/)
   const glyphs = (f) => [...font(f).dict.matchAll(/\/g[0-9A-F]+ (\d+) 0 R/g)].map(([, number]) => f.objects.get(Number(number)))
