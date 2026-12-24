@@ -153,6 +153,16 @@ test('BD-18 regression: a character that the Mac character set does not have is 
   }
 })
 
+test('BD-18 regression: without an encoding, a code that is another character in the standard encoding is not looked up as Unicode', () => {
+  // Found by scripts/font-check.mjs: PDF.js draws the glyphs 2 and 3 for these codes, and Quartz draws glyph 0.
+  for (const kinds of [['3 1'], ['3 1', '1 0']]) {
+    const maps = Object.fromEntries(kinds.map((kind) => [kind, { 39: 3, 65: 1, 0x8a: 2, 0xa6: 3 }]))
+    const [before, after] = [{}, { 0: [800, 800] }].map((boxes) => made({ maps, encoding: '', flags: 4, boxes, texts: ['(A)', '<8a>', '<a6>', '<27>'] }))
+    assert.deepEqual(same(before, after), [true, false, false, false], `${kinds}`)
+    assert.equal(before.fontKeys.pagesByBytes, 3)
+  }
+})
+
 test('BD-18: word spacing makes code 32 differ from another code with the same glyph, width and text', () => {
   const text = 'begincmap 1 begincodespacerange <00> <FF> endcodespacerange 3 beginbfchar <20> <0020> <21> <0020> <22> <0020> endbfchar endcmap'
   const { fontKeys, pageSet } = made({ maps: { '1 0': { 32: 1, 33: 1, 34: 1 } }, encoding: '', flags: 4, text, texts: ['( )', '(!)', '(")'] })
