@@ -697,7 +697,7 @@ class PdfDocument {
     if (type instanceof Name && type.value === 'OCG') return true
     this.layers ??= this.readLayers()
     // If the list can't be read, anything with a name in it may be one.
-    return this.layers.known.has(dict) || (this.layers.trouble !== 0 && type === null && dict.get('Name') instanceof Text)
+    return this.layers.known.has(dict) || (this.layers.trouble !== 0 && type === null && this.resolve(dict.get('Name')) instanceof Text)
   }
 
   /** What the document says about a layer besides that it is shown, which is the usual case. */

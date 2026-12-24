@@ -119,7 +119,9 @@ function onlyNumbering(left, i, right, j) {
  */
 function followsPage(left, i, right, j, isRepeated) {
   const [one, two] = [left.lines[i], right.lines[j]].map((list) => list.filter(isRepeated).flatMap((line) => line.numbers))
-  const steps = [right.pages[j].index - left.pages[i].index, right.pageCount - left.pageCount]
+  const steps = [right.pages[j].index - left.pages[i].index]
+  // An incomplete side has no page count.
+  if (left.pageCount !== null && right.pageCount !== null) steps.push(right.pageCount - left.pageCount)
   return one.length === two.length && one.every((number, n) => number === two[n] || (steps.includes(two[n] - number) && isWrittenAlike(number, two[n])))
 }
 

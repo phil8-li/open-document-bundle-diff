@@ -1,4 +1,4 @@
-import { digest, fail, readCidCff, readCidWidths, readToUnicode, readTrueType } from './pdf-fonts.js'
+import { digest, fail, glyphName, readCidCff, readCidWidths, readToUnicode, readTrueType } from './pdf-fonts.js'
 
 // Keys for `fontKeys: 'glyphs'`. A page is read as a list of operators. Each string is replaced by what its characters
 // draw and stand for, and each name of a font, picture or color by what it names, because exporters number both again.
@@ -379,18 +379,24 @@ export class GlyphKeys {
       const all = Uint8Array.from({ length: 256 }, (_, code) => code)
       const [own, mac] = [DECODERS[encoding.value], 'macintosh'].map((label) => [...new TextDecoder(label).decode(all)])
       need(own.length === 256 && mac.length === 256)
-      characters = own.map((char, code) => (code < 32 || UNSURE[encoding.value].includes(code) ? null : { unicode: char.codePointAt(0), mac: mac.indexOf(char) }))
+      characters = own.map((char, code) => {
+        if (code < 32 || UNSURE[encoding.value].includes(code)) return null
+        const inMac = mac.indexOf(char)
+        return { unicode: char.codePointAt(0), mac: inMac === -1 || UNSURE.MacRomanEncoding.includes(inMac) ? null : inMac, name: glyphName(char, inMac) }
+      })
     } else need((flags & 36) === 4)
     const glyph = (code) => {
       const character = characters === null ? null : characters[code] ?? fail()
       const found = maps.map(({ kind, find }) => {
         const direct = [code, ...(kind === '3 0' ? [0xf000 + code] : [])].map(find)
-        const byCharacter = character === null ? [] : [find(kind === '1 0' ? Math.max(0, character.mac) : character.unicode)]
+        const byCharacter = character === null ? [] : [find(kind === '1 0' ? character.mac ?? fail() : character.unicode)]
         if (isSymbolic || kind === '3 0') need(direct.some((id) => id > 0))
         else need(byCharacter[0] > 0)
         if (character !== null && kind !== '3 0') need(byCharacter[0] > 0)
         return [...direct, ...byCharacter].map((id) => (id === 0 ? null : read.glyph(id)))
       })
+      // Viewers take the name of a character when they find it in no map, or only in one that they don't use.
+      if (character !== null && read.named !== null) found.push(read.glyph(read.named(character.name) || fail()))
       return [found, this.widthAt(dict, code), character?.unicode ?? null]
     }
     const frame = ['simple', read.frame, facts, this.baseName(dict), maps.map(({ kind, format }) => [kind, format]), this.without(dict, 'BaseFont', 'FontDescriptor', 'ToUnicode', 'FirstChar', 'LastChar', 'Widths')]

@@ -130,7 +130,33 @@ const SUBSET_FIELDS = {
 // Quartz draws no text at all with a font that has a table it refuses, also when no glyph needs that table.
 const GLYPH_TABLES = ['glyf', 'loca', 'hmtx', 'vmtx', 'hdmx', 'LTSH', 'cmap', 'post', 'Zapf']
 
-/** A TrueType font program. `glyph` gives a digest of the outline, hints and metrics, and `cmap` the character maps. */
+// The glyph names that a font can give by number (OpenType, table `post`, version 2). After the first three they follow
+// the codes of the Mac character set, without 0x7f, up to 0xff.
+const MAC_NAMES = `
+.notdef .null nonmarkingreturn space exclam quotedbl numbersign dollar percent ampersand quotesingle parenleft
+parenright asterisk plus comma hyphen period slash zero one two three four five six seven eight nine colon semicolon
+less equal greater question at A B C D E F G H I J K L M N O P Q R S T U V W X Y Z bracketleft backslash bracketright
+asciicircum underscore grave a b c d e f g h i j k l m n o p q r s t u v w x y z braceleft bar braceright asciitilde
+Adieresis Aring Ccedilla Eacute Ntilde Odieresis Udieresis aacute agrave acircumflex adieresis atilde aring ccedilla
+eacute egrave ecircumflex edieresis iacute igrave icircumflex idieresis ntilde oacute ograve ocircumflex odieresis
+otilde uacute ugrave ucircumflex udieresis dagger degree cent sterling section bullet paragraph germandbls registered
+copyright trademark acute dieresis notequal AE Oslash infinity plusminus lessequal greaterequal yen mu partialdiff
+summation product pi integral ordfeminine ordmasculine Omega ae oslash questiondown exclamdown logicalnot radical
+florin approxequal Delta guillemotleft guillemotright ellipsis nonbreakingspace Agrave Atilde Otilde OE oe endash
+emdash quotedblleft quotedblright quoteleft quoteright divide lozenge ydieresis Ydieresis fraction currency
+guilsinglleft guilsinglright fi fl daggerdbl periodcentered quotesinglbase quotedblbase perthousand Acircumflex
+Ecircumflex Aacute Edieresis Egrave Iacute Icircumflex Idieresis Igrave Oacute Ocircumflex apple Ograve Uacute
+Ucircumflex Ugrave dotlessi circumflex tilde macron breve dotaccent ring cedilla hungarumlaut ogonek caron Lslash
+lslash Scaron scaron Zcaron zcaron brokenbar Eth eth Yacute yacute Thorn thorn minus multiply onesuperior twosuperior
+threesuperior onehalf onequarter threequarters franc Gbreve gbreve Idotaccent Scedilla scedilla Cacute cacute Ccaron
+ccaron dcroat
+`.trim().split(/\s/)
+const OTHER_NAMES = new Map([...'€ŠšŽž¤¦²³¹¼½¾Ð×ÝÞðýþ'].map((char, i) => [char, 'Euro Scaron scaron Zcaron zcaron currency brokenbar twosuperior threesuperior onesuperior onequarter onehalf threequarters Eth multiply Yacute Thorn eth yacute thorn'.split(' ')[i]]))
+
+/** The name of a character in WinAnsiEncoding or MacRomanEncoding. `mac` is its code in the Mac character set. */
+export const glyphName = (char, mac) => OTHER_NAMES.get(char) ?? MAC_NAMES[mac < 0x7f ? mac - 29 : mac - 30]
+
+/** A TrueType font program. `named` gives the glyph with a name, or 0, and is null in a font without names. `glyph` gives a digest of the outline, hints and metrics, and `cmap` the character maps. */
 export function readTrueType(data, spend) {
   need([0x00010000, 0x74727565].includes(data.readUInt32BE(0)))
   const tables = new Map()
@@ -178,7 +204,7 @@ export function readTrueType(data, spend) {
   }
 
   const maps = tables.has('cmap') ? readCmap(tables.get('cmap'), count, spend) : null
-  const post = tables.has('post') ? checkNames(tables.get('post'), count) : null
+  const post = tables.has('post') ? readNames(tables.get('post'), count, spend) : null
   if (tables.has('Zapf')) checkZapf(tables.get('Zapf'), count)
 
   // Glyphs that are made of others, with the places where they name them.
@@ -229,7 +255,7 @@ export function readTrueType(data, spend) {
     return [tag, sha256(kept)]
   })
   const rows = tables.has('hdmx') ? metrics.at(tables.has('LTSH') ? -2 : -1).sizes : null
-  return { frame: digest('truetype', data.toString('hex', 0, 12), sums.sort(), post, maps?.map(({ kind, format }) => [kind, format]) ?? null, frame, rows, tables.has('vmtx'), tables.has('LTSH')), glyph, cmap: () => maps ?? fail() }
+  return { frame: digest('truetype', data.toString('hex', 0, 12), sums.sort(), post?.facts ?? null, maps?.map(({ kind, format }) => [kind, format]) ?? null, frame, rows, tables.has('vmtx'), tables.has('LTSH')), glyph, named: post?.named ?? null, cmap: () => maps ?? fail() }
 }
 
 function isSumRight(tag, table, expected) {
@@ -242,18 +268,30 @@ function isSumRight(tag, table, expected) {
   return sum === expected
 }
 
-/** Check the names of the glyphs. Gives what counts for the whole font, without the memory a printer needs. */
-function checkNames(table, count) {
+/** The names of the glyphs. `facts` is what counts for the whole font, without the memory a printer needs. */
+function readNames(table, count, spend) {
   const version = table.readUInt32BE(0)
-  if (version === 0x00020000) {
-    need(table.readUInt16BE(32) === count && table.length >= 34 + 2 * count)
-    let own = 0
-    for (let id = 0; id < count; id += 1) own = Math.max(own, table.readUInt16BE(34 + 2 * id) - 257)
-    let at = 34 + 2 * count
-    for (let i = 0; i < own; i += 1) at += 1 + (table[at] ?? fail())
-    checkEnd(table, at)
-  } else need(version === 0x00030000 && table.length === 32)
-  return table.toString('hex', 0, 16)
+  const facts = table.toString('hex', 0, 16)
+  if (version === 0x00030000) {
+    need(table.length === 32)
+    return { facts, named: null }
+  }
+  need(version === 0x00020000 && table.readUInt16BE(32) === count && table.length >= 34 + 2 * count)
+  spend(table.length)
+  const numbers = Array.from({ length: count }, (_, id) => table.readUInt16BE(34 + 2 * id))
+  const names = [...MAC_NAMES]
+  const total = numbers.reduce((most, number) => Math.max(most, number + 1), 0)
+  let at = 34 + 2 * count
+  while (names.length < total) {
+    const end = at + 1 + (table[at] ?? fail())
+    names.push(table.toString('latin1', at + 1, end))
+    at = end
+  }
+  checkEnd(table, at)
+  const ids = new Map()
+  // Viewers take the first or the last of two glyphs with one name, so such a name finds nothing.
+  numbers.forEach((number, id) => ids.set(names[number], ids.has(names[number]) ? 0 : id))
+  return { facts, named: (name) => ids.get(name) ?? 0 }
 }
 
 /** Apple's table about the use of each glyph. No viewer needs it to draw, so only its places are checked. */
