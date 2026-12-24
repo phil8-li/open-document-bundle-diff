@@ -19,10 +19,11 @@ const DEFAULT_LIMITS = {
 
 const OPTION_KEYS = ['scope', 'bundle', 'version', 'revision', 'parentRevision', 'extractedAt', 'limits']
 
-export function parseOptions(options) {
+/** `more` names the options that only one adapter has. */
+export function parseOptions(options, more = []) {
   if (!isPlainObject(options)) throw new Error('invalid options')
-  for (const key of Object.keys(options)) if (!OPTION_KEYS.includes(key)) throw new Error('invalid options')
-  const { scope, bundle, version, revision, parentRevision, extractedAt = null, limits = {} } = options
+  for (const key of Object.keys(options)) if (![...OPTION_KEYS, ...more].includes(key)) throw new Error('invalid options')
+  const { scope, bundle, version, revision, parentRevision, extractedAt = null, limits = {}, fontKeys = 'bytes' } = options
   if (!isNonEmptyString(scope) || !isNonEmptyString(bundle) || !isNonEmptyString(version)) {
     throw new Error('invalid options')
   }
@@ -31,6 +32,7 @@ export function parseOptions(options) {
     throw new Error('invalid options')
   }
   if (extractedAt !== null && !isNonEmptyString(extractedAt)) throw new Error('invalid options')
+  if (fontKeys !== 'bytes' && fontKeys !== 'glyphs') throw new Error('invalid options')
   if (!isPlainObject(limits)) throw new Error('invalid options')
   for (const [key, value] of Object.entries(limits)) {
     if (!Object.hasOwn(DEFAULT_LIMITS, key) || !Number.isSafeInteger(value) || value <= 0) {
@@ -46,6 +48,7 @@ export function parseOptions(options) {
       ...(parentRevision !== undefined && { parentRevision }),
     },
     extractedAt,
+    fontKeys,
     limits: { ...DEFAULT_LIMITS, ...limits },
   }
 }

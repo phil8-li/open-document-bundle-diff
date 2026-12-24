@@ -13,7 +13,7 @@ The next listing omits a manual because a folder is unreadable. Mark it `unknown
 - **BD-03** Emit added, removed, replaced and renamed where justified. Return both replaced and renamed when both changed.
 - **BD-04** If the absent side is incomplete, use unknownBefore or unknownAfter. Expose incomplete coverage even when no changes were found.
 
-## Deliverables and acceptance criteria (BD-05..BD-17)
+## Deliverables and acceptance criteria (BD-05..BD-18)
 
 ### BD-05 | Partition-aware coverage
 
@@ -93,7 +93,13 @@ Say which words changed between two texts, for tools that highlight them.
 
 **Acceptance test** — The unchanged words and the hunks give back both texts, apart from white space, over random texts. Offsets are code points and never fall inside a character. `1,240.50` and `10:30` are never half changed. Two texts of 1,000,000 characters finish within a fixed amount of work.
 
-## Requirements status and traceability (BD-01..BD-17)
+### BD-18 | Font subsets by glyph
+
+Let a caller compare PDF pages by the characters they draw, so that a new character in a font subset doesn't change the pages that don't draw it. An equal key must mean an equal picture. What is not understood completely is compared by its bytes.
+
+**Acceptance test** — For two versions of a report from Chrome, Quartz and pdfkit with a new character on one page, every other page keeps its key. No page with an equal key has another picture in PDF.js or Quartz after random changes to fonts, encodings, widths and strings. Without the option every manifest is the same as before. A damaged font never throws.
+
+## Requirements status and traceability (BD-01..BD-18)
 
 | ID | Summary | Status | Implementing modules | Verification tests |
 | --- | --- | --- | --- | --- |
@@ -116,6 +122,7 @@ Say which words changed between two texts, for tools that highlight them.
 | **BD-15** page alignment | Suggestions for the pages of a translation. | Tested and not kept: 203 correct and 0 false pairs on the held-out corpus, against 219 and 6 for the in-order baseline. Not in the package. | `fixtures/alignment/` | `test/page-match.test.js` (5 tests) |
 | **BD-16** | Optional `matchEdited` in `comparePdfPages`: pairs by words with `similarity` and `numberingOnly`. The result without it is unchanged. | Implemented (verified locally on Node 22.12.0, 22, 24; not yet run on GitHub) | `src/edited-pages.js`, `src/pdf-pages.js` | `test/edited-pages.test.js` (17 tests, 200 random edited documents, 10,000 pages) |
 | **BD-17** | `compareText`: changed words as code point ranges. The explorer uses it. | Implemented (verified locally on Node 22.12.0, 22, 24; not yet run on GitHub) | `src/text.js`, `demo/app.js` | `test/compare-text.test.js` (10 tests, 1,500 random pairs, 1,000,000 characters), `scripts/browser-check.mjs` |
+| **BD-18** | `fontKeys: 'glyphs'` for `extractPdf`. | Implemented for TrueType, CID-keyed CFF and Type 3 (verified locally on Node 24; not yet run on GitHub). Other fonts are compared by their bytes. | `src/adapters/pdf-glyphs.js`, `src/adapters/pdf-fonts.js` | `test/font-subsets.test.js` (9 tests), `scripts/font-check.mjs` |
 
 ## Non-functional requirements
 

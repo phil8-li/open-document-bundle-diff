@@ -30,6 +30,26 @@ export type AdapterOptions = {
   limits?: AdapterLimits
 }
 
+export type PdfOptions = AdapterOptions & {
+  /**
+   * What a font adds to the key of a page. `bytes` (default): the whole font program. `glyphs`: only the characters
+   * that the page draws, each with its outline, its width and the text it stands for, so a subset with more characters
+   * gives the same key. A font that cannot be read completely is compared by its bytes. Compare page sets of one kind
+   * only: keys of different kinds are never equal.
+   */
+  fontKeys?: 'bytes' | 'glyphs'
+}
+
+export type FontKeys = {
+  kind: 'glyphs'
+  /** Fonts that a page draws text with. */
+  fonts: number
+  /** Fonts among them that are not in the file or could not be read completely, so a new subset changes every page that uses one. */
+  fontsByBytes: number
+  /** Pages with something that could not be read completely. Everything they use is compared by its bytes. */
+  pagesByBytes: number
+}
+
 export type Provenance = {
   format: 'pdf' | 'docx' | 'xlsx' | 'office-encrypted'
   parser: string
@@ -101,6 +121,8 @@ export type PdfManifest = DocumentManifest & {
    * which page a link to another page of the same file leads to.
    */
   pageSet: PdfPageSet
+  /** How the page keys were made. Absent for `bytes`. */
+  fontKeys?: FontKeys
 }
 
 export type DocxParagraph = {
@@ -136,7 +158,7 @@ export type XlsxManifest = DocumentManifest & {
   sheets?: XlsxSheet[]
 }
 
-export function extractPdf(input: Uint8Array, options: AdapterOptions): PdfManifest
+export function extractPdf(input: Uint8Array, options: PdfOptions): PdfManifest
 export function extractDocx(input: Uint8Array, options: AdapterOptions): DocxManifest
 export function extractXlsx(input: Uint8Array, options: AdapterOptions): XlsxManifest
 /** Detect the format from the bytes and call the matching adapter. */

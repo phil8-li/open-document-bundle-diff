@@ -1,6 +1,6 @@
 # Handoff
 
-Version 0.5.0 implements BD-01 to BD-17. All 192 tests pass on Node.js 24.22.3 on a clean clone. The other supported versions passed before the last review fixes and were not run again. GitHub Actions passed for 0.4.0 at `b7ab7d0` on 2026-12-24, with the `verify`, `performance` and browser jobs. 0.5.0 has not run there yet. Nothing has been published.
+Version 0.5.0 implements BD-01 to BD-18. All 201 tests pass on Node.js 24.22.3 on a clean clone. The other supported versions passed before the last review fixes and were not run again. GitHub Actions passed for 0.4.0 at `b7ab7d0` on 2026-12-24, with the `verify`, `performance` and browser jobs. 0.5.0 has not run there yet. Nothing has been published.
 
 Read [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and [testing](TESTING.md) first.
 

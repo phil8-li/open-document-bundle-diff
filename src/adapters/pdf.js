@@ -1,5 +1,6 @@
 import { inflateSync } from 'node:zlib'
 import { ByteBudget, UnsupportedContent, buildManifest, sha256 } from './common.js'
+import { GlyphKeys } from './pdf-glyphs.js'
 
 // Reads PDF structure only: objects, streams and the page tree. It does not decode text, run
 // scripts, follow links or render. Every object definition in the file is read in file order,
@@ -303,7 +304,7 @@ function addSamples(data, rowBytes, samples, colors, bits) {
 }
 
 class PdfDocument {
-  constructor(bytes, limits) {
+  constructor(bytes, { limits, fontKeys }) {
     this.bytes = bytes
     this.limits = limits
     this.budget = new ByteBudget(limits)
@@ -331,6 +332,7 @@ class PdfDocument {
     this.references = 0
     this.parseAllowance = MAX_REREAD * bytes.length + 1024
     this.readObjects(bytes.toString('latin1'))
+    this.glyphs = fontKeys === 'glyphs' ? new GlyphKeys(this, { Name, Stream, Parser }) : null
   }
 
   spendParsing(characters) {
@@ -803,6 +805,7 @@ class PdfDocument {
     // A page without content is blank. A page whose content is not in the file is unread.
     const streams = Array.isArray(resolved) ? resolved.map((s) => this.resolve(s)) : contents === null ? [] : [resolved]
     this.trouble = 0
+    let isDecoded = true
     const parts = streams.map((stream) => {
       if (!(stream instanceof Stream)) {
         this.trouble |= stream === null ? MISSING : DAMAGED
@@ -812,6 +815,7 @@ class PdfDocument {
       if (data) return data.toString('latin1').replace(LIKE_ENCODED, 'decoded $&')
       if (STREAM_TROUBLE.has(filter)) this.trouble |= STREAM_TROUBLE.get(filter)
       else unsupported.add('streamFilter', location)
+      isDecoded = false
       return this.encoded(stream, filter, streams.length === 1)
     })
     const { place, ...layout } = this.readLayout(dict, inherited)
@@ -824,7 +828,9 @@ class PdfDocument {
     const facts = [sha256(Buffer.from(parts.join('\n'), 'latin1')), resources.digest, annotations.digest, ...place]
     return {
       index,
-      content: unread.length === 0 ? `sha256:${sha256(facts.join(' '))}` : null,
+      content: unread.length > 0 ? null : this.glyphs?.page({
+        parts: isDecoded ? parts : null, resources: inherited.Resources, annotations: dict.get('Annots'), group: dict.get('Group'), place, bytes: facts,
+      }) ?? `sha256:${sha256(facts.join(' '))}`,
       ...layout,
       text: null,
       extractor: null,
@@ -912,7 +918,7 @@ class PdfDocument {
 
 export function readPdf(bytes, opts) {
   if (!bytes.subarray(0, 1024).includes('%PDF-')) throw invalid()
-  const pdf = new PdfDocument(bytes, opts.limits)
+  const pdf = new PdfDocument(bytes, opts)
   const unsupported = new UnsupportedContent()
   const items = [{ id: 'pdf:file', label: 'Whole file', content: `sha256:${sha256(bytes)}` }]
   let result = { pages: [], complete: false }
@@ -928,10 +934,11 @@ export function readPdf(bytes, opts) {
   }
   if (unsupported.complete) {
     const layout = result.pages.map(({ content, rotation, width, height }) => [content, rotation, width, height])
-    items.push({ id: 'pdf:pages', label: 'Pages', content: `sha256:${sha256(JSON.stringify(layout))}` })
+    items.push({ id: 'pdf:pages', label: 'Pages', content: `${pdf.glyphs ? 'glyphs:' : ''}sha256:${sha256(JSON.stringify(layout))}` })
   }
   return buildManifest({
     bytes, format: 'pdf', opts, items, unsupported,
+    ...(pdf.glyphs && { fontKeys: pdf.glyphs.summary() }),
     anythingRead: result.pages.some((page) => page.content !== null),
     pageSet: {
       document: JSON.stringify([opts.identity.scope, opts.identity.bundle]),
