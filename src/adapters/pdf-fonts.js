@@ -34,8 +34,8 @@ function rangeLookup(ranges) {
   }
 }
 
-/** The widths of a CID font (ISO 32000-1, 9.7.4.3). `list` holds plain numbers and lists of numbers. */
-export function readCidWidths(list, usual, spend) {
+/** The widths of a CID font (ISO 32000-1, 9.7.4.3). `list` holds codes, widths and lists of widths, and `read` gives the number of a width. */
+export function readCidWidths(list, usual, read, spend) {
   need(Number.isFinite(usual))
   const ranges = []
   spend(list.length)
@@ -44,12 +44,13 @@ export function readCidWidths(list, usual, spend) {
     need(Number.isSafeInteger(first))
     if (Array.isArray(next)) {
       spend(next.length)
-      need(next.every(Number.isFinite))
-      if (next.length > 0) ranges.push([first, first + next.length - 1, next])
+      const widths = next.map(read)
+      need(widths.every(Number.isFinite))
+      if (widths.length > 0) ranges.push([first, first + widths.length - 1, widths])
       at += 2
     } else {
-      need(Number.isSafeInteger(next) && Number.isFinite(width))
-      ranges.push([first, next, width])
+      need(Number.isSafeInteger(next) && Number.isFinite(read(width)))
+      ranges.push([first, next, read(width)])
       at += 3
     }
   }

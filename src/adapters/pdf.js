@@ -23,6 +23,12 @@ class Name {
     this.value = value
   }
 }
+/** A whole number written with a decimal point, such as 66.0. Quartz refuses it where a code or a size must stand. */
+class Real {
+  constructor(value) {
+    this.value = value
+  }
+}
 class Ref {
   constructor(number) {
     this.number = number
@@ -64,6 +70,7 @@ const isExternal = (dict) => (dict.get('F') ?? null) !== null
 // where the keys are free names, those are a font or a picture like any other.
 const isList = (dict) => !['Type', 'Subtype', 'FT', 'S'].some((key) => dict.get(key) instanceof Name) && !(dict.get('T') instanceof Text)
 const asList = (value) => (Array.isArray(value) ? value : value === null ? [] : [value])
+const numberOf = (value) => (value instanceof Real ? value.value : value)
 const isSpace = (code) => code === 32 || (code >= 9 && code <= 13) || code === 0
 const isDelimiter = (char) => '()<>[]{}/%'.includes(char)
 
@@ -157,7 +164,8 @@ class Parser {
         return new Ref(Number(token))
       }
     }
-    return Number(token)
+    const number = Number(token)
+    return token.includes('.') && Number.isInteger(number) ? new Real(number) : number
   }
 
   literalString() {
@@ -332,6 +340,7 @@ class PdfDocument {
     this.references = 0
     this.parseAllowance = MAX_REREAD * bytes.length + 1024
     this.readObjects(bytes.toString('latin1'))
+    // The default keys take 66.0 for 66, and must stay as they are for stored manifests.
     this.glyphs = fontKeys === 'glyphs' ? new GlyphKeys(this, { Name, Stream, Parser }) : null
   }
 
@@ -347,7 +356,7 @@ class PdfDocument {
     if (this.definedIn.get(number) === this.revision) this.damaged = true
     this.definedIn.set(number, this.revision)
     this.definitions.push(value)
-    if (Number.isSafeInteger(value)) this.lengths.set(number, (this.lengths.get(number) ?? new Set()).add(value))
+    if (Number.isSafeInteger(numberOf(value))) this.lengths.set(number, (this.lengths.get(number) ?? new Set()).add(numberOf(value)))
     this.objects.set(number, value)
   }
 
@@ -445,11 +454,11 @@ class PdfDocument {
    */
   checkLengths(source) {
     for (const { number, stream, start, close } of this.cuts) {
-      const declared = stream.dict.get('Length')
+      const declared = numberOf(stream.dict.get('Length'))
       let lengths = new Set([declared])
       if (declared instanceof Ref) {
         // A stream that was replaced had its length from its own revision, not from the last one.
-        lengths = this.objects.get(number) === stream ? new Set([this.objects.get(declared.number)]) : this.lengths.get(declared.number)
+        lengths = this.objects.get(number) === stream ? new Set([numberOf(this.objects.get(declared.number))]) : this.lengths.get(declared.number)
       }
       // Up to four spaces or line breaks may follow the data.
       const longest = close - 'endstream'.length - start
@@ -475,7 +484,7 @@ class PdfDocument {
       return dict
     }
     const start = opening.lastIndex
-    const declared = dict.get('Length')
+    const declared = numberOf(dict.get('Length'))
     const lengths = declared instanceof Ref ? lengthsNear(integers.get(declared.number) ?? [], start) : [declared]
     const length = lengths.find((value) => streamEnd(source, start, value) !== null)
     let end = start + length
@@ -531,6 +540,11 @@ class PdfDocument {
   }
 
   resolve(value) {
+    return numberOf(this.follow(value))
+  }
+
+  /** Like `resolve`, but a whole number with a decimal point stays a `Real`. */
+  follow(value) {
     for (let hops = 0; value instanceof Ref; hops += 1) {
       if (hops > 10) throw invalid()
       if (!this.objects.has(value.number)) this.trouble |= MISSING
@@ -539,7 +553,8 @@ class PdfDocument {
     return value ?? null
   }
 
-  // `data` is the decoded bytes, or null with `filter` naming what could not be decoded.
+  // `data` is the decoded bytes, or null with `filter` naming what could not be decoded. `odd` names the settings with a
+  // decimal point that must not have one. They are read here, but Quartz draws no picture with them, so glyph keys count them.
   decode(stream) {
     if (isExternal(stream.dict)) return { data: null, filter: 'external' }
     const outer = this.trouble
@@ -557,6 +572,7 @@ class PdfDocument {
     const filters = asList(this.resolve(stream.dict.get('Filter')))
     const params = asList(this.resolve(stream.dict.get('DecodeParms')))
     let data = stream.raw
+    const odd = []
     for (const [i, rawFilter] of filters.entries()) {
       const filter = this.resolve(rawFilter)
       if (!(filter instanceof Name)) return { data: null, filter: 'invalid' }
@@ -574,10 +590,16 @@ class PdfDocument {
       this.budget.spend(data.length)
       const param = this.resolve(params[i])
       if (param !== null && !(param instanceof Map)) return { data: null, filter: 'invalid' }
-      if (param) data = undoPredictor(data, (key) => this.resolve(param.get(key)))
+      if (param) {
+        data = undoPredictor(data, (key) => {
+          const value = this.follow(param.get(key))
+          if (value instanceof Real) odd.push(`${i} ${key}`)
+          return numberOf(value)
+        })
+      }
       if (!data) return { data: null, filter: 'predictor' }
     }
-    return { data, filter: null }
+    return { data, filter: null, odd: odd.join(' ') }
   }
 
   /** Hash a value and report what below it could not be read. Pages often inherit one resources dictionary. */
@@ -668,8 +690,8 @@ class PdfDocument {
     if (value instanceof Stream) {
       let known = this.streams.get(value)
       if (!known) {
-        const { data, filter } = this.decode(value)
-        known = { trouble: data ? 0 : STREAM_TROUBLE.get(filter) ?? UNDECODED, encoding: data ? ['Length', 'Filter', 'DecodeParms'] : ['Length'], data: `${filter} ${sha256(data ?? value.raw)}` }
+        const { data, filter, odd } = this.decode(value)
+        known = { trouble: data ? 0 : STREAM_TROUBLE.get(filter) ?? UNDECODED, encoding: data ? ['Length', 'Filter', 'DecodeParms'] : ['Length'], data: `${filter} ${sha256(data ?? value.raw)}${data && this.glyphs ? odd : ''}` }
         this.streams.set(value, known)
       }
       this.trouble |= known.trouble
@@ -689,6 +711,7 @@ class PdfDocument {
     }
     if (value instanceof Name) return `/${value.value}`
     if (value instanceof Text) return sha256(`text ${value.value}`)
+    if (value instanceof Real) return this.glyphs === null ? String(value.value) : `${value.value}.0`
     return String(value)
   }
 
@@ -806,13 +829,17 @@ class PdfDocument {
     const streams = Array.isArray(resolved) ? resolved.map((s) => this.resolve(s)) : contents === null ? [] : [resolved]
     this.trouble = 0
     let isDecoded = true
+    const oddSettings = []
     const parts = streams.map((stream) => {
       if (!(stream instanceof Stream)) {
         this.trouble |= stream === null ? MISSING : DAMAGED
         return ''
       }
-      const { data, filter } = this.decode(stream)
-      if (data) return data.toString('latin1').replace(LIKE_ENCODED, 'decoded $&')
+      const { data, filter, odd } = this.decode(stream)
+      if (data) {
+        if (odd && this.glyphs) oddSettings.push(odd)
+        return data.toString('latin1').replace(LIKE_ENCODED, 'decoded $&')
+      }
       if (STREAM_TROUBLE.has(filter)) this.trouble |= STREAM_TROUBLE.get(filter)
       else unsupported.add('streamFilter', location)
       isDecoded = false
@@ -825,11 +852,11 @@ class PdfDocument {
     if (below & UNDECODED) unsupported.add('streamFilter', `${location} resources`)
     const unread = UNREAD.filter(([bit]) => (this.trouble | below) & bit)
     for (const [, kind] of unread) unsupported.add(kind, location)
-    const facts = [sha256(Buffer.from(parts.join('\n'), 'latin1')), resources.digest, annotations.digest, ...place]
+    const facts = [sha256(Buffer.from(parts.join('\n'), 'latin1')), resources.digest, annotations.digest, ...place, ...oddSettings]
     return {
       index,
       content: unread.length > 0 ? null : this.glyphs?.page({
-        parts: isDecoded ? parts : null, resources: inherited.Resources, annotations: dict.get('Annots'), group: dict.get('Group'), place, bytes: facts,
+        parts: isDecoded && oddSettings.length === 0 ? parts : null, resources: inherited.Resources, annotations: dict.get('Annots'), group: dict.get('Group'), place, bytes: facts,
       }) ?? `sha256:${sha256(facts.join(' '))}`,
       ...layout,
       text: null,

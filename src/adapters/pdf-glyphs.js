@@ -9,6 +9,8 @@ const MAX_WORK = 50_000_000
 // Characters in the operators of one page, form or glyph. They are all held in memory at once.
 const MAX_CONTENT = 8_000_000
 const MAX_NESTING = 12
+// Bytes of a map from codes to glyphs: two for each code of two bytes.
+const MAX_GLYPH_MAP = 2 * 65536
 
 const need = (condition) => condition || fail()
 const TOKEN = /([\0\t\n\f\r ]+|%[^\r\n]*)|([+-]?(?:\d+\.?\d*|\.\d+))(?![^\0\t\n\f\r ()<>[\]/%])|(\/[^\0\t\n\f\r ()<>[\]{}/%]*)|(<<|>>|[[\]])|<([0-9A-Fa-f\0\t\n\f\r ]*)>|(\()|([A-Za-z'"][A-Za-z0-9*]*)(?![^\0\t\n\f\r ()<>[\]/%])/y
@@ -70,6 +72,12 @@ export class GlyphKeys {
     return this.pdf.resolve(value ?? null)
   }
 
+  /** A number that must be whole, and be written like that. */
+  whole(value) {
+    const number = this.pdf.follow(value ?? null)
+    return Number.isSafeInteger(number) ? number : fail()
+  }
+
   hash(value) {
     return this.pdf.inspect(value ?? null).digest
   }
@@ -100,7 +108,9 @@ export class GlyphKeys {
       const { remaining } = budget
       budget.remaining = limits.maxUncompressedBytes
       try {
-        return this.pdf.decode(stream).data ?? fail()
+        const { data, odd } = this.pdf.decode(stream)
+        need(!odd)
+        return data ?? fail()
       } finally {
         budget.remaining = remaining
       }
@@ -333,15 +343,18 @@ export class GlyphKeys {
     const isTrueType = this.isName(type, 'CIDFontType2')
     need(isTrueType || this.isName(type, 'CIDFontType0'))
     const { stream, facts } = this.program(inner, isTrueType ? 'FontFile2' : 'FontFile3')
-    const list = this.resolve(inner.get('W')) === null ? [] : this.numbers(inner.get('W'))
-    const widthOf = readCidWidths(list.map((entry) => (Array.isArray(entry) ? entry.map((width) => this.resolve(width)) : entry)), this.resolve(inner.get('DW')) ?? 1000, this.spend)
+    const list = (this.resolve(inner.get('W')) ?? []).map((entry) => this.pdf.follow(entry))
+    const widthOf = readCidWidths(list, this.resolve(inner.get('DW')) ?? 1000, (width) => this.resolve(width), this.spend)
     let read
     let glyphOf = (cid) => cid
     if (isTrueType) {
       read = this.trueType(stream)
       const map = this.resolve(inner.get('CIDToGIDMap'))
-      if (map instanceof this.types.Stream) glyphOf = (cid) => this.data(map).readUInt16BE(2 * cid)
-      else need(map === null || this.isName(map, 'Identity'))
+      if (map instanceof this.types.Stream) {
+        // Quartz draws other glyphs with a map that goes on after the last code.
+        need(this.data(map).length <= MAX_GLYPH_MAP)
+        glyphOf = (cid) => this.data(map).readUInt16BE(2 * cid)
+      } else need(map === null || this.isName(map, 'Identity'))
     } else {
       need(stream instanceof this.types.Stream && this.isName(this.resolve(stream.dict.get('Subtype')), 'CIDFontType0C'))
       read = this.once(stream, 'cff', () => readCidCff(this.data(stream), this.spend))
@@ -387,6 +400,7 @@ export class GlyphKeys {
         return { unicode: char.codePointAt(0), mac: inMac === -1 || UNSURE.MacRomanEncoding.includes(inMac) ? null : inMac, name: glyphName(char, inMac) }
       })
     } else need((flags & 36) === 4)
+    const widthOf = this.widths(dict)
     const glyph = (code) => {
       const character = characters === null ? null : characters[code] ?? fail()
       const found = maps.map(({ kind, find }) => {
@@ -400,17 +414,21 @@ export class GlyphKeys {
       })
       // Viewers take the name of a character when they find it in no map, or only in one that they don't use.
       if (character !== null && read.named !== null) found.push(read.glyph(read.named(character.name) || fail()))
-      return [found, this.widthAt(dict, code), character?.unicode ?? null]
+      return [found, widthOf(code), character?.unicode ?? null]
     }
     const frame = ['simple', read.frame, facts, this.baseName(dict), maps.map(({ kind, format }) => [kind, format]), this.without(dict, 'BaseFont', 'FontDescriptor', 'ToUnicode', 'FirstChar', 'LastChar', 'Widths')]
     return this.reader(1, frame, dict, glyph)
   }
 
-  widthAt(dict, code) {
-    const [first, widths] = [this.resolve(dict.get('FirstChar')), this.resolve(dict.get('Widths'))]
-    need(Number.isSafeInteger(first) && Array.isArray(widths))
-    const width = this.resolve(widths[code - first])
-    return Number.isFinite(width) ? width : fail()
+  /**
+   * The widths of a font with codes of one byte. Only those of the characters on a page count, so the whole table is
+   * checked here: Quartz takes other widths for all of them when it refuses the first or the last code.
+   */
+  widths(dict) {
+    const [first, last] = ['FirstChar', 'LastChar'].map((key) => this.whole(dict.get(key)))
+    const widths = this.numbers(dict.get('Widths'))
+    need(first >= 0 && first <= last && last <= 255 && widths.length === last - first + 1 && widths.every(Number.isFinite))
+    return (code) => widths[code - first] ?? fail()
   }
 
   /** A Type 3 font, whose glyphs are drawn by operators. */
@@ -420,7 +438,7 @@ export class GlyphKeys {
     need(!encoding.has('BaseEncoding'))
     const names = new Map()
     let next = null
-    for (const entry of this.numbers(encoding.get('Differences'))) {
+    for (const entry of (this.resolve(encoding.get('Differences')) ?? fail()).map((value) => this.pdf.follow(value))) {
       if (Number.isSafeInteger(entry)) next = entry
       else {
         need(next !== null && entry instanceof this.types.Name && !names.has(next))
@@ -429,6 +447,7 @@ export class GlyphKeys {
       }
     }
     this.spend(names.size)
+    const widthOf = this.widths(dict)
     const matrix = this.numbers(dict.get('FontMatrix'))
     const corners = this.numbers(dict.get('FontBBox'))
     need(matrix.length === 6 && corners.length === 4 && [...matrix, ...corners].every(Number.isFinite))
@@ -449,7 +468,7 @@ export class GlyphKeys {
     const frame = ['drawn', matrix, about, this.without(dict, 'FontMatrix', 'FontBBox', 'FontDescriptor', 'ToUnicode', 'FirstChar', 'LastChar', 'Widths', 'Encoding', 'CharProcs', 'Resources')]
     return this.reader(1, frame, dict, (code) => {
       const name = names.get(code) ?? fail()
-      return [name, drawn.get(name) ?? fail(), this.widthAt(dict, code)]
+      return [name, drawn.get(name) ?? fail(), widthOf(code)]
     })
   }
 }

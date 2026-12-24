@@ -217,7 +217,6 @@ test('BD-18 regression: a table of widths that a viewer refuses changes the key 
     'too few widths': '/FirstChar 65 /LastChar 67 /Widths [200 1500]',
     'too many widths': '/FirstChar 65 /LastChar 66 /Widths [200 1500 9]',
     'a width that is no number': '/FirstChar 65 /LastChar 67 /Widths [200 1500 /Bad]',
-    'a character without a width': '/FirstChar 65 /LastChar 65 /Widths [200]',
   }
   for (const [kind, page] of [['TrueType', simplePage], ['Type 3', drawnPage]]) {
     const made = (widths) => {
@@ -227,6 +226,9 @@ test('BD-18 regression: a table of widths that a viewer refuses changes the key 
     }
     const usual = made('/FirstChar 65 /LastChar 66 /Widths [200 1500]')
     assert.equal(usual.fontKeys.fontsByBytes + usual.fontKeys.pagesByBytes, 0, kind)
+    // Without a width for one of its characters, only the page falls back.
+    const less = made('/FirstChar 65 /LastChar 65 /Widths [200]')
+    assert.deepEqual([same(usual, less), less.fontKeys.pagesByBytes], [[false], 1], kind)
     // Entries for characters that nothing draws don't count.
     for (const widths of [`/FirstChar 0 /LastChar 66 /Widths [${list(65)} 200 1500]`, `/FirstChar 65 /LastChar 255 /Widths [200 1500 ${list(189)}]`]) assert.deepEqual(same(usual, made(widths)), [true], `${kind} ${widths}`)
     for (const [name, widths] of Object.entries(refused)) {

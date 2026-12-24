@@ -158,6 +158,13 @@ const mutations = {
   width: (f, random) => inDict(pick(findAll(f, /\/(?:W|Widths) ?\[/), random), /(?<=\/(?:W|Widths) ?\[[^/]*)\d+(?=[ \]])/g, random, digit(random)),
   'usual width': (f, random) => inDict(pick(findAll(f, /\/W \[/), random), /(?:\/DW \d+)?\s*>>$/g, random, () => ` /DW ${Math.floor(random() * 1200)} >>`),
   'number of the font': (f, random) => inDict(pick(fonts(f), random), /(?<=\/(?:FirstChar|LastChar|Supplement) )\d+/g, random, digit(random)),
+  // The first and the last code, and how many widths there are. Quartz refuses some of these tables.
+  'table of widths': (f, random) => inDict(pick(findAll(f, /\/LastChar/), random), pick([/\/(?:FirstChar|LastChar) \d+/g, /\/LastChar \d+/g, /(?<=\/Widths ?\[)/g], random), random, (text) => {
+    if (text === '') return pick(['500 ', '/Bad ', '0 0 '], random)
+    const [key, number] = text.split(' ')
+    return pick(['', `${key} /Bad`, `${key} ${number}.0`, `${key} ${number}.5`, `${key} -1`, `${key} 0`, `${key} 255`, `${key} 256`, `${key} 999`], random)
+  }),
+  'decimal point': (f, random) => inDict(pick(findAll(f, /\/(?:Font|FontDescriptor|FontName|CharProcs|W|Widths|XObject)\b/), random), /(?<=[ [])\d+(?=[ \]/>])(?! \d+ R)(?! R)/g, random, (text) => `${text}.0`),
   'number of the descriptor': (f, random) => inDict(pick(findAll(f, /\/FontDescriptor[\s/][^]*\/FontName/), random), /(?<=[ [])-?\d+(?=[ \]>\s])(?! \d+ R)(?! R)/g, random, digit(random)),
   'text map': (f, random) => { const owner = pick(findAll(f, /\/ToUnicode \d/), random); return owner ? inData(target(f, owner.dict, 'ToUnicode'), /(?<=<)[0-9A-Fa-f]+(?=>)/g, random, hex(random)) : false },
   'no text map': (f, random) => inDict(pick(findAll(f, /\/ToUnicode \d/), random), /\/ToUnicode \d+ 0 R/g, random, () => ''),
