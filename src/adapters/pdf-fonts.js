@@ -15,6 +15,8 @@ export function fail() {
   throw new Error('font not readable')
 }
 const need = (condition) => condition || fail()
+/** Up to three zeros may follow what was read. Anything else is data that is not understood. */
+const checkEnd = (data, end) => need(end <= data.length && data.length - end < 4 && data.subarray(end).every((byte) => byte === 0))
 export const digest = (...facts) => sha256(JSON.stringify(facts))
 
 /** A lookup in ranges that must not overlap. `ranges` holds [first, last, value]. */
@@ -144,7 +146,12 @@ export function readTrueType(data, spend) {
     // Quartz and pdfkit write wrong checksums, so a wrong one is allowed, but it is not the same font as with a right one.
     sums.push([tag, isSumRight(tag, tables.get(tag), data.readUInt32BE(entry + 4))])
   }
-  places.sort((a, b) => a[0] - b[0]).forEach(([start], i) => need(start >= (i === 0 ? 12 + 16 * tables.size : places[i - 1][1])))
+  places.sort((a, b) => a[0] - b[0])
+  // Quartz leaves gaps between tables, but only with zeros in them.
+  ;[...places, [data.length]].forEach(([start], i) => {
+    const end = i === 0 ? 12 + 16 * tables.size : places[i - 1][1]
+    need(start >= end && data.subarray(end, start).every((byte) => byte === 0))
+  })
   const [head, hhea, maxp, loca, glyf, hmtx] = ['head', 'hhea', 'maxp', 'loca', 'glyf', 'hmtx'].map((tag) => tables.get(tag) ?? fail())
   need(!tables.has('CFF ') && !tables.has('CFF2'))
   need(head.length === 54 && hhea.length === 36 && maxp.length === 32 && maxp.readUInt32BE(0) === 0x00010000)
@@ -156,6 +163,8 @@ export function readTrueType(data, spend) {
   spend(count)
   const starts = Array.from({ length: count + 1 }, (_, i) => (long ? loca.readUInt32BE(4 * i) : 2 * loca.readUInt16BE(2 * i)))
   starts.forEach((start, i) => need(start <= glyf.length && (i === 0 || start >= starts[i - 1])))
+  need(starts[0] === 0)
+  checkEnd(glyf, starts[count])
   const outline = (id) => glyf.subarray(starts[id], starts[id + 1])
 
   const metrics = [readMetrics(hmtx, hhea, count)]
@@ -163,7 +172,8 @@ export function readTrueType(data, spend) {
   if (tables.has('hdmx')) metrics.push(readDeviceWidths(tables.get('hdmx'), count, spend))
   if (tables.has('LTSH')) {
     const limits = tables.get('LTSH')
-    need(limits.length >= 4 + count && limits.readUInt16BE(2) === count)
+    need(limits.readUInt16BE(2) === count)
+    checkEnd(limits, 4 + count)
     metrics.push((id) => limits[4 + id])
   }
 
@@ -241,7 +251,7 @@ function checkNames(table, count) {
     for (let id = 0; id < count; id += 1) own = Math.max(own, table.readUInt16BE(34 + 2 * id) - 257)
     let at = 34 + 2 * count
     for (let i = 0; i < own; i += 1) at += 1 + (table[at] ?? fail())
-    need(at <= table.length && table.length - at < 4 && table.subarray(at).every((byte) => byte === 0))
+    checkEnd(table, at)
   } else need(version === 0x00030000 && table.length === 32)
   return table.toString('hex', 0, 16)
 }
@@ -258,13 +268,15 @@ function checkZapf(table, count) {
 /** The width and the side bearing of each glyph. The last glyphs may share one width. */
 function readMetrics(table, header, count) {
   const full = header.readUInt16BE(34)
-  need(full >= 1 && full <= count && table.length >= full * 4 + (count - full) * 2)
+  need(full >= 1 && full <= count)
+  checkEnd(table, full * 4 + (count - full) * 2)
   return (id) => (id < full ? [table.readUInt16BE(4 * id), table.readInt16BE(4 * id + 2)] : [table.readUInt16BE(4 * full - 4), table.readInt16BE(4 * full + 2 * (id - full))])
 }
 
 function readDeviceWidths(table, count, spend) {
   const [records, size] = [table.readUInt16BE(2), table.readUInt32BE(4)]
-  need(table.readUInt16BE(0) === 0 && records <= 256 && size >= count + 2 && table.length >= 8 + records * size)
+  need(table.readUInt16BE(0) === 0 && records <= 256 && size >= count + 2 && size < count + 6)
+  checkEnd(table, 8 + records * size)
   const rows = Array.from({ length: records }, (_, i) => 8 + i * size)
   const read = (id) => {
     spend(records)
@@ -319,13 +331,16 @@ function checkOutline(bytes, count) {
 /** The character maps of a font, in file order: `kind` names the map, and `find` gives a glyph number or 0. */
 function readCmap(table, count, spend) {
   need(table.readUInt16BE(0) === 0)
+  const ends = []
   const maps = Array.from({ length: table.readUInt16BE(2) }, (_, i) => {
     const entry = 4 + 8 * i
     const map = table.subarray(table.readUInt32BE(entry + 4))
     const format = map.readUInt16BE(0)
     const read = { 0: readByteMap, 4: readSegmentMap, 6: readTrimmedMap, 12: readGroupMap }[format] ?? fail()
     const length = format === 12 ? map.readUInt32BE(4) : map.readUInt16BE(2)
-    need(length <= map.length && length % 2 === 0)
+    // A language other than 0 is only for old Macs.
+    need(length <= map.length && length % 2 === 0 && (format === 12 ? map.readUInt32BE(8) : map.readUInt16BE(4)) === 0)
+    ends.push(table.readUInt32BE(entry + 4) + length)
     const find = read(map.subarray(0, length), spend, count)
     return {
       kind: `${table.readUInt16BE(entry)} ${table.readUInt16BE(entry + 2)}`, format,
@@ -336,6 +351,7 @@ function readCmap(table, count, spend) {
     }
   })
   need(maps.length > 0 && new Set(maps.map(({ kind }) => kind)).size === maps.length)
+  checkEnd(table, Math.max(...ends))
   return maps
 }
 
@@ -346,7 +362,8 @@ function readByteMap(map, spend, count) {
 
 function readTrimmedMap(map, spend, count) {
   const [first, size] = [map.readUInt16BE(6), map.readUInt16BE(8)]
-  need(map.length >= 10 + 2 * size && first + size <= 65536)
+  need(first + size <= 65536)
+  checkEnd(map, 10 + 2 * size)
   spend(size)
   for (let i = 0; i < size; i += 1) need(map.readUInt16BE(10 + 2 * i) < count)
   return (code) => (code >= first && code < first + size ? map.readUInt16BE(10 + 2 * (code - first)) : 0)

@@ -284,23 +284,19 @@ if (args.includes('--quartz')) {
     }
     const results = []
     for (let at = 0; at < all.length; at += 40) results.push(...draw(all.slice(at, at + 40)))
-    // Quartz loads fonts through a system service, which fails now and then on a busy machine. So each pair that differs is
-    // drawn again, after an equal copy of the first file. A defect differs each time that the copy does not.
+    // Quartz loads each new font through a system service, which fails now and then on a busy machine. A font that it
+    // refuses never draws the same picture, so a pair that differs is drawn again, up to 12 times over a minute.
     let unstable = 0
-    let unproven = 0
     for (const [k, [same]] of results.entries()) {
-      if (same) continue
-      const [before, , index] = all[k]
-      const copy = path.join(folder, 'copy.pdf')
-      writeFileSync(copy, readFileSync(before))
-      const again = Array.from({ length: 6 }, () => draw([[before, copy, index], all[k]])).filter(([control]) => control[0])
-      if (again.length === 0) unproven += 1
-      else if (again.some(([, pair]) => pair[0])) {
-        unstable += 1
-        results[k][0] = true
+      for (let tries = 0; !same && tries < 12 && !results[k][0]; tries += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 5000))
+        if (draw([all[k]])[0][0]) {
+          unstable += 1
+          results[k][0] = true
+        }
       }
     }
-    report.quartz = { pairs: results.length, unstable, unproven, blank: results.filter(([, ink]) => !ink).length, defects: results.flatMap(([same], k) => (same ? [] : [{ case: equal[k].i, base: equal[k].entry.base, kinds: equal[k].entry.kinds, page: equal[k].index }])) }
+    report.quartz = { pairs: results.length, unstable, blank: results.filter(([, ink]) => !ink).length, defects: results.flatMap(([same], k) => (same ? [] : [{ case: equal[k].i, base: equal[k].entry.base, kinds: equal[k].entry.kinds, page: equal[k].index }])) }
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }

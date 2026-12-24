@@ -99,7 +99,7 @@ test('BD-18: a change to anything that decides how a drawn TrueType character lo
 test('BD-18 regression: a table that no glyph needs, but that can make a viewer refuse the font, changes the key when it is damaged', () => {
   // Found by scripts/font-check.mjs: Quartz draws no text with this font when `name` holds a wrong number of records.
   checkEach(english, { 'the number of names': flip('name', 2), 'the version of the glyph names': flip('post', 1), 'the size of a character map': flip('cmap', 23) })
-  checkEach(simple, { 'the number of names': flip('name', 2), 'the version of the glyph names': flip('post', 1), 'the number of glyph names': flip('post', 32), 'the length of a glyph name': flip('post', 114) })
+  checkEach(simple, { 'the number of names': flip('name', 2), 'the version of the glyph names': flip('post', 1), 'the number of glyph names': flip('post', 32), 'the length of a glyph name': flip('post', 114), 'the language of the character map': flip('cmap', 17), 'data after the character map': flip('cmap', 98) })
 })
 
 test('BD-18: a change to a font with codes of one byte, to its encoding or to its widths changes the key', () => {
