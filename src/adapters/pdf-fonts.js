@@ -124,14 +124,16 @@ export function readToUnicode(source, size, spend) {
 const SUBSET_FIELDS = {
   head: [[8, 12], [50, 52]], hhea: [[34, 36]], vhea: [[34, 36]], maxp: [[4, 14], [28, 32]], 'OS/2': [[2, 4], [42, 58], [64, 68]],
 }
-// These hold one entry for each glyph, or names. `glyphFacts` and `readCmap` read what matters in them.
-const GLYPH_TABLES = ['glyf', 'loca', 'hmtx', 'vmtx', 'hdmx', 'LTSH', 'cmap', 'name', 'post', 'Zapf']
+// These hold one entry for each glyph or character. What matters in them is read apart, and the rest must be whole:
+// Quartz draws no text at all with a font that has a table it refuses, also when no glyph needs that table.
+const GLYPH_TABLES = ['glyf', 'loca', 'hmtx', 'vmtx', 'hdmx', 'LTSH', 'cmap', 'post', 'Zapf']
 
 /** A TrueType font program. `glyph` gives a digest of the outline, hints and metrics, and `cmap` the character maps. */
 export function readTrueType(data, spend) {
   need([0x00010000, 0x74727565].includes(data.readUInt32BE(0)))
   const tables = new Map()
   const places = []
+  const sums = []
   for (let i = 0; i < data.readUInt16BE(4); i += 1) {
     const entry = 12 + 16 * i
     const tag = data.toString('latin1', entry, entry + 4)
@@ -139,6 +141,8 @@ export function readTrueType(data, spend) {
     need(!tables.has(tag) && offset + length <= data.length)
     tables.set(tag, data.subarray(offset, offset + length))
     places.push([offset, offset + length])
+    // Quartz and pdfkit write wrong checksums, so a wrong one is allowed, but it is not the same font as with a right one.
+    sums.push([tag, isSumRight(tag, tables.get(tag), data.readUInt32BE(entry + 4))])
   }
   places.sort((a, b) => a[0] - b[0]).forEach(([start], i) => need(start >= (i === 0 ? 12 + 16 * tables.size : places[i - 1][1])))
   const [head, hhea, maxp, loca, glyf, hmtx] = ['head', 'hhea', 'maxp', 'loca', 'glyf', 'hmtx'].map((tag) => tables.get(tag) ?? fail())
@@ -162,6 +166,10 @@ export function readTrueType(data, spend) {
     need(limits.length >= 4 + count && limits.readUInt16BE(2) === count)
     metrics.push((id) => limits[4 + id])
   }
+
+  const maps = tables.has('cmap') ? readCmap(tables.get('cmap'), count, spend) : null
+  const post = tables.has('post') ? checkNames(tables.get('post'), count) : null
+  if (tables.has('Zapf')) checkZapf(tables.get('Zapf'), count)
 
   // Glyphs that are made of others, with the places where they name them.
   const parts = new Map()
@@ -211,7 +219,40 @@ export function readTrueType(data, spend) {
     return [tag, sha256(kept)]
   })
   const rows = tables.has('hdmx') ? metrics.at(tables.has('LTSH') ? -2 : -1).sizes : null
-  return { frame: digest('truetype', data.readUInt32BE(0), frame, rows, tables.has('vmtx'), tables.has('LTSH')), glyph, cmap: () => readCmap(tables.get('cmap') ?? fail(), count, spend) }
+  return { frame: digest('truetype', data.toString('hex', 0, 12), sums.sort(), post, maps?.map(({ kind, format }) => [kind, format]) ?? null, frame, rows, tables.has('vmtx'), tables.has('LTSH')), glyph, cmap: () => maps ?? fail() }
+}
+
+function isSumRight(tag, table, expected) {
+  let sum = 0
+  for (let at = 0; at < table.length; at += 4) {
+    // The head table has a checksum of the whole file inside, which counts as 0 here.
+    if (tag === 'head' && at === 8) continue
+    sum = (sum + (at + 4 <= table.length ? table.readUInt32BE(at) : table.readUIntBE(at, table.length - at) * 256 ** (4 - table.length + at))) >>> 0
+  }
+  return sum === expected
+}
+
+/** Check the names of the glyphs. Gives what counts for the whole font, without the memory a printer needs. */
+function checkNames(table, count) {
+  const version = table.readUInt32BE(0)
+  if (version === 0x00020000) {
+    need(table.readUInt16BE(32) === count && table.length >= 34 + 2 * count)
+    let own = 0
+    for (let id = 0; id < count; id += 1) own = Math.max(own, table.readUInt16BE(34 + 2 * id) - 257)
+    let at = 34 + 2 * count
+    for (let i = 0; i < own; i += 1) at += 1 + (table[at] ?? fail())
+    need(at <= table.length && table.length - at < 4 && table.subarray(at).every((byte) => byte === 0))
+  } else need(version === 0x00030000 && table.length === 32)
+  return table.toString('hex', 0, 16)
+}
+
+/** Apple's table about the use of each glyph. No viewer needs it to draw, so only its places are checked. */
+function checkZapf(table, count) {
+  need([0x00010000, 0x00020000].includes(table.readUInt32BE(0)) && table.readUInt32BE(4) <= table.length && table.length >= 8 + 4 * count)
+  for (let id = 0; id < count; id += 1) {
+    const place = table.readUInt32BE(8 + 4 * id)
+    need(place === 0xffffffff || (place >= 8 + 4 * count && place < table.length))
+  }
 }
 
 /** The width and the side bearing of each glyph. The last glyphs may share one width. */
@@ -277,12 +318,15 @@ function checkOutline(bytes, count) {
 
 /** The character maps of a font, in file order: `kind` names the map, and `find` gives a glyph number or 0. */
 function readCmap(table, count, spend) {
+  need(table.readUInt16BE(0) === 0)
   const maps = Array.from({ length: table.readUInt16BE(2) }, (_, i) => {
     const entry = 4 + 8 * i
     const map = table.subarray(table.readUInt32BE(entry + 4))
     const format = map.readUInt16BE(0)
-    const read = { 0: readByteMap, 4: readSegmentMap, 6: readTrimmedMap }[format] ?? fail()
-    const find = read(map.subarray(0, map.readUInt16BE(2)), spend)
+    const read = { 0: readByteMap, 4: readSegmentMap, 6: readTrimmedMap, 12: readGroupMap }[format] ?? fail()
+    const length = format === 12 ? map.readUInt32BE(4) : map.readUInt16BE(2)
+    need(length <= map.length && length % 2 === 0)
+    const find = read(map.subarray(0, length), spend, count)
     return {
       kind: `${table.readUInt16BE(entry)} ${table.readUInt16BE(entry + 2)}`, format,
       find: (code) => {
@@ -295,26 +339,46 @@ function readCmap(table, count, spend) {
   return maps
 }
 
-function readByteMap(map) {
-  need(map.length === 262)
+function readByteMap(map, spend, count) {
+  need(map.length === 262 && map.subarray(6).every((id) => id < count))
   return (code) => (code < 256 ? map[6 + code] : 0)
 }
 
-function readTrimmedMap(map) {
+function readTrimmedMap(map, spend, count) {
   const [first, size] = [map.readUInt16BE(6), map.readUInt16BE(8)]
-  need(map.length >= 10 + 2 * size)
+  need(map.length >= 10 + 2 * size && first + size <= 65536)
+  spend(size)
+  for (let i = 0; i < size; i += 1) need(map.readUInt16BE(10 + 2 * i) < count)
   return (code) => (code >= first && code < first + size ? map.readUInt16BE(10 + 2 * (code - first)) : 0)
 }
 
-function readSegmentMap(map, spend) {
+function readGroupMap(map, spend, count) {
+  const size = map.readUInt32BE(12)
+  need(map.length === 16 + 12 * size)
+  spend(size)
+  const find = rangeLookup(Array.from({ length: size }, (_, i) => {
+    const [first, last, id] = [0, 4, 8].map((at) => map.readUInt32BE(16 + 12 * i + at))
+    need(last <= 0x10ffff && id + last - first < count)
+    return [first, last, id]
+  }))
+  return (code) => {
+    const found = find(code)
+    return found === null ? 0 : found[2] + code - found[0]
+  }
+}
+
+function readSegmentMap(map, spend, count) {
   const size = map.readUInt16BE(6)
-  need(size > 0 && size % 2 === 0 && map.length >= 16 + 4 * size)
+  need(size > 0 && size % 2 === 0 && map.length >= 16 + 4 * size && map.readUInt16BE(14 + size) === 0)
+  // Fields for a search by halves, which follow from the size.
+  const power = Math.floor(Math.log2(size / 2))
+  need(map.readUInt16BE(8) === 2 * 2 ** power && map.readUInt16BE(10) === power && map.readUInt16BE(12) === size - 2 * 2 ** power)
   spend(size)
   const ranges = Array.from({ length: size / 2 }, (_, i) => [map.readUInt16BE(16 + size + 2 * i), map.readUInt16BE(14 + 2 * i), i])
   ranges.forEach(([first, last], i) => need(first <= last && (i === 0 || first > ranges[i - 1][1])))
   need(ranges.at(-1)[1] === 0xffff)
   const find = rangeLookup(ranges)
-  return (code) => {
+  const glyphOf = (code) => {
     const found = find(code)
     if (found === null || code === 0xffff) return 0
     const [first, , i] = found
@@ -325,6 +389,9 @@ function readSegmentMap(map, spend) {
     const id = map.readUInt16BE(place + offset + 2 * (code - first))
     return id === 0 ? 0 : (id + delta) & 0xffff
   }
+  spend(ranges.reduce((sum, [first, last]) => sum + last - first + 1, 0))
+  for (const [first, last] of ranges) for (let code = first; code <= last; code += 1) need(glyphOf(code) < count)
+  return glyphOf
 }
 
 // Operators of a CFF dictionary, with 1200 added to the ones of two bytes.

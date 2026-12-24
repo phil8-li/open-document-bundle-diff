@@ -119,7 +119,7 @@ export function writeTables(tables, version = 0x00010000) {
   ;[...tables].sort(([a], [b]) => (a < b ? -1 : 1)).forEach(([tag, table], i) => {
     const padded = Buffer.concat([table, Buffer.alloc((4 - (table.length % 4)) % 4)])
     let sum = 0
-    for (let k = 0; k < padded.length; k += 4) sum = (sum + padded.readUInt32BE(k)) >>> 0
+    for (let k = 0; k < padded.length; k += 4) if (tag !== 'head' || k !== 8) sum = (sum + padded.readUInt32BE(k)) >>> 0
     head.write(tag, 12 + 16 * i, 'latin1')
     ;[sum, at, table.length].forEach((value, k) => head.writeUInt32BE(value, 16 + 16 * i + 4 * k))
     parts.push(padded)
