@@ -18,7 +18,7 @@ The first four missed changes and the lost hyphen are in 0.3.0 and 0.4.0. In all
 
 - **Missed change:** a PDF page whose crop or media box moved to another part of the content kept its key, because only the size of the box was read. The place now counts, and so does a `UserUnit`, which can give a small part the size of a large one (BD-15).
 - **Missed change:** a crop box that went over the edge of the media box was reported with its full size, although viewers show less. The size is now that of the part on the sheet (BD-15).
-- **Missed change:** a PDF layer that the document switches on or off changed what its pages show, but not their keys. This includes layers that don't say that they are one (BD-15).
+- **Missed change:** a PDF layer that the document switches on or off changed what its pages show, but not their keys. This includes layers that don't say that they are one, also when their name is an object of its own (BD-15).
 - **Missed change:** when a stream's length pointed at the word `endstream` inside its data, an edit after it could go unseen if the rest held the word `stream`, a percent sign or another object. Every page that may be cut short is now unread (BD-15).
 - **Missed change:** a malformed filter setting, such as `/Columns (bad)` or `/DecodeParms /Bad`, was read as if it had its usual value. The page is now unread (BD-15).
 - **Missed change:** two objects in a loop could swap which one names itself without a new key (BD-15).

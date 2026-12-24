@@ -24,6 +24,8 @@ const UNSURE = {
   WinAnsiEncoding: [0x7f, 0x81, 0x8d, 0x8f, 0x90, 0x9d, 0xa0, 0xad],
   MacRomanEncoding: [0x7f, 0xad, 0xb0, 0xb2, 0xb3, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xbd, 0xc3, 0xc5, 0xc6, 0xca, 0xd7, 0xdb, 0xf0],
 }
+// Without an encoding, Quartz takes a code for the character of StandardEncoding. Only these are the same in Unicode.
+const isStandard = (code) => code >= 32 && code < 127 && code !== 39 && code !== 96
 const DECODERS = { WinAnsiEncoding: 'windows-1252', MacRomanEncoding: 'macintosh' }
 
 export class GlyphKeys {
@@ -393,6 +395,7 @@ export class GlyphKeys {
         if (isSymbolic || kind === '3 0') need(direct.some((id) => id > 0))
         else need(byCharacter[0] > 0)
         if (character !== null && kind !== '3 0') need(byCharacter[0] > 0)
+        if (character === null && kind === '3 1') need(isStandard(code))
         return [...direct, ...byCharacter].map((id) => (id === 0 ? null : read.glyph(id)))
       })
       // Viewers take the name of a character when they find it in no map, or only in one that they don't use.

@@ -42,7 +42,7 @@ export function takeApart(bytes) {
   return { objects, root }
 }
 
-export const copyOf = ({ objects, root }) => ({ root, objects: new Map([...objects].map(([number, { dict, data }]) => [number, { dict, data: data && Buffer.from(data) }])) })
+export const copyOf = ({ objects, ...rest }) => ({ ...rest, objects: new Map([...objects].map(([number, { dict, data }]) => [number, { dict, data: data && Buffer.from(data) }])) })
 
 /** A whole file with a cross-reference table. */
 export function putTogether({ objects, root }) {

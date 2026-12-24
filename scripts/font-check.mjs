@@ -2,8 +2,8 @@
 // Checks that an equal page key means an equal picture. It changes fonts, encodings, widths and strings at random, and
 // draws every page that kept its key before and after the change: with PDF.js in Chrome, and with Quartz on macOS.
 // Checkout tooling, not packed. Playwright and pdfjs-dist are not dependencies: name a folder that has them.
-// Usage: node scripts/font-check.mjs --tools <folder> [--count 400] [--seed 1] [--quartz] [--out file.json] [--save folder]
-// With --out, the results so far are saved after every 25 mutations.
+// Usage: node scripts/font-check.mjs --tools <folder> [--count 400] [--seed 1] [--only name] [--quartz] [--out file.json] [--save folder]
+// --only uses the mutations whose name holds this text, such as "way to a glyph". With --out, the results so far are saved after every 25 mutations.
 import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -12,13 +12,14 @@ import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { extractPdf } from '../src/adapters.js'
-import { addDrawing, box, cffPage, charstring, copyOf, editOutlines, editTables, find, findAll, isComposite, keepPages, pageNumbers, putTogether, renumber, seeded, takeApart, target } from '../test/font-files.js'
+import { glyphName } from '../src/adapters/pdf-fonts.js'
+import { addDrawing, box, cffPage, charstring, copyOf, editOutlines, editTables, find, findAll, isComposite, keepPages, pageNumbers, putTogether, renumber, seeded, simplePages, takeApart, target } from '../test/font-files.js'
 
 const args = process.argv.slice(2)
 const flag = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback)
 const tools = flag('--tools')
 if (!tools) {
-  console.error('usage: node scripts/font-check.mjs --tools <folder with playwright and pdfjs-dist> [--count 400] [--seed 1] [--quartz] [--out file.json] [--save folder]')
+  console.error('usage: node scripts/font-check.mjs --tools <folder with playwright and pdfjs-dist> [--count 400] [--seed 1] [--only name] [--quartz] [--out file.json] [--save folder]')
   process.exit(2)
 }
 const need = createRequire(path.join(path.resolve(tools), 'package.json'))
@@ -32,6 +33,26 @@ const bases = {
   'pdfkit CFF': pages('pdfkit-chinese-2', [20, 21, 22]), 'Chrome Type 3': pages('chrome-chinese-2', [20, 21, 22]),
   'CFF with subroutines': cffPage({}, { extra: [[9, charstring(20, 0, 'rmoveto', -107, 'callsubr', 'endchar')], [11, charstring(...box.slice(0, -1), 'endchar')]] }),
   ...Object.fromEntries(['form', 'pattern', 'mask', 'glyph', 'annotation'].map((at) => [`text in: ${at}`, addDrawing(chrome(), { at })])),
+}
+
+/**
+ * Settings for `simplePages`: eight characters, and at random which maps, names, encoding and flags the font has, and
+ * which of these lead to the right glyph, to another one or to none.
+ */
+function waysToGlyphs(random) {
+  const [encoding, label] = pick([['/WinAnsiEncoding', 'windows-1252'], ['/WinAnsiEncoding', 'windows-1252'], ['/MacRomanEncoding', 'macintosh'], ['', 'macintosh']], random)
+  const [own, mac] = [label, 'macintosh'].map((name) => [...new TextDecoder(name).decode(Uint8Array.from({ length: 256 }, (_, code) => code))])
+  const codes = [65, 66, 67, 0x80, 0x8a, 0xa5, 0xa6, 0xf6]
+  const maps = {}
+  for (const kind of pick([['1 0'], ['1 0'], ['1 0'], ['3 0'], ['3 0'], ['3 1'], ['1 0', '3 0'], ['1 0', '3 1'], ['3 0', '3 1']], random)) {
+    maps[kind] = random() < 0.5 ? { 0: 9 } : {}
+    codes.forEach((code, i) => {
+      const places = { '1 0': [mac.indexOf(own[code]), code], '3 0': [0xf000 + code, code], '3 1': [own[code].codePointAt(0), code] }[kind].filter((place) => place >= 0)
+      for (const place of places) if (random() < 0.85) maps[kind][place] ??= random() < 0.9 ? i + 1 : 1 + Math.floor(random() * 9)
+    })
+  }
+  const names = random() < 0.25 ? null : ['.notdef', ...codes.map((code) => (random() < 0.9 ? glyphName(own[code], mac.indexOf(own[code])) : 'none')), 'other']
+  return { maps, names, encoding, flags: encoding === '' ? 4 : pick([4, 32, 32, 32, 0, 36], random), count: 10, boxes: random() < 0.5 ? { 0: [700, 90] } : {}, texts: codes.map((code) => `<${code.toString(16)}>`), codes: codes.flatMap((code) => [code, 0xf000 + code, own[code].codePointAt(0), mac.indexOf(own[code])]).filter((code) => code >= 0) }
 }
 
 // Each mutation changes a file in place, and gives false when the file has nothing of its kind.
@@ -105,6 +126,24 @@ const mutations = {
     if (!stream) return false
     editTables(stream, (tables) => { tables.delete(pick([...tables.keys()], random)) })
   },
+  'one way to a glyph': (f, random) => {
+    if (!f.settings) return false
+    const { maps, names, boxes, codes } = f.settings = structuredClone(f.settings)
+    const map = maps[pick(Object.keys(maps), random)]
+    const some = () => Math.floor(random() * 10)
+    const kind = Math.floor(random() * 7)
+    if (kind === 0) map[pick(Object.keys(map), random)] = 1 + Math.floor(random() * 9)
+    else if (kind === 1 && Object.keys(map).length > 1) delete map[pick(Object.keys(map), random)]
+    else if (kind === 2) map[pick(codes, random)] = 1 + Math.floor(random() * 9)
+    else if (kind === 3) boxes[0] = [500 + some(), 300 + some()]
+    else if (kind === 4 || names === null) boxes[some()] = [500 + some(), 300 + some()]
+    else if (kind === 5) names[some()] = random() < 0.3 ? 'none' : names[some()]
+    else {
+      const [a, b] = [some(), some()]
+      ;[names[a], names[b]] = [names[b], names[a]]
+    }
+    f.objects.set(7, simplePages(f.settings).objects.get(7))
+  },
   'font cut': (f, random) => {
     const stream = program(f, pick(['FontFile2', 'FontFile3'], random), random)
     if (!stream) return false
@@ -153,20 +192,26 @@ const mutations = {
   },
 }
 bases['one Chrome page'] = pages('chrome-report-2', [131])
+const ways = seeded(seed + 1000)
+for (let i = 1; i <= 60; i += 1) {
+  const settings = waysToGlyphs(ways)
+  bases[`codes of one byte ${i}`] = { ...simplePages(settings), settings }
+}
 
 const read = (bytes) => {
   const { pageSet, fontKeys } = extractPdf(bytes, { scope: 's', bundle: 'b', version: '1', fontKeys: 'glyphs' })
   return { keys: pageSet.pages.map((page) => page.content), fontKeys }
 }
 const random = seeded(seed)
-const names = Object.keys(mutations)
+const names = Object.keys(mutations).filter((name) => name.includes(flag('--only', '')))
 const before = Object.fromEntries(Object.entries(bases).map(([name, f]) => {
   const bytes = putTogether(copyOf(f))
   return [name, { bytes, ...read(bytes) }]
 }))
 const cases = []
+const kindsOfBase = Object.values(Object.groupBy(Object.keys(bases), (name) => name.replace(/ \d+$/, '')))
 for (let i = 0; cases.length < count; i += 1) {
-  const name = pick(Object.keys(bases), random)
+  const name = pick(pick(kindsOfBase, random), random)
   const f = copyOf(bases[name])
   // Every kind of mutation comes up, and a third of the files get a second one.
   const kinds = [names[i % names.length], ...(random() < 0.33 ? [pick(names, random)] : [])]
@@ -288,6 +333,11 @@ if (args.includes('--quartz')) {
     // refuses never draws the same picture, so a pair that differs is drawn again, up to 12 times over a minute.
     let unstable = 0
     for (const [k, [same]] of results.entries()) {
+      if (!same && save) {
+        mkdirSync(save, { recursive: true })
+        writeFileSync(path.join(save, `${seed}-${equal[k].i}-before.pdf`), before[equal[k].entry.base].bytes)
+        writeFileSync(path.join(save, `${seed}-${equal[k].i}-after.pdf`), equal[k].entry.bytes)
+      }
       if (!same) console.error(`Quartz draws case ${equal[k].i} (${equal[k].entry.kinds}) on ${equal[k].entry.base} in another way. Drawing it again.`)
       for (let tries = 0; !same && tries < 12 && !results[k][0]; tries += 1) {
         await new Promise((resolve) => setTimeout(resolve, 5000))
