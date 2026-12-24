@@ -108,11 +108,11 @@ export function readTables(data) {
   }))
 }
 
-export function writeTables(tables) {
+export function writeTables(tables, version = 0x00010000) {
   const count = tables.size
   const power = Math.floor(Math.log2(count))
   const head = Buffer.alloc(12 + 16 * count)
-  head.writeUInt32BE(0x00010000, 0)
+  head.writeUInt32BE(version, 0)
   ;[count, 16 * 2 ** power, power, 16 * (count - 2 ** power)].forEach((value, i) => head.writeUInt16BE(value, 4 + 2 * i))
   const parts = [head]
   let at = head.length
@@ -149,9 +149,11 @@ export function writeOutlines(tables, outlines) {
 
 /** Change the tables of a font program in place. */
 export function editTables(stream, change) {
+  // Quartz and pdfkit write `true` as the version, and it must stay, or every change would count.
+  const version = stream.data.readUInt32BE(0)
   const tables = readTables(stream.data)
   change(tables)
-  stream.data = writeTables(tables)
+  stream.data = writeTables(tables, version)
 }
 
 const number = (value) => {
