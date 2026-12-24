@@ -1,6 +1,6 @@
 # Handoff
 
-Version 0.4.0 implements BD-01 to BD-15. The 0.3.0 push workflow (`a994670`) passed on GitHub Actions `ubuntu-latest` on 2026-12-23. All 143 tests pass on Node.js 22.12.0, 22.23.5 and 24.22.3 on a clean clone. Nothing has been published.
+Version 0.4.0 implements BD-01 to BD-15. BD-18 (`fontKeys: 'glyphs'`) is on its own branch and not released. The 0.3.0 push workflow (`a994670`) passed on GitHub Actions `ubuntu-latest` on 2026-12-23. All 143 tests pass on Node.js 22.12.0, 22.23.5 and 24.22.3 on a clean clone. Nothing has been published.
 
 Read [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and [testing](TESTING.md) first.
 

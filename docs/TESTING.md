@@ -63,10 +63,11 @@ Replay previous examples. Compare expected JSON outputs and errors, including un
 - `test/performance.test.js`: 7 tests covering BD-14 exact API operation and V8 precise inner basic-block (`ranges[1..]`) repeatability, fresh-isolate cold-to-warm V8 inner block invariance across helper inlining, V8 `HeapProfiler` sampled allocation ratio bounds, direct `countDeterministicOps` regression checks (`Array` iterators, `Object` ops, `unshift`, object spread allocations), deliberately quadratic negative controls for BD-05 (caller Proxy scan, internal Map scan, `for...of`, indexed `for` loop, `reduce`, `map().includes()`, array spread copying accumulator, object spread/assign/keys/values, `values()` spread), BD-07 (quadratic version-chain reachability and `concat` copying accumulator), BD-11 (real unhashed shared-strings XLSX extractor), and strict CLI/harness input validation (using `test/perf-harness.js`, `test/perf-controls.js`, `test/perf-workload.js`).
 - `test/real-files.test.js`: 8 tests covering BD-15 on the files in `fixtures/documents`: provenance and hashes, agreement with other parsers, edits and re-saves, an outcome for every unread portion, missing parts, damaged pages, and a sweep of more than 1,000 damaged copies.
 - `test/unread.test.js`: 17 tests covering BD-15 on the smallest form of each finding from its review: loops between objects (with 300 random object graphs), streams stored in another file, repeated definitions, comments, missing or malformed page settings, missing, wrong and unusual lengths, filters that are not decoded, positions outside an object stream, sizes too large for a number, a PDF without pages, and Office part names in other spellings.
+- `test/font-subsets.test.js`: 9 tests covering BD-18 on the pairs in `fixtures/subsets`: kept keys for each exporter, unchanged results without the option, a new key for each change to a font, an encoding, a width or a text, text in forms, patterns, masks, annotations and Type 3 glyphs, glyphs with other numbers, and damaged fonts.
 - `test/page-match.test.js`: 8 tests covering BD-15. Three show that misleading pages can't clear a review through `comparePdfPages` or `adjudicateCandidates`. Five cover the alignment prototype in `fixtures/alignment`, including its frozen inputs and recorded scores.
 - `test/package.test.js`: 5 tests covering packed links, Node-free core, the demo bundle and the demo server.
 
-**Total:** 143 tests across 15 files (`npm test`).
+**Total:** 192 tests (`npm test`).
 
 ## What was checked locally
 
@@ -83,8 +84,31 @@ Replay previous examples. Compare expected JSON outputs and errors, including un
 - GitHub Actions at `b7ab7d0` on 2026-12-24: `verify` passed on Node.js 22.12.0, 22 and 24. The explorer passed 9 of 9 checks each in Chromium 138, Firefox 139 and WebKit 18.5 on `ubuntu-24.04`.
 - The `performance` job passed there in both runs, with median wall times of 14 to 25 ms against limits of 250 and 300 ms. On the Mac the same step failed one or two timing limits on some runs while other work held the load average above 100. Shared runners can be busy too, so a failure of only this job needs a second run before it counts as a slowdown.
 
+### Font subsets (BD-18), on macOS arm64, 2026-12-24
+
+Pages that kept their key when one word or date on one page changed. The last column is the most that is possible.
+
+| Files | `bytes` | `glyphs` | Possible |
+| --- | --- | --- | --- |
+| Chrome, TrueType | 0 of 200 | 199 | 199 |
+| Chrome, Chinese, Type 3 | 0 of 40 | 39 | 39 |
+| Quartz, TrueType | 0 of 200 | 199 | 199 |
+| pdfkit, TrueType | 0 of 40 | 39 | 39 |
+| pdfkit, Chinese, CFF | 0 of 40 | 39 | 39 |
+| pdfkit, other order of glyphs | 0 of 20 | 19 | 19 |
+| reportlab, ASCII85 content | 1 of 2 | 1 | 1 |
+
+typst fonts are read, but no pair with a new character was made: typst was not installed there. pdf-lib was only checked with a standard font that is not embedded, which is compared by its bytes.
+
+- `scripts/font-check.mjs` with seeds 1 to 4 and 150 mutations each, in Chrome 160 with PDF.js 6.5.438 and in Quartz: 1,654 pairs of pages, 489 with an equal key, none of them with another picture at sizes 1 and 3. Of the 1,165 pairs with another key, 401 had another picture in PDF.js. Quartz doesn't draw annotations in this check.
+- An earlier run found one defect, now fixed and a regression test: a damaged `name` table kept the key, but Quartz then drew no text.
+- On a busy Mac, Quartz sometimes fails to load a good font. The script draws such a pair again, and says how many there were.
+- Added CPU time: 62 ms for 200 pages with a 5.6 MB TrueType program, and 493 ms for 200 pages of 1,500 characters with a 3.3 MB CFF program. Both programs were made larger from the small fixture fonts; a real 5 MB Chinese font was not measured. A file made to be slow, 100 MB of page content in 20 pages, took 4.4 s and 632 MB in all.
+- 3,847 damaged copies of three files: the same outcome as without the option, and no error.
+
 ## Not checked
 
+- Glyph keys in Adobe Acrobat, PDFium and MuPDF. Only PDF.js and Quartz drew the pages.
 - Firefox on macOS and Windows. The local build doesn't start on this macOS version.
 - The Safari app, and any screen reader or other assistive technology. WebKit from Playwright is not Safari.
 - Files saved by Microsoft Office or LibreOffice, and real VBA projects. The macro parts in the fixtures hold placeholder bytes.

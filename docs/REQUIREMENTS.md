@@ -108,7 +108,7 @@ Let a caller compare PDF pages by the characters they draw, so that a new charac
 | **BD-15** files and outcomes | `outcome`, `coverage`, new kinds, and incomplete manifests for missing or damaged content; 23 files from 14 tools. | Implemented (verified locally on Node 22.12.0, 22, 24; CI pending push). Files saved by Microsoft Office or LibreOffice are not covered. | `src/adapters/`, `adapters.d.ts`, `fixtures/documents/` | `test/real-files.test.js` (8 tests), `test/unread.test.js` (17 tests), `fixtures/documents/read-back.py`, `scripts/check-package.mjs` |
 | **BD-15** misleading matches | Equal numbers in another language, repeated and swapped pages never become a match alone. | Implemented (verified locally; CI pending push) | `src/pdf-pages.js`, `src/identity.js` (unchanged) | `test/page-match.test.js` (3 tests) |
 | **BD-15** page alignment | Suggestions for the pages of a translation. | Tested and not kept: 203 correct and 0 false pairs on the held-out corpus, against 219 and 6 for the in-order baseline. Not in the package. | `fixtures/alignment/` | `test/page-match.test.js` (5 tests) |
-| **BD-18** | `fontKeys: 'glyphs'` for `extractPdf`. | Implemented for TrueType, CID-keyed CFF and Type 3 (verified locally; CI pending push). Other fonts are compared by their bytes. | `src/adapters/pdf-glyphs.js`, `src/adapters/pdf-fonts.js` | `test/font-subsets.test.js` (8 tests), `scripts/font-check.mjs` |
+| **BD-18** | `fontKeys: 'glyphs'` for `extractPdf`. | Implemented for TrueType, CID-keyed CFF and Type 3 (verified locally; CI pending push). Other fonts are compared by their bytes. | `src/adapters/pdf-glyphs.js`, `src/adapters/pdf-fonts.js` | `test/font-subsets.test.js` (9 tests), `scripts/font-check.mjs` |
 
 ## Non-functional requirements
 
