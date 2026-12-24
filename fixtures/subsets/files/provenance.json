@@ -1,0 +1,112 @@
+{
+  "chrome-report-1.pdf": {
+    "tool": "Google Chrome",
+    "version": "160.0.8195.45",
+    "command": "node fixtures/subsets/generate.mjs",
+    "date": "2026-12-24",
+    "sha256": "81b5925fa8e0b601494bba08da7ef3e377e93b331602089a195e9df88b330b46",
+    "contentLicense": "MIT",
+    "embeddedFonts": [
+      "subset.ttf or subset.otf from make-fonts.py (MIT)"
+    ]
+  },
+  "chrome-report-2.pdf": {
+    "tool": "Google Chrome",
+    "version": "160.0.8195.45",
+    "command": "node fixtures/subsets/generate.mjs",
+    "date": "2026-12-24",
+    "sha256": "f5fffbff24137a69e67739fca12e000a2a9219a3ec96c2c08798419bb4c6c20f",
+    "contentLicense": "MIT",
+    "embeddedFonts": [
+      "subset.ttf or subset.otf from make-fonts.py (MIT)"
+    ]
+  },
+  "chrome-chinese-1.pdf": {
+    "tool": "Google Chrome",
+    "version": "160.0.8195.45",
+    "command": "node fixtures/subsets/generate.mjs",
+    "date": "2026-12-24",
+    "sha256": "c87f3b6c5596414a443fcbf20b39d89e37aa35b8c6feab92fba48200efd6b1e7",
+    "contentLicense": "MIT",
+    "embeddedFonts": [
+      "subset.ttf or subset.otf from make-fonts.py (MIT)"
+    ]
+  },
+  "chrome-chinese-2.pdf": {
+    "tool": "Google Chrome",
+    "version": "160.0.8195.45",
+    "command": "node fixtures/subsets/generate.mjs",
+    "date": "2026-12-24",
+    "sha256": "69f29d94b2aa87a788ac7976c00b4bef13f2f4eff6850a40c0c90e157bd0b703",
+    "contentLicense": "MIT",
+    "embeddedFonts": [
+      "subset.ttf or subset.otf from make-fonts.py (MIT)"
+    ]
+  },
+  "pdfkit-report-1.pdf": {
+    "tool": "pdfkit",
+    "version": "0.17.1",
+    "command": "node fixtures/subsets/generate.mjs",
+    "date": "2026-12-24",
+    "sha256": "a3bfb92df3f58ba361d0d602e6cda1a1850821daeed63b30e0ede6b798963f91",
+    "contentLicense": "MIT",
+    "embeddedFonts": [
+      "subset.ttf or subset.otf from make-fonts.py (MIT)"
+    ]
+  },
+  "pdfkit-report-2.pdf": {
+    "tool": "pdfkit",
+    "version": "0.17.1",
+    "command": "node fixtures/subsets/generate.mjs",
+    "date": "2026-12-24",
+    "sha256": "3eef6b344987710d7eabafb580640764fed76c7878c6c4120a1cd7344bfb39d5",
+    "contentLicense": "MIT",
+    "embeddedFonts": [
+      "subset.ttf or subset.otf from make-fonts.py (MIT)"
+    ]
+  },
+  "pdfkit-chinese-1.pdf": {
+    "tool": "pdfkit",
+    "version": "0.17.1",
+    "command": "node fixtures/subsets/generate.mjs",
+    "date": "2026-12-24",
+    "sha256": "e3a5dcf03f53cc3ed53269b24560d0e00dc6aea929e4381251330c45c7c1ea42",
+    "contentLicense": "MIT",
+    "embeddedFonts": [
+      "subset.ttf or subset.otf from make-fonts.py (MIT)"
+    ]
+  },
+  "pdfkit-chinese-2.pdf": {
+    "tool": "pdfkit",
+    "version": "0.17.1",
+    "command": "node fixtures/subsets/generate.mjs",
+    "date": "2026-12-24",
+    "sha256": "6de35cb5bf18409b6e77740dee51382b1860223d041a39b5d4d26462da5903f7",
+    "contentLicense": "MIT",
+    "embeddedFonts": [
+      "subset.ttf or subset.otf from make-fonts.py (MIT)"
+    ]
+  },
+  "quartz-report-1.pdf": {
+    "tool": "Quartz PDFContext",
+    "version": "macOS 27.2.1",
+    "command": "node fixtures/subsets/generate.mjs",
+    "date": "2026-12-24",
+    "sha256": "27d732cf531a74b1eea79fb60c0f4c56e065a01f32c185e4950b59506abc239b",
+    "contentLicense": "MIT",
+    "embeddedFonts": [
+      "subset.ttf or subset.otf from make-fonts.py (MIT)"
+    ]
+  },
+  "quartz-report-2.pdf": {
+    "tool": "Quartz PDFContext",
+    "version": "macOS 27.2.1",
+    "command": "node fixtures/subsets/generate.mjs",
+    "date": "2026-12-24",
+    "sha256": "5bff398a45ffdea880d64d605905c4c61f40076bd60d98f4fb53a5ace408b0b8",
+    "contentLicense": "MIT",
+    "embeddedFonts": [
+      "subset.ttf or subset.otf from make-fonts.py (MIT)"
+    ]
+  }
+}
