@@ -400,7 +400,7 @@ test('BD-15 regression: a page box counts where the sheet cuts it off, and a uni
 test('BD-15 regression: a layer counts without the word that says it is one, and a view that is not in the file leaves its pages unread', withBothKinds(() => {
   // Only the name of a layer is required (ISO 32000-1, table 98). "other" is no layer, but looks like one.
   const file = (properties, n = 1, layer = '<< /Name (Watermark) >>') => read(pdf(['/Contents 9 0 R /Resources << /Properties << /L1 12 0 R >> >>', '/Resources << /Properties << /P1 13 0 R >> >>', '/Contents 9 0 R'],
-    obj(9, flate('/OC /L1 BDC BT (Void) Tj ET EMC')), obj(12, layer), obj(13, '<< /Kind (Watermark) >>'),
+    obj(9, flate('/OC /L1 BDC BT (Void) Tj ET EMC')), obj(12, layer), obj(13, '<< /Kind (Watermark) >>'), obj(14, '(Watermark)'),
     obj(1, `<< /Type /Catalog /Pages 2 0 R /OCProperties << ${properties} >> >>`)).replace(obj(1, '<< /Type /Catalog /Pages 2 0 R >>'), ''), n)
   const listed = '/OCGs [12 0 R]'
   for (const [one, two] of [
@@ -417,7 +417,8 @@ test('BD-15 regression: a layer counts without the word that says it is one, and
     [usage('/Event (View) /Category [/View]'), 'damagedStructure'], [usage('/Event /View /Category /View'), 'damagedStructure'], [`${listed} /D << /Intent << /A 12 0 R >> >>`, 'damagedStructure'],
     ['/OCGs 99 0 R /D << >>', 'missingPart'], ['/OCGs 12 /D << >>', 'damagedStructure'], ['/D 99 0 R', 'missingPart'],
   ]) {
-    for (const layer of ['<< /Name (Watermark) >>', '<< /Type /OCG /Name (Watermark) >>']) {
+    // The name can be an object of its own.
+    for (const layer of ['<< /Name (Watermark) >>', '<< /Name 14 0 R >>', '<< /Type /OCG /Name (Watermark) >>']) {
       const after = file(properties, 2, layer)
       assert.deepEqual([after.complete, keys(after).map((key) => key === null), unread(after)], [false, [true, false, false], [[kind, 'page 1']]], `${properties} ${layer}`)
     }

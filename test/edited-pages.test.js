@@ -307,6 +307,10 @@ test('BD-16 regression: a page with the same words, or with only another page nu
   assert.deepEqual(sure(diff(notes(['Notes', a, 'Notes', b]), notes([b, 'Notes', a, 'Notes', 'New']))).map((row) => row.beforeIndex), [1, 3])
   // Nothing is sure when a page may be missing.
   assert.ok(brief(diff([a, b, c, null], [a, c, b])).every((row) => row[2]))
+  // An unknown number of pages explains no other number: 2020 became 2025, and the new version has 5 pages.
+  const years = (year, list) => list.map((text) => `Annual report ${year}\n${text}`)
+  const unknown = diff(years(2020, [a, b, c]), years(2025, [a, c, b, d, e]), undefined, { complete: false, pageCount: null })
+  assert.equal(pairs(unknown).filter((row) => row.beforeIndex > 0).length, 1)
 })
 
 test('BD-16 regression: another number that is written in a new way is not numbering, and neither is another character', () => {

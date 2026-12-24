@@ -252,6 +252,81 @@ export const cffPage = (settings = {}, { text = '<00050007>', extra = [], hint }
   }
 }
 
+/** A character map of format 4 with one segment for each code. `map` holds glyph numbers by code. */
+function segmentMap(map) {
+  const segments = [...Object.entries(map).map(([code, id]) => [Number(code), (id - code) & 0xffff]).sort(([a], [b]) => a - b), [0xffff, 1]]
+  const size = segments.length
+  const power = Math.floor(Math.log2(size))
+  const values = [4, 16 + 8 * size, 0, 2 * size, 2 ** (power + 1), power, 2 * size - 2 ** (power + 1), ...segments.map(([code]) => code), 0, ...segments.map(([code]) => code), ...segments.map(([, delta]) => delta), ...segments.map(() => 0)]
+  return Buffer.from(values.flatMap((value) => [value >> 8, value & 255]))
+}
+
+/** The `cmap` table of a font, from its maps by kind, such as `{ '3 1': { 65: 1 } }`. */
+export function characterMaps(maps) {
+  const tables = Object.values(maps).map(segmentMap)
+  const head = Buffer.alloc(4 + 8 * tables.length)
+  head.writeUInt16BE(tables.length, 2)
+  Object.keys(maps).forEach((kind, i) => {
+    kind.split(' ').forEach((value, k) => head.writeUInt16BE(Number(value), 4 + 8 * i + 2 * k))
+    head.writeUInt32BE(head.length + tables.slice(0, i).reduce((sum, { length }) => sum + length, 0), 8 + 8 * i)
+  })
+  return Buffer.concat([head, ...tables])
+}
+
+/** The `post` table of a font, with one name for each glyph, or without names. */
+export function glyphNames(names) {
+  const head = Buffer.alloc(names === null ? 32 : 34 + 2 * names.length)
+  head.writeUInt32BE(names === null ? 0x00030000 : 0x00020000, 0)
+  if (names === null) return head
+  head.writeUInt16BE(names.length, 32)
+  names.forEach((_, i) => head.writeUInt16BE(258 + i, 34 + 2 * i))
+  return Buffer.concat([head, ...names.flatMap((name) => [Buffer.from([name.length]), Buffer.from(name)])])
+}
+
+/** A box, as the outline of a glyph. */
+export function boxGlyph(width, height) {
+  const outline = Buffer.alloc(34)
+  ;[1, 0, 0, width, height, 3, 0].forEach((value, i) => outline.writeInt16BE(value, 2 * i))
+  outline.fill(1, 14, 18)
+  ;[0, width, 0, -width, 0, 0, height, 0].forEach((value, i) => outline.writeInt16BE(value, 18 + 2 * i))
+  return outline
+}
+
+/**
+ * Pages with a TrueType font that has codes of one byte and is made here, one page for each text. Every glyph is a box
+ * of its own size, and glyph 0 has none. `maps`, `names` and `encoding` are the ways from a code to a glyph.
+ */
+export function simplePages({ maps, names = null, encoding = '/WinAnsiEncoding', flags = 32, texts, count = 4, boxes = {}, text = null }) {
+  const glyphs = Array.from({ length: count }, (_, id) => (boxes[id] ? boxGlyph(...boxes[id]) : id === 0 ? Buffer.alloc(0) : boxGlyph(100 + 37 * (id % 13), 100 + 53 * (id % 11) + id)))
+  const head = Buffer.alloc(54)
+  for (const [value, at] of [[0x00010000, 0], [0x5f0f3cf5, 12], [0x000b03e8, 16], [0x03e803e8, 40]]) head.writeUInt32BE(value, at)
+  const hhea = Buffer.alloc(36)
+  for (const [value, at] of [[1, 0], [800, 4], [-200, 6], [1000, 10], [count, 34]]) hhea.writeInt16BE(value, at)
+  const maxp = Buffer.alloc(32)
+  for (const [value, at] of [[1, 0], [count, 4], [4, 6], [1, 8]]) maxp.writeUInt16BE(value, at)
+  const tables = new Map([
+    ['head', head], ['hhea', hhea], ['maxp', maxp], ['hmtx', Buffer.concat(glyphs.map(() => Buffer.from([2, 88, 0, 0])))],
+    ['cmap', characterMaps(maps)], ['post', glyphNames(names)], ['name', Buffer.from([0, 0, 0, 0, 0, 6])],
+  ])
+  writeOutlines(tables, glyphs)
+  const object = (dict, data = null) => ({ dict, data })
+  return {
+    root: 1,
+    objects: new Map([
+      [1, object('<< /Type /Catalog /Pages 2 0 R >>')],
+      [2, object(`<< /Type /Pages /Count ${texts.length} /Kids [${texts.map((_, i) => `${20 + 2 * i} 0 R`).join(' ')}] >>`)],
+      [5, object(`<< /Type /Font /Subtype /TrueType /BaseFont /ABCDEF+Boxes /FirstChar 32 /LastChar 255 /Widths [${Array(224).fill(600).join(' ')}] ${encoding && `/Encoding ${encoding}`} /FontDescriptor 6 0 R ${text === null ? '' : '/ToUnicode 8 0 R'} >>`)],
+      [6, object(`<< /Type /FontDescriptor /FontName /ABCDEF+Boxes /Flags ${flags} /FontBBox [0 0 1000 1000] /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 /FontFile2 7 0 R >>`)],
+      [7, object('<< >>', writeTables(tables))],
+      ...(text === null ? [] : [[8, object('<< >>', Buffer.from(text))]]),
+      ...texts.flatMap((shown, i) => [
+        [20 + 2 * i, object(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 90 60] /Contents ${21 + 2 * i} 0 R /Resources << /Font << /F1 5 0 R >> >> >>`)],
+        [21 + 2 * i, object('<< >>', Buffer.from(`BT /F1 40 Tf 5 9 Td 3 Tw ${shown} Tj ET`))],
+      ]),
+    ]),
+  }
+}
+
 /** Draw text in a form, a pattern, a mask, an annotation, a Type 3 glyph, or with the font of a graphics state. */
 export const addDrawing = (f, { inside = 'BT /F9 20 Tf <0028> Tj ET', at = 'form', looks = '' } = {}) => {
   const [name] = /\/F\d+/.exec(f.objects.get(pageNumbers(f)[0]).dict)
@@ -268,7 +343,7 @@ export const addDrawing = (f, { inside = 'BT /F9 20 Tf <0028> Tj ET', at = 'form
   if (at === 'annotation') page.dict = page.dict.replace(/\/Annots ?\[[^\]]*\]/, '').replace(/>>$/, '/Annots [9002 0 R] >>')
   replace(page, /\/Font ?<</, `/XObject << /X9 9000 0 R >> /Pattern << /P9 9001 0 R >> /Font << /T9 9005 0 R `)
   page.dict = page.dict.replace(/\/ExtGState ?<</, '/ExtGState << /G9 9003 0 R /M9 9004 0 R ')
-  const added = { form: '/X9 Do', pattern: '/Pattern cs /P9 scn 0 0 99 99 re f', mask: 'q /M9 gs 0 0 99 99 re f Q', glyph: 'BT /T9 12 Tf (A) Tj ET', state: '/G9 gs BT <0028> Tj ET', annotation: '' }[at]
+  const added = { form: '/X9 Do', pattern: '/Pattern cs /P9 scn 0 0 99 99 re f', mask: 'q /M9 gs 0 0 99 99 re f Q', glyph: 'BT /T9 12 Tf (A) Tj ET', state: '/G9 gs BT <0028> Tj ET', 'state after a font': `${name} 12 Tf /G9 gs BT <0028> Tj ET`, annotation: '' }[at]
   const stream = content(f)
   stream.data = Buffer.concat([stream.data, Buffer.from(`\n${added}`)])
   return f

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { comparePdfPages } from '../index.js'
 import { extractDocument, extractPdf } from '../src/adapters.js'
-import { addDrawing, box, cffPage, charstring, content, copyOf, editOutlines, editTables, find, findAll, isComposite, isSimple, keepPages, pageNumbers, putTogether, renumber, replace, seeded, swapText, takeApart, target } from './font-files.js'
+import { addDrawing, box, cffPage, charstring, content, copyOf, editOutlines, editTables, find, findAll, isComposite, isSimple, keepPages, pageNumbers, putTogether, renumber, replace, seeded, simplePages, swapText, takeApart, target } from './font-files.js'
 
 const file = (name) => readFileSync(new URL(`../fixtures/subsets/files/${name}.pdf`, import.meta.url))
 const document = (name) => readFileSync(new URL(`../fixtures/documents/files/${name}.pdf`, import.meta.url))
@@ -117,6 +117,51 @@ test('BD-18: a change to a font with codes of one byte, to its encoding or to it
   })
 })
 
+// A font with codes of one byte, made here. Each page shows one text.
+const made = (settings) => read(putTogether(simplePages(settings)))
+const same = (one, two) => one.pageSet.pages.map(({ content }, i) => content === two.pageSet.pages[i].content)
+
+test('BD-18 regression: the names of the glyphs count, because viewers also look up a character by its name', () => {
+  // In a font with only a (3, 0) map, PDF.js takes these names first.
+  for (const kind of ['3 0', '3 1', '1 0']) {
+    for (const encoding of ['/WinAnsiEncoding', '/MacRomanEncoding']) {
+      const settings = { maps: { [kind]: { 65: 1, 66: 2, 67: 3 } }, encoding, texts: ['(A)', '(B)', '(C)'] }
+      const [before, after] = [['.notdef', 'A', 'B', 'C'], ['.notdef', 'B', 'A', 'C']].map((names) => made({ ...settings, names }))
+      assert.deepEqual([before, after].map(({ fontKeys }) => [fontKeys.fontsByBytes, fontKeys.pagesByBytes]), [[0, 0], [0, 0]])
+      assert.deepEqual(same(before, after), [false, false, true], `${kind} ${encoding}`)
+      // A name that is missing, or that two glyphs have.
+      for (const names of [['.notdef', 'A', 'other', 'C'], ['.notdef', 'A', 'A', 'C']]) {
+        const other = made({ ...settings, names })
+        assert.ok(other.fontKeys.pagesByBytes > 0)
+        assert.equal(same(before, other)[1], false, `${kind} ${encoding} ${names}`)
+      }
+    }
+  }
+  // A character that only its name leads to. Quartz and PDF.js both draw glyph 2 for it, and nothing without the name.
+  for (const [code, name] of [['80', 'Euro'], ['a6', 'brokenbar'], ['8a', 'Scaron']]) {
+    const [before, after] = [name, 'X'].map((last) => made({ maps: { '1 0': { 65: 1, 0xdb: 1 } }, names: ['.notdef', 'A', last], count: 3, texts: [`<41${code}>`] }))
+    assert.deepEqual(same(before, after), [false], name)
+  }
+})
+
+test('BD-18 regression: a character that the Mac character set does not have is not looked up under another code', () => {
+  // Quartz draws glyph 0 for these. Code 0 and code 0xdb of the map are not what they mean.
+  for (const [code, maps] of [['a6', { 0: 1, 65: 2 }], ['80', { 0xdb: 1, 65: 2 }]]) {
+    const [before, after] = [{}, { 0: [800, 800] }].map((boxes) => made({ maps: { '1 0': maps }, count: 3, boxes, texts: [`<41${code}>`, '(A)'] }))
+    assert.deepEqual(same(before, after), [false, true], code)
+    assert.equal(before.fontKeys.pagesByBytes, 1)
+  }
+})
+
+test('BD-18: word spacing makes code 32 differ from another code with the same glyph, width and text', () => {
+  const text = 'begincmap 1 begincodespacerange <00> <FF> endcodespacerange 3 beginbfchar <20> <0020> <21> <0020> <22> <0020> endbfchar endcmap'
+  const { fontKeys, pageSet } = made({ maps: { '1 0': { 32: 1, 33: 1, 34: 1 } }, encoding: '', flags: 4, text, texts: ['( )', '(!)', '(")'] })
+  assert.deepEqual([fontKeys.fontsByBytes, fontKeys.pagesByBytes], [0, 0])
+  const [space, one, two] = pageSet.pages.map(({ content }) => content)
+  assert.equal(one, two)
+  assert.notEqual(space, one)
+})
+
 test('BD-18: a change to a Type 3 font, or to a CFF font and its subroutines, changes the key', () => {
   const font = (f) => find(f, /\/Type3/)
   const glyphs = (f) => [...font(f).dict.matchAll(/\/g[0-9A-F]+ (\d+) 0 R/g)].map(([, number]) => f.objects.get(Number(number)))
@@ -178,7 +223,7 @@ test('BD-18: text in forms, patterns, annotations and Type 3 glyphs counts, and 
     // Text that has its font from whatever is around it.
     assert.equal(read(change(copyOf(english), { at, inside: 'BT <0028> Tj ET' })).fontKeys.pagesByBytes, 1, at)
   }
-  assert.equal(read(change(copyOf(english), { at: 'state' })).fontKeys.pagesByBytes, 1)
+  for (const at of ['state', 'state after a font']) assert.equal(read(change(copyOf(english), { at })).fontKeys.pagesByBytes, 1, at)
 })
 
 test('BD-18: the part of a page that is shown, its unit and its layers count next to characters that are read by glyph', () => {
