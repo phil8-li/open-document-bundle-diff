@@ -9,7 +9,7 @@
 - `comparePdfPages(before, after, { matchEdited: true })` also pairs pages by their words, so a report whose printed page numbers moved is no longer a list of removed and inserted pages. A page with the same words is found wherever it went. Such a row has `basis: 'similarText'`, `similarity` and `numberingOnly` (BD-16).
 - `compareText` gives the words that changed between two texts, as code point ranges for highlight tools (BD-17).
 - The explorer marks the words that changed on a page (BD-17).
-- `fontKeys: 'glyphs'` for `extractPdf`. A page key then covers the outline, width and text of each character that the page draws, not the whole font, so a new character in a font subset changes only the pages that draw it. The default, `bytes`, gives the same manifests as before. TrueType, CID-keyed CFF and Type 3 fonts are read; other fonts are compared by their bytes, and `manifest.fontKeys` counts them (BD-18).
+- `fontKeys: 'glyphs'` for `extractPdf`. A page key then covers the outline, width and text of each character that the page draws, not the whole font, so a new character in a font subset changes only the pages that draw it. The default, `bytes`, gives the same manifests as before. TrueType, CID-keyed CFF and Type 3 fonts are read; other fonts, and pages on which viewers may choose another glyph, are compared by their bytes, and `manifest.fontKeys` counts them (BD-18).
 - `scripts/font-check.mjs`, which changes fonts at random and draws every page that kept its key with PDF.js and Quartz (BD-18).
 
 ### Fixed

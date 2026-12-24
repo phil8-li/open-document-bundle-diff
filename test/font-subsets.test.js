@@ -130,13 +130,22 @@ test('BD-18 regression: the names of the glyphs count, because viewers also look
       assert.deepEqual([before, after].map(({ fontKeys }) => [fontKeys.fontsByBytes, fontKeys.pagesByBytes]), [[0, 0], [0, 0]])
       assert.deepEqual(same(before, after), [false, false, true], `${kind} ${encoding}`)
       // A name that is missing, or that two glyphs have.
-      for (const names of [['.notdef', 'A', 'other', 'C'], ['.notdef', 'A', 'A', 'C']]) {
+      for (const [names, pages] of [[['.notdef', 'A', 'other', 'C'], 1], [['.notdef', 'A', 'A', 'C'], 2]]) {
         const other = made({ ...settings, names })
-        assert.ok(other.fontKeys.pagesByBytes > 0)
-        assert.equal(same(before, other)[1], false, `${kind} ${encoding} ${names}`)
+        assert.equal(other.fontKeys.pagesByBytes, pages)
+        assert.deepEqual(same(before, other), [pages === 1, false, true], `${kind} ${encoding} ${names}`)
       }
     }
   }
+  // Names of characters outside of ASCII, by their number in the list for Macs (98 is Adieresis) and spelled out.
+  const names = ['.notdef', 'Adieresis', 'caron', 'Euro', 'brokenbar', 'thorn']
+  for (const [encoding, codes] of [['/WinAnsiEncoding', { c4: 1, 80: 3, a6: 4, fe: 5 }], ['/MacRomanEncoding', { 80: 1, ff: 2 }]]) {
+    const maps = { '3 1': { 0xc4: 1, 0x2c7: 2, 0x20ac: 3, 0xa6: 4, 0xfe: 5 } }
+    assert.equal(made({ maps, names, encoding, count: 6, texts: Object.keys(codes).map((code) => `<${code}>`) }).fontKeys.pagesByBytes, 0, encoding)
+  }
+  const f = simplePages({ maps: { '3 1': { 0xc4: 1 } }, names: ['.notdef', 'x'], count: 2, texts: ['<c4>'] })
+  editTables(f.objects.get(7), (tables) => { tables.set('post', Buffer.concat([tables.get('post').subarray(0, 34), Buffer.from([0, 0, 0, 98])])) })
+  assert.equal(read(putTogether(f)).fontKeys.pagesByBytes, 0)
   // A character that only its name leads to. Quartz and PDF.js both draw glyph 2 for it, and nothing without the name.
   for (const [code, name] of [['80', 'Euro'], ['a6', 'brokenbar'], ['8a', 'Scaron']]) {
     const [before, after] = [name, 'X'].map((last) => made({ maps: { '1 0': { 65: 1, 0xdb: 1 } }, names: ['.notdef', 'A', last], count: 3, texts: [`<41${code}>`] }))

@@ -1,6 +1,6 @@
 # Handoff
 
-Version 0.5.0 implements BD-01 to BD-18. All 204 tests pass on Node.js 24.22.3 on a clean clone. The other supported versions passed before the last review fixes and were not run again. GitHub Actions passed for 0.4.0 at `b7ab7d0` on 2026-12-24, with the `verify`, `performance` and browser jobs. 0.5.0 has not run there yet. Nothing has been published.
+Version 0.5.0 implements BD-01 to BD-18. All 208 tests pass on Node.js 24.22.3 on a clean clone. The other supported versions passed before the last review fixes and were not run again. GitHub Actions passed for 0.4.0 at `b7ab7d0` on 2026-12-24, with the `verify`, `performance` and browser jobs. 0.5.0 has not run there yet. Nothing has been published.
 
 Read [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and [testing](TESTING.md) first.
 
@@ -27,6 +27,7 @@ These run in a checkout. The [tests](https://github.com/phil8-li/open-document-b
 - `fixtures/` holds files from other tools and the page alignment experiment. It isn't packed. Its hashes are checked by tests, so don't edit those files.
 - `scripts/browser-check.mjs` checks the explorer. Run it after changing `demo/`; see [testing](TESTING.md).
 - `src/edited-pages.js` only proposes. Never put its pairs in `alignment`, and never let it make a row surer: `numberingOnly` is `false` unless every difference is proven to be a page number. Copies and header-only pages are paired last, because a guess about them must not decide about others.
+- In `simpleFont` (`src/adapters/pdf-glyphs.js`), every way in which a viewer may look up a glyph must count. Before you change it, run `scripts/font-check.mjs --only "way to a glyph" --quartz`, which draws the same fonts with two viewers.
 - `PARSER_VERSION` in `src/adapters/common.js` must match the package version. A test checks it.
 - The demo bundle is generated. Run `npm run build:demo` after changing the core or the demo.
 
