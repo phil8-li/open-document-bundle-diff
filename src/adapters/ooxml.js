@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { ByteBudget, UnsupportedContent, buildManifest, sha256 } from './common.js'
-import { decodeXml, localName, skipElements, xmlEvents } from './xml.js'
+import { decodeXml, localName, skimXml, skipElements, xmlEvents } from './xml.js'
 import { openZip } from './zip.js'
 
 const invalid = () => new Error('invalid office document')
@@ -115,9 +115,8 @@ class OfficePackage {
 
   /** Whether a part refers to a relationship that no part describes. */
   hasOpenLink(source) {
-    const bytes = this.read(source)
-    if (!/\.xml$/i.test(source) || !bytes.includes('/relationships')) return false
-    const text = bytes.toString('latin1')
+    if (!/\.xml$/i.test(source)) return false
+    const text = skimXml(this.read(source))
     const prefixes = [...text.matchAll(ID_NAMESPACE)].map((match) => match[1])
     if (prefixes.length === 0) return false
     const known = this.relationships(source)

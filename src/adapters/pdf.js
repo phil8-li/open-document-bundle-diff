@@ -195,16 +195,22 @@ class Parser {
   }
 }
 
+/** The part of a box that is on the sheet (ISO 32000-1, 14.11.2.1). The box itself if they don't meet. */
+function cutTo(sheet, box) {
+  const shown = box.map((edge, i) => (i < 2 ? Math.max : Math.min)(edge, sheet[i]))
+  return shown[0] < shown[2] && shown[1] < shown[3] ? { shown, apart: false } : { shown: box, apart: true }
+}
+
 /**
  * What part of its content a page shows, when `width` and `height` don't say it: a box that does not start at 0 0, or
- * that goes over the edge of the sheet. Other pages keep the keys they had before this was looked at.
+ * a unit that makes a small part look like a large one. Other pages keep the keys they had before this was looked at.
  */
-function placeOf(visible, sheet, unit) {
-  if (!visible) return unit === 1 ? [] : [`unit ${unit}`]
-  const shown = sheet ? visible.map((edge, i) => (i < 2 ? Math.max : Math.min)(edge, sheet[i])) : visible
-  if (shown[0] === 0 && shown[1] === 0 && shown[2] === visible[2] && shown[3] === visible[3]) return []
+function placeOf({ shown, apart }, sheet, unit) {
+  const place = unit === 1 ? [] : [`unit ${unit}`]
   // Viewers don't agree on a crop box that lies next to the sheet, so both boxes count.
-  return [`box ${(shown[0] < shown[2] && shown[1] < shown[3] ? shown : [...visible, ...sheet]).join(' ')}`]
+  if (apart) place.push(`box ${[...shown, ...sheet].join(' ')}`)
+  else if (shown && (shown[0] !== 0 || shown[1] !== 0)) place.push(`box ${shown.join(' ')}`)
+  return place
 }
 
 /** The lengths one object number stood for that may fit a stream: the last one, and the ones next to it in the file. */
@@ -671,7 +677,7 @@ class PdfDocument {
     if (value instanceof Map) {
       const type = this.resolve(value.get('Type'))
       if (type instanceof Name && (type.value === 'Page' || type.value === 'Pages')) return 'page'
-      const view = type instanceof Name && type.value === 'OCG' ? ` ${this.viewOf(value)}`.trimEnd() : ''
+      const view = this.isLayer(value, type) ? ` ${this.viewOf(value)}`.trimEnd() : ''
       const keys = [...value.keys()].filter((key) => isList(value) || !['Parent', 'P', 'StructParent', 'StructParents'].includes(key))
       const parts = keys.sort().map((key) => [key, this.hash(value.get(key), depth + 1, link)])
       return keep(sha256(`dict ${JSON.stringify(parts)}${view}`))
@@ -684,14 +690,25 @@ class PdfDocument {
     return String(value)
   }
 
-  /** What the document says about a layer (an optional content group) besides that it is shown, which is the usual case. */
+  /** Whether a dictionary is a layer (an optional content group). Some files leave out its type, and only list it. */
+  isLayer(dict, type) {
+    if (type instanceof Name && type.value === 'OCG') return true
+    this.layers ??= this.readLayers()
+    // If the list can't be read, anything with a name in it may be one.
+    return this.layers.known.has(dict) || (this.layers.trouble !== 0 && type === null && dict.get('Name') instanceof Text)
+  }
+
+  /** What the document says about a layer besides that it is shown, which is the usual case. */
   viewOf(layer) {
     this.layers ??= this.readLayers()
     this.trouble |= this.layers.trouble
     return this.layers.view(layer)
   }
 
-  /** The view a file opens with (ISO 32000-1, 8.11.4.3). It is stored in the catalog, far from the pages it changes. */
+  /**
+   * The layers of a file, and the view it opens with (ISO 32000-1, 8.11.4). Both are stored in the catalog, far from the
+   * pages they change. Only names and lists are read here: a layer that is hashed asks for this result.
+   */
   readLayers() {
     const outer = this.trouble
     this.trouble = 0
@@ -703,6 +720,11 @@ class PdfDocument {
       if (value !== null && !Array.isArray(value)) this.trouble |= MALFORMED
       return Array.isArray(value) ? value.map((entry) => this.resolve(entry)) : []
     }
+    const nameOf = (value) => {
+      const name = this.resolve(value ?? null)
+      if (name !== null && !(name instanceof Name)) this.trouble |= MALFORMED
+      return name instanceof Name ? name : null
+    }
     const properties = this.resolve(dictOf(this.resolve(this.trailer.get('Root'))).get('OCProperties'))
     const settings = this.resolve(dictOf(properties).get('D'))
     if (properties !== null && settings === null && this.trouble === 0) this.trouble = MALFORMED
@@ -710,17 +732,25 @@ class PdfDocument {
     const base = get('BaseState')
     if (base !== null && !(base instanceof Name)) this.trouble |= MALFORMED
     const [on, off] = ['ON', 'OFF'].map((key) => new Set(listOf(get(key))))
-    const events = listOf(get('AS')).map((entry) => ({ layers: listOf(this.resolve(dictOf(entry).get('OCGs'))), when: ['Event', 'Category'].map((key) => dictOf(entry).get(key) ?? null) }))
-    const intents = asList(get('Intent')).map((entry) => this.resolve(entry))
-    const intent = intents.length === 0 || intents.some((entry) => entry instanceof Name && ['View', 'All'].includes(entry.value)) ? [] : [`intent ${this.inspect(intents).digest}`]
+    const events = listOf(get('AS')).map(dictOf).map((entry) => {
+      const [event, categories, layers] = [nameOf(entry.get('Event')), this.resolve(entry.get('Category')), listOf(this.resolve(entry.get('OCGs')))]
+      return { layers, when: this.inspect([event, categories === null ? null : listOf(categories).map(nameOf)]).digest }
+    })
+    const intents = asList(get('Intent')).map(nameOf)
+    const intent = intents.length === 0 || intents.some((entry) => ['View', 'All'].includes(entry?.value)) ? [] : [`intent ${this.inspect(intents).digest}`]
     const usual = base === null || base.value === 'ON' ? [] : [`base ${base.value}`]
+    const all = this.resolve(dictOf(properties).get('OCGs'))
+    if (all !== null && !Array.isArray(all)) this.trouble |= MALFORMED
     const { trouble } = this
+    // A lost entry of this list says nothing about the other layers. A page that uses it misses it anyway.
+    const known = new Set([...asList(all).map((entry) => this.resolve(entry)), ...on, ...off, ...events.flatMap(({ layers }) => layers)])
     this.trouble = outer
     return {
       trouble,
+      known,
       view: (layer) => [
         ...(off.has(layer) ? ['base OFF'] : on.has(layer) ? [] : usual), ...intent,
-        ...events.filter((event) => event.layers.includes(layer)).map((event) => `on ${this.inspect(event.when).digest}`),
+        ...events.filter((event) => event.layers.includes(layer)).map((event) => `on ${event.when}`),
       ].join(' '),
     }
   }
@@ -821,21 +851,23 @@ class PdfDocument {
     const [crop, media] = [inherited.CropBox, inherited.MediaBox].map((entry) => this.resolve(entry))
     const box = crop ?? media
     // Any two opposite corners may be given. Lower left and upper right say the same.
-    const [visible, sheet] = [box, media].map((entry) => {
+    const [given, sheet] = [box, media].map((entry) => {
       const corners = Array.isArray(entry) ? entry.map((value) => this.resolve(value)) : []
       if (corners.length !== 4 || !corners.every(Number.isFinite)) return null
       return [0, 1].map((side) => Math.min(corners[side], corners[side + 2])).concat([2, 3].map((side) => Math.max(corners[side], corners[side - 2])))
     })
     const unit = this.resolve(dict.get('UserUnit')) ?? 1
     const rotation = this.resolve(inherited.Rotate) ?? 0
+    const cut = given && sheet ? cutTo(sheet, given) : { shown: given, apart: false }
+    const { shown } = cut
     // Numbers that can be read can still give a size that is too large for a number.
     const isSize = (value) => Number.isFinite(value) && value > 0
-    const [width, height] = [0, 1].map((side) => (visible && isSize(unit) ? (visible[side + 2] - visible[side]) * unit : null))
+    const [width, height] = [0, 1].map((side) => (shown && isSize(unit) ? (shown[side + 2] - shown[side]) * unit : null))
     const turned = Number.isSafeInteger(rotation) && rotation % 90 === 0
     if (this.trouble === 0 && (!turned || !isSize(unit) || (media !== null && !sheet) || (box !== null && !(isSize(width) && isSize(height))))) this.trouble = MALFORMED
     this.trouble |= outer
     return {
-      place: this.trouble === 0 ? placeOf(visible, sheet, unit) : [],
+      place: this.trouble === 0 ? placeOf(cut, sheet, unit) : [],
       rotation: turned ? ((rotation % 360) + 360) % 360 : 0,
       width: isSize(width) ? width : null,
       height: isSize(height) ? height : null,
