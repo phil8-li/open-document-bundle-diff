@@ -145,6 +145,8 @@ The Node-only adapters turn a file into a manifest you can pass to `compare` or 
 
 Nothing in a file is run, recalculated or fetched. Input size, unpacked size, compression ratio, and page, sheet, cell and entry counts are limited. PDF text is not extracted, so a PDF is `partial` at best; add `text` to the pages from your own extractor.
 
+Most tools embed one font subset for a whole PDF, so the first `ü` on page 9 changes the font of every page, and by default the key of every page. `extractPdf(bytes, { ...options, fontKeys: 'glyphs' })` compares only the characters that a page draws, so page 9 is the only one that changes. Use the same `fontKeys` for both versions: keys of different kinds are never equal. `manifest.fontKeys` says how many fonts and pages were still compared by their bytes.
+
 ## Files that lost their IDs
 
 ```js

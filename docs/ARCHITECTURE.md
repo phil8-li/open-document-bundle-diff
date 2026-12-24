@@ -74,7 +74,7 @@ Every ZIP part becomes an item, so a changed macro or embedded file shows up as 
 
 A manifest is `complete` exactly when no entry has `none`. `outcome` is `full` when every entry is `content`, `unsupported` when nothing inside could be read, and `partial` otherwise. A PDF is never `full`, even without pages, because its text is not extracted. An Office part that the reader doesn't know, such as styles, themes, drawings or spreadsheet comments, is compared by its stored bytes as a `part:` item and is not listed. A file that breaks a limit, or whose ZIP or XML is malformed, still throws and gives no manifest: compare nothing in that case.
 
-PDF page keys hash decoded content streams, resources and annotations by meaning, not object number. Rotation and size are kept separate. A changed key can also mean that a tool rewrote the page's resources, for example with a new font subset. Chrome embeds one subset for the whole file, so a new character on page 2 also changes the key of page 1. Page content with a filter that isn't decoded is compared by its stored bytes, all its filters and their settings. A page is unread (`content: null`) when its content, or a font, picture or annotation it uses, is damaged, missing or stored in another file, when that content may have been cut short, and when its size, rotation or a filter setting is missing or malformed.
+PDF page keys hash decoded content streams, resources and annotations by meaning, not object number. Rotation and size are kept separate. A changed key can also mean that a tool rewrote the page's resources, for example with a new font subset. Chrome embeds one subset for the whole file, so a new character on page 2 also changes the key of page 1; [glyph keys](#glyph-keys) avoid that. Page content with a filter that isn't decoded is compared by its stored bytes, all its filters and their settings. A page is unread (`content: null`) when its content, or a font, picture or annotation it uses, is damaged, missing or stored in another file, when that content may have been cut short, and when its size, rotation or a filter setting is missing or malformed.
 
 Objects can refer to each other in a loop, for example two annotations that name each other. Every object in a loop reaches all the others, so the reader finds the loops (Tarjan's algorithm) and gives their objects a digest of the whole loop. The digest doesn't depend on object numbers or on the page that is read first. Only when 32 rounds can't tell the objects of a loop apart are their numbers used, and then saving the file again can show the page as changed.
 
@@ -85,6 +85,21 @@ Because the last definition wins, damage to an object's number could hide anothe
 A stream ends where its `Length` says. If that is missing or doesn't lead to `endstream`, the reader stops at the first `endstream`, which may be part of the data. It then reports `damagedStructure`, and a page that uses the stream is unread, unless the data is Flate, whose checksum proves that it is whole. The length can be an object that comes later or sits in an object stream, so lengths are checked after every object is read.
 
 Office part names are looked up through one function, `find`, that ignores case and percent-encoding. Never compare a part name directly.
+
+### Glyph keys
+
+With `fontKeys: 'glyphs'`, `src/adapters/pdf-glyphs.js` reads a page as a list of operators. It replaces each string by a digest for every character, and each name of a font, picture, form, pattern or color by what it names, because exporters number glyphs and resources again. All other operators count as they are written. `src/adapters/pdf-fonts.js` reads the font programs.
+
+An equal key must mean an equal picture, so anything that is not understood completely is compared by its bytes, at the smallest level that is safe:
+
+- **One character:** its outline and hints, with the parts of a composite glyph and with CFF subroutines in place; its width in the font and in the PDF; the text it stands for; and whether word spacing applies to it. For a TrueType font with codes of one byte, viewers look up glyphs in several ways, so the results of all of them count.
+- **The font:** everything that is not one entry for each glyph, such as hinting programs, control values, units per em, the font matrix, the encoding and the descriptor. Left out are the six letters before the name of a subset, checksums, counts, how places are stored, and the lists of characters.
+- **A whole font by its bytes:** Type 1, CFF without CIDs, OpenType, fonts that are not in the file, writing modes and code maps other than `Identity-H`, encodings with `Differences` outside Type 3, and any font with a glyph or table that is damaged or unknown, even when no page draws it: one bad glyph can make a viewer refuse the font. Strings in such a font count by their codes.
+- **A whole page by its bytes:** content with a filter that is not decoded, pictures inside the content, a font set through a graphics state or inherited by a form, a Type 3 font that is not understood, and forms more than 12 levels deep.
+
+The work is limited to 50 million units for each file (characters of content, bytes of glyphs and entries of tables), 8 million characters for each page or form, and 50,000 numbers and operators for each glyph. What comes after a limit is compared by its bytes.
+
+The keys start with `glyphs:`, so they can't equal a key of the default kind. A change to the FontBBox of a descriptor counts, and typst computes it from the subset, so a new character there can still change every page.
 
 Limits:
 

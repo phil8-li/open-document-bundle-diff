@@ -1,5 +1,9 @@
 # Upgrading
 
+## `fontKeys: 'glyphs'`
+
+Nothing changes until you pass the option. To start with it, read the older version of each file again with `fontKeys: 'glyphs'`, because its keys never equal stored keys of the default kind. If you compare the two kinds, every page shows as changed, and none as the same. To go back, leave the option out and read the files again, or use the manifests you stored before.
+
 ## 0.3.0 to 0.4.0
 
 You don't need to change valid calls. Only `open-document-bundle-diff/adapters` behaves differently (BD-15).

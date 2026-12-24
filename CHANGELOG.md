@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `fontKeys: 'glyphs'` for `extractPdf`. A page key then covers the outline, width and text of each character that the page draws, not the whole font, so a new character in a font subset changes only the pages that draw it. The default, `bytes`, gives the same manifests as before. TrueType, CID-keyed CFF and Type 3 fonts are read; other fonts are compared by their bytes, and `manifest.fontKeys` counts them (BD-18).
+- `scripts/font-check.mjs`, which changes fonts at random and draws every page that kept its key with PDF.js and Quartz (BD-18).
+
 ## 0.4.0
 
 No function was added or removed. Manifests from the adapters gain two fields, and some damaged files that used to look complete are now incomplete. See [upgrading](docs/MIGRATION.md).

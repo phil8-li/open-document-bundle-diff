@@ -20,6 +20,6 @@ BD-01 to BD-15 are implemented. The page alignment part of BD-15 was tested and 
 
 - Compare spreadsheets cell by cell. Today a sheet is the smallest item.
 - Decode more PDF filters. ASCII85 comes first: reportlab uses it for every page by default.
-- Compare a PDF's own font subsets by glyph, so that a new character on one page doesn't mark the others as changed.
+- Read more fonts for `fontKeys: 'glyphs'`: Type 1, CFF without CIDs, OpenType, and encodings with `Differences`. They are compared by their bytes today. So is the font box that typst makes anew for each subset.
 - Tell apart two pages of a translation that hold the same numbers. The [alignment results](https://github.com/phil8-li/open-document-bundle-diff/blob/main/fixtures/alignment/README.md) say what is missing.
 - Let the explorer open PDF, Word and Excel files.

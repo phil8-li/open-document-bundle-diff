@@ -81,7 +81,13 @@ Test the adapters on PDF, Word and Excel files made by independent tools with re
 
 **Acceptance test** — Page counts, sizes, paragraphs, sheets and cells equal what pypdf, python-docx and openpyxl read in the same bytes. Encryption, unsupported filters, damaged streams, embedded objects, macros, password-protected Office files and external links each appear in the manifest. Damage at any position in a real PDF never gives a removal. Pages with the same numbers in another language, repeated template pages and swapped pages stay visible and need a named decision. The alignment rule is written and the held-out corpus frozen before the code exists.
 
-## Requirements status and traceability (BD-01..BD-15)
+### BD-18 | Font subsets by glyph
+
+Let a caller compare PDF pages by the characters they draw, so that a new character in a font subset doesn't change the pages that don't draw it. An equal key must mean an equal picture. What is not understood completely is compared by its bytes.
+
+**Acceptance test** — For two versions of a report from Chrome, Quartz and pdfkit with a new character on one page, every other page keeps its key. No page with an equal key has another picture in PDF.js or Quartz after random changes to fonts, encodings, widths and strings. Without the option every manifest is the same as before. A damaged font never throws.
+
+## Requirements status and traceability (BD-01..BD-18)
 
 | ID | Summary | Status | Implementing modules | Verification tests |
 | --- | --- | --- | --- | --- |
@@ -102,6 +108,7 @@ Test the adapters on PDF, Word and Excel files made by independent tools with re
 | **BD-15** files and outcomes | `outcome`, `coverage`, new kinds, and incomplete manifests for missing or damaged content; 23 files from 14 tools. | Implemented (verified locally on Node 22.12.0, 22, 24; CI pending push). Files saved by Microsoft Office or LibreOffice are not covered. | `src/adapters/`, `adapters.d.ts`, `fixtures/documents/` | `test/real-files.test.js` (8 tests), `test/unread.test.js` (17 tests), `fixtures/documents/read-back.py`, `scripts/check-package.mjs` |
 | **BD-15** misleading matches | Equal numbers in another language, repeated and swapped pages never become a match alone. | Implemented (verified locally; CI pending push) | `src/pdf-pages.js`, `src/identity.js` (unchanged) | `test/page-match.test.js` (3 tests) |
 | **BD-15** page alignment | Suggestions for the pages of a translation. | Tested and not kept: 203 correct and 0 false pairs on the held-out corpus, against 219 and 6 for the in-order baseline. Not in the package. | `fixtures/alignment/` | `test/page-match.test.js` (5 tests) |
+| **BD-18** | `fontKeys: 'glyphs'` for `extractPdf`. | Implemented for TrueType, CID-keyed CFF and Type 3 (verified locally; CI pending push). Other fonts are compared by their bytes. | `src/adapters/pdf-glyphs.js`, `src/adapters/pdf-fonts.js` | `test/font-subsets.test.js` (8 tests), `scripts/font-check.mjs` |
 
 ## Non-functional requirements
 
