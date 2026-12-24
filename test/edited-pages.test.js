@@ -241,7 +241,7 @@ test('BD-16 regression: copies of a page never keep the edited page between them
   assert.deepEqual([plain.alignment.length, plain.alignment[1], rows(plain)], [3, { beforeIndex: 1, afterIndex: 2, ambiguous: true }, [['removed', 3, null, true], ['replaced', 2, 1, false]]])
   // A copy that was edited is still found, but which copy it was is not known. A page with another header is a copy too.
   const form = body(20).join('\n')
-  assert.deepEqual(brief(diff(rewritten([one, form, form, three], 'x'), rewritten([one, form, `${form} now`, three], 'y'))), [[0, 0, false, false], [1, 1, true, false], [2, 2, true, false], [3, 3, false, false]])
+  assert.deepEqual(brief(diff(rewritten([one, form, form, two, three], 'x'), rewritten([one, form, `${form} now`, two, three], 'y'))), [[0, 0, false, false], [1, 1, true, false], [2, 2, true, false], [3, 3, false, false], [4, 4, false, false]])
   const headed = (list) => list.map(([head, text]) => `${head}\n${text}`)
   const [north, south] = ['North wing', 'South wing']
   const rest = [[south, three], [north, two], [south, 'Lost and found']]
