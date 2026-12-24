@@ -4,6 +4,7 @@ import {
   compareAdjacent,
   comparePartitions,
   comparePdfPages,
+  compareText,
   groupTransitions,
   importManifestJsonl,
   isPartitionedManifest,
@@ -39,6 +40,8 @@ const state = {
   view: 'grouped',
   hidden: new Set(),
   selected: null,
+  // Which row of that file: a file with two changes has two rows in the list of every change.
+  selectedRow: null,
   showDetail: false,
   pageChange: null,
   decisions: new Map(),
@@ -285,7 +288,7 @@ function changeList(result) {
   const present = Object.keys(REASONS).filter((reason) => counts[reason])
   const every = rowsOf(result)
   const rows = every.filter((row) => row.reasons.some((reason) => !state.hidden.has(reason)))
-  const selected = rows.find((row) => row.t.id === state.selected) ?? rows[0]
+  const selected = rows.find((row) => row.key === state.selectedRow && row.t.id === state.selected) ?? rows.find((row) => row.t.id === state.selected) ?? rows[0]
 
   const filters = present.length > 0 && h('fieldset', { class: 'filters' }, h('legend', {}, 'Show'),
     present.map((reason) => h('label', { class: 'filter' },
@@ -328,7 +331,7 @@ function changeList(result) {
         return h('li', {}, h('button', {
           type: 'button', id: `row-${row.key}`, class: 'row', 'aria-current': row === selected ? 'true' : null,
           onclick: () => {
-            update({ selected: row.t.id, showDetail: true })
+            update({ selected: row.t.id, selectedRow: row.key, showDetail: true })
             if (matchMedia('(max-width: 860px)').matches) document.getElementById('back')?.focus()
           },
         }, h('span', { class: 'row-name' }, known.label), known.partition && h('span', { class: 'row-folder' }, folderName(known.partition)),
@@ -459,12 +462,27 @@ const PAGE_CHANGES = {
   extractorChanged: () => 'Read by a different tool',
 }
 
-function miniPage(page, label, current) {
+// The text of one side, with the words that the other side doesn't have marked.
+function markWords(text, other, side) {
+  if (!text || !other) return text
+  const { hunks } = side === 'before' ? compareText(text, other) : compareText(other, text)
+  const points = Array.from(text)
+  let at = 0
+  const nodes = hunks.flatMap(({ [side]: { start, end } }) => {
+    const same = points.slice(at, start).join('')
+    at = end
+    return [same, end > start && h(side === 'before' ? 'del' : 'ins', {},
+      h('span', { class: 'visually-hidden' }, side === 'before' ? 'Taken out: ' : 'Put in: '), points.slice(start, end).join(''))]
+  })
+  return [...nodes, points.slice(at).join('')]
+}
+
+function miniPage(page, other, side, label, current) {
   if (!page) return h('div', { class: 'mini mini-gap' }, h('span', { class: 'quiet' }, 'No page'))
   return h('figure', { class: `mini ${current ? 'mini-current' : ''}` },
     h('div', { class: 'sheet', style: page.rotation ? `transform: rotate(${page.rotation}deg) scale(0.77)` : null },
-      h('strong', {}, page.title || 'Blank page'), page.title && h('span', { class: 'ink' }), page.title && h('span', { class: 'ink short' }),
-      page.text && h('q', {}, page.text)),
+      h('strong', {}, markWords(page.title, other?.title, side) || 'Blank page'), page.title && h('span', { class: 'ink' }), page.title && h('span', { class: 'ink short' }),
+      page.text && h('q', {}, markWords(page.text, other?.text, side))),
     h('figcaption', {}, label, current && h('span', { class: 'visually-hidden' }, ', selected')))
 }
 
@@ -502,7 +520,8 @@ function pagesView() {
         h('div', { class: 'page-columns' }, h('h3', {}, 'Before'), h('h3', {}, 'After'),
           pairs.map(([b, a]) => {
             const isCurrent = current && ((b !== null && b === current.beforeIndex) || (a !== null && a === current.afterIndex))
-            return [miniPage(before.pages[b], b === null ? '' : `Page ${b + 1}`, isCurrent), miniPage(after.pages[a], a === null ? '' : `Page ${a + 1}`, isCurrent)]
+            const [left, right] = [before.pages[b], after.pages[a]]
+            return [miniPage(left, right, 'before', left && `Page ${b + 1}`, isCurrent), miniPage(right, left, 'after', right && `Page ${a + 1}`, isCurrent)]
           }))))]
 }
 

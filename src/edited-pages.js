@@ -90,6 +90,12 @@ function onlyNumbering(left, i, right, j) {
   return changed > 0
 }
 
+/** How often each word stands in a text, as two lists in the order of their numbers. Large documents have millions. */
+function pack(words, total) {
+  const ids = Int32Array.from(words.keys()).sort()
+  return { ids, counts: ids.map((id) => words.get(id)), total }
+}
+
 /**
  * Numbers for words, and counts of them. Signs are not words. With `inPairs`, each two words that follow each other
  * count as well: unrelated pages share many plain words, but seldom in the same order.
@@ -125,21 +131,26 @@ function wordCounter() {
         last = id
       }
     }
-    return { words, total }
+    return pack(words, total)
   }
 }
 
 function similarity(left, right) {
-  const [few, many] = left.words.size <= right.words.size ? [left, right] : [right, left]
   let common = 0
-  for (const [word, count] of few.words) common += Math.min(count, many.words.get(word) ?? 0)
+  for (let i = 0, j = 0; i < left.ids.length && j < right.ids.length;) {
+    const by = left.ids[i] - right.ids[j]
+    if (by === 0) common += Math.min(left.counts[i], right.counts[j])
+    if (by <= 0) i += 1
+    if (by >= 0) j += 1
+  }
   return (2 * common) / (left.total + right.total)
 }
 
-/** For each word, the pages of the list that hold it. */
-function indexWords(list, pages) {
-  const index = []
-  for (const at of pages) for (const word of list[at].words.keys()) (index[word] ??= []).push(at)
+/** For each word of `wanted` pages of one side, the pages of the other side that hold it. */
+function indexWords(list, pages, others, wanted) {
+  const index = new Map()
+  for (const at of wanted) for (const word of others[at].ids) if (!index.has(word)) index.set(word, [])
+  for (const at of pages) for (const word of list[at].ids) index.get(word)?.push(at)
   return index
 }
 
@@ -152,22 +163,21 @@ function similarPages(from, list, others, index, budget) {
   const found = new Map()
   for (const at of from) {
     const page = list[at]
-    const spread = (word) => index[word]?.length ?? 0
+    const spread = page.ids.map((word) => index.get(word).length)
     // With a share of s, at least s / (2 - s) of the words are common ones. All but `few` of them may be the plainest.
     const common = Math.ceil((MIN_SIMILARITY / (2 - MIN_SIMILARITY)) * page.total - 1e-9)
     const few = Math.max(1, Math.floor(common / 4))
     let left = page.total - common + few
     const votes = new Map()
-    for (const word of [...page.words.keys()].sort((x, y) => spread(x) - spread(y) || x - y)) {
+    for (const n of [...page.ids.keys()].sort((x, y) => spread[x] - spread[y])) {
       if (left <= 0) break
-      const count = page.words.get(word)
-      left -= count
-      budget.steps -= 1 + spread(word)
+      left -= page.counts[n]
+      budget.steps -= 1 + spread[n]
       if (budget.steps < 0) return null
-      for (const other of index[word] ?? []) add(votes, other, count)
+      for (const other of index.get(page.ids[n])) add(votes, other, page.counts[n])
     }
     const candidates = [...votes].filter(([, shared]) => shared >= few)
-    budget.steps -= candidates.length * page.words.size
+    budget.steps -= candidates.length * page.ids.length
     if (budget.steps < 0) return null
     found.set(at, candidates.map(([other]) => [other, similarity(page, others[other])]).filter(([, score]) => score >= MIN_SIMILARITY))
   }
@@ -178,7 +188,7 @@ function similarPages(from, list, others, index, budget) {
 function likelyPages(from, list, others, index) {
   return new Map(from.map((at) => {
     const votes = new Map()
-    for (const word of list[at].words.keys()) if (index[word]?.length <= RARE) for (const other of index[word]) add(votes, other)
+    for (const word of list[at].ids) if (index.get(word).length <= RARE) for (const other of index.get(word)) add(votes, other)
     const likely = [...votes].sort((x, y) => y[1] - x[1] || x[0] - y[0]).slice(0, RARE)
     return [at, likely.map(([other]) => [other, similarity(list[at], others[other])]).filter(([, score]) => score >= MIN_SIMILARITY)]
   }))
@@ -287,7 +297,7 @@ export function pairEditedPages({ before, after, beforeCount, afterCount, matche
     const all = sides.map((side) => side.pages.map((_, i) => i))
     const lists = all.map((list, s) => list.map((i) => words[s](i)))
     const search = (find, targets, budget) => {
-      const indexes = lists.map((list, s) => indexWords(list, targets[s]))
+      const indexes = lists.map((list, s) => indexWords(list, targets[s], lists[1 - s], free[1 - s]))
       return [0, 1].map((s) => find(free[s], lists[s], lists[1 - s], indexes[1 - s], budget))
     }
     // Pages that are taken can't be paired, but they can make a pair unsure.

@@ -139,9 +139,10 @@ dd { overflow-wrap: anywhere; min-width: 0; }
 .preview { margin-top: var(--space-md); padding-top: var(--space-md); border-top: 1px solid var(--border); }
 .preview li { display: flex; gap: var(--space-xs); padding: 2px var(--space-xs); border-radius: var(--radius-xs); }
 .marker { width: 1ch; flex: none; font-family: var(--font-mono); }
-.line-before { background: color-mix(in srgb, var(--alert-text) 12%, transparent); text-decoration: line-through; text-decoration-thickness: 1px; }
+.line-before, .sheet del { background: color-mix(in srgb, var(--alert-text) 12%, transparent); text-decoration: line-through; text-decoration-thickness: 1px; }
 .line-before .marker { text-decoration: none; }
-.line-after { background: color-mix(in srgb, var(--positive-text) 12%, transparent); font-weight: 600; }
+.line-after, .sheet ins { background: color-mix(in srgb, var(--positive-text) 12%, transparent); font-weight: 600; }
+.sheet ins { text-decoration: none; }
 
 .why, .history { display: grid; gap: var(--space-xs); }
 .why { padding: var(--space-lg); border-radius: var(--radius-lg); background: var(--muted); }
