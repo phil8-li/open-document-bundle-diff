@@ -121,6 +121,14 @@ async function run(name) {
     await page.keyboard.press('Enter')
     assert.equal(await focus(page), row, 'focus stays on the chosen row')
     assert.equal(await page.getAttribute(`[id="${row}"]`, 'aria-current'), 'true')
+    // One file with two changes has two rows here. The chosen one is marked, not the first one.
+    await page.locator('#view-raw').check({ force: true })
+    for (const key of ['enroll:renamed', 'enroll:replaced']) {
+      await page.locator(`[id="row-${key}"]`).click()
+      assert.deepEqual(await page.locator('.row[aria-current]').evaluateAll((nodes) => nodes.map((node) => node.id)), [`row-${key}`])
+    }
+    await page.locator('#view-grouped').check({ force: true })
+    assert.equal(await page.locator('.row[aria-current]').getAttribute('id'), 'row-enroll')
     const filter = await page.locator('.filters input').first().getAttribute('id')
     await page.locator('.filters input').first().focus()
     await page.keyboard.press('Space')
@@ -215,6 +223,9 @@ async function run(name) {
     await page.keyboard.press('Enter')
     assert.equal(await focus(page), id)
     assert.match(await page.textContent('.mini-current'), /, selected/)
+    // Only the words that changed are marked, on both sides, and a screen reader hears which side it is.
+    const marked = (tag) => page.locator(`.sheet ${tag}`).allTextContents()
+    assert.deepEqual([await marked('del'), await marked('ins')], [['Taken out: 8:30', 'Taken out: 3:00', 'Taken out: farnilies'], ['Put in: 8:15', 'Put in: 2:45', 'Put in: families']])
     await page.close()
   })
 
