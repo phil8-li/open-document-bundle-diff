@@ -189,6 +189,119 @@ test('BD-16: pairs keep page order, use each page once, and leave a page that mo
   assert.deepEqual(brief(greedy).map(([i, j]) => [i, j]), [[0, 1]])
 })
 
+/** The same pages with keys of their own, as after an export that rewrote every page. */
+const rewritten = (texts, name) => texts.map((text, n) => (text === null ? null : { content: `${name}${n}`, text }))
+
+test('BD-16 regression: a page that holds only running lines is no evidence, and never keeps edited pages apart', () => {
+  const header = 'Confidential Header'
+  const [one, two] = ['Unique bridge alpha beta gamma delta epsilon', 'Unique tunnel lambda mu nu xi omicron']
+  const edited = (text) => text.replace(/\w+$/, 'updated')
+  // The page with the header alone went from the front to the end, or it is another one. Nothing on it says which.
+  const around = [[header, `${header}\n${one}`, `${header}\n${two}`], [`${header}\n${edited(one)}`, `${header}\n${edited(two)}`, header]]
+  const moved = diff(rewritten(around[0], 'x'), rewritten(around[1], 'y'))
+  assert.deepEqual(brief(moved), [[1, 0, false, false], [2, 1, false, false]])
+  // A key can match it, and still says nothing about the pages around it.
+  const known = diff(...around)
+  assert.deepEqual([known.alignment, rows(known)], [[{ beforeIndex: 0, afterIndex: 2, ambiguous: false }], [['replaced', 1, 0, false], ['replaced', 2, 1, false]]])
+  assert.deepEqual(rows(moved).filter(([kind]) => kind !== 'replaced'), [['removed', 0, null, true], ['inserted', null, 2, true]])
+  // The same with nothing but a page number, which would even look like a page that only got a new number.
+  const [left, right] = [[0, 1, 2].map((n) => body(n * 5).join('\n')), [0, 1, 2].map((n) => body(n * 5).join('\n').replace(/store/, 'shelf'))]
+  const foot = (list) => list.map((text, n) => `${text}\nPage ${n + 1} of ${list.length}`.trim())
+  const numbered = diff(foot(['', ...left]), foot([...right, '']))
+  assert.deepEqual(brief(numbered), [[1, 0, false, false], [2, 1, false, false], [3, 2, false, false]])
+  assert.deepEqual(rows(numbered).filter(([kind]) => kind !== 'replaced'), [['removed', 0, null, true], ['inserted', null, 3, true]])
+  // Between the same neighbors such a page has a partner, but not a sure one.
+  const [x, y] = [`${header}\n${one}`, `${header}\n${two}`]
+  assert.deepEqual(rows(diff([x, { content: 'a', text: header }, y], [x, { content: 'b', text: header }, 'New', y])), [['replaced', 1, 1, true], ['inserted', null, 2, false]])
+  // Two pages without a word in common are never paired by their words.
+  const banner = (line, edit) => [`${line}\n${one}${edit}`, `${line}\n${two}${edit}`, line]
+  const other = diff(banner('Alpha Banner', ''), banner('Beta Footer', ' edited'))
+  assert.deepEqual([pairs(other).map((row) => row.beforeIndex), other.contentChanges.at(-1)], [[0, 1], { kind: 'replaced', beforeIndex: 2, afterIndex: 2, ambiguous: true, basis: 'samePosition' }])
+})
+
+test('BD-16 regression: copies of a page never keep the edited page between them apart', () => {
+  const blank = 'This page is left blank on purpose'
+  const [one, two, three] = [3, 8, 14].map((n) => body(n).join('\n'))
+  const foot = (list) => list.map((text, n) => `${text}\n${n + 1}`)
+  // The first of two blank pages is gone, and the page after it was edited.
+  const result = diff(foot([one, blank, two, blank, three]), foot([one, two.replace('store', 'shelf'), blank, three]))
+  assert.deepEqual(rows(result), [['removed', 1, null, true], ['replaced', 2, 1, false], ['replaced', 3, 2, true], ['replaced', 4, 3, false]])
+  assert.deepEqual(brief(result).map((row) => row[3]), [false, true, true])
+  // The same when a key matches the blank pages, because no number is printed on them.
+  const plain = diff([one, blank, two, blank, three], [one, two.replace('store', 'shelf'), blank, three])
+  assert.deepEqual([plain.alignment.length, plain.alignment[1], rows(plain)], [3, { beforeIndex: 1, afterIndex: 2, ambiguous: true }, [['removed', 3, null, true], ['replaced', 2, 1, false]]])
+})
+
+test('BD-16 regression: a line with many numbers takes work and memory that grow with its length, not with the square of it', () => {
+  const table = (pages, length) => (shift) => numbers(pages).map((n) => numbers(length).map((i) => `c${i} ${i % 3 ? i : n + i + shift}`).join(' '))
+  const used = [100, 200, 400].map((length) => {
+    const rowsOf = table(30, length)
+    const [left, right] = [rowsOf(0), rowsOf(1)]
+    return countDeterministicOps(() => diff(left, right)).counts
+  })
+  for (const key of ['totalOps', 'allocatedBytes']) assert.ok(used[1][key] / used[0][key] < 2.6 && used[2][key] / used[1][key] < 2.6, `${key}: ${used.map((counts) => counts[key])}`)
+  // The same for more pages.
+  const more = [200, 400].map((pages) => countDeterministicOps(() => diff(table(pages, 40)(0), table(pages, 40)(1))).counts.totalOps)
+  assert.ok(more[1] / more[0] < 2.6, `${more}`)
+})
+
+test('BD-16 regression: with a page that is missing or unread on a side, no difference is proven to be numbering', () => {
+  const list = (first, version, extra) => ({ document: 'd', version, complete: false, pages: [0, 1, 2].map((n) => ({ index: n + first, content: `${version}${n}`, text: `${body(n * 5).join('\n')}\nItem ${n + first + 1}` })), ...extra })
+  for (const extra of [undefined, { complete: true }]) {
+    const result = comparePdfPages(list(0, '1', extra), list(1, '2'), { matchEdited: true })
+    assert.deepEqual(brief(result), [[0, 1, true, false], [1, 2, true, false], [2, 3, true, false]])
+  }
+  const report = (from) => numbers(6).map((n) => page(n, `Page ${n + from}`))
+  assert.deepEqual(brief(diff([...report(1), null], ['Cover', ...report(2)])), numbers(6).map((n) => [n, n + 1, true, false]))
+  assert.deepEqual(brief(diff(report(1), ['Cover', ...report(2)])), numbers(6).map((n) => [n, n + 1, false, true]))
+})
+
+test('BD-16 regression: a page with the same words, or with only another page number, is paired wherever it went', () => {
+  const [a, b, c, d] = [2, 6, 11, 17].map((n) => body(n).join('\n'))
+  const e = 'Something else about boats and the weather at sea'
+  const swap = diff(rewritten([a, b, c], 'x'), rewritten([a, c, b], 'y'))
+  assert.deepEqual([rows(swap), swap.alignment, swap.layoutChanges], [[['replaced', 0, 0, false], ['replaced', 1, 2, false], ['replaced', 2, 1, false]], [], []])
+  assert.ok(pairs(swap).every((row) => row.similarity === 1 && !row.numberingOnly))
+  for (const foot of [(n, all) => `Page ${n} of ${all}`, (n) => `${n}`]) {
+    const numbered = (list, from = 1) => list.map((text, n) => `${text}\n${foot(n + from, list.length)}`)
+    // The printed number moved with the page, or stayed as it was printed.
+    assert.deepEqual(brief(diff(numbered([a, b, c, d]), numbered([d, a, b, c]))), [[0, 1, false, true], [1, 2, false, true], [2, 3, false, true], [3, 0, false, true]])
+    const [p, q, r, s, t] = numbered([a, b, c, d, e])
+    assert.deepEqual(brief(diff(rewritten([p, q, r, s, t], 'x'), rewritten([p, s, r, q, t], 'y'))), [[0, 0, false, false], [1, 3, false, false], [2, 2, false, false], [3, 1, false, false], [4, 4, false, false]])
+    // Two pages are too few to prove that a number is a page number, but enough to find the page.
+    assert.deepEqual(brief(diff(numbered([a, b]), numbered([b, a]))), [[0, 1, false, false], [1, 0, false, false]])
+    // A page that moved next to an edited, a removed and a new one.
+    const mixed = diff(numbered([a, b, c, d]), numbered([d, a.replace('store', 'shelf'), e, c]))
+    assert.deepEqual(rows(mixed), [['replaced', 0, 1, false], ['replaced', 1, 2, true], ['replaced', 2, 3, false], ['replaced', 3, 0, false]])
+    assert.equal(mixed.contentChanges[1].basis, 'samePosition')
+  }
+  // Pages that are only similar keep the order. So do pages where another number changed as well.
+  assert.deepEqual(rows(diff(rewritten([a, b], 'x'), rewritten([`${b} more`, a], 'y'))), [['inserted', null, 0, true], ['replaced', 0, 1, false], ['removed', 1, null, true]])
+  const amounts = (list, more) => list.map((text, n) => `${text}\nAmount ${10 * list.length + (text === a ? 0 : more)}\nPage ${n + 1}`)
+  assert.equal(pairs(diff(amounts([a, b, c], 0), amounts([a, c, b], 5))).length, 1)
+  // Pages with the same words on more than one page are told apart by their order only.
+  const twice = diff(rewritten([a, b, a, c], 'x'), rewritten([a, c, b, a], 'y'))
+  assert.deepEqual(brief(twice).filter((row) => [0, 2].includes(row[0])).map((row) => row[2]), [true, true])
+  const notes = (order) => order.map((text, n) => `${text}\nPage ${n + 1}`)
+  assert.deepEqual(sure(diff(notes(['Notes', a, 'Notes', b]), notes([b, 'Notes', a, 'Notes', 'New']))).map((row) => row.beforeIndex), [1, 3])
+  // Nothing is sure when a page may be missing.
+  assert.ok(brief(diff([a, b, c, null], [a, c, b])).every((row) => row[2]))
+})
+
+test('BD-16 regression: another number that is written in a new way is not numbering, and neither is another character', () => {
+  const report = (from, line) => numbers(4).map((n) => page(n, line(n + from, 4 + from - 1)))
+  for (const [name, one, two] of [
+    ['zeros in front', (n, all) => `Ref 007 | Page ${n} of ${all}`, (n, all) => `Ref 7 | Page ${n} of ${all}`],
+    ['zeros in front of the page number', (n) => `Page ${String(n).padStart(3, '0')}`, (n) => `Page ${n}`],
+    ['a control character', (n) => `A\0B | ${n}`, (n) => `A B | ${n}`],
+  ]) assert.deepEqual(brief(diff(report(1, one), ['Cover', ...report(2, two)])), numbers(4).map((n) => [n, n + 1, false, false]), name)
+  // From 9 to 10, and from 099 to 100, the way of writing stays.
+  for (const write of [String, (n) => String(n + 90).padStart(3, '0')]) {
+    const long = (from) => numbers(12).map((n) => page(n, `Page ${write(n + from)}`))
+    assert.ok(brief(diff(long(1), ['Cover', ...long(2)])).every((row) => row[3]))
+  }
+})
+
 test('BD-16 property: over 200 random edits of random documents, no sure pair is wrong and few are missed', () => {
   let seed = 1601
   const rand = (n) => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % n
