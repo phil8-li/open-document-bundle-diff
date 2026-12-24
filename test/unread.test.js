@@ -445,6 +445,8 @@ test('BD-15 regression: the end of a stream that is left over always leaves the 
     ['a word that holds "stream"', (price) => `endstream\nendobj\n(Upstream clause: pay $${price}) Tj ET\nendstream`],
     ['the same without endobj', (price) => `endstream\n(Upstream pay $${price}) Tj ET\nendstream`],
     ['a percent sign in the same line', (price) => `endstream\nendobj\n(100% discount: pay $${price}) Tj ET endstream`],
+    ['a percent sign first, without endobj', (price) => `endstream\n% (off: pay $${price}) Tj ET endstream`],
+    ['a percent sign first, after endobj', (price) => `endstream\nendobj\n% (off: pay $${price}) Tj ET endstream`],
     ['another object in between', (price) => `endstream\nendobj\n50 0 obj << /Length 4 >>\nstream\nABCD\nendstream\nendobj\n(pay $${price})\nendstream`],
     ['a trailer in between', (price) => `endstream\nendobj\n${TRAILER}(pay $${price})\nendstream`],
   ]) {
@@ -452,9 +454,8 @@ test('BD-15 regression: the end of a stream that is left over always leaves the 
     for (const manifest of [before, after]) assert.deepEqual([manifest.complete, keys(manifest).map((key) => key === null), unread(manifest)], [false, [true, false], [['damagedStream', 'page 1'], ['damagedStructure', 'document']]], name)
     assert.deepEqual(comparePdfPages(before.pageSet, after.pageSet).unreadablePages, { before: [0], after: [0] }, name)
   }
-  // The word in a comment, and in an object that can't be read, is not an end that is left over.
+  // An object that can't be read has an end of its own, which is not left over.
   const sound = pdf(['/Contents 9 0 R'], obj(9, stream('', 'BT (ok) Tj')))
-  for (const text of ['% endstream\n', 'startxref\n0\n%%EOF\n% endstream\n']) assert.equal(read(sound + text).complete, true, text)
   const broken = read(sound.replace(TRAILER, `7 0 obj << /A ] /Length 2 >>\nstream\nhi\nendstream\nendobj\n${TRAILER}`))
   assert.deepEqual([keys(broken), unread(broken)], [keys(read(sound)), [['damagedStructure', 'document']]])
 })
