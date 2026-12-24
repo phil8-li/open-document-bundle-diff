@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { comparePdfPages } from '../index.js'
+import { countDeterministicOps } from './perf-harness.js'
 
 const page = (index, content, extra = {}) => Object.freeze({ index, content, ...extra })
 const set = (version, contents, extra = {}) => Object.freeze({
@@ -140,4 +141,55 @@ test('BD-10: a long document of identical pages finishes quickly', () => {
   const result = diff(many, [...many, 'end'])
   assert.deepEqual(brief(result.contentChanges), [['inserted', null, 4000, false]])
   assert.equal(result.alignment.length, 4000)
+})
+
+/** The most pages that can keep their order, by the textbook table. It shares no code with the library. */
+function mostInOrder(a, b) {
+  let row = Array(b.length + 1).fill(0)
+  for (const page of a) {
+    const next = [0]
+    for (let j = 0; j < b.length; j += 1) next.push(page === b[j] ? row[j] + 1 : Math.max(row[j + 1], next[j]))
+    row = next
+  }
+  return row.at(-1)
+}
+const movedPages = (result) => result.layoutChanges.filter((change) => change.kind === 'moved')
+
+test('BD-10 property: as many pages as possible keep their order, by an independent count over 300 random documents', () => {
+  let seed = 41
+  const rand = (n) => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % n
+  for (let trial = 0; trial < 300; trial += 1) {
+    const [a, b] = [0, 1].map(() => Array.from({ length: rand(40) }, () => `p${rand(2 + (trial % 20))}`))
+    const result = diff(a, b)
+    assert.equal(result.alignment.length - movedPages(result).length, mostInOrder(a, b), `trial ${trial}`)
+  }
+})
+
+test('BD-15 regression: in a long document with many blank pages, one new page does not make the others look moved', () => {
+  const chapters = (n, from = 0) => Array.from({ length: n }, (_, i) => ['blank', `chapter ${from + i}`]).flat()
+  const before = chapters(1500)
+  const front = diff(before, ['blank', ...before])
+  assert.deepEqual([front.contentChanges.map((change) => [change.kind, change.ambiguous]), movedPages(front)], [[['inserted', true]], []])
+  assert.ok(front.contentChanges[0].afterIndex < 2)
+  // The same with an insertion in the middle, a removal, and a page that did move.
+  const middle = diff(before, [...before.slice(0, 1001), 'new', 'blank', ...before.slice(1001)])
+  assert.deepEqual(brief(middle.contentChanges).map(([kind, , , ambiguous]) => [kind, ambiguous]), [['inserted', false], ['inserted', true]])
+  assert.deepEqual(movedPages(middle), [])
+  assert.deepEqual(diff(before, before.slice(2)).contentChanges.map((change) => change.kind), ['removed', 'removed'])
+  const moved = diff(before, [...before.slice(0, 1), ...before.slice(2, 2000), before[1], ...before.slice(2000)])
+  assert.deepEqual(brief(movedPages(moved)).filter(([, , , ambiguous]) => !ambiguous), [['moved', 1, 1999, false]])
+  assert.deepEqual(moved.contentChanges, [])
+})
+
+test('BD-15 regression: repeated pages are paired without scanning the list again for each page', () => {
+  const blanks = (n) => Array(n).fill('blank')
+  const unique = (n) => Array.from({ length: n }, (_, i) => `u${i}`)
+  // The first two are beyond the limit for a full search, the third moves every repeated page.
+  for (const [name, build] of [['equal', (n) => [blanks(n), blanks(n)]], ['one more', (n) => [blanks(n), [...blanks(n), 'end', 'blank']]], ['moved', (n) => [[...blanks(n), ...unique(n + 1)], [...unique(n + 1), ...blanks(n)]]]]) {
+    const work = [1500, 3000, 6000].map((n) => {
+      const [a, b] = build(n)
+      return countDeterministicOps(() => diff(a, b)).counts.totalOps
+    })
+    assert.ok(work[2] / work[1] < 2.5 && work[1] / work[0] < 2.5, `${name}: ${work}`)
+  }
 })

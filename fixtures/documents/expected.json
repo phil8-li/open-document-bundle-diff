@@ -1,0 +1,466 @@
+{
+  "chrome-notice-1-again.pdf": {
+    "sha256": "4d0ad12a319208cd0f3df8c3af7778a710667a5ff7a6a146c6b1d6bbd370f637",
+    "reader": "pypdf 7.4.0",
+    "encrypted": false,
+    "pages": [
+      {
+        "width": 420.0,
+        "height": 594.96,
+        "rotation": 0,
+        "text": "Visitor notice 访客须知\nThe library opens at 9:30 on weekdays. 图书馆⼯作⽇ 9:30 开放。\nDetails are at example.com/rooms."
+      },
+      {
+        "width": 420.0,
+        "height": 594.96,
+        "rotation": 0,
+        "text": "Room limits 房间⼈数上限\nReading room 阅览室 24 6\nMap room 地图室 12 8\nListening booth 试听间 4 2"
+      }
+    ],
+    "links": [
+      "https://example.com/rooms"
+    ],
+    "attachments": []
+  },
+  "chrome-notice-1.pdf": {
+    "sha256": "2fc47125dcad9040d316b9e972a6c02002447cc80c8e67efef84008e53d5e0a8",
+    "reader": "pypdf 7.4.0",
+    "encrypted": false,
+    "pages": [
+      {
+        "width": 420.0,
+        "height": 594.96,
+        "rotation": 0,
+        "text": "Visitor notice 访客须知\nThe library opens at 9:30 on weekdays. 图书馆⼯作⽇ 9:30 开放。\nDetails are at example.com/rooms."
+      },
+      {
+        "width": 420.0,
+        "height": 594.96,
+        "rotation": 0,
+        "text": "Room limits 房间⼈数上限\nReading room 阅览室 24 6\nMap room 地图室 12 8\nListening booth 试听间 4 2"
+      }
+    ],
+    "links": [
+      "https://example.com/rooms"
+    ],
+    "attachments": []
+  },
+  "chrome-notice-2.pdf": {
+    "sha256": "714c8c1ca688f53d7a9b4c8d4519f8bb55269daf2aa24e2c300a7caf2910aa29",
+    "reader": "pypdf 7.4.0",
+    "encrypted": false,
+    "pages": [
+      {
+        "width": 420.0,
+        "height": 594.96,
+        "rotation": 0,
+        "text": "Visitor notice 访客须知\nThe library opens at 9:30 on weekdays. 图书馆⼯作⽇ 9:30 开放。\nDetails are at example.com/rooms."
+      },
+      {
+        "width": 420.0,
+        "height": 594.96,
+        "rotation": 0,
+        "text": "Room limits 房间⼈数上限\nReading room 阅览室 24 6\nMap room 地图室 12 9\nListening booth 试听间 4 2"
+      }
+    ],
+    "links": [
+      "https://example.com/rooms"
+    ],
+    "attachments": []
+  },
+  "docxjs-minutes.docx": {
+    "sha256": "11e6242d5c260063cb1583485b5c93e5e36eadb1ee972531daad21bc0c9a1ad2",
+    "reader": "python-docx 1.2.0",
+    "encrypted": false,
+    "body": [
+      "Minutes",
+      "Present: 14",
+      "Budget is 350"
+    ],
+    "headersAndFooters": [
+      "Minutes, page footer"
+    ]
+  },
+  "exceljs-stock.xlsx": {
+    "sha256": "638ad3444a49105052f1f293fa4bd76c624e6695893e687e419037f0c8beb3b6",
+    "reader": "openpyxl 3.1.5",
+    "encrypted": false,
+    "sheets": [
+      {
+        "name": "Shelf",
+        "state": "visible",
+        "cells": 8,
+        "formulas": 1,
+        "charts": 0
+      },
+      {
+        "name": "Orders",
+        "state": "visible",
+        "cells": 1,
+        "formulas": 0,
+        "charts": 0
+      }
+    ],
+    "externalLinks": 0
+  },
+  "msoffcrypto-locked.docx": {
+    "sha256": "488b7cafa9d91358ac6ce488534fdb5cd321ab230e6bac7aa07bfd6826a12d7d",
+    "reader": "python-docx 1.2.0",
+    "encrypted": true,
+    "body": [
+      "Dear neighbors",
+      "The book sale is on May 16 at 10:00.",
+      "Prices start at 0.50."
+    ],
+    "headersAndFooters": []
+  },
+  "msoffcrypto-locked.xlsx": {
+    "sha256": "cbe99b10ce8090e2dc0a4967d6788eac981b2a797e62713277a90535c2b350ed",
+    "reader": "openpyxl 3.1.5",
+    "encrypted": true,
+    "sheets": [
+      {
+        "name": "Shelf",
+        "state": "visible",
+        "cells": 8,
+        "formulas": 1,
+        "charts": 0
+      },
+      {
+        "name": "Orders",
+        "state": "visible",
+        "cells": 1,
+        "formulas": 0,
+        "charts": 0
+      }
+    ],
+    "externalLinks": 0
+  },
+  "openpyxl-prices-1.xlsx": {
+    "sha256": "1814bcab53786a795d3d89007bbca361aea52c2d3571aa60be51167e4e20d6d9",
+    "reader": "openpyxl 3.1.5",
+    "encrypted": false,
+    "sheets": [
+      {
+        "name": "Prices",
+        "state": "visible",
+        "cells": 10,
+        "formulas": 2,
+        "charts": 0
+      },
+      {
+        "name": "Hidden",
+        "state": "hidden",
+        "cells": 0,
+        "formulas": 0,
+        "charts": 0
+      }
+    ],
+    "externalLinks": 1
+  },
+  "openpyxl-prices-2.xlsx": {
+    "sha256": "272e4faba3cbf8660c7b1b434a3dffd6a93a557484e40f1dff74ac213ba78696",
+    "reader": "openpyxl 3.1.5",
+    "encrypted": false,
+    "sheets": [
+      {
+        "name": "Prices",
+        "state": "visible",
+        "cells": 10,
+        "formulas": 2,
+        "charts": 0
+      },
+      {
+        "name": "Hidden",
+        "state": "hidden",
+        "cells": 0,
+        "formulas": 0,
+        "charts": 0
+      }
+    ],
+    "externalLinks": 1
+  },
+  "pdf-lib-map-edited.pdf": {
+    "sha256": "2fb4586872f934192fc494e3ba83d989b2a5b3d43df66bef10fda42230b49fdd",
+    "reader": "pypdf 7.4.0",
+    "encrypted": false,
+    "pages": [
+      {
+        "width": 419.53,
+        "height": 595.28,
+        "rotation": 0,
+        "text": "Building map"
+      },
+      {
+        "width": 419.53,
+        "height": 595.28,
+        "rotation": 0,
+        "text": "Ground floor\nDoors: 3"
+      },
+      {
+        "width": 419.53,
+        "height": 595.28,
+        "rotation": 90,
+        "text": "First floor\nDoors: 5"
+      },
+      {
+        "width": 419.53,
+        "height": 595.28,
+        "rotation": 0,
+        "text": "Garden\nDoors: 7"
+      }
+    ],
+    "links": [],
+    "attachments": []
+  },
+  "pdfkit-map.pdf": {
+    "sha256": "392084279262e63a9a768cd83c3134c2d2ff694332d6bab5f61776b467495ade",
+    "reader": "pypdf 7.4.0",
+    "encrypted": false,
+    "pages": [
+      {
+        "width": 419.53,
+        "height": 595.28,
+        "rotation": 0,
+        "text": "Ground floor\nDoors: 3"
+      },
+      {
+        "width": 419.53,
+        "height": 595.28,
+        "rotation": 0,
+        "text": "First floor\nDoors: 5"
+      },
+      {
+        "width": 419.53,
+        "height": 595.28,
+        "rotation": 0,
+        "text": "Garden\nDoors: 7"
+      }
+    ],
+    "links": [],
+    "attachments": []
+  },
+  "pikepdf-active.pdf": {
+    "sha256": "aae73fc9ec2947b422b936e7e48dc2942daa4b1ed30324ed9165e842d445cca6",
+    "reader": "pypdf 7.4.0",
+    "encrypted": false,
+    "pages": [
+      {
+        "width": 419.53,
+        "height": 595.28,
+        "rotation": 0,
+        "text": "Ground floor\nDoors: 3"
+      },
+      {
+        "width": 419.53,
+        "height": 595.28,
+        "rotation": 0,
+        "text": "First floor\nDoors: 5"
+      },
+      {
+        "width": 419.53,
+        "height": 595.28,
+        "rotation": 0,
+        "text": "Garden\nDoors: 7"
+      }
+    ],
+    "links": [],
+    "attachments": [
+      "notes.txt"
+    ]
+  },
+  "pikepdf-linearized.pdf": {
+    "sha256": "184209fa0cffdd6864504476d2047988ab96f18ad583a377f760172b8cedd37c",
+    "reader": "pypdf 7.4.0",
+    "encrypted": false,
+    "pages": [
+      {
+        "width": 419.53,
+        "height": 595.28,
+        "rotation": 0,
+        "text": "Loan report\nLoans rose to 1,482 in March.\nShelf Loans Days\nTravel 312 14\nMusic 205 7"
+      },
+      {
+        "width": 419.53,
+        "height": 595.28,
+        "rotation": 0,
+        "text": "Repairs\nNine books were rebound."
+      }
+    ],
+    "links": [],
+    "attachments": []
+  },
+  "pikepdf-locked.pdf": {
+    "sha256": "86437c8f8f9fe6e0666d7fa4893617e9361f832750d8cc43dabfd2ee0003779e",
+    "reader": "pypdf 7.4.0",
+    "encrypted": true,
+    "pages": [
+      {
+        "width": 419.53,
+        "height": 595.28,
+        "rotation": 0,
+        "text": "Loan report\nLoans rose to 1,482 in March.\nShelf Loans Days\nTravel 312 14\nMusic 205 7"
+      },
+      {
+        "width": 419.53,
+        "height": 595.28,
+        "rotation": 0,
+        "text": "Repairs\nNine books were rebound."
+      }
+    ],
+    "links": [],
+    "attachments": []
+  },
+  "python-docx-macro.docm": {
+    "sha256": "712d71933464816cd8b15b29fd0baa5fe460d4703d3d9dd0479d9ea121fa6d47",
+    "reader": "python-docx 1.2.0",
+    "encrypted": false,
+    "body": [
+      "Tables",
+      "Table",
+      "Seats",
+      "North",
+      "6",
+      "Doors open at 18:30."
+    ],
+    "headersAndFooters": [
+      "Seating plan"
+    ]
+  },
+  "python-docx-seating-1.docx": {
+    "sha256": "73083045d967b3448d7e55c2a7774906fef173b93b02b1cbf71470f40024cd6a",
+    "reader": "python-docx 1.2.0",
+    "encrypted": false,
+    "body": [
+      "Tables",
+      "Table",
+      "Seats",
+      "North",
+      "6",
+      "Doors open at 18:30."
+    ],
+    "headersAndFooters": [
+      "Seating plan"
+    ]
+  },
+  "python-docx-seating-2.docx": {
+    "sha256": "48b80d24f52a5c606624db3afb35387c7f882ef6c43d9521a9365a0ac2af5b81",
+    "reader": "python-docx 1.2.0",
+    "encrypted": false,
+    "body": [
+      "Tables",
+      "Table",
+      "Seats",
+      "North",
+      "8",
+      "Doors open at 18:30."
+    ],
+    "headersAndFooters": [
+      "Seating plan"
+    ]
+  },
+  "quartz-scan.pdf": {
+    "sha256": "c13e32171a75859d5ddb2678410343ed209fd887538268e1d70828630b971b09",
+    "reader": "pypdf 7.4.0",
+    "encrypted": false,
+    "pages": [
+      {
+        "width": 612.0,
+        "height": 792.0,
+        "rotation": 0,
+        "text": ""
+      }
+    ],
+    "links": [],
+    "attachments": []
+  },
+  "reportlab-rota-1.pdf": {
+    "sha256": "50ff4715790b9c64887ad8b58c70842d999f09fdb0df5ffd29ae0324ef017ee7",
+    "reader": "pypdf 7.4.0",
+    "encrypted": false,
+    "pages": [
+      {
+        "width": 419.53,
+        "height": 595.28,
+        "rotation": 0,
+        "text": "Volunteer rota\nFront desk: 12 hours\nBook sorting: 7 hours\nStory hour: 3 hours"
+      },
+      {
+        "width": 595.28,
+        "height": 419.53,
+        "rotation": 90,
+        "text": "Floor plan\n"
+      }
+    ],
+    "links": [],
+    "attachments": []
+  },
+  "reportlab-rota-2.pdf": {
+    "sha256": "3cca6743c93270a4f5fd8ba3d125606747b8269d8bb9ba6cc6f851b45e700fcf",
+    "reader": "pypdf 7.4.0",
+    "encrypted": false,
+    "pages": [
+      {
+        "width": 419.53,
+        "height": 595.28,
+        "rotation": 0,
+        "text": "Volunteer rota\nFront desk: 12 hours\nBook sorting: 8 hours\nStory hour: 3 hours"
+      },
+      {
+        "width": 595.28,
+        "height": 419.53,
+        "rotation": 90,
+        "text": "Floor plan\n"
+      }
+    ],
+    "links": [],
+    "attachments": []
+  },
+  "textutil-letter.docx": {
+    "sha256": "d079076a8f7d78b0122d8f4357cc0c6b267d75e005f570d146f0c09e75aa5a78",
+    "reader": "python-docx 1.2.0",
+    "encrypted": false,
+    "body": [
+      "Dear neighbors",
+      "The book sale is on May 16 at 10:00.",
+      "Prices start at 0.50."
+    ],
+    "headersAndFooters": []
+  },
+  "typst-loans.pdf": {
+    "sha256": "289f9430999d7fdce0031cfcfb2e4ae9bcfeeb5bb20f0160d743ded9d8814465",
+    "reader": "pypdf 7.4.0",
+    "encrypted": false,
+    "pages": [
+      {
+        "width": 419.53,
+        "height": 595.28,
+        "rotation": 0,
+        "text": "Loan report\nLoans rose to 1,482 in March.\nShelf Loans Days\nTravel 312 14\nMusic 205 7"
+      },
+      {
+        "width": 419.53,
+        "height": 595.28,
+        "rotation": 0,
+        "text": "Repairs\nNine books were rebound."
+      }
+    ],
+    "links": [],
+    "attachments": []
+  },
+  "xlsxwriter-visits.xlsm": {
+    "sha256": "0dfd9eb1ed78625f45b28d6d80223df8365177fe80b276137b36e9b53279b636",
+    "reader": "openpyxl 3.1.5",
+    "encrypted": false,
+    "sheets": [
+      {
+        "name": "Visits",
+        "state": "visible",
+        "cells": 8,
+        "formulas": 1,
+        "charts": 1
+      }
+    ],
+    "externalLinks": 0
+  }
+}

@@ -6,11 +6,18 @@ const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 
 const invalid = () => new Error('invalid xml')
 
+const encodingOf = (bytes) =>
+  bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8'
+
+/** The text of a part to look for markup in, quickly and without a check. Letters outside ASCII may come out wrong. */
+export function skimXml(bytes) {
+  const encoding = encodingOf(bytes)
+  return encoding === 'utf-8' ? bytes.toString('latin1') : new TextDecoder(encoding).decode(bytes)
+}
+
 export function decodeXml(bytes) {
-  const encoding =
-    bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8'
   try {
-    return new TextDecoder(encoding, { fatal: true }).decode(bytes)
+    return new TextDecoder(encodingOf(bytes), { fatal: true }).decode(bytes)
   } catch {
     throw invalid()
   }

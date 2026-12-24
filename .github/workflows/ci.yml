@@ -38,3 +38,31 @@ jobs:
 
       - name: Check the packed package (files, links, README, entry points, TypeScript, JSON Schema)
         run: node scripts/check-package.mjs
+
+  performance:
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: perf-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup fixed Node.js for reproducible performance checks
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.22.3'
+
+      - name: Install (verify clean lockfile with zero runtime dependencies)
+        run: npm ci
+
+      - name: Run serial N/2N/4N performance suite and quadratic negative controls
+        run: node --expose-gc scripts/bench-perf.mjs --out "${{ runner.temp }}/perf-report.json"
+
+      - name: Upload raw performance JSON report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: perf-report-ubuntu-24.04-node-24.22.3
+          path: ${{ runner.temp }}/perf-report.json

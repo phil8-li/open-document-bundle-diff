@@ -30,6 +30,26 @@ export type AdapterOptions = {
   limits?: AdapterLimits
 }
 
+export type PdfOptions = AdapterOptions & {
+  /**
+   * What a font adds to the key of a page. `bytes` (default): the whole font program. `glyphs`: only the characters
+   * that the page draws, each with its outline, its width and the text it stands for, so a subset with more characters
+   * gives the same key. A font that cannot be read completely is compared by its bytes. Compare page sets of one kind
+   * only: keys of different kinds are never equal.
+   */
+  fontKeys?: 'bytes' | 'glyphs'
+}
+
+export type FontKeys = {
+  kind: 'glyphs'
+  /** Fonts that a page draws text with. */
+  fonts: number
+  /** Fonts among them that are not in the file or could not be read completely, so a new subset changes every page that uses one. */
+  fontsByBytes: number
+  /** Pages with something that could not be read completely. Everything they use is compared by its bytes. */
+  pagesByBytes: number
+}
+
 export type Provenance = {
   format: 'pdf' | 'docx' | 'xlsx' | 'office-encrypted'
   parser: string
@@ -42,14 +62,19 @@ export type Provenance = {
 export type UnsupportedKind =
   | 'activeX'
   | 'chart'
+  | 'damagedStream'
+  | 'damagedStructure'
   | 'embeddedFile'
   | 'embeddedObject'
   | 'encrypted'
   | 'externalLink'
+  | 'externalStream'
   | 'formula'
+  | 'image'
   | 'javascript'
   | 'launchAction'
   | 'macro'
+  | 'missingPart'
   | 'richMedia'
   | 'signature'
   | 'streamFilter'
@@ -57,22 +82,47 @@ export type UnsupportedKind =
   | 'trackedChange'
   | 'xfa'
 
+/**
+ * What the manifest still covers of that content. `content`: its data was read and compared, but not
+ * evaluated. `address`: only where it points was compared; the target was never opened. `bytes`: only
+ * its stored bytes were compared, so a change shows but its meaning does not. `none`: it was not read,
+ * so the manifest is `complete: false` and nothing missing from it counts as removed.
+ */
+export type UnsupportedCoverage = 'content' | 'address' | 'bytes' | 'none'
+
 /** Content that was found but not interpreted. It was never run, opened, fetched or recalculated. */
 export type UnsupportedContent = {
   kind: UnsupportedKind
-  /** A part name, a page, or `document`. */
+  /**
+   * A part name, a page, `page N resources`, or `document`. When a part refers to an ID that nothing describes, the
+   * part name is the relationship part that should describe it.
+   */
   location: string
   count: number
+  coverage: UnsupportedCoverage
 }
 
 export type DocumentManifest = Manifest & {
   provenance: Provenance
+  /**
+   * `full`: everything was read and compared. `partial`: at least one entry in `unsupportedContent` has
+   * coverage other than `content`, or the file is a PDF. A PDF is never `full`, even without pages or
+   * entries, because its text is not extracted.
+   * `unsupported`: nothing inside was read. No value says that a document was reviewed.
+   */
+  outcome: 'full' | 'partial' | 'unsupported'
   unsupportedContent: UnsupportedContent[]
 }
 
 export type PdfManifest = DocumentManifest & {
-  /** Input for `comparePdfPages`. Text is `null`: add it from your own extractor. */
+  /**
+   * Input for `comparePdfPages`. Text is `null`: add it from your own extractor. `content` covers what the page draws,
+   * its fonts, pictures and annotations, which part of it is shown, and whether its layers are shown. It leaves out
+   * which page a link to another page of the same file leads to.
+   */
   pageSet: PdfPageSet
+  /** How the page keys were made. Absent for `bytes`. */
+  fontKeys?: FontKeys
 }
 
 export type DocxParagraph = {
@@ -81,7 +131,11 @@ export type DocxParagraph = {
   /** Word's own paragraph ID, when the file has one. */
   paragraphId: string | null
   style: string | null
-  /** Text as it reads with tracked insertions accepted and deletions removed. */
+  /**
+   * Text as it reads with tracked insertions accepted and deletions removed. A tab is `\t`, a line, column or page
+   * break is `\n`, and a no-break hyphen is `-`. Left out without an entry in `unsupportedContent`: optional hyphens,
+   * the numbers of lists, and the marks of notes, which Word counts itself.
+   */
   text: string
 }
 
@@ -104,7 +158,7 @@ export type XlsxManifest = DocumentManifest & {
   sheets?: XlsxSheet[]
 }
 
-export function extractPdf(input: Uint8Array, options: AdapterOptions): PdfManifest
+export function extractPdf(input: Uint8Array, options: PdfOptions): PdfManifest
 export function extractDocx(input: Uint8Array, options: AdapterOptions): DocxManifest
 export function extractXlsx(input: Uint8Array, options: AdapterOptions): XlsxManifest
 /** Detect the format from the bytes and call the matching adapter. */

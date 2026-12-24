@@ -50,13 +50,19 @@ svg[hidden] { display: none; }
 .tabs button:focus-visible { outline-offset: -3px; }
 
 main { max-width: var(--content-max); margin: 0 auto; padding: 24px; }
-#panel { display: grid; gap: var(--space-xl); }
+#panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); }
 
 .toolbar { display: flex; flex-wrap: wrap; align-items: start; gap: var(--space-lg); }
 /* Lines the source switch up with the controls beside it, below their labels. */
 .toolbar .segments { margin-top: 26px; }
 .field { display: grid; gap: var(--space-2xs); font-weight: 500; }
-.field select { min-height: var(--touch-target); min-width: 140px; padding: 0 var(--space-md); border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--background); }
+/* Safari ignores the height of a native select, so the arrow is drawn here. */
+.field select {
+  appearance: none; min-height: var(--touch-target); min-width: 140px; padding: 0 36px 0 var(--space-md);
+  border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--background);
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%);
+  background-position: right 19px center, right 14px center; background-size: 5px 5px; background-repeat: no-repeat;
+}
 .field input[type='file'] { max-width: 100%; font-weight: 400; color: var(--muted-foreground); }
 .field input::file-selector-button {
   min-height: var(--touch-target); margin-right: var(--space-md); padding: 0 var(--space-lg); cursor: pointer;
@@ -93,7 +99,7 @@ main { max-width: var(--content-max); margin: 0 auto; padding: 24px; }
 .button:disabled { color: var(--muted-foreground); border-style: dashed; cursor: not-allowed; }
 
 .split { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 32px; align-items: start; }
-.list-pane, .detail-pane { display: grid; gap: var(--space-lg); min-width: 0; }
+.list-pane, .detail-pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); min-width: 0; }
 
 .filters { display: flex; flex-wrap: wrap; gap: 0 var(--space-lg); }
 .filters legend { font-weight: 600; margin-bottom: var(--space-2xs); }
@@ -133,9 +139,10 @@ dd { overflow-wrap: anywhere; min-width: 0; }
 .preview { margin-top: var(--space-md); padding-top: var(--space-md); border-top: 1px solid var(--border); }
 .preview li { display: flex; gap: var(--space-xs); padding: 2px var(--space-xs); border-radius: var(--radius-xs); }
 .marker { width: 1ch; flex: none; font-family: var(--font-mono); }
-.line-before { background: color-mix(in srgb, var(--alert-text) 12%, transparent); text-decoration: line-through; text-decoration-thickness: 1px; }
+.line-before, .sheet del { background: color-mix(in srgb, var(--alert-text) 12%, transparent); text-decoration: line-through; text-decoration-thickness: 1px; }
 .line-before .marker { text-decoration: none; }
-.line-after { background: color-mix(in srgb, var(--positive-text) 12%, transparent); font-weight: 600; }
+.line-after, .sheet ins { background: color-mix(in srgb, var(--positive-text) 12%, transparent); font-weight: 600; }
+.sheet ins { text-decoration: none; }
 
 .why, .history { display: grid; gap: var(--space-xs); }
 .why { padding: var(--space-lg); border-radius: var(--radius-lg); background: var(--muted); }

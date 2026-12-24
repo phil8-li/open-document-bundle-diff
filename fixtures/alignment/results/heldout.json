@@ -1,0 +1,119 @@
+{
+  "corpus": "heldout",
+  "documents": 36,
+  "methods": {
+    "prototype": {
+      "correct": 203,
+      "false": 0,
+      "abstained": 145,
+      "documentsWithFalse": 0,
+      "byKind": {
+        "repeated": {
+          "correct": 0,
+          "abstained": 35
+        },
+        "oneToOne": {
+          "correct": 151,
+          "abstained": 85
+        },
+        "split": {
+          "correct": 33,
+          "abstained": 12
+        },
+        "moved": {
+          "correct": 19,
+          "abstained": 6
+        },
+        "unreadable": {
+          "correct": 0,
+          "abstained": 7
+        }
+      }
+    },
+    "position": {
+      "correct": 179,
+      "false": 5,
+      "abstained": 169,
+      "documentsWithFalse": 3,
+      "byKind": {
+        "repeated": {
+          "correct": 25,
+          "abstained": 10
+        },
+        "oneToOne": {
+          "correct": 153,
+          "abstained": 83
+        },
+        "split": {
+          "correct": 0,
+          "abstained": 45
+        },
+        "moved": {
+          "correct": 1,
+          "abstained": 24
+        },
+        "unreadable": {
+          "correct": 0,
+          "abstained": 7
+        }
+      }
+    },
+    "inOrder": {
+      "correct": 219,
+      "false": 6,
+      "abstained": 129,
+      "documentsWithFalse": 5,
+      "byKind": {
+        "repeated": {
+          "correct": 30,
+          "abstained": 5
+        },
+        "oneToOne": {
+          "correct": 176,
+          "abstained": 60
+        },
+        "split": {
+          "correct": 0,
+          "abstained": 45
+        },
+        "moved": {
+          "correct": 13,
+          "abstained": 12
+        },
+        "unreadable": {
+          "correct": 0,
+          "abstained": 7
+        }
+      }
+    },
+    "uniqueNumbers": {
+      "correct": 146,
+      "false": 0,
+      "abstained": 202,
+      "documentsWithFalse": 0,
+      "byKind": {
+        "repeated": {
+          "correct": 0,
+          "abstained": 35
+        },
+        "oneToOne": {
+          "correct": 128,
+          "abstained": 108
+        },
+        "split": {
+          "correct": 0,
+          "abstained": 45
+        },
+        "moved": {
+          "correct": 18,
+          "abstained": 7
+        },
+        "unreadable": {
+          "correct": 0,
+          "abstained": 7
+        }
+      }
+    }
+  },
+  "keep": false
+}

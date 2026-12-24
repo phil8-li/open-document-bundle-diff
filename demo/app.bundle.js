@@ -8,7 +8,7 @@ const load = (name) => {
 }
 const modules = {
 "demo/app.js": (exports, load) => {
-const { adjudicateCandidates, compare, compareAdjacent, comparePartitions, comparePdfPages, groupTransitions, importManifestJsonl, isPartitionedManifest, proposeIdentityCandidates, summarizeVersionChain } = load("browser.js")
+const { adjudicateCandidates, compare, compareAdjacent, comparePartitions, comparePdfPages, compareText, groupTransitions, importManifestJsonl, isPartitionedManifest, proposeIdentityCandidates, summarizeVersionChain } = load("browser.js")
 const { sample } = load("demo/sample.js")
 
 const REASONS = {
@@ -33,10 +33,13 @@ const state = {
   afterIndex: 1,
   endpointOk: false,
   files: { before: null, after: null },
-  loading: null,
+  // Sides whose file is still being read.
+  loading: new Set(),
   view: 'grouped',
   hidden: new Set(),
   selected: null,
+  // Which row of that file: a file with two changes has two rows in the list of every change.
+  selectedRow: null,
   showDetail: false,
   pageChange: null,
   decisions: new Map(),
@@ -78,9 +81,15 @@ function notice(kind, title, body, ...actions) {
     h('div', {}, h('h2', {}, title), body && h('p', {}, body), actions.length > 0 && h('div', { class: 'actions' }, actions)))
 }
 
+// Screen readers skip an update with the same words, so a repeat gets a space nobody hears.
 function announce(message) {
-  document.getElementById('live').textContent = message
+  const live = document.getElementById('live')
+  live.textContent = live.textContent === message ? `${message}\u00a0` : message
 }
+
+// Screen readers don't notice a redraw, so say what the new result is.
+const announceResult = () => announce(document.querySelector('.notice h2')?.textContent ?? '')
+const announceRows = () => announce(document.getElementById('shown')?.textContent ?? '')
 
 // Redraw, then put focus back on the control that had it.
 function update(change, focusId) {
@@ -135,7 +144,10 @@ function sourcePicker() {
     h('label', { class: 'segment' },
       h('input', {
         type: 'radio', name: 'source', id: `source-${value}`, checked: state.source === value,
-        onchange: () => update({ source: value, selected: null, showDetail: false, endpointOk: false }),
+        onchange: () => {
+          update({ source: value, selected: null, showDetail: false, endpointOk: false })
+          announceResult()
+        },
       }), h('span', {}, label))
   return h('fieldset', { class: 'segments' }, h('legend', { class: 'visually-hidden' }, 'What to compare'),
     option('sample', 'Sample packet'), option('files', 'Your lists'))
@@ -145,14 +157,23 @@ function versionPicker(side) {
   const key = `${side}Index`
   const select = h('select', {
     id: `pick-${side}`,
-    onchange: (event) => update({ [key]: Number(event.target.value), selected: null, showDetail: false, endpointOk: false }),
+    onchange: (event) => {
+      update({ [key]: Number(event.target.value), selected: null, showDetail: false, endpointOk: false })
+      announceResult()
+    },
   }, sample.versions.map((v, i) => h('option', { value: i, selected: state[key] === i }, v.name)))
   return h('label', { class: 'field' }, h('span', {}, side === 'before' ? 'Before' : 'After'), select)
 }
 
+const latestFile = { before: null, after: null }
+
 async function openFile(side, file) {
   if (!file) return
-  update({ loading: side, selected: null, showDetail: false })
+  latestFile[side] = file
+  // The list that was open here must not be compared while its replacement is read.
+  state.files[side] = null
+  state.loading.add(side)
+  update({ selected: null, showDetail: false })
   announce(`Reading ${file.name}`)
   let entry
   try {
@@ -172,8 +193,13 @@ async function openFile(side, file) {
   } catch (error) {
     entry = { name: file.name, error: ADVICE[error.message] ?? 'It isn’t a version list. Choose a .json or .jsonl list of files.' }
   }
+  // A file that was slow to read must not replace one chosen after it.
+  if (latestFile[side] !== file) return
   state.files[side] = entry
-  update({ loading: null, endpointOk: false })
+  // Clear the input, or choosing the same file again after fixing it would do nothing.
+  if (entry.error) fileInputs[side].value = ''
+  state.loading.delete(side)
+  update({ endpointOk: false })
   announce(entry.error ? `Couldn’t open ${file.name}` : `Opened ${file.name}`)
 }
 
@@ -196,7 +222,7 @@ function changesView() {
   const controls = h('div', { class: 'toolbar' }, sourcePicker(),
     state.source === 'sample' ? [versionPicker('before'), versionPicker('after')] : [filePicker('before'), filePicker('after')])
 
-  if (state.loading) {
+  if (state.source === 'files' && state.loading.size > 0) {
     return [controls, h('div', { 'aria-busy': 'true' }, notice('loading', 'Reading the list…', 'Your file stays on this device.'))]
   }
   const failed = state.source === 'files' && ['before', 'after'].find((side) => state.files[side]?.error)
@@ -258,8 +284,9 @@ function changeList(result) {
   const counts = {}
   for (const change of result.changes) counts[change.kind] = (counts[change.kind] ?? 0) + 1
   const present = Object.keys(REASONS).filter((reason) => counts[reason])
-  const rows = rowsOf(result).filter((row) => row.reasons.some((reason) => !state.hidden.has(reason)))
-  const selected = rows.find((row) => row.t.id === state.selected) ?? rows[0]
+  const every = rowsOf(result)
+  const rows = every.filter((row) => row.reasons.some((reason) => !state.hidden.has(reason)))
+  const selected = rows.find((row) => row.key === state.selectedRow && row.t.id === state.selected) ?? rows.find((row) => row.t.id === state.selected) ?? rows[0]
 
   const filters = present.length > 0 && h('fieldset', { class: 'filters' }, h('legend', {}, 'Show'),
     present.map((reason) => h('label', { class: 'filter' },
@@ -268,11 +295,16 @@ function changeList(result) {
         onchange: () => {
           if (!state.hidden.delete(reason)) state.hidden.add(reason)
           update()
+          announceRows()
         },
       }), icon(REASONS[reason].icon), h('span', {}, REASONS[reason].label), h('span', { class: 'count' }, counts[reason]))))
 
   const viewOption = (value, label) => h('label', { class: 'segment' },
-    h('input', { type: 'radio', name: 'view', id: `view-${value}`, checked: state.view === value, onchange: () => update({ view: value }) }),
+    h('input', { type: 'radio', name: 'view', id: `view-${value}`, checked: state.view === value,
+      onchange: () => {
+        update({ view: value })
+        announceRows()
+      } }),
     h('span', {}, label))
 
   const move = (event) => {
@@ -289,6 +321,7 @@ function changeList(result) {
     result.changes.length > 0 && h('fieldset', { class: 'segments wide' }, h('legend', { class: 'visually-hidden' }, 'How to list changes'),
       viewOption('grouped', 'One row per file'), viewOption('raw', 'Every change')),
     filters,
+    every.length > 0 && h('p', { class: 'visually-hidden', id: 'shown' }, `${rows.length} of ${plural(every.length, state.view === 'grouped' ? 'file' : 'change')} shown`),
     rows.length === 0
       ? h('p', { class: 'quiet' }, result.changes.length === 0 ? 'Nothing to list.' : 'Every change is hidden. Turn on a filter to see files.')
       : h('ul', { class: 'rows', onkeydown: move }, rows.map((row) => {
@@ -296,7 +329,7 @@ function changeList(result) {
         return h('li', {}, h('button', {
           type: 'button', id: `row-${row.key}`, class: 'row', 'aria-current': row === selected ? 'true' : null,
           onclick: () => {
-            update({ selected: row.t.id, showDetail: true })
+            update({ selected: row.t.id, selectedRow: row.key, showDetail: true })
             if (matchMedia('(max-width: 860px)').matches) document.getElementById('back')?.focus()
           },
         }, h('span', { class: 'row-name' }, known.label), known.partition && h('span', { class: 'row-folder' }, folderName(known.partition)),
@@ -427,13 +460,28 @@ const PAGE_CHANGES = {
   extractorChanged: () => 'Read by a different tool',
 }
 
-function miniPage(page, label, current) {
+// The text of one side, with the words that the other side doesn't have marked.
+function markWords(text, other, side) {
+  if (!text || !other) return text
+  const { hunks } = side === 'before' ? compareText(text, other) : compareText(other, text)
+  const points = Array.from(text)
+  let at = 0
+  const nodes = hunks.flatMap(({ [side]: { start, end } }) => {
+    const same = points.slice(at, start).join('')
+    at = end
+    return [same, end > start && h(side === 'before' ? 'del' : 'ins', {},
+      h('span', { class: 'visually-hidden' }, side === 'before' ? 'Taken out: ' : 'Put in: '), points.slice(start, end).join(''))]
+  })
+  return [...nodes, points.slice(at).join('')]
+}
+
+function miniPage(page, other, side, label, current) {
   if (!page) return h('div', { class: 'mini mini-gap' }, h('span', { class: 'quiet' }, 'No page'))
   return h('figure', { class: `mini ${current ? 'mini-current' : ''}` },
     h('div', { class: 'sheet', style: page.rotation ? `transform: rotate(${page.rotation}deg) scale(0.77)` : null },
-      h('strong', {}, page.title || 'Blank page'), page.title && h('span', { class: 'ink' }), page.title && h('span', { class: 'ink short' }),
-      page.text && h('q', {}, page.text)),
-    h('figcaption', {}, label))
+      h('strong', {}, markWords(page.title, other?.title, side) || 'Blank page'), page.title && h('span', { class: 'ink' }), page.title && h('span', { class: 'ink short' }),
+      page.text && h('q', {}, markWords(page.text, other?.text, side))),
+    h('figcaption', {}, label, current && h('span', { class: 'visually-hidden' }, ', selected')))
 }
 
 function pagesView() {
@@ -470,7 +518,8 @@ function pagesView() {
         h('div', { class: 'page-columns' }, h('h3', {}, 'Before'), h('h3', {}, 'After'),
           pairs.map(([b, a]) => {
             const isCurrent = current && ((b !== null && b === current.beforeIndex) || (a !== null && a === current.afterIndex))
-            return [miniPage(before.pages[b], b === null ? '' : `Page ${b + 1}`, isCurrent), miniPage(after.pages[a], a === null ? '' : `Page ${a + 1}`, isCurrent)]
+            const [left, right] = [before.pages[b], after.pages[a]]
+            return [miniPage(left, right, 'before', left && `Page ${b + 1}`, isCurrent), miniPage(right, left, 'after', right && `Page ${a + 1}`, isCurrent)]
           }))))]
 }
 
@@ -501,25 +550,27 @@ function matchesView() {
   const matched = compare(before, { ...after, items: after.items.map((item) => ({ ...item, id: alias.get(item.id) ?? item.id })) })
   const counts = groupTransitions(matched).reduce((map, t) => ({ ...map, [t.status]: (map[t.status] ?? 0) + 1 }), {})
 
-  const decide = (id, decision) => {
+  const decide = ({ candidateId: id, before, after }, decision) => {
     if (decision) state.decisions.set(id, decision)
     else {
       state.decisions.delete(id)
       state.checkedCopies.delete(id)
     }
     update(null, `match-${id}`)
-    announce(decision === 'accept' ? 'Marked as the same file' : decision ? 'Marked as different files' : 'Decision cleared')
+    const did = decision === 'accept' ? 'Marked as the same file' : decision ? 'Marked as different files' : 'Decision cleared'
+    announce(`${did}: ${before.label} and ${after.label}`)
   }
   const card = (c) => {
     const decision = state.decisions.get(c.candidateId)
     const blocked = ruledOut.has(c.candidateId)
     const needsCheck = c.ambiguous && !state.checkedCopies.has(c.candidateId)
+    const names = `${c.before.label} and ${c.after.label}`
     return h('li', { class: 'match', id: `match-${c.candidateId}`, tabindex: '-1' },
       h('div', { class: 'match-names' }, h('span', {}, c.before.label), icon('arrow-right'), h('span', {}, c.after.label)),
       h('ul', { class: 'evidence' }, evidence(c).map(([good, words]) => h('li', {}, icon(good ? 'check' : 'circle-alert'), words))),
       decision
         ? h('div', { class: 'actions' }, h('strong', { class: 'decision' }, icon(decision === 'accept' ? 'circle-check' : 'x'), decision === 'accept' ? 'Same file' : 'Different files'),
-          button('Undo', () => decide(c.candidateId, null)))
+          button('Undo', () => decide(c, null), { 'aria-label': `Undo: ${names}` }))
         : blocked
           ? h('p', { class: 'quiet' }, 'One of these files is already matched.')
           : [c.ambiguous && h('label', { class: 'filter' }, h('input', {
@@ -531,8 +582,8 @@ function matchesView() {
             },
           }), h('span', {}, 'I checked the copies and this is the right one')),
           h('div', { class: 'actions' },
-            button('Same file', () => decide(c.candidateId, 'accept'), { disabled: needsCheck }),
-            button('Different files', () => decide(c.candidateId, 'reject')))])
+            button('Same file', () => decide(c, 'accept'), { disabled: needsCheck, 'aria-label': `Same file: ${names}` }),
+            button('Different files', () => decide(c, 'reject'), { 'aria-label': `Different files: ${names}` }))])
   }
 
   const title = open > 0 ? `${plural(open, 'possible match', 'possible matches')} to review` : 'Every match is reviewed'
@@ -593,6 +644,7 @@ const { assertCompatiblePair, indexFlatManifest, isPartitionedManifest, isRecord
 { const m = load("src/jsonl.js"); exports.importManifestJsonl = m.importManifestJsonl; exports.importManifestJsonlStream = m.importManifestJsonlStream }
 { const m = load("src/identity.js"); exports.adjudicateCandidates = m.adjudicateCandidates; exports.proposeIdentityCandidates = m.proposeIdentityCandidates }
 { const m = load("src/pdf-pages.js"); exports.comparePdfPages = m.comparePdfPages }
+{ const m = load("src/text.js"); exports.compareText = m.compareText }
 { const m = load("src/transitions.js"); exports.groupTransitions = m.groupTransitions }
 { const m = load("src/version-chain.js"); exports.summarizeVersionChain = m.summarizeVersionChain }
 
@@ -2620,9 +2672,10 @@ function adjudicateCandidates(proposal, decisions) {
 Object.assign(exports, { labelSimilarity, proposeIdentityCandidates, adjudicateCandidates })
 },
 "src/pdf-pages.js": (exports, load) => {
-const { isNonEmptyString, isRecordObject } = load("src/validation.js")
+const { pairEditedPages } = load("src/edited-pages.js")
+const { isNonEmptyString, isPlainObject, isRecordObject } = load("src/validation.js")
 
-// Above this many candidate matches, repeated pages are paired in order instead of searched.
+// Above this many candidate matches, pages that occur once are placed first, and repeated pages only between them.
 const MAX_MATCH_PAIRS = 2_000_000
 
 function parsePage(page, seen) {
@@ -2668,29 +2721,20 @@ function parsePageSet(set) {
   }
 }
 
-function positionsByContent(pages) {
+function positionsByKey(keys) {
   const map = new Map()
-  pages.forEach((page, position) => {
-    const list = map.get(page.content)
+  keys.forEach((key, position) => {
+    const list = map.get(key)
     if (list) list.push(position)
-    else map.set(page.content, [position])
+    else map.set(key, [position])
   })
   return map
 }
 
-// Longest common subsequence of page contents (Hunt-Szymanski). Returns before -> after positions.
-function pagesInOrder(before, after, beforeByContent, afterByContent) {
-  let pairs = 0
-  for (const [content, list] of beforeByContent) {
-    pairs += list.length * (afterByContent.get(content)?.length ?? 0)
-  }
+// Longest common subsequence (Hunt-Szymanski). `options[i]` lists the after positions that before position i may take.
+function longestInOrder(options) {
   const tails = []
-  before.forEach((page, i) => {
-    let candidates = afterByContent.get(page.content) ?? []
-    if (pairs > MAX_MATCH_PAIRS) {
-      const nth = beforeByContent.get(page.content).indexOf(i)
-      candidates = candidates.slice(nth, nth + 1)
-    }
+  options.forEach((candidates, i) => {
     // Descending order keeps one before page from extending its own match.
     for (let c = candidates.length - 1; c >= 0; c -= 1) {
       const j = candidates[c]
@@ -2704,9 +2748,47 @@ function pagesInOrder(before, after, beforeByContent, afterByContent) {
       if (tails[low]?.j !== j) tails[low] = { i, j, previous: tails[low - 1] ?? null }
     }
   })
-  const matched = new Map()
-  for (let node = tails.at(-1) ?? null; node; node = node.previous) matched.set(node.i, node.j)
-  return matched
+  const pairs = []
+  for (let node = tails.at(-1) ?? null; node; node = node.previous) pairs.push([node.i, node.j])
+  return pairs.reverse()
+}
+
+const oneAt = (list, at) => (at < list.length ? [list[at]] : [])
+
+// Equal keys that keep their order on both sides, as [before, after] positions.
+function keysInOrder(before, after) {
+  const places = positionsByKey(after)
+  const options = before.map((key) => places.get(key) ?? [])
+  const count = (lists) => lists.reduce((sum, list) => sum + list.length, 0)
+  if (count(options) <= MAX_MATCH_PAIRS) return longestInOrder(options)
+
+  // Too many copies for a full search. Pages that occur once on each side fix the order first.
+  const copies = positionsByKey(before)
+  const anchors = longestInOrder(options.map((list, i) => (list.length === 1 && copies.get(before[i]).length === 1 ? list : [])))
+  const pairs = [...anchors]
+  const gaps = []
+  let [i, j] = [0, 0]
+  for (const [nextI, nextJ] of [...anchors, [before.length, after.length]]) {
+    let [endI, endJ] = [nextI, nextJ]
+    for (; i < endI && j < endJ && before[i] === after[j]; i += 1, j += 1) pairs.push([i, j])
+    for (; i < endI && j < endJ && before[endI - 1] === after[endJ - 1]; endI -= 1, endJ -= 1) pairs.push([endI - 1, endJ - 1])
+    const [startI, startJ] = [i, j]
+    const inside = positionsByKey(after.slice(startJ, endJ))
+    const lists = before.slice(startI, endI).map((key) => inside.get(key) ?? [])
+    if (count(lists) > 0) gaps.push({ startI, startJ, lists, size: count(lists), keys: before.slice(startI, endI) })
+    i = nextI + 1
+    j = nextJ + 1
+  }
+  // Small gaps are searched in full. In one that is too large, the first copy goes to the first copy, and so on.
+  let allowance = MAX_MATCH_PAIRS
+  for (const { startI, startJ, lists, size, keys } of gaps.sort((x, y) => x.size - y.size)) {
+    allowance -= size
+    const seen = new Map()
+    const nth = (key) => seen.set(key, (seen.get(key) ?? -1) + 1).get(key)
+    const found = longestInOrder(allowance >= 0 ? lists : lists.map((list, at) => oneAt(list, nth(keys[at]))))
+    for (const [x, y] of found) pairs.push([startI + x, startJ + y])
+  }
+  return pairs.sort((x, y) => x[0] - y[0])
 }
 
 function comparePair(left, right, ambiguous, out) {
@@ -2737,12 +2819,21 @@ function comparePair(left, right, ambiguous, out) {
   }
 }
 
+function parseOptions(options = {}) {
+  if (!isPlainObject(options)) throw new Error('invalid options')
+  const { matchEdited = false, ...rest } = options
+  if (Object.keys(rest).length > 0 || typeof matchEdited !== 'boolean') throw new Error('invalid options')
+  return { matchEdited }
+}
+
 /**
  * Compare two versions of one PDF page by page. A page is matched by its content key, so
  * inserting a page does not make every later page look changed, and new OCR text for an
- * unchanged page is reported as an extraction change only.
+ * unchanged page is reported as an extraction change only. With `matchEdited`, pages that no key
+ * matches are also paired by their words.
  */
-function comparePdfPages(before, after) {
+function comparePdfPages(before, after, options) {
+  const { matchEdited } = parseOptions(options)
   const left = parsePageSet(before)
   const right = parsePageSet(after)
   if (left.document !== right.document || left.version === right.version) {
@@ -2751,23 +2842,25 @@ function comparePdfPages(before, after) {
 
   const a = left.readable
   const b = right.readable
-  const aByContent = positionsByContent(a)
-  const bByContent = positionsByContent(b)
+  const aByContent = positionsByKey(a.map((page) => page.content))
+  const bByContent = positionsByKey(b.map((page) => page.content))
   const complete = left.complete && right.complete
   const repeated = (content) =>
     (aByContent.get(content)?.length ?? 0) > 1 || (bByContent.get(content)?.length ?? 0) > 1
   // Unread pages may hold more copies, so an identity is certain only when both sides are complete.
   const isAmbiguous = (content) => !complete || repeated(content)
 
-  const inOrder = pagesInOrder(a, b, aByContent, bByContent)
+  const inOrder = keysInOrder(a.map((page) => page.content), b.map((page) => page.content))
   const matched = new Map(inOrder)
-  const usedAfter = new Set(inOrder.values())
+  const usedAfter = new Set(inOrder.map(([, j]) => j))
   const movedFrom = new Set()
   for (const [content, positions] of aByContent) {
     const free = (bByContent.get(content) ?? []).filter((j) => !usedAfter.has(j))
+    let next = 0
     for (const i of positions) {
-      if (matched.has(i) || free.length === 0) continue
-      const j = free.shift()
+      if (matched.has(i) || next === free.length) continue
+      const j = free[next]
+      next += 1
       matched.set(i, j)
       usedAfter.add(j)
       movedFrom.add(i)
@@ -2785,46 +2878,69 @@ function comparePdfPages(before, after) {
     comparePair(a[i], b[j], ambiguous, out)
   }
 
+  const edited = matchEdited
+    ? pairEditedPages({ before: a, after: b, beforeCount: left.pageCount, afterCount: right.pageCount, matched, inOrder, complete, keysInOrder })
+    : { pairs: [], hasWords: () => false, hasCopy: () => false, fitsElsewhere: () => false }
+  const anchors = [...inOrder.map(([i, j]) => ({ i, j })), ...edited.pairs.filter((pair) => !pair.moved)].sort((x, y) => x.i - y.i)
+  // Pages that were paired by their words out of page order. They are in no gap.
+  const movedPairs = new Map(edited.pairs.filter((pair) => pair.moved).map((pair) => [pair.i, pair]))
+  const movedTo = new Set([...movedPairs.values()].map(({ j }) => j))
+  const addTextPair = ({ i, j, ambiguous, similarity, numberingOnly }) => out.contentChanges.push({
+    kind: 'replaced', beforeIndex: a[i].index, afterIndex: b[j].index, ambiguous, basis: 'similarText', similarity, numberingOnly,
+  })
+
   // Walk the gaps between pages that kept their order. Equal-sized gaps pair up as replacements.
-  const anchors = [...inOrder].sort((x, y) => x[0] - y[0])
   let i = 0
   let j = 0
-  for (const [nextI, nextJ] of [...anchors, [a.length, b.length]]) {
+  let unsureStart = false
+  for (const anchor of [...anchors, { i: a.length, j: b.length }]) {
     const removed = []
     const inserted = []
-    for (; i < nextI; i += 1) if (!matched.has(i)) removed.push(a[i])
-    for (; j < nextJ; j += 1) if (!usedAfter.has(j)) inserted.push(b[j])
-    i = nextI + 1
-    j = nextJ + 1
+    const moved = []
+    for (; i < anchor.i; i += 1) {
+      if (movedPairs.has(i)) moved.push(movedPairs.get(i))
+      else if (!matched.has(i)) removed.push(i)
+    }
+    for (; j < anchor.j; j += 1) if (!usedAfter.has(j) && !movedTo.has(j)) inserted.push(j)
+    i = anchor.i + 1
+    j = anchor.j + 1
+    const unsure = unsureStart || Boolean(anchor.ambiguous)
+    unsureStart = Boolean(anchor.ambiguous)
+    const strays = removed.some((at) => edited.fitsElsewhere('before', at)) || inserted.some((at) => edited.fitsElsewhere('after', at))
 
     const replaceable =
       complete &&
       removed.length === inserted.length &&
-      [...removed, ...inserted].every((page) => !(aByContent.has(page.content) && bByContent.has(page.content)))
+      !strays &&
+      [...removed.map((at) => a[at]), ...inserted.map((at) => b[at])].every((page) => !(aByContent.has(page.content) && bByContent.has(page.content)))
     if (replaceable) {
-      removed.forEach((page, n) => {
+      removed.forEach((at, n) => {
         out.contentChanges.push({
-          kind: 'replaced', beforeIndex: page.index, afterIndex: inserted[n].index,
-          ambiguous: false, basis: 'samePosition',
+          kind: 'replaced', beforeIndex: a[at].index, afterIndex: b[inserted[n]].index,
+          // Both pages have words, and too few in common to be paired by them.
+          ambiguous: unsure || (edited.hasWords('before', at) && edited.hasWords('after', inserted[n])),
+          basis: 'samePosition',
         })
       })
-      continue
+    } else {
+      for (const at of removed) {
+        out.contentChanges.push({
+          kind: right.complete ? 'removed' : 'unknownAfter',
+          beforeIndex: a[at].index, afterIndex: null,
+          // An identical copy survived, so which copy was removed cannot be known. Or a page with its words stands elsewhere.
+          ambiguous: bByContent.has(a[at].content) || edited.hasCopy('before', at) || edited.fitsElsewhere('before', at),
+        })
+      }
+      for (const at of inserted) {
+        out.contentChanges.push({
+          kind: left.complete ? 'inserted' : 'unknownBefore',
+          beforeIndex: null, afterIndex: b[at].index,
+          ambiguous: aByContent.has(b[at].content) || edited.hasCopy('after', at) || edited.fitsElsewhere('after', at),
+        })
+      }
     }
-    for (const page of removed) {
-      out.contentChanges.push({
-        kind: right.complete ? 'removed' : 'unknownAfter',
-        beforeIndex: page.index, afterIndex: null,
-        // An identical copy survived, so which copy was removed cannot be known.
-        ambiguous: bByContent.has(page.content),
-      })
-    }
-    for (const page of inserted) {
-      out.contentChanges.push({
-        kind: left.complete ? 'inserted' : 'unknownBefore',
-        beforeIndex: null, afterIndex: page.index,
-        ambiguous: aByContent.has(page.content),
-      })
-    }
+    moved.forEach(addTextPair)
+    if (anchor.similarity !== undefined) addTextPair(anchor)
   }
 
   return {
@@ -2840,6 +2956,602 @@ function comparePdfPages(before, after) {
   }
 }
 Object.assign(exports, { comparePdfPages })
+},
+"src/edited-pages.js": (exports, load) => {
+const { readWords } = load("src/text.js")
+
+// Pairs pages by the words on them, for `comparePdfPages` with `matchEdited`. A pair is a proposal: it says which page
+// a page became, never that the two are the same.
+
+// Below this share of common words, two pages are not taken for two versions of one page.
+const MIN_SIMILARITY = 0.6
+// Steps of the search for pages with common words. Up to it, every pair with enough common words is found.
+const MAX_STEPS = 20_000_000
+// Above it, a page is only compared with this many pages, found by words that no more than this many pages hold.
+const RARE = 8
+
+const LINE_BREAK = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/
+// Whole numbers. An amount, a time and a section number such as 3.1 are not counted.
+const NUMBER = /\d+(?:[.,:'’]\d+)*/g
+const isWhole = (number) => /^\d{1,9}$/.test(number)
+const HAS_WORD = /[\p{L}\p{N}]/u
+
+/** One line: its text, a number for its frame, which is the text without its whole numbers, and those as printed. */
+function readLine(text, frameIds) {
+  const numbers = []
+  const frame = text.replaceAll('\0', '\0z').replace(NUMBER, (number) => {
+    if (!isWhole(number)) return number
+    numbers.push(number)
+    return '\0#'
+  })
+  if (!frameIds.has(frame)) frameIds.set(frame, frameIds.size)
+  return { text, frame: frameIds.get(frame), numbers }
+}
+
+/**
+ * One line in a text that is compared: what it says, or a mark for its frame, for a line whose numbers may differ. In what
+ * a line says, `z` follows each `\0`, so nothing reads like a mark.
+ */
+const markLine = ({ text, frame }, isFrame) => (isFrame ? `\0${frame};` : text.replaceAll('\0', '\0z'))
+
+const add = (map, key, by = 1) => map.set(key, (map.get(key) ?? 0) + by)
+
+/**
+ * For each of these values, whether enough pages hold it as often as its own page does. `places` says on which page each
+ * value stands, in page order.
+ */
+function runThrough(places, values, enough) {
+  const known = new Map()
+  const found = values.map((value, n) => {
+    if (!known.has(value)) known.set(value, { pages: [], last: null })
+    const entry = known.get(value)
+    if (entry.last?.place !== places[n]) entry.last = { place: places[n], times: 0, pages: entry.pages }
+    entry.last.times += 1
+    entry.pages[entry.last.times] = (entry.pages[entry.last.times] ?? 0) + 1
+    return entry.last
+  })
+  return found.map(({ times, pages }) => enough(pages[times]))
+}
+
+/** What the pages of one version have in common: the lines that run through it, and those that count its pages. */
+function readSide(pages, pageCount, frameIds) {
+  const lines = pages.map(({ text }) => (text ?? '').split(LINE_BREAK).map((line) => line.trim().replace(/\s+/g, ' ')).filter(Boolean).map((line) => readLine(line, frameIds)))
+  const withText = lines.filter((list) => list.length > 0).length
+
+  // On how many pages each frame stands.
+  const frames = new Map()
+  for (const list of lines) for (const frame of new Set(list.map((line) => line.frame))) add(frames, frame)
+  const repeated = new Set([...frames].filter(([, count]) => count >= 2 && count * 2 >= withText).map(([frame]) => frame))
+
+  // A page number is as far from the place of its page on the other pages too, and a page count is equal on all of
+  // them. The nth number of its kind on a page counts only if enough pages have n of them: a cell of a table can be
+  // equal to the page number by chance. Each number of a frame is looked at alone, so memory stays small.
+  const enough = (count) => count >= 3 && count * 2 >= withText
+  const running = lines.map((list) => list.filter((line) => line.numbers.length > 0 && enough(frames.get(line.frame))))
+  const byFrame = Map.groupBy(running.flatMap((list, i) => list.map((line) => ({ line, place: pages[i].index }))), ({ line }) => line.frame)
+  const lastNumber = new Map()
+  for (const [frame, entries] of byFrame) {
+    const places = entries.map(({ place }) => place)
+    const slots = entries[0].line.numbers.map((_, slot) => {
+      const numbers = entries.map(({ line }) => Number(line.numbers[slot]))
+      const isPage = runThrough(places, numbers.map((number, n) => number - places[n]), enough)
+      numbers.forEach((number, n) => isPage[n] && lastNumber.set(frame, Math.max(number, lastNumber.get(frame) ?? 0)))
+      return { isPage, isEqual: runThrough(places, numbers, enough) }
+    })
+    entries.forEach(({ line }, n) => {
+      line.isPage = slots.map(({ isPage }) => isPage[n])
+      line.isEqual = slots.map(({ isEqual }) => isEqual[n])
+    })
+  }
+  // The lines that number the pages. Only such a line can also count them, and the count may leave out a cover.
+  const numbering = running.map((list) => list.filter((line) => line.isPage.includes(true)))
+  const isCount = (line, slot) => line.isEqual[slot] && [pageCount, lastNumber.get(line.frame)].includes(Number(line.numbers[slot]))
+  return { pages, pageCount, lines, repeated, numbering, isCount }
+}
+
+/** Whether two numbers are written alike: 9 and 10, or 09 and 10, but not 09 and 9. */
+const isWrittenAlike = (one, two) => one.length === two.length || ![one, two].some((number) => number.length > 1 && number[0] === '0')
+
+/** Whether only printed page numbers differ. On sides with a page that is missing or unread, that can't be proven. */
+function onlyNumbering(left, i, right, j) {
+  // Only a line that numbers the pages of both versions may differ. Everything else must be the same text around it: a
+  // heading can run through one version and just miss half of the pages of the other.
+  const known = new Set(right.numbering[j].map(({ frame }) => frame))
+  const frames = new Set(left.numbering[i].map(({ frame }) => frame).filter((frame) => known.has(frame)))
+  const [one, two] = [left.lines[i], right.lines[j]].map((list) => list.filter(({ frame }) => frames.has(frame)))
+  const around = (list) => list.map((line) => markLine(line, frames.has(line.frame))).join(' ')
+  if (one.length !== two.length || around(left.lines[i]) !== around(right.lines[j])) return false
+  const shift = right.pages[j].index - left.pages[i].index
+  let changed = 0
+  for (const [n, line] of one.entries()) {
+    const other = two[n]
+    if (line.frame !== other.frame) return false
+    for (const [slot, number] of line.numbers.entries()) {
+      if (other.numbers[slot] === number) continue
+      const by = other.numbers[slot] - number
+      const moved = by === shift && line.isPage[slot] && other.isPage[slot]
+      const counted = by === right.pageCount - left.pageCount && left.isCount(line, slot) && right.isCount(other, slot)
+      if (by === 0 || !(moved || counted) || !isWrittenAlike(number, other.numbers[slot])) return false
+      changed += 1
+    }
+  }
+  // With no change in the text, something else on the page changed.
+  return changed > 0
+}
+
+/**
+ * Whether two pages with the same words, but for the numbers in running lines, only got new page numbers. Unlike
+ * `onlyNumbering` this proves nothing about those numbers, so it also helps with one or two pages.
+ */
+function followsPage(left, i, right, j, isRepeated) {
+  const [one, two] = [left.lines[i], right.lines[j]].map((list) => list.filter(isRepeated).flatMap((line) => line.numbers))
+  const steps = [right.pages[j].index - left.pages[i].index]
+  // An incomplete side has no page count.
+  if (left.pageCount !== null && right.pageCount !== null) steps.push(right.pageCount - left.pageCount)
+  return one.length === two.length && one.every((number, n) => number === two[n] || (steps.includes(two[n] - number) && isWrittenAlike(number, two[n])))
+}
+
+/** How often each word stands in a text, as two lists in the order of their numbers. Large documents have millions. */
+function pack(words, total) {
+  const ids = Int32Array.from(words.keys()).sort()
+  return { ids, counts: ids.map((id) => words.get(id)), total }
+}
+
+/**
+ * Numbers for words, and counts of them. Signs are not words. With `inPairs`, each two words that follow each other
+ * count as well: unrelated pages share many plain words, but seldom in the same order.
+ */
+function wordCounter() {
+  const ids = new Map()
+  const pairs = new Map()
+  let next = 0
+  const idOf = (word) => {
+    let id = ids.get(word)
+    if (id === undefined) {
+      id = /[\p{L}\p{N}]/u.test(word) ? next++ : -1
+      ids.set(word, id)
+    }
+    return id
+  }
+  return (lines, inPairs) => {
+    const words = new Map()
+    let total = 0
+    let last = -1
+    for (const line of lines) {
+      line.words ??= readWords(line.text).values.map(idOf).filter((id) => id !== -1)
+      for (const id of line.words) {
+        add(words, id)
+        total += 1
+        if (inPairs && last !== -1) {
+          const key = last * 2 ** 26 + id
+          let pair = pairs.get(key)
+          if (pair === undefined) pairs.set(key, pair = next++)
+          add(words, pair)
+          total += 1
+        }
+        last = id
+      }
+    }
+    return pack(words, total)
+  }
+}
+
+function similarity(left, right) {
+  let common = 0
+  for (let i = 0, j = 0; i < left.ids.length && j < right.ids.length;) {
+    const by = left.ids[i] - right.ids[j]
+    if (by === 0) common += Math.min(left.counts[i], right.counts[j])
+    if (by <= 0) i += 1
+    if (by >= 0) j += 1
+  }
+  return (2 * common) / (left.total + right.total)
+}
+
+/** For each word of `wanted` pages of one side, the pages of the other side that hold it. */
+function indexWords(list, pages, others, wanted) {
+  const index = new Map()
+  for (const at of wanted) for (const word of others[at].ids) if (!index.has(word)) index.set(word, [])
+  for (const at of pages) for (const word of list[at].ids) index.get(word)?.push(at)
+  return index
+}
+
+/**
+ * For each page in `from`, the pages of the other side that share enough words with it, as [page, similarity]. Null
+ * if that takes too long. The plain words that most pages hold are followed last or not at all: pages with enough
+ * words in common also share some of the rarest ones ("prefix filtering", Chaudhuri, Ganti and Kaushik, 2006).
+ */
+function similarPages(from, list, others, index, budget) {
+  const found = new Map()
+  for (const at of from) {
+    const page = list[at]
+    const spread = page.ids.map((word) => index.get(word).length)
+    // With a share of s, at least s / (2 - s) of the words are common ones. All but `few` of them may be the plainest.
+    const common = Math.ceil((MIN_SIMILARITY / (2 - MIN_SIMILARITY)) * page.total - 1e-9)
+    const few = Math.max(1, Math.floor(common / 4))
+    let left = page.total - common + few
+    const votes = new Map()
+    for (const n of [...page.ids.keys()].sort((x, y) => spread[x] - spread[y])) {
+      if (left <= 0) break
+      left -= page.counts[n]
+      budget.steps -= 1 + spread[n]
+      if (budget.steps < 0) return null
+      for (const other of index.get(page.ids[n])) add(votes, other, page.counts[n])
+    }
+    const candidates = [...votes].filter(([, shared]) => shared >= few)
+    budget.steps -= candidates.length * page.ids.length
+    if (budget.steps < 0) return null
+    found.set(at, candidates.map(([other]) => [other, similarity(page, others[other])]).filter(([, score]) => score >= MIN_SIMILARITY))
+  }
+  return found
+}
+
+/** The same with a fixed number of steps for each page: only the few pages that share the most rare words with it. */
+function likelyPages(from, list, others, index) {
+  return new Map(from.map((at) => {
+    const votes = new Map()
+    for (const word of list[at].ids) if (index.get(word).length <= RARE) for (const other of index.get(word)) add(votes, other)
+    const likely = [...votes].sort((x, y) => y[1] - x[1] || x[0] - y[0]).slice(0, RARE)
+    return [at, likely.map(([other]) => [other, similarity(list[at], others[other])]).filter(([, score]) => score >= MIN_SIMILARITY)]
+  }))
+}
+
+// A page fits clearly worse than the best one if at least twice as many of its words differ.
+const isAsGood = (score, best) => 1 - score <= 2 * (1 - best) + 1e-9
+// A pair is only sure if every other page also has a tenth of its words less in common.
+const isRival = (score, chosen) => isAsGood(score, chosen) || score > chosen - 0.1
+
+/** Pairs in page order with the highest sum of scores. `options` lists [i, j, score, ...] by rising i. */
+function bestInOrder(options, size) {
+  // Fenwick tree: the best list that ends before each after page. Whole numbers, so that sums are exact.
+  const tree = Array(size + 1).fill(null)
+  const best = (end) => {
+    let found = null
+    for (let n = end; n > 0; n -= n & -n) if (tree[n] && tree[n].sum > (found?.sum ?? 0)) found = tree[n]
+    return found
+  }
+  for (let from = 0, to = 0; from < options.length; from = to) {
+    while (to < options.length && options[to].i === options[from].i) to += 1
+    // Read all of them before writing, so that one before page is used once.
+    const nodes = options.slice(from, to).map((option) => {
+      const previous = best(option.j)
+      return { option, previous, sum: (previous?.sum ?? 0) + Math.round(option.score * 1e6) }
+    })
+    for (const node of nodes) for (let n = node.option.j + 1; n <= size; n += n & -n) if (!tree[n] || node.sum > tree[n].sum) tree[n] = node
+  }
+  const chosen = []
+  for (let node = best(size); node; node = node.previous) chosen.push(node.option)
+  return chosen.reverse()
+}
+
+/**
+ * Pair the pages that no content key matches. `matched` and `inOrder` hold what the keys matched, as positions;
+ * `keysInOrder` finds equal keys in the same order. Returns the pairs by rising position, and which pages without a
+ * pair look like another open page. A pair that is not in page order has `moved`.
+ */
+function pairEditedPages({ before, after, beforeCount, afterCount, matched, inOrder, complete, keysInOrder }) {
+  const frameIds = new Map()
+  const [left, right] = [readSide(before, beforeCount, frameIds), readSide(after, afterCount, frameIds)]
+  const sides = [left, right]
+  const taken = [new Set(matched.keys()), new Set(matched.values())]
+  const isRepeated = (line) => left.repeated.has(line.frame) || right.repeated.has(line.frame)
+  for (const side of sides) {
+    const textOf = (keep) => side.lines.map((list, i) => list.filter((line) => keep(line, i)).map((line) => line.text).join(' '))
+    const numbering = side.numbering.map((list) => new Set(list))
+    // Three texts of a page: without the lines that number it, without all running lines, and without only the numbers
+    // in those. Pages of which the first is equal differ in no more than their numbering.
+    side.rest = textOf((line, i) => !numbering[i].has(line))
+    side.body = textOf((line) => !isRepeated(line))
+    side.frame = side.lines.map((list) => list.map((line) => markLine(line, isRepeated(line))).join(' '))
+    // Nothing on such a page tells it from another one.
+    side.isBare = side.body.map((text) => !HAS_WORD.test(text))
+    // On how many pages each text stands.
+    side.copies = Object.fromEntries(['rest', 'body', 'frame'].map((field) => [field, new Map()]))
+    for (const [field, copies] of Object.entries(side.copies)) side.lines.forEach((list, i) => list.length > 0 && add(copies, side[field][i]))
+  }
+  const isUnique = (field, text) => sides.every((side) => side.copies[field].get(text) === 1)
+  const count = wordCounter()
+  const whole = sides.map((side) => {
+    const known = []
+    return (i) => (known[i] ??= count(side.lines[i], false))
+  })
+  const open = sides.map((side, s) => side.pages.flatMap((_, i) => (!taken[s].has(i) && side.lines[i].length > 0 && whole[s](i).total > 0 ? [i] : [])))
+  const pairs = []
+  // The pairs that later ones must keep order with.
+  const anchors = []
+  const keep = (i, j, { ambiguous = false, moved = false } = {}) => {
+    const score = similarity(whole[0](i), whole[1](j))
+    if (score === 0) return
+    taken[0].add(i)
+    taken[1].add(j)
+    if (!moved) anchors.push([i, j])
+    pairs.push({ i, j, moved, ambiguous: ambiguous || !complete, similarity: score, numberingOnly: complete && onlyNumbering(left, i, right, j) })
+  }
+  /** Open pages between two anchors, on both sides. */
+  const gaps = () => {
+    anchors.sort((x, y) => x[0] - y[0])
+    const lists = sides.map((side, s) => {
+      const parts = Array.from({ length: anchors.length + 1 }, () => [])
+      let n = 0
+      for (const i of open[s]) {
+        while (n < anchors.length && anchors[n][s] < i) n += 1
+        if (!taken[s].has(i)) parts[n].push(i)
+      }
+      return parts
+    })
+    return lists[0].map((list, n) => [list, lists[1][n]])
+  }
+  /** Pair the open pages in each gap that `isWanted` picks and that `keyOf` says are equal, in page order. No such pair is sure. */
+  const pairCopies = (isWanted, keyOf) => {
+    for (const gap of gaps()) {
+      const [one, two] = gap.map((list, s) => list.filter((i) => isWanted(sides[s], i)))
+      if (one.length === 0 || two.length === 0) continue
+      for (const [x, y] of keysInOrder(one.map((i) => keyOf(left, i)), two.map((j) => keyOf(right, j)))) keep(one[x], two[y], { ambiguous: true })
+    }
+  }
+
+  // Pages that stand on one page of each side only, and are equal: by their key, by all of their words but for page
+  // numbers, by all but the lines that number pages, or by all but the running lines.
+  const contents = [before, after].map((pages) => {
+    const copies = new Map()
+    for (const { content } of pages) add(copies, content)
+    return copies
+  })
+  const isOnly = (i) => contents.every((copies) => copies.get(before[i].content) === 1) && !(left.lines[i].length > 0 && left.isBare[i])
+  const equal = [...matched].filter(([i]) => isOnly(i)).map(([i, j]) => ({ i, j, score: 1, known: true }))
+  const held = [new Set(), new Set()]
+  for (const field of ['frame', 'rest', 'body']) {
+    const places = new Map(open[1].map((j) => [right[field][j], j]))
+    for (const i of open[0]) {
+      const j = places.get(left[field][i])
+      if (j === undefined || held[0].has(i) || held[1].has(j) || left.isBare[i] || !isUnique(field, left[field][i])) continue
+      const isSame = field === 'frame' && followsPage(left, i, right, j, isRepeated)
+      if (field === 'frame' && !isSame) continue
+      held[0].add(i)
+      held[1].add(j)
+      equal.push({ i, j, score: 1, isSame })
+    }
+  }
+  // Copies of one page wait. Which one became which is not known, so they must not keep other pages apart.
+  for (const [s, side] of sides.entries()) {
+    const isCopy = (i, field) => sides.every(({ copies }) => copies[field].has(side[field][i])) && !isUnique(field, side[field][i])
+    for (const i of open[s]) if (!side.isBare[i] && (isCopy(i, 'rest') || isCopy(i, 'body'))) held[s].add(i)
+  }
+
+  // The others are compared by the share of their words. Lines that run through the document are no evidence.
+  const words = sides.map((side) => {
+    const known = []
+    return (i) => (known[i] ??= count(side.lines[i].filter((line) => !isRepeated(line)), true))
+  })
+  let fits = [new Map(), new Map()]
+  /** Pages with enough words in common that are in one gap, as options for `bestInOrder`. */
+  const similarOptions = (isHeld) => {
+    const free = open.map((list, s) => list.filter((i) => !taken[s].has(i) && !sides[s].isBare[i] && !isHeld[s].has(i)))
+    if (free[0].length === 0 || free[1].length === 0) return []
+    const all = sides.map((side) => side.pages.map((_, i) => i))
+    const lists = all.map((list, s) => list.map((i) => words[s](i)))
+    const search = (find, targets, budget) => {
+      const indexes = lists.map((list, s) => indexWords(list, targets[s], lists[1 - s], free[1 - s]))
+      return [0, 1].map((s) => find(free[s], lists[s], lists[1 - s], indexes[1 - s], budget))
+    }
+    // Pages that are taken can't be paired, but they can make a pair unsure.
+    let rivals = search(similarPages, all, { steps: MAX_STEPS })
+    const searched = !rivals.includes(null)
+    if (!searched) rivals = search(likelyPages, free)
+    const isFree = free.map((list) => new Set(list))
+    fits = rivals.map((side, s) => new Map([...side].map(([i, found]) => [i, found.filter(([j]) => isFree[1 - s].has(j))])))
+    const best = fits.map((side) => new Map([...side].map(([i, found]) => [i, found.reduce((top, [, score]) => Math.max(top, score), 0)])))
+    const hasRival = (found, chosen, score) => found.some(([at, other]) => at !== chosen && isRival(other, score))
+    return gaps().flatMap(([one, two]) => {
+      const inGap = new Set(two)
+      return one.flatMap((i) => (fits[0].get(i) ?? []).filter(([j, score]) => inGap.has(j) && isAsGood(score, best[0].get(i)) && isAsGood(score, best[1].get(j))).map(([j, score]) => (
+        { i, j, score, ambiguous: !searched || hasRival(rivals[0].get(i), j, score) || hasRival(rivals[1].get(j), i, score) })))
+    })
+  }
+  const pairBest = (options) => {
+    for (const option of bestInOrder(options.sort((x, y) => x.i - y.i), after.length)) {
+      if (option.known) anchors.push([option.i, option.j])
+      else keep(option.i, option.j, option)
+    }
+  }
+  pairBest([...equal, ...similarOptions(held)])
+  // A page with words that stand on no other page can't be mistaken for one, so it is paired wherever it went, like a
+  // page with an equal key.
+  for (const { i, j, isSame } of equal) if (isSame && !taken[0].has(i)) keep(i, j, { moved: true })
+  if (open.some((list, s) => list.some((i) => held[s].has(i) && !taken[s].has(i)))) {
+    for (const field of ['rest', 'body']) pairCopies((side, i) => !side.isBare[i], (side, i) => side[field][i])
+    pairBest(similarOptions([new Set(), new Set()]))
+  }
+  // Last the pages with nothing but running lines, in the places that are left.
+  for (const keyOf of [(side, i) => side.rest[i], () => '']) pairCopies((side, i) => side.isBare[i], keyOf)
+
+  pairs.sort((x, y) => x.i - y.i)
+  // A pair can also go past pages that a key matched. Then it is not in their order.
+  let next = 0
+  for (const pair of pairs) {
+    while (next < inOrder.length && inOrder[next][0] < pair.i) next += 1
+    if (inOrder[next - 1]?.[1] > pair.j || inOrder[next]?.[1] < pair.j) pair.moved = true
+  }
+  const sideOf = { before: 0, after: 1 }
+  const bareLeft = open.map((list, s) => new Set(list.filter((i) => !taken[s].has(i) && sides[s].isBare[i]).map((i) => sides[s].rest[i])))
+  return {
+    pairs,
+    hasWords: (side, at) => whole[sideOf[side]](at).total > 0,
+    /** Whether a page of the other side has the same words. Which page this one is, is then not known. */
+    hasCopy: (side, at) => {
+      const [one, two] = side === 'before' ? sides : [right, left]
+      return whole[sideOf[side]](at).total > 0 && (two.copies.rest.has(one.rest[at]) || (!one.isBare[at] && two.copies.body.has(one.body[at])))
+    },
+    /** Whether such a page, or a similar one, is not paired either. */
+    fitsElsewhere: (side, at) => {
+      const s = sideOf[side]
+      if (sides[s].isBare[at]) return whole[s](at).total > 0 && bareLeft[1 - s].has(sides[s].rest[at])
+      return (fits[s].get(at) ?? []).some(([other]) => !taken[1 - s].has(other))
+    },
+  }
+}
+Object.assign(exports, { pairEditedPages })
+},
+"src/text.js": (exports, load) => {
+const { isPlainObject } = load("src/validation.js")
+
+// Which words changed between two texts. It needs no language data besides the character properties of the engine.
+
+const DEFAULT_MAX_EDITS = 2000
+// Rounds and compared words of one search. This bounds time and memory whatever `maxEdits` allows.
+const MAX_STEPS = 20_000_000
+
+const [SPACE, MARK, SINGLE, DIGIT, LETTER, OTHER] = [0, 1, 2, 3, 4, 5]
+const KINDS = [
+  [/^[\s\u0085]$/u, SPACE],
+  // Joiners and skin tones belong to the character before them, like an accent.
+  [/^[\p{M}\p{Emoji_Modifier}\u200c\u200d]$/u, MARK],
+  // Chinese and Japanese are written without spaces, so each character is a word of its own.
+  [/^[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}]$/u, SINGLE],
+  [/^\p{Nd}$/u, DIGIT],
+  [/^[\p{L}\p{N}]$/u, LETTER],
+]
+// Between two digits these are part of the number: 1,240.50 and 10:30.
+const SEPARATORS = new Set(".,:'’٫٬．，：")
+
+// Kinds met before, because asking for them is slow. No text uses many of the million code points.
+const known = new Map()
+const MAX_KNOWN = 20_000
+function kindOf(char) {
+  let kind = known.get(char)
+  if (kind === undefined) {
+    kind = KINDS.find(([pattern]) => pattern.test(char))?.[1] ?? OTHER
+    if (known.size >= MAX_KNOWN) known.clear()
+    known.set(char, kind)
+  }
+  return kind
+}
+
+/** The words of a text, with the code point offsets where each one starts and ends. */
+function readWords(text) {
+  const [values, starts, ends] = [[], [], []]
+  // `at` counts code points, `unit` counts UTF-16 units.
+  let at = 0
+  let unit = 0
+  let begin = -1
+  // What the open word takes next: `grows` for letters and digits, `joins` for any character.
+  let grows = false
+  let digit = false
+  let joins = false
+  const close = () => {
+    if (begin === -1) return
+    values.push(text.slice(begin, unit))
+    ends.push(at)
+    begin = -1
+  }
+  for (const char of text) {
+    const kind = kindOf(char)
+    const after = unit + char.length
+    const inNumber = digit && SEPARATORS.has(char) && after < text.length && kindOf(String.fromCodePoint(text.codePointAt(after))) === DIGIT
+    if (kind === SPACE) {
+      close()
+    } else if (begin === -1 || !(kind === MARK || inNumber || (kind === OTHER ? joins : grows && kind !== SINGLE))) {
+      close()
+      begin = unit
+      starts.push(at)
+      grows = kind === LETTER || kind === DIGIT || kind === MARK
+    }
+    digit = kind === DIGIT
+    joins = char === '\u200d'
+    at += 1
+    unit = after
+  }
+  close()
+  return { values, starts, ends }
+}
+
+/**
+ * Longest common subsequence as runs `[a, b, length]` (Myers, "An O(ND) Difference Algorithm"), or null if it takes
+ * more than `maxEdits` words or MAX_STEPS steps.
+ */
+function commonRuns(a, b, maxEdits) {
+  const limit = Math.min(maxEdits, a.length + b.length, MAX_STEPS)
+  if (Math.abs(a.length - b.length) > limit) return null
+  // How far each diagonal got. Round d reaches the diagonals -d, -d + 2, ... d.
+  let reach = new Int32Array(8)
+  const rounds = []
+  let steps = 0
+  for (let d = 0; d <= limit; d += 1) {
+    const previous = reach
+    reach = new Int32Array(d + 1)
+    for (let n = 0; n <= d; n += 1) {
+      const k = 2 * n - d
+      let x = d === 0 ? 0 : n === 0 || (n < d && previous[n - 1] < previous[n]) ? previous[n] : previous[n - 1] + 1
+      const from = x
+      while (x < a.length && x - k < b.length && a[x] === b[x - k]) x += 1
+      steps += 1 + x - from
+      reach[n] = x
+      if (x >= a.length && x - k >= b.length) return traceBack(rounds, a.length, b.length)
+    }
+    if (steps > MAX_STEPS) return null
+    rounds.push(reach)
+  }
+  return null
+}
+
+function traceBack(rounds, endA, endB) {
+  const runs = []
+  let [x, y] = [endA, endB]
+  for (let d = rounds.length; d > 0; d -= 1) {
+    const previous = rounds[d - 1]
+    const n = (x - y + d) / 2
+    const down = n === 0 || (n < d && previous[n - 1] < previous[n])
+    const from = down ? previous[n] : previous[n - 1]
+    const start = down ? from : from + 1
+    if (x > start) runs.push([start, start - (x - y), x - start])
+    y = from - (x - y + (down ? 1 : -1))
+    x = from
+  }
+  if (x > 0) runs.push([0, 0, x])
+  return runs.reverse()
+}
+
+function parseOptions(options = {}) {
+  if (!isPlainObject(options)) throw new Error('invalid options')
+  const { maxEdits = DEFAULT_MAX_EDITS, ...rest } = options
+  if (Object.keys(rest).length > 0 || !Number.isSafeInteger(maxEdits) || maxEdits < 0) throw new Error('invalid options')
+  return { maxEdits }
+}
+
+/** Words `from` to `to` as code point offsets. No words are the place after the word before. */
+function rangeOf({ starts, ends }, from, to) {
+  if (from < to) return { start: starts[from], end: ends[to - 1] }
+  const place = from > 0 ? ends[from - 1] : 0
+  return { start: place, end: place }
+}
+
+/** Compare two texts word by word. White space separates words and is not compared. */
+function compareText(before, after, options) {
+  // Half of a surrogate pair is not a character.
+  for (const text of [before, after]) if (typeof text !== 'string' || /\p{Surrogate}/u.test(text)) throw new Error('invalid text')
+  const { maxEdits } = parseOptions(options)
+  const [left, right] = [readWords(before), readWords(after)]
+  const ids = new Map()
+  const [a, b] = [left, right].map(({ values }) => Int32Array.from(values, (word) => {
+    if (!ids.has(word)) ids.set(word, ids.size)
+    return ids.get(word)
+  }))
+
+  let head = 0
+  while (head < a.length && head < b.length && a[head] === b[head]) head += 1
+  let [endA, endB] = [a.length, b.length]
+  while (endA > head && endB > head && a[endA - 1] === b[endB - 1]) [endA, endB] = [endA - 1, endB - 1]
+
+  const runs = endA === head || endB === head ? [] : commonRuns(a.subarray(head, endA), b.subarray(head, endB), maxEdits)
+  const hunks = []
+  let [i, j] = [head, head]
+  for (const [x, y, length] of [...(runs ?? []).map(([x, y, length]) => [head + x, head + y, length]), [endA, endB, 0]]) {
+    if (i < x || j < y) hunks.push({ before: rangeOf(left, i, x), after: rangeOf(right, j, y) })
+    i = x + length
+    j = y + length
+  }
+  return { hunks, aligned: runs !== null }
+}
+Object.assign(exports, { readWords, compareText })
 },
 "src/version-chain.js": (exports, load) => {
 const { compareCodeUnits, hasPartitionedShape, indexFlatManifest, isNonEmptyString, isRecordObject, parseComparePartitionsOptions } = load("src/validation.js")

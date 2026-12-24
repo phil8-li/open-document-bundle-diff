@@ -4,6 +4,7 @@ import {
   compareAdjacent,
   comparePartitions,
   comparePdfPages,
+  compareText,
   groupTransitions,
   importManifestJsonl,
   isPartitionedManifest,
@@ -34,10 +35,13 @@ const state = {
   afterIndex: 1,
   endpointOk: false,
   files: { before: null, after: null },
-  loading: null,
+  // Sides whose file is still being read.
+  loading: new Set(),
   view: 'grouped',
   hidden: new Set(),
   selected: null,
+  // Which row of that file: a file with two changes has two rows in the list of every change.
+  selectedRow: null,
   showDetail: false,
   pageChange: null,
   decisions: new Map(),
@@ -79,9 +83,15 @@ function notice(kind, title, body, ...actions) {
     h('div', {}, h('h2', {}, title), body && h('p', {}, body), actions.length > 0 && h('div', { class: 'actions' }, actions)))
 }
 
+// Screen readers skip an update with the same words, so a repeat gets a space nobody hears.
 function announce(message) {
-  document.getElementById('live').textContent = message
+  const live = document.getElementById('live')
+  live.textContent = live.textContent === message ? `${message}\u00a0` : message
 }
+
+// Screen readers don't notice a redraw, so say what the new result is.
+const announceResult = () => announce(document.querySelector('.notice h2')?.textContent ?? '')
+const announceRows = () => announce(document.getElementById('shown')?.textContent ?? '')
 
 // Redraw, then put focus back on the control that had it.
 function update(change, focusId) {
@@ -136,7 +146,10 @@ function sourcePicker() {
     h('label', { class: 'segment' },
       h('input', {
         type: 'radio', name: 'source', id: `source-${value}`, checked: state.source === value,
-        onchange: () => update({ source: value, selected: null, showDetail: false, endpointOk: false }),
+        onchange: () => {
+          update({ source: value, selected: null, showDetail: false, endpointOk: false })
+          announceResult()
+        },
       }), h('span', {}, label))
   return h('fieldset', { class: 'segments' }, h('legend', { class: 'visually-hidden' }, 'What to compare'),
     option('sample', 'Sample packet'), option('files', 'Your lists'))
@@ -146,14 +159,23 @@ function versionPicker(side) {
   const key = `${side}Index`
   const select = h('select', {
     id: `pick-${side}`,
-    onchange: (event) => update({ [key]: Number(event.target.value), selected: null, showDetail: false, endpointOk: false }),
+    onchange: (event) => {
+      update({ [key]: Number(event.target.value), selected: null, showDetail: false, endpointOk: false })
+      announceResult()
+    },
   }, sample.versions.map((v, i) => h('option', { value: i, selected: state[key] === i }, v.name)))
   return h('label', { class: 'field' }, h('span', {}, side === 'before' ? 'Before' : 'After'), select)
 }
 
+const latestFile = { before: null, after: null }
+
 async function openFile(side, file) {
   if (!file) return
-  update({ loading: side, selected: null, showDetail: false })
+  latestFile[side] = file
+  // The list that was open here must not be compared while its replacement is read.
+  state.files[side] = null
+  state.loading.add(side)
+  update({ selected: null, showDetail: false })
   announce(`Reading ${file.name}`)
   let entry
   try {
@@ -173,8 +195,13 @@ async function openFile(side, file) {
   } catch (error) {
     entry = { name: file.name, error: ADVICE[error.message] ?? 'It isn’t a version list. Choose a .json or .jsonl list of files.' }
   }
+  // A file that was slow to read must not replace one chosen after it.
+  if (latestFile[side] !== file) return
   state.files[side] = entry
-  update({ loading: null, endpointOk: false })
+  // Clear the input, or choosing the same file again after fixing it would do nothing.
+  if (entry.error) fileInputs[side].value = ''
+  state.loading.delete(side)
+  update({ endpointOk: false })
   announce(entry.error ? `Couldn’t open ${file.name}` : `Opened ${file.name}`)
 }
 
@@ -197,7 +224,7 @@ function changesView() {
   const controls = h('div', { class: 'toolbar' }, sourcePicker(),
     state.source === 'sample' ? [versionPicker('before'), versionPicker('after')] : [filePicker('before'), filePicker('after')])
 
-  if (state.loading) {
+  if (state.source === 'files' && state.loading.size > 0) {
     return [controls, h('div', { 'aria-busy': 'true' }, notice('loading', 'Reading the list…', 'Your file stays on this device.'))]
   }
   const failed = state.source === 'files' && ['before', 'after'].find((side) => state.files[side]?.error)
@@ -259,8 +286,9 @@ function changeList(result) {
   const counts = {}
   for (const change of result.changes) counts[change.kind] = (counts[change.kind] ?? 0) + 1
   const present = Object.keys(REASONS).filter((reason) => counts[reason])
-  const rows = rowsOf(result).filter((row) => row.reasons.some((reason) => !state.hidden.has(reason)))
-  const selected = rows.find((row) => row.t.id === state.selected) ?? rows[0]
+  const every = rowsOf(result)
+  const rows = every.filter((row) => row.reasons.some((reason) => !state.hidden.has(reason)))
+  const selected = rows.find((row) => row.key === state.selectedRow && row.t.id === state.selected) ?? rows.find((row) => row.t.id === state.selected) ?? rows[0]
 
   const filters = present.length > 0 && h('fieldset', { class: 'filters' }, h('legend', {}, 'Show'),
     present.map((reason) => h('label', { class: 'filter' },
@@ -269,11 +297,16 @@ function changeList(result) {
         onchange: () => {
           if (!state.hidden.delete(reason)) state.hidden.add(reason)
           update()
+          announceRows()
         },
       }), icon(REASONS[reason].icon), h('span', {}, REASONS[reason].label), h('span', { class: 'count' }, counts[reason]))))
 
   const viewOption = (value, label) => h('label', { class: 'segment' },
-    h('input', { type: 'radio', name: 'view', id: `view-${value}`, checked: state.view === value, onchange: () => update({ view: value }) }),
+    h('input', { type: 'radio', name: 'view', id: `view-${value}`, checked: state.view === value,
+      onchange: () => {
+        update({ view: value })
+        announceRows()
+      } }),
     h('span', {}, label))
 
   const move = (event) => {
@@ -290,6 +323,7 @@ function changeList(result) {
     result.changes.length > 0 && h('fieldset', { class: 'segments wide' }, h('legend', { class: 'visually-hidden' }, 'How to list changes'),
       viewOption('grouped', 'One row per file'), viewOption('raw', 'Every change')),
     filters,
+    every.length > 0 && h('p', { class: 'visually-hidden', id: 'shown' }, `${rows.length} of ${plural(every.length, state.view === 'grouped' ? 'file' : 'change')} shown`),
     rows.length === 0
       ? h('p', { class: 'quiet' }, result.changes.length === 0 ? 'Nothing to list.' : 'Every change is hidden. Turn on a filter to see files.')
       : h('ul', { class: 'rows', onkeydown: move }, rows.map((row) => {
@@ -297,7 +331,7 @@ function changeList(result) {
         return h('li', {}, h('button', {
           type: 'button', id: `row-${row.key}`, class: 'row', 'aria-current': row === selected ? 'true' : null,
           onclick: () => {
-            update({ selected: row.t.id, showDetail: true })
+            update({ selected: row.t.id, selectedRow: row.key, showDetail: true })
             if (matchMedia('(max-width: 860px)').matches) document.getElementById('back')?.focus()
           },
         }, h('span', { class: 'row-name' }, known.label), known.partition && h('span', { class: 'row-folder' }, folderName(known.partition)),
@@ -428,13 +462,28 @@ const PAGE_CHANGES = {
   extractorChanged: () => 'Read by a different tool',
 }
 
-function miniPage(page, label, current) {
+// The text of one side, with the words that the other side doesn't have marked.
+function markWords(text, other, side) {
+  if (!text || !other) return text
+  const { hunks } = side === 'before' ? compareText(text, other) : compareText(other, text)
+  const points = Array.from(text)
+  let at = 0
+  const nodes = hunks.flatMap(({ [side]: { start, end } }) => {
+    const same = points.slice(at, start).join('')
+    at = end
+    return [same, end > start && h(side === 'before' ? 'del' : 'ins', {},
+      h('span', { class: 'visually-hidden' }, side === 'before' ? 'Taken out: ' : 'Put in: '), points.slice(start, end).join(''))]
+  })
+  return [...nodes, points.slice(at).join('')]
+}
+
+function miniPage(page, other, side, label, current) {
   if (!page) return h('div', { class: 'mini mini-gap' }, h('span', { class: 'quiet' }, 'No page'))
   return h('figure', { class: `mini ${current ? 'mini-current' : ''}` },
     h('div', { class: 'sheet', style: page.rotation ? `transform: rotate(${page.rotation}deg) scale(0.77)` : null },
-      h('strong', {}, page.title || 'Blank page'), page.title && h('span', { class: 'ink' }), page.title && h('span', { class: 'ink short' }),
-      page.text && h('q', {}, page.text)),
-    h('figcaption', {}, label))
+      h('strong', {}, markWords(page.title, other?.title, side) || 'Blank page'), page.title && h('span', { class: 'ink' }), page.title && h('span', { class: 'ink short' }),
+      page.text && h('q', {}, markWords(page.text, other?.text, side))),
+    h('figcaption', {}, label, current && h('span', { class: 'visually-hidden' }, ', selected')))
 }
 
 function pagesView() {
@@ -471,7 +520,8 @@ function pagesView() {
         h('div', { class: 'page-columns' }, h('h3', {}, 'Before'), h('h3', {}, 'After'),
           pairs.map(([b, a]) => {
             const isCurrent = current && ((b !== null && b === current.beforeIndex) || (a !== null && a === current.afterIndex))
-            return [miniPage(before.pages[b], b === null ? '' : `Page ${b + 1}`, isCurrent), miniPage(after.pages[a], a === null ? '' : `Page ${a + 1}`, isCurrent)]
+            const [left, right] = [before.pages[b], after.pages[a]]
+            return [miniPage(left, right, 'before', left && `Page ${b + 1}`, isCurrent), miniPage(right, left, 'after', right && `Page ${a + 1}`, isCurrent)]
           }))))]
 }
 
@@ -502,25 +552,27 @@ function matchesView() {
   const matched = compare(before, { ...after, items: after.items.map((item) => ({ ...item, id: alias.get(item.id) ?? item.id })) })
   const counts = groupTransitions(matched).reduce((map, t) => ({ ...map, [t.status]: (map[t.status] ?? 0) + 1 }), {})
 
-  const decide = (id, decision) => {
+  const decide = ({ candidateId: id, before, after }, decision) => {
     if (decision) state.decisions.set(id, decision)
     else {
       state.decisions.delete(id)
       state.checkedCopies.delete(id)
     }
     update(null, `match-${id}`)
-    announce(decision === 'accept' ? 'Marked as the same file' : decision ? 'Marked as different files' : 'Decision cleared')
+    const did = decision === 'accept' ? 'Marked as the same file' : decision ? 'Marked as different files' : 'Decision cleared'
+    announce(`${did}: ${before.label} and ${after.label}`)
   }
   const card = (c) => {
     const decision = state.decisions.get(c.candidateId)
     const blocked = ruledOut.has(c.candidateId)
     const needsCheck = c.ambiguous && !state.checkedCopies.has(c.candidateId)
+    const names = `${c.before.label} and ${c.after.label}`
     return h('li', { class: 'match', id: `match-${c.candidateId}`, tabindex: '-1' },
       h('div', { class: 'match-names' }, h('span', {}, c.before.label), icon('arrow-right'), h('span', {}, c.after.label)),
       h('ul', { class: 'evidence' }, evidence(c).map(([good, words]) => h('li', {}, icon(good ? 'check' : 'circle-alert'), words))),
       decision
         ? h('div', { class: 'actions' }, h('strong', { class: 'decision' }, icon(decision === 'accept' ? 'circle-check' : 'x'), decision === 'accept' ? 'Same file' : 'Different files'),
-          button('Undo', () => decide(c.candidateId, null)))
+          button('Undo', () => decide(c, null), { 'aria-label': `Undo: ${names}` }))
         : blocked
           ? h('p', { class: 'quiet' }, 'One of these files is already matched.')
           : [c.ambiguous && h('label', { class: 'filter' }, h('input', {
@@ -532,8 +584,8 @@ function matchesView() {
             },
           }), h('span', {}, 'I checked the copies and this is the right one')),
           h('div', { class: 'actions' },
-            button('Same file', () => decide(c.candidateId, 'accept'), { disabled: needsCheck }),
-            button('Different files', () => decide(c.candidateId, 'reject')))])
+            button('Same file', () => decide(c, 'accept'), { disabled: needsCheck, 'aria-label': `Same file: ${names}` }),
+            button('Different files', () => decide(c, 'reject'), { 'aria-label': `Different files: ${names}` }))])
   }
 
   const title = open > 0 ? `${plural(open, 'possible match', 'possible matches')} to review` : 'Every match is reviewed'

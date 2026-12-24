@@ -20,11 +20,11 @@ function readOffice(input, options, format, read) {
 function encryptedManifest(bytes, opts, format) {
   const unsupported = new UnsupportedContent()
   unsupported.add('encrypted', 'document')
-  return buildManifest({ bytes, format, opts, complete: false, items: [], unsupported })
+  return buildManifest({ bytes, format, opts, items: [], unsupported, anythingRead: false })
 }
 
 export function extractPdf(input, options) {
-  const opts = parseOptions(options)
+  const opts = parseOptions(options, ['fontKeys'])
   return readPdf(readInput(input, opts.limits), opts)
 }
 
@@ -46,8 +46,11 @@ export function extractXlsx(input, options) {
 export function extractDocument(input, options) {
   const opts = parseOptions(options)
   const bytes = readInput(input, opts.limits)
-  if (bytes.subarray(0, 1024).includes('%PDF-')) return readPdf(bytes, opts)
   if (isPasswordProtected(bytes)) return encryptedManifest(bytes, opts, 'office-encrypted')
-  if (!isZip(bytes)) throw new Error('unsupported document format')
+  // Other bytes may stand before the header of a PDF, so an Office file that only mentions one would pass for it.
+  if (!isZip(bytes)) {
+    if (!bytes.subarray(0, 1024).includes('%PDF-')) throw new Error('unsupported document format')
+    return readPdf(bytes, opts)
+  }
   return detectOfficeFormat(bytes, opts.limits) === 'docx' ? readDocx(bytes, opts) : readXlsx(bytes, opts)
 }

@@ -12,6 +12,7 @@ export { comparePartitions } from './src/partitions.js'
 export { importManifestJsonl, importManifestJsonlStream } from './src/jsonl.js'
 export { adjudicateCandidates, proposeIdentityCandidates } from './src/identity.js'
 export { comparePdfPages } from './src/pdf-pages.js'
+export { compareText } from './src/text.js'
 export { groupTransitions } from './src/transitions.js'
 export { summarizeVersionChain } from './src/version-chain.js'
 export { isPartitionedManifest }

@@ -9,11 +9,12 @@ Use it for release attachments, publishing packages, shared folders and any othe
 ```sh
 npm test
 node example.mjs
+npm run bench:perf  # serial N/2N/4N scaling and quadratic control checks
 npm run demo        # side-by-side revision explorer at http://127.0.0.1:4173
 npm pack
 ```
 
-The package is not on npm, and `private` prevents publishing it by accident. Install the tarball in your own ESM project with `npm install /absolute/path/to/open-document-bundle-diff-0.3.0.tgz`.
+The package is not on npm, and `private` prevents publishing it by accident. Install the tarball in your own ESM project with `npm install /absolute/path/to/open-document-bundle-diff-0.5.0.tgz`.
 
 You can also open [demo/index.html](demo/index.html) directly from disk. It uses the same library code and sends nothing anywhere.
 
@@ -122,6 +123,48 @@ console.log(result.extractionChanges) // OCR read the same scan differently
 
 Pages are matched by content key, so inserting a page does not make every later page look changed. When identical pages repeat, the count is exact and the row says `ambiguous: true`.
 
+A printed page number is part of what a page shows. Insert a page in a report with `Page 3 of 20` at the foot, and no key matches any more. Pass `matchEdited: true` to also pair such pages by their words. Your own extractor must supply `text`.
+
+```js
+import { comparePdfPages } from 'open-document-bundle-diff'
+
+const topics = ['Opening hours and holidays', 'Buses leave from the north gate', 'Lunch is served in the hall', 'Lost items are kept in the office']
+const report = (version, list) => ({
+  document: 'report', version, complete: true,
+  pages: list.map((topic, index) => {
+    const text = `${topic}\nPage ${index + 1} of ${list.length}`
+    return { index, content: `key of ${text}`, text }
+  }),
+})
+const [hours, buses, lunch, lost] = topics
+const edited = comparePdfPages(
+  report('1', topics),
+  report('2', ['Welcome to the school', hours, buses, 'Lunch is served in the gym', lost]),
+  { matchEdited: true },
+)
+for (const change of edited.contentChanges) {
+  if (change.kind === 'replaced' && change.basis === 'similarText') console.log(change.beforeIndex, change.afterIndex, change.similarity, change.numberingOnly)
+}
+// The page about lunch has numberingOnly: false. The other three only got a new page number.
+```
+
+A pair is a proposal from the text. It never says that a page is unchanged, and `ambiguous: true` means that another page fits about as well. A page with the same words is found wherever it went, but a page that moved and was edited stays unpaired. `numberingOnly` is `true` only when every difference is proven to be a printed page number, which needs three pages or more and no unread page. It says nothing about pictures.
+
+## Which words changed
+
+```js
+import { compareText } from 'open-document-bundle-diff'
+
+const before = 'Pay 1,240.50 by 10:30.'
+const after = 'Pay 1,340.50 by 10:30 on Friday.'
+const { hunks } = compareText(before, after)
+const cut = (text, { start, end }) => Array.from(text).slice(start, end).join('')
+console.log(hunks.map((hunk) => [cut(before, hunk.before), cut(after, hunk.after)]))
+// [['1,240.50', '1,340.50'], ['', 'on Friday']]
+```
+
+Offsets count Unicode code points, not UTF-16 units. A number with separators is one word, each Chinese or Japanese character is one, and white space is never a change. If the texts are too different, `aligned` is `false` and one hunk covers the whole difference.
+
 ## Read PDF, Word and Excel files
 
 ```js
@@ -138,10 +181,13 @@ console.log(manifest.provenance, manifest.items, manifest.unsupportedContent)
 The Node-only adapters turn a file into a manifest you can pass to `compare` or `compareAdjacent`, plus:
 
 - `provenance`: format, parser version, size and SHA-256.
-- `unsupportedContent`: macros, embedded files, formulas, external links, scripts, encryption and other things that were found but not interpreted.
+- `unsupportedContent`: macros, embedded files, formulas, external links, scripts, encryption, damage and other things that were not interpreted. `coverage` says what was still compared: its `content`, only its `address`, only its stored `bytes`, or `none`.
+- `outcome`: `full`, `partial` or `unsupported`. When anything has coverage `none`, `complete` is `false`, so a page or part that couldn't be read never counts as removed. Office parts without a kind of their own, such as styles and cell comments, are compared by their stored bytes but not listed.
 - `pageSet` for PDF, `paragraphs` for Word and `sheets` for Excel.
 
-Nothing in a file is run, recalculated or fetched. Input size, unpacked size, compression ratio, and page, sheet, cell and entry counts are limited. PDF text is not extracted; add `text` to the pages from your own extractor.
+Nothing in a file is run, recalculated or fetched. Input size, unpacked size, compression ratio, and page, sheet, cell and entry counts are limited. PDF text is not extracted, so a PDF is `partial` at best; add `text` to the pages from your own extractor.
+
+Most tools embed one font subset for a whole PDF, so the first `ü` on page 9 changes the font of every page, and by default the key of every page. `extractPdf(bytes, { ...options, fontKeys: 'glyphs' })` compares only the characters that a page draws, so page 9 is the only one that changes. Use the same `fontKeys` for both versions: keys of different kinds are never equal. `manifest.fontKeys` says how many fonts and pages were still compared by their bytes.
 
 ## Files that lost their IDs
 
@@ -170,7 +216,7 @@ Full contracts are in [index.d.ts](index.d.ts), [adapters.d.ts](adapters.d.ts), 
 
 | Import | Exports |
 | --- | --- |
-| `open-document-bundle-diff` | `compare`, `comparePartitions`, `compareAdjacent`, `compareAdjacentPartitions`, `groupTransitions`, `summarizeVersionChain`, `importManifestJsonl`, `importManifestJsonlStream`, `compareJsonlStreams`, `isPartitionedManifest`, `comparePdfPages`, `proposeIdentityCandidates`, `adjudicateCandidates` |
+| `open-document-bundle-diff` | `compare`, `comparePartitions`, `compareAdjacent`, `compareAdjacentPartitions`, `groupTransitions`, `summarizeVersionChain`, `importManifestJsonl`, `importManifestJsonlStream`, `compareJsonlStreams`, `isPartitionedManifest`, `comparePdfPages`, `compareText`, `proposeIdentityCandidates`, `adjudicateCandidates` |
 | `open-document-bundle-diff/browser` | The same, for browsers |
 | `open-document-bundle-diff/adapters` | `extractDocument`, `extractPdf`, `extractDocx`, `extractXlsx` (Node only) |
 | `open-document-bundle-diff/spill` | `createTempDirSpill`, `removeStaleSpillDirs` (Node only) |

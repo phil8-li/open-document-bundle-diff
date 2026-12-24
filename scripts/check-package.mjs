@@ -20,19 +20,19 @@ const EXPECTED_FILES = [
   'docs/ABOUT.md', 'docs/ARCHITECTURE.md', 'docs/BENCHMARKS.md', 'docs/HANDOFF.md', 'docs/MIGRATION.md',
   'docs/REQUIREMENTS.md', 'docs/ROADMAP.md', 'docs/TESTING.md',
   'example.mjs', 'index.d.ts', 'index.js', 'manifest.schema.json', 'package.json', 'spill.d.ts',
-  'src/adapters.js', 'src/adapters/common.js', 'src/adapters/ooxml.js', 'src/adapters/pdf.js', 'src/adapters/xml.js', 'src/adapters/zip.js',
-  'src/adjacent.js', 'src/bytes.js', 'src/external.js', 'src/flat.js', 'src/identity.js', 'src/jsonl.js', 'src/partitions.js',
-  'src/pdf-pages.js', 'src/spill.js', 'src/transitions.js', 'src/validation.js', 'src/version-chain.js',
+  'src/adapters.js', 'src/adapters/common.js', 'src/adapters/ooxml.js', 'src/adapters/pdf-fonts.js', 'src/adapters/pdf-glyphs.js', 'src/adapters/pdf.js', 'src/adapters/xml.js', 'src/adapters/zip.js',
+  'src/adjacent.js', 'src/bytes.js', 'src/edited-pages.js', 'src/external.js', 'src/flat.js', 'src/identity.js', 'src/jsonl.js', 'src/partitions.js',
+  'src/pdf-pages.js', 'src/spill.js', 'src/text.js', 'src/transitions.js', 'src/validation.js', 'src/version-chain.js',
 ]
 
 const SMOKE = `
 import assert from 'node:assert/strict'
 import { readdir } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { compareAdjacent, compareJsonlStreams, comparePdfPages } from 'open-document-bundle-diff'
+import { compareAdjacent, compareJsonlStreams, comparePdfPages, compareText } from 'open-document-bundle-diff'
 import * as core from 'open-document-bundle-diff'
 import * as browser from 'open-document-bundle-diff/browser'
-import { extractDocument } from 'open-document-bundle-diff/adapters'
+import { extractDocument, extractPdf } from 'open-document-bundle-diff/adapters'
 import { createTempDirSpill } from 'open-document-bundle-diff/spill'
 
 assert.deepEqual(Object.keys(browser), Object.keys(core))
@@ -51,8 +51,25 @@ assert.equal(result.changes.length, 2)
 assert.ok(!(await readdir('.')).some((name) => name.includes('spill')))
 
 const pdf = Buffer.from('%PDF-1.4\\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj 2 0 obj <</Type/Pages/Count 1/Kids[3 0 R]>> endobj 3 0 obj <</Type/Page/Parent 2 0 R>> endobj trailer <</Root 1 0 R>>')
-const { pageSet } = extractDocument(pdf, { scope: 's', bundle: 'f', version: '1' })
+const { pageSet, outcome, unsupportedContent } = extractDocument(pdf, { scope: 's', bundle: 'f', version: '1' })
+assert.deepEqual([outcome, unsupportedContent[0].coverage], ['partial', 'bytes'])
+const cut = extractDocument(Buffer.from(pdf.toString().replace('3 0 obj', '3 0 xxx')), { scope: 's', bundle: 'f', version: '2' })
+assert.deepEqual([cut.complete, cut.outcome, cut.unsupportedContent.map((u) => u.coverage)], [false, 'unsupported', ['none']])
+const elsewhere = extractDocument(Buffer.from(pdf.toString().replace('R>> endobj trailer', 'R/Contents 4 0 R>> endobj 4 0 obj <</F(page.dat)/Length 0>>\\nstream\\n\\nendstream endobj trailer')), { scope: 's', bundle: 'f', version: '3' })
+assert.deepEqual([elsewhere.complete, elsewhere.pageSet.pages[0].content, elsewhere.unsupportedContent.some((u) => u.kind === 'externalStream')], [false, null, true])
 assert.equal(comparePdfPages(pageSet, { ...pageSet, version: '2' }).complete, true)
+const byGlyphs = extractPdf(pdf, { scope: 's', bundle: 'f', version: '2', fontKeys: 'glyphs' })
+assert.deepEqual(byGlyphs.fontKeys, { kind: 'glyphs', fonts: 0, fontsByBytes: 0, pagesByBytes: 0 })
+assert.equal(comparePdfPages(pageSet, byGlyphs.pageSet).alignment.length, 0)
+
+const report = (version, texts) => ({ document: 'd', version, complete: true, pages: texts.map((text, index) => ({ index, content: text + index, text: text + '\\nPage ' + (index + 1) + ' of ' + texts.length })) })
+const texts = ['Opening hours and holidays', 'Buses leave from the gate', 'Lunch is served in the hall', 'Lost items are in the office']
+const paired = comparePdfPages(report('1', texts), report('2', ['Cover', ...texts.slice(0, 3), 'Lost items are in the library']), { matchEdited: true })
+assert.deepEqual(paired.contentChanges.map((row) => [row.kind, row.afterIndex, row.numberingOnly]), [['inserted', 0, undefined], ['replaced', 1, true], ['replaced', 2, true], ['replaced', 3, true], ['replaced', 4, false]])
+const swapped = comparePdfPages(report('1', texts), report('2', [texts[0], texts[2], texts[1], texts[3]]), { matchEdited: true })
+assert.deepEqual(swapped.contentChanges.map((row) => [row.beforeIndex, row.afterIndex, row.numberingOnly]), [[1, 2, true], [2, 1, true]])
+assert.deepEqual(compareText('Pay 1,240.50 now', 'Pay 1,340.50 now'), { hunks: [{ before: { start: 4, end: 12 }, after: { start: 4, end: 12 } }], aligned: true })
+assert.throws(() => compareText('a', null), { message: 'invalid text' })
 
 const require = createRequire(import.meta.url)
 assert.equal(require('open-document-bundle-diff/package.json').version, ${JSON.stringify(JSON.parse(readFileSync(path.join(root, 'package.json'))).version)})
@@ -62,12 +79,12 @@ await assert.rejects(import('open-document-bundle-diff/src/jsonl.js'), { code: '
 const TYPES = `
 import {
   adjudicateCandidates, compare, compareAdjacent, compareAdjacentPartitions, compareJsonlStreams, comparePartitions,
-  comparePdfPages, groupTransitions, importManifestJsonl, importManifestJsonlStream, isPartitionedManifest,
+  comparePdfPages, compareText, groupTransitions, importManifestJsonl, importManifestJsonlStream, isPartitionedManifest,
   proposeIdentityCandidates, summarizeVersionChain,
-  type Manifest, type PartitionedManifest, type SpillStorage, type VersionChainSummary, type VersionTransition,
+  type ComparePdfPagesOptions, type CompareTextOptions, type Manifest, type PartitionedManifest, type PdfPageDiff, type SpillStorage, type TextDiff, type TextHunk, type VersionChainSummary, type VersionTransition,
 } from 'open-document-bundle-diff'
 import { compare as browserCompare } from 'open-document-bundle-diff/browser'
-import { extractDocument, extractPdf, extractXlsx, type UnsupportedKind } from 'open-document-bundle-diff/adapters'
+import { extractDocument, extractPdf, extractXlsx, type UnsupportedCoverage, type UnsupportedKind } from 'open-document-bundle-diff/adapters'
 import { createTempDirSpill, removeStaleSpillDirs } from 'open-document-bundle-diff/spill'
 
 const flat: Manifest = { scope: 's', bundle: 'b', version: '1', complete: true, items: [], revision: 'r1', parentRevision: null }
@@ -104,8 +121,39 @@ use(compareJsonlStreams('x', ['y']), importManifestJsonlStream('x'))
 
 const options = { scope: 's', bundle: 'b', version: '1' }
 const pages = extractPdf(new Uint8Array(), options).pageSet
-const kinds: UnsupportedKind[] = extractDocument(new Uint8Array(), options).unsupportedContent.map((u) => u.kind)
+const elsewhere: UnsupportedKind = 'externalStream'
+const kinds: UnsupportedKind[] = [elsewhere, ...extractDocument(new Uint8Array(), options).unsupportedContent.map((u) => u.kind)]
+const unread = (coverage: UnsupportedCoverage) => coverage === 'none'
+const outcome: 'full' | 'partial' | 'unsupported' = extractXlsx(new Uint8Array(), options).outcome
+use(outcome, extractPdf(new Uint8Array(), options).unsupportedContent.some((u) => unread(u.coverage)))
+// @ts-expect-error every entry has an outcome of its own
+use(extractPdf(new Uint8Array(), options).unsupportedContent[0]!.outcome)
 use(comparePdfPages(pages, pages).layoutChanges, kinds, compare(extractXlsx(new Uint8Array(), options), flat))
+const byWords: ComparePdfPagesOptions = { matchEdited: true }
+const diff: PdfPageDiff = comparePdfPages(pages, pages, byWords)
+for (const change of diff.contentChanges) {
+  if (change.kind === 'replaced' && change.basis === 'similarText') use(change.similarity.toFixed(2), change.numberingOnly === true, change.ambiguous, change.afterIndex + 1)
+  // @ts-expect-error only pairs by words have a similarity
+  if (change.kind === 'replaced' && change.basis === 'samePosition') use(change.similarity)
+}
+// @ts-expect-error unknown option
+comparePdfPages(pages, pages, { matchEdit: true })
+// @ts-expect-error not a yes or no
+comparePdfPages(pages, pages, { matchEdited: 'yes' })
+const limit: CompareTextOptions = { maxEdits: 10 }
+const text: TextDiff = compareText('a', 'b', limit)
+const hunk: TextHunk | undefined = text.hunks[0]
+const place: number | undefined = hunk?.before.start
+use(place, text.aligned === false, compareText('a', 'b').hunks.length)
+// @ts-expect-error two texts are needed
+compareText('a')
+// @ts-expect-error null is not a text
+compareText('a', null)
+use(extractPdf(new Uint8Array(), { ...options, fontKeys: 'glyphs' }).fontKeys?.fontsByBytes)
+// @ts-expect-error unknown kind of key
+extractPdf(new Uint8Array(), { ...options, fontKeys: 'outlines' })
+// @ts-expect-error only for PDF files
+extractXlsx(new Uint8Array(), { ...options, fontKeys: 'glyphs' })
 // @ts-expect-error unknown limit
 extractPdf(new Uint8Array(), { ...options, limits: { maxPage: 1 } })
 

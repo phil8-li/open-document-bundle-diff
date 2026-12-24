@@ -1,7 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { performance } from 'node:perf_hooks'
 import { comparePartitions, isPartitionedManifest } from '../index.js'
+import {
+  assertNearLinearOpScaling,
+  countDeterministicOps,
+  instrumentManifest,
+  measureOperationScaling,
+} from './perf-harness.js'
 
 function deepFreeze(obj) {
   if (obj && typeof obj === 'object' && !Object.isFrozen(obj)) {
@@ -524,15 +529,43 @@ test('BD-05 regression: comparePartitions scales near-linearly across 10,000 one
   }
 
   const [b10k, a10k] = build(10000)
-  const start = performance.now()
-  const res = comparePartitions(b10k, a10k)
-  const elapsedMs = performance.now() - start
+  const inputCounter = { inputReads: 0 }
+  const wrappedBefore = instrumentManifest(b10k, inputCounter)
+  const wrappedAfter = instrumentManifest(a10k, inputCounter)
+  const { result: res, counts } = countDeterministicOps(
+    () => comparePartitions(wrappedBefore, wrappedAfter),
+    { inputCounter },
+  )
 
   assert.equal(res.complete, true)
   assert.equal(res.changes.length, 10000)
   assert.equal(res.changes[0].kind, 'removed')
-  // Quadratic behavior took ~410 ms; O(n log n) completes well below 250 ms even on noisy runners
-  assert.ok(elapsedMs < 250, `expected O(n log n) runtime < 250ms, got ${elapsedMs.toFixed(1)}ms`)
+  // Deterministic bound replacing load-sensitive wall-clock check (< 250 ms); see BD-14.
+  assert.ok(
+    counts.inputReads <= 30 * 10000,
+    `expected O(n) caller property reads <= ${30 * 10000}, got ${counts.inputReads}`,
+  )
+  assert.ok(
+    counts.totalOps <= 10 * 10000 * Math.log2(10000),
+    `expected O(n log n) total ops <= ${Math.floor(10 * 10000 * Math.log2(10000))}, got ${counts.totalOps}`,
+  )
+  assert.ok(
+    counts.blockExecs > 0 && counts.blockExecs <= 10 * 10000 * Math.log2(10000),
+    `expected O(n log n) V8 block executions <= ${Math.floor(10 * 10000 * Math.log2(10000))}, got ${counts.blockExecs}`,
+  )
+  assert.ok(
+    counts.allocatedBytes > 0 && counts.allocatedBytes <= 1024 * 10000 * Math.log2(10000),
+    `expected O(n log n) V8 sampled allocated bytes <= ${Math.floor(1024 * 10000 * Math.log2(10000))}, got ${counts.allocatedBytes}`,
+  )
+
+  const scaling = measureOperationScaling((before, after) => comparePartitions(before, after), [250, 500, 1000])
+  assertNearLinearOpScaling(scaling, {
+    maxDoubleRatio: 2.5,
+    maxQuadrupleRatio: 5.5,
+    maxOpsPerNLogN: 10,
+    maxBlocksPerNLogN: 10,
+    label: 'comparePartitions',
+  })
 })
 
 test('BD-06/BD-05 regression: isPartitionedManifest validates complete PartitionedManifest structure', () => {

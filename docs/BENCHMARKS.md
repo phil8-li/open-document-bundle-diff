@@ -1,5 +1,7 @@
 # Benchmarks
 
+The alignment prototype of BD-15 was scored for accuracy, not speed. Its results are [in the repository](https://github.com/phil8-li/open-document-bundle-diff/blob/main/fixtures/alignment/README.md).
+
 Measured on a shared Linux x64 machine (AMD EPYC 7B13), Node.js v22.23.2. Times vary with load, so compare rows within one table rather than across machines.
 
 ## 1,000,000-row JSONL comparison
@@ -47,3 +49,45 @@ One run each after a warm-up, with `node --expose-gc bench.mjs`.
 | `summarizeVersionChain` | 2 versions of 10,000 one-item partitions | 46.7 ms | 14.9 MB |
 | `comparePdfPages` | 2,000 pages, 200 of them blank, one inserted | 11.5 ms | 7.7 MB |
 | `proposeIdentityCandidates` | 10,000 items, every ID replaced | 72.3 ms | 19.1 MB |
+
+## Text of pages (BD-16, BD-17)
+
+One run on macOS arm64 (Apple M5 Pro), Node.js v24.22.3, with a load average near 200 from other work. Only processor time is given, because wall time says little under such load. Every page has 300 made-up words.
+
+| Operation | Input | Processor time |
+| --- | --- | ---: |
+| `comparePdfPages`, `matchEdited` | 1,000 pages, one inserted, printed page numbers moved | 0.9 s |
+| `comparePdfPages`, `matchEdited` | the same, and one word edited on every 50th page | 1.6 s |
+| `comparePdfPages`, `matchEdited` | the same, and one word edited on every page | 3.5 s |
+| `compareText` | 1,000,000 characters each, 500 words changed | 0.3 s |
+| `compareText` | 1,000,000 characters each, nothing in common | 0.3 s |
+
+A line with many whole numbers that stands on every page, such as a row of a table, once took time and memory with the square of its length: 100 pages with 200 numbers took 10.9 s in the review that found it. Now 100 pages with 200 numbers take 0.15 s of processor time, 1,000 pages with 100 take 0.5 s, and 10,000 pages with 300 take 18 s and 2.8 GB of memory.
+
+With 10,000 pages of 300 words each, 1.2 GB of memory was in use when 200 of them were edited, and 3 GB when all of them were.
+
+## Reproducible scaling and load investigation (BD-14)
+
+Concurrent local runs on Node.js v24.22.3 exceeded the original 250 ms (BD-05) and 300 ms (BD-07) wall-clock limits on 10,000 one-item partitions (561.2 ms and 629.8 ms), while isolated reruns passed. We tested load sensitivity against algorithmic scaling on Node.js v24.22.3 (darwin arm64, Apple M5 Pro, 15 CPUs, seed `20261223`, 7 warmed rounds per size) across `N = 2,500`, `2N = 5,000`, and `4N = 10,000`, comparing idle runs with 60 concurrent CPU-burner processes:
+
+| Operation | Mode | 2,500 wall / CPU | 5,000 wall / CPU | 10,000 wall / CPU | 4N/N wall | 4N/N CPU |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `comparePartitions` | Idle | 2.20 / 2.09 ms | 4.62 / 4.78 ms | 8.18 / 8.01 ms | 3.73x | 3.84x |
+| `comparePartitions` | Loaded (60 burners) | 3.92 / 3.01 ms | 5.62 / 5.35 ms (max 166.98 ms) | 15.68 / 10.50 ms (max 118.74 ms) | 4.00x | 3.48x |
+| `summarizeVersionChain` | Idle | 3.00 / 5.19 ms | 5.93 / 5.93 ms | 13.32 / 14.22 ms | 4.45x | 2.74x |
+| `summarizeVersionChain` | Loaded (60 burners) | 3.95 / 3.25 ms | 9.36 / 7.82 ms | 80.23 / 14.88 ms (max 149.01 ms) | 20.30x | 4.58x |
+
+Under contention, CPU time stayed near-linear (`3.48x` and `4.58x` across 4× input growth) and about 31% higher than idle for `comparePartitions` (`10.50 ms` vs `8.01 ms`) and about 5% higher for `summarizeVersionChain` (`14.88 ms` vs `14.22 ms`), while wall time inflated up to 25.7× on individual samples and broke the cold single-shot BD-05 (338.7 ms, 510.3 ms) and BD-07 (307.5 ms) assertions under 120–150 burners. The defect was OS scheduler contention on single-shot wall-clock checks, not quadratic scaling.
+
+### Deterministic checks in `npm test` vs serial performance job (`npm run bench:perf`)
+
+- **Inside `npm test`:** Wall-clock assertions for BD-05, BD-07, and BD-11 are replaced by three in-process work signals plus regex-scan and hashed-byte bounds (`test/perf-harness.js`, `test/perf-controls.js`, `test/performance.test.js`):
+  1. **Exact API operation counts:** caller Proxy property reads, `Map`/`Set` operations and iterators, `Array` callbacks (`map`, `reduce`, `flatMap`, `filter`, `some`, `every`, `find`, `forEach`), linear scans (`includes`, `indexOf`, `lastIndexOf`), element copies and shifts (`concat`, `slice`, `splice`, `unshift`, `shift`, `Array.from`), `Array` iterators (`values`, `entries`, `keys`, `Symbol.iterator` / spread), and `Object` enumeration/copy operations (`keys`, `values`, `entries`, `assign`, `fromEntries`, `getOwnPropertyNames`).
+  2. **V8 precise bytecode inner block executions (`Profiler.startPreciseCoverage`):** sums inner JS basic-block counters (`ranges[1..]`, excluding function-entry `ranges[0]` which V8 stops reporting when inlining small helpers and resumes on deopt) across repository scripts outside the harness, catching plain indexed `for`/`while` loops that touch no patched APIs while staying exact across cold, warm, and inlined runs.
+  3. **V8 sampled allocated bytes (`HeapProfiler.startSampling`, interval 1,024 bytes, including minor/major GC-collected objects):** catches native allocating work that bypasses patched JS methods, such as `{ ...obj }` object-spread accumulators, `JSON.stringify`, or native collection copies.
+  Over seeded `N, 2N, 4N` (`250, 500, 1000`) across Node.js v22.12.0, v22.23.5, and v24.22.3, `comparePartitions` measures exact `4.217x` API op growth, exact `4.785x` V8 inner block growth (`5,064 / 11,134 / 24,232`), and `3.495x` sampled allocation growth on Node.js v24.22.3 (`<= 5.5x` bound), and `summarizeVersionChain` measures exact `4.211x` API op growth, exact `4.475x` V8 inner block growth (`12,482 / 26,462 / 55,859`), and `2.978x` sampled allocation growth on Node.js v24.22.3 (`<= 5.5x` bound), while functionally identical quadratic negative controls (including `{ ...seen, [id]: true }`, `Object.assign`, `Object.keys`, `Object.values`, and `[...list.values()]`) fail the scaling bound. Non-allocating native C++ work inside `O(n)` JS blocks (for example scanning a pre-built or growing string with `String.prototype.includes` when no allocation occurs) is not counted by the in-process harness and is covered by the serial `performance` job below.
+- **Serial performance job (`npm run bench:perf`, `scripts/bench-perf.mjs`):** Runs 3 warm-up rounds plus 9 serial rounds in an uninstrumented V8 isolate on seeded `N = 2,500`, `2N = 5,000`, `4N = 10,000` (and `[1000, 2000, 4000]` for quadratic negative controls), plus API op, V8 inner block, and sampled allocation scaling in an isolated worker thread, writing a raw JSON report (`--out`). Limits and rationale:
+  - `comparePartitions` at 10,000 partitions: median wall `< 250 ms` (retains the original BD-05 budget on a 9-round median, ~15× headroom over AMD EPYC 16.8 ms and well below ~410 ms quadratic), median CPU `< 200 ms`, CPU `4N/N <= 7.0x` (theoretical `O(n log n)` 4.71× plus ~1.5× GC/allocation headroom; tightened back from an interim 7.5× after repeated runs stayed `<= 6.51x`), op, block, and sampled allocation `4N/N <= 5.5x`.
+  - `summarizeVersionChain` at 10,000 partitions: median wall `< 300 ms` (retains the original BD-07 budget on a 9-round median, ~6.4× headroom over AMD EPYC 46.7 ms and well below ~810 ms quadratic), median CPU `< 250 ms`, CPU `4N/N <= 7.0x`, op, block, and sampled allocation `4N/N <= 5.5x`.
+  - Quadratic negative controls (`comparePartitionsQuadraticMapScan`, `comparePartitionsQuadraticIndexedLoop`, `summarizeVersionChainQuadraticReachability`): must match functionally and fail both op/block/alloc scaling (`max(ops 4N/N, blocks 4N/N, alloc 4N/N) >= 10.0x`) and CPU growth (`4N/N >= 9.0x`; observed `13.439x`, `14.786x`, and `23.3x` on Node.js v24.22.3 in `perf-report-node24.json`).
+- **CI separation:** `.github/workflows/ci.yml` keeps the functional `verify` matrix (`22.12.0`, `22`, `24`) free of wall-clock checks and runs `scripts/bench-perf.mjs` in a separate serial `performance` job on fixed `ubuntu-24.04` and Node.js `24.22.3`, uploading the raw JSON report as an artifact with all workflow actions pinned to full commit SHAs.

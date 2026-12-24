@@ -392,6 +392,7 @@ export type PdfPage = {
   content: string | null
   /** Clockwise degrees, a multiple of 90. Default 0. */
   rotation?: number
+  /** Size of the part that is shown. A crop box shows no more than the media box holds. */
   width?: number | null
   height?: number | null
   /** Text from an extractor or OCR. `null` when not extracted. */
@@ -427,6 +428,26 @@ export type PdfLayoutChange =
 export type PdfContentChange =
   /** Paired because one page left and one arrived at the same place. This is inferred, not proven. */
   | (PagePair & { kind: 'replaced'; basis: 'samePosition' })
+  /**
+   * Only with `matchEdited`. Paired because the two pages have many words in common. This is a proposal: it never says
+   * that the page is unchanged. `ambiguous` is also `true` when another page fits about as well, and when nothing but
+   * lines that run through the document stand on the pages.
+   */
+  | (PagePair & {
+      kind: 'replaced'
+      basis: 'similarText'
+      /** Share of words in common, above 0 and up to 1. It is 1 when only something other than the text changed, such as a picture. */
+      similarity: number
+      /**
+       * Nothing in the text changed but printed page numbers. Every line that differs is a running line: with its whole
+       * numbers left out, the same line stands on at least half of the pages with text of its version, and on 3 or more.
+       * On that many pages its number follows the position of the page. And every number that differs in it changed by
+       * exactly the shift of this page, or is the page count and changed with it. `false` whenever that is not proven,
+       * so for roman numerals, for a document of one or two pages, when a page is missing or unread on either side, and
+       * when the text did not change at all. It says nothing about pictures.
+       */
+      numberingOnly: boolean
+    })
   | { kind: 'removed' | 'unknownAfter'; beforeIndex: number; afterIndex: null; ambiguous: boolean }
   | { kind: 'inserted' | 'unknownBefore'; beforeIndex: null; afterIndex: number; ambiguous: boolean }
 
@@ -453,7 +474,18 @@ export type PdfPageDiff = {
   alignment: PagePair[]
 }
 
-export function comparePdfPages(before: PdfPageSet, after: PdfPageSet): PdfPageDiff
+export type ComparePdfPagesOptions = {
+  /**
+   * Also pair pages that no content key matches, by the words on them. Needs `text` on the pages. A page is paired
+   * wherever it went if it has the same words as before, apart from printed page numbers, and no other page of either
+   * side has them. Pages that are only similar are paired in page order, so a page that moved and was edited stays
+   * unpaired; its rows are then `ambiguous`. A `samePosition` pair is `ambiguous` when both pages have words and too few
+   * in common. Default false.
+   */
+  matchEdited?: boolean
+}
+
+export function comparePdfPages(before: PdfPageSet, after: PdfPageSet, options?: ComparePdfPagesOptions): PdfPageDiff
 
 export type ProposeIdentityOptions = {
   /**
@@ -554,3 +586,29 @@ export function adjudicateCandidates(
   proposal: IdentityProposal,
   decisions: readonly IdentityDecision[],
 ): IdentityAdjudication
+
+export type TextHunk = {
+  /** Unicode code point offsets, end-exclusive. An empty range is the place of an insertion or a removal: right after the word before it. */
+  before: { start: number; end: number }
+  after: { start: number; end: number }
+}
+
+export type TextDiff = {
+  /** In reading order. Something other than white space stands between two hunks. */
+  hunks: TextHunk[]
+  /** `false` when the texts were too different or too long to align. One hunk then covers the whole difference. */
+  aligned: boolean
+}
+
+export type CompareTextOptions = {
+  /** The most words taken out and put in that are searched for. A changed word counts twice. Default 2,000. */
+  maxEdits?: number
+}
+
+/**
+ * Compare two texts word by word. A word is letters, marks and digits of any script together, one Chinese or Japanese
+ * character, or any other character alone. A number with separators, such as `1,240.50` or `10:30`, is one word.
+ * White space only separates words. Characters are compared as they are: normalize both texts first if one stores
+ * accents as separate characters. Throws `invalid text` for a value that is not a well-formed string.
+ */
+export function compareText(before: string, after: string, options?: CompareTextOptions): TextDiff

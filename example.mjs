@@ -4,6 +4,7 @@ import {
   compareAdjacent,
   comparePartitions,
   comparePdfPages,
+  compareText,
   importManifestJsonl,
   proposeIdentityCandidates,
   summarizeVersionChain,
@@ -97,7 +98,26 @@ console.log(
   ),
 )
 
-// 7. Suggested matches when IDs were lost, decided by a person (BD-12)
+// 7. Pages whose printed numbers moved, and the words that changed on one of them (BD-16, BD-17)
+const notes = ['Opening hours and holidays', 'Buses leave from the north gate', 'Lunch is served in the hall', 'Lost items are kept in the office']
+const reportOf = (version, topics) => ({
+  document: 'report',
+  version,
+  complete: true,
+  pages: topics.map((topic, index) => {
+    const text = `${topic}\nPage ${index + 1} of ${topics.length}`
+    return { index, content: `key of ${text}`, text }
+  }),
+})
+const first = reportOf('1', notes)
+const second = reportOf('2', ['Welcome to the school', ...notes.map((topic) => topic.replace('hall', 'gym'))])
+for (const change of comparePdfPages(first, second, { matchEdited: true }).contentChanges) {
+  if (change.kind !== 'replaced') continue
+  const { hunks } = compareText(first.pages[change.beforeIndex].text, second.pages[change.afterIndex].text)
+  console.log('matchEdited:', change, 'compareText:', JSON.stringify(hunks))
+}
+
+// 8. Suggested matches when IDs were lost, decided by a person (BD-12)
 const proposal = proposeIdentityCandidates(before, {
   ...before,
   version: '2',
