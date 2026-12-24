@@ -204,6 +204,11 @@ test('BD-16 regression: a page that holds only running lines is no evidence, and
   const known = diff(...around)
   assert.deepEqual([known.alignment, rows(known)], [[{ beforeIndex: 0, afterIndex: 2, ambiguous: false }], [['replaced', 1, 0, false], ['replaced', 2, 1, false]]])
   assert.deepEqual(rows(moved).filter(([kind]) => kind !== 'replaced'), [['removed', 0, null, true], ['inserted', null, 2, true]])
+  const fewer = diff([header, `${header}\n${one}`, `${header}\n${two}`], [`${header}\n${edited(one)}`, header, 'Something new'])
+  assert.deepEqual([fewer.alignment.length, brief(fewer)], [1, [[1, 0, false, false]]])
+  // It is not taken for the new page at its old place either.
+  const replaced = diff(rewritten([header, `${header}\n${one}`, `${header}\n${two}`], 'x'), rewritten(['Something new', `${header}\n${one}`, `${header}\n${two}`, header], 'y'))
+  assert.deepEqual(rows(replaced), [['removed', 0, null, true], ['inserted', null, 0, false], ['replaced', 1, 1, false], ['replaced', 2, 2, false], ['inserted', null, 3, true]])
   // The same with nothing but a page number, which would even look like a page that only got a new number.
   const [left, right] = [[0, 1, 2].map((n) => body(n * 5).join('\n')), [0, 1, 2].map((n) => body(n * 5).join('\n').replace(/store/, 'shelf'))]
   const foot = (list) => list.map((text, n) => `${text}\nPage ${n + 1} of ${list.length}`.trim())
@@ -213,6 +218,10 @@ test('BD-16 regression: a page that holds only running lines is no evidence, and
   // Between the same neighbors such a page has a partner, but not a sure one.
   const [x, y] = [`${header}\n${one}`, `${header}\n${two}`]
   assert.deepEqual(rows(diff([x, { content: 'a', text: header }, y], [x, { content: 'b', text: header }, 'New', y])), [['replaced', 1, 1, true], ['inserted', null, 2, false]])
+  // Of two such pages, the one with the same line is the better partner.
+  const lines = ['Riverside school, part one', 'Riverside school, part two']
+  const parts = [1, 2, 3, 4].map((n) => `${lines[n % 2]}\n${body(n * 5).join('\n')}`)
+  assert.deepEqual(brief(diff(rewritten([parts[0], ...lines, ...parts.slice(1)], 'x'), rewritten([parts[0], lines[1], ...parts.slice(1)], 'y')))[1], [2, 1, true, false])
   // Two pages without a word in common are never paired by their words.
   const banner = (line, edit) => [`${line}\n${one}${edit}`, `${line}\n${two}${edit}`, line]
   const other = diff(banner('Alpha Banner', ''), banner('Beta Footer', ' edited'))
@@ -230,6 +239,18 @@ test('BD-16 regression: copies of a page never keep the edited page between them
   // The same when a key matches the blank pages, because no number is printed on them.
   const plain = diff([one, blank, two, blank, three], [one, two.replace('store', 'shelf'), blank, three])
   assert.deepEqual([plain.alignment.length, plain.alignment[1], rows(plain)], [3, { beforeIndex: 1, afterIndex: 2, ambiguous: true }, [['removed', 3, null, true], ['replaced', 2, 1, false]]])
+  // A copy that was edited is still found, but which copy it was is not known. A page with another header is a copy too.
+  const form = body(20).join('\n')
+  assert.deepEqual(brief(diff(rewritten([one, form, form, three], 'x'), rewritten([one, form, `${form} now`, three], 'y'))), [[0, 0, false, false], [1, 1, true, false], [2, 2, true, false], [3, 3, false, false]])
+  const headed = (list) => list.map(([head, text]) => `${head}\n${text}`)
+  const [north, south] = ['North wing', 'South wing']
+  const rest = [[south, three], [north, two], [south, 'Lost and found']]
+  assert.deepEqual(rows(diff(headed([[north, one], [south, form], [north, form], ...rest]), headed([[north, one], [south, form], ...rest]))), [['removed', 2, null, true]])
+  // Hundreds of copies are paired in their order without a search among them.
+  const letters = (n) => Array.from(String(n), (digit) => 'abcdefghij'[digit]).join('')
+  const many = numbers(1300).map((n) => (n % 13 < 6 ? numbers(100).map((i) => `${WORDS[i % 25]}${i}`).join(' ') : `Only ${letters(n)}`))
+  const crowd = diff(rewritten(many, 'x'), rewritten(many, 'y'))
+  assert.deepEqual([brief(crowd).filter((row) => row[0] === row[1]).length, brief(crowd).filter((row) => row[2]).length], [1300, 600])
 })
 
 test('BD-16 regression: a line with many numbers takes work and memory that grow with its length, not with the square of it', () => {

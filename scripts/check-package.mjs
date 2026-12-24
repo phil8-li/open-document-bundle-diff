@@ -63,6 +63,8 @@ const report = (version, texts) => ({ document: 'd', version, complete: true, pa
 const texts = ['Opening hours and holidays', 'Buses leave from the gate', 'Lunch is served in the hall', 'Lost items are in the office']
 const paired = comparePdfPages(report('1', texts), report('2', ['Cover', ...texts.slice(0, 3), 'Lost items are in the library']), { matchEdited: true })
 assert.deepEqual(paired.contentChanges.map((row) => [row.kind, row.afterIndex, row.numberingOnly]), [['inserted', 0, undefined], ['replaced', 1, true], ['replaced', 2, true], ['replaced', 3, true], ['replaced', 4, false]])
+const swapped = comparePdfPages(report('1', texts), report('2', [texts[0], texts[2], texts[1], texts[3]]), { matchEdited: true })
+assert.deepEqual(swapped.contentChanges.map((row) => [row.beforeIndex, row.afterIndex, row.numberingOnly]), [[1, 2, true], [2, 1, true]])
 assert.deepEqual(compareText('Pay 1,240.50 now', 'Pay 1,340.50 now'), { hunks: [{ before: { start: 4, end: 12 }, after: { start: 4, end: 12 } }], aligned: true })
 assert.throws(() => compareText('a', null), { message: 'invalid text' })
 

@@ -392,6 +392,7 @@ export type PdfPage = {
   content: string | null
   /** Clockwise degrees, a multiple of 90. Default 0. */
   rotation?: number
+  /** Size of the part that is shown. A crop box shows no more than the media box holds. */
   width?: number | null
   height?: number | null
   /** Text from an extractor or OCR. `null` when not extracted. */
@@ -429,20 +430,21 @@ export type PdfContentChange =
   | (PagePair & { kind: 'replaced'; basis: 'samePosition' })
   /**
    * Only with `matchEdited`. Paired because the two pages have many words in common. This is a proposal: it never says
-   * that the page is unchanged. `ambiguous` is also `true` when another page fits about as well.
+   * that the page is unchanged. `ambiguous` is also `true` when another page fits about as well, and when nothing but
+   * lines that run through the document stand on the pages.
    */
   | (PagePair & {
       kind: 'replaced'
       basis: 'similarText'
-      /** Share of words in common, 0 to 1. It is 1 when only something other than the text changed, such as a picture. */
+      /** Share of words in common, above 0 and up to 1. It is 1 when only something other than the text changed, such as a picture. */
       similarity: number
       /**
        * Nothing in the text changed but printed page numbers. Every line that differs is a running line: with its whole
        * numbers left out, the same line stands on at least half of the pages with text of its version, and on 3 or more.
        * On that many pages its number follows the position of the page. And every number that differs in it changed by
        * exactly the shift of this page, or is the page count and changed with it. `false` whenever that is not proven,
-       * so for roman numerals, for a document of one or two pages, and when the text did not change at all. It says
-       * nothing about pictures.
+       * so for roman numerals, for a document of one or two pages, when a page is missing or unread on either side, and
+       * when the text did not change at all. It says nothing about pictures.
        */
       numberingOnly: boolean
     })
@@ -474,9 +476,11 @@ export type PdfPageDiff = {
 
 export type ComparePdfPagesOptions = {
   /**
-   * Also pair pages that no content key matches, by the words on them. Needs `text` on the pages. Pairs keep page order,
-   * so a page that moved and was edited stays unpaired; its rows are then `ambiguous`. A `samePosition` pair is
-   * `ambiguous` when both pages have words and too few in common. Default false.
+   * Also pair pages that no content key matches, by the words on them. Needs `text` on the pages. A page is paired
+   * wherever it went if it has the same words as before, apart from printed page numbers, and no other page of either
+   * side has them. Pages that are only similar are paired in page order, so a page that moved and was edited stays
+   * unpaired; its rows are then `ambiguous`. A `samePosition` pair is `ambiguous` when both pages have words and too few
+   * in common. Default false.
    */
   matchEdited?: boolean
 }

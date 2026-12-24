@@ -62,6 +62,8 @@ One run on macOS arm64 (Apple M5 Pro), Node.js v24.22.3, with a load average nea
 | `compareText` | 1,000,000 characters each, 500 words changed | 0.3 s |
 | `compareText` | 1,000,000 characters each, nothing in common | 0.3 s |
 
+A line with many whole numbers that stands on every page, such as a row of a table, once took time and memory with the square of its length: 100 pages with 200 numbers took 10.9 s in the review that found it. Now 100 pages with 200 numbers take 0.15 s of processor time, 1,000 pages with 100 take 0.5 s, and 10,000 pages with 300 take 18 s and 2.8 GB of memory.
+
 With 10,000 pages of 300 words each, 1.2 GB of memory was in use when 200 of them were edited, and 3 GB when all of them were.
 
 ## Reproducible scaling and load investigation (BD-14)

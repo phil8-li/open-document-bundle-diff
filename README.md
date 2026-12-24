@@ -148,7 +148,7 @@ for (const change of edited.contentChanges) {
 // The page about lunch has numberingOnly: false. The other three only got a new page number.
 ```
 
-A pair is a proposal from the text. It never says that a page is unchanged, and `ambiguous: true` means that another page fits about as well. `numberingOnly` is `true` only when every difference is proven to be a printed page number. It says nothing about pictures.
+A pair is a proposal from the text. It never says that a page is unchanged, and `ambiguous: true` means that another page fits about as well. A page with the same words is found wherever it went, but a page that moved and was edited stays unpaired. `numberingOnly` is `true` only when every difference is proven to be a printed page number, which needs three pages or more and no unread page. It says nothing about pictures.
 
 ## Which words changed
 

@@ -22,6 +22,6 @@ BD-01 to BD-17 are implemented. The page alignment part of BD-15 was tested and 
 - Compare spreadsheets cell by cell. Today a sheet is the smallest item.
 - Decode more PDF filters. ASCII85 comes first: reportlab uses it for every page by default.
 - Compare a PDF's own font subsets by glyph, so that a new character on one page doesn't mark the others as changed.
-- Pair a page that was both moved and edited, and report which page a link in a PDF leads to.
+- Pair a page that was both moved and edited, and say in the result that a page paired by its words has moved. Report which page a link in a PDF leads to.
 - Tell apart two pages of a translation that hold the same numbers. The [alignment results](https://github.com/phil8-li/open-document-bundle-diff/blob/main/fixtures/alignment/README.md) say what is missing.
 - Let the explorer open PDF, Word and Excel files.

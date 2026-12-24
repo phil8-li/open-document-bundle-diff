@@ -2880,8 +2880,14 @@ function comparePdfPages(before, after, options) {
 
   const edited = matchEdited
     ? pairEditedPages({ before: a, after: b, beforeCount: left.pageCount, afterCount: right.pageCount, matched, inOrder, complete, keysInOrder })
-    : { pairs: [], hasWords: () => false, fitsElsewhere: () => false }
-  const anchors = [...inOrder.map(([i, j]) => ({ i, j })), ...edited.pairs].sort((x, y) => x.i - y.i)
+    : { pairs: [], hasWords: () => false, hasCopy: () => false, fitsElsewhere: () => false }
+  const anchors = [...inOrder.map(([i, j]) => ({ i, j })), ...edited.pairs.filter((pair) => !pair.moved)].sort((x, y) => x.i - y.i)
+  // Pages that were paired by their words out of page order. They are in no gap.
+  const movedPairs = new Map(edited.pairs.filter((pair) => pair.moved).map((pair) => [pair.i, pair]))
+  const movedTo = new Set([...movedPairs.values()].map(({ j }) => j))
+  const addTextPair = ({ i, j, ambiguous, similarity, numberingOnly }) => out.contentChanges.push({
+    kind: 'replaced', beforeIndex: a[i].index, afterIndex: b[j].index, ambiguous, basis: 'similarText', similarity, numberingOnly,
+  })
 
   // Walk the gaps between pages that kept their order. Equal-sized gaps pair up as replacements.
   let i = 0
@@ -2890,8 +2896,12 @@ function comparePdfPages(before, after, options) {
   for (const anchor of [...anchors, { i: a.length, j: b.length }]) {
     const removed = []
     const inserted = []
-    for (; i < anchor.i; i += 1) if (!matched.has(i)) removed.push(i)
-    for (; j < anchor.j; j += 1) if (!usedAfter.has(j)) inserted.push(j)
+    const moved = []
+    for (; i < anchor.i; i += 1) {
+      if (movedPairs.has(i)) moved.push(movedPairs.get(i))
+      else if (!matched.has(i)) removed.push(i)
+    }
+    for (; j < anchor.j; j += 1) if (!usedAfter.has(j) && !movedTo.has(j)) inserted.push(j)
     i = anchor.i + 1
     j = anchor.j + 1
     const unsure = unsureStart || Boolean(anchor.ambiguous)
@@ -2918,23 +2928,19 @@ function comparePdfPages(before, after, options) {
           kind: right.complete ? 'removed' : 'unknownAfter',
           beforeIndex: a[at].index, afterIndex: null,
           // An identical copy survived, so which copy was removed cannot be known. Or a page with its words stands elsewhere.
-          ambiguous: bByContent.has(a[at].content) || edited.fitsElsewhere('before', at),
+          ambiguous: bByContent.has(a[at].content) || edited.hasCopy('before', at) || edited.fitsElsewhere('before', at),
         })
       }
       for (const at of inserted) {
         out.contentChanges.push({
           kind: left.complete ? 'inserted' : 'unknownBefore',
           beforeIndex: null, afterIndex: b[at].index,
-          ambiguous: aByContent.has(b[at].content) || edited.fitsElsewhere('after', at),
+          ambiguous: aByContent.has(b[at].content) || edited.hasCopy('after', at) || edited.fitsElsewhere('after', at),
         })
       }
     }
-    if (anchor.similarity !== undefined) {
-      const { ambiguous, similarity, numberingOnly } = anchor
-      out.contentChanges.push({
-        kind: 'replaced', beforeIndex: a[anchor.i].index, afterIndex: b[anchor.j].index, ambiguous, basis: 'similarText', similarity, numberingOnly,
-      })
-    }
+    moved.forEach(addTextPair)
+    if (anchor.similarity !== undefined) addTextPair(anchor)
   }
 
   return {
@@ -2968,23 +2974,42 @@ const LINE_BREAK = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/
 // Whole numbers. An amount, a time and a section number such as 3.1 are not counted.
 const NUMBER = /\d+(?:[.,:'’]\d+)*/g
 const isWhole = (number) => /^\d{1,9}$/.test(number)
+const HAS_WORD = /[\p{L}\p{N}]/u
 
-/** One line: its text, the text without its whole numbers, and those numbers. */
-function readLine(text) {
+/** One line: its text, a number for its frame, which is the text without its whole numbers, and those as printed. */
+function readLine(text, frameIds) {
   const numbers = []
-  const frame = text.replaceAll('\0', ' ').replace(NUMBER, (number) => {
+  const frame = text.replaceAll('\0', '\0z').replace(NUMBER, (number) => {
     if (!isWhole(number)) return number
-    numbers.push(Number(number))
-    return '\0'
+    numbers.push(number)
+    return '\0#'
   })
-  return { text, frame, numbers }
+  if (!frameIds.has(frame)) frameIds.set(frame, frameIds.size)
+  return { text, frame: frameIds.get(frame), numbers }
 }
 
 const add = (map, key, by = 1) => map.set(key, (map.get(key) ?? 0) + by)
 
+/**
+ * For each of these values, whether enough pages hold it as often as its own page does. `places` says on which page each
+ * value stands, in page order.
+ */
+function runThrough(places, values, enough) {
+  const known = new Map()
+  const found = values.map((value, n) => {
+    if (!known.has(value)) known.set(value, { pages: [], last: null })
+    const entry = known.get(value)
+    if (entry.last?.place !== places[n]) entry.last = { place: places[n], times: 0, pages: entry.pages }
+    entry.last.times += 1
+    entry.pages[entry.last.times] = (entry.pages[entry.last.times] ?? 0) + 1
+    return entry.last
+  })
+  return found.map(({ times, pages }) => enough(pages[times]))
+}
+
 /** What the pages of one version have in common: the lines that run through it, and those that count its pages. */
-function readSide(pages, pageCount) {
-  const lines = pages.map(({ text }) => (text ?? '').split(LINE_BREAK).map((line) => line.trim().replace(/\s+/g, ' ')).filter(Boolean).map(readLine))
+function readSide(pages, pageCount, frameIds) {
+  const lines = pages.map(({ text }) => (text ?? '').split(LINE_BREAK).map((line) => line.trim().replace(/\s+/g, ' ')).filter(Boolean).map((line) => readLine(line, frameIds)))
   const withText = lines.filter((list) => list.length > 0).length
 
   // On how many pages each frame stands.
@@ -2994,36 +3019,37 @@ function readSide(pages, pageCount) {
 
   // A page number is as far from the place of its page on the other pages too, and a page count is equal on all of
   // them. The nth number of its kind on a page counts only if enough pages have n of them: a cell of a table can be
-  // equal to the page number by chance.
+  // equal to the page number by chance. Each number of a frame is looked at alone, so memory stays small.
   const enough = (count) => count >= 3 && count * 2 >= withText
   const running = lines.map((list) => list.filter((line) => line.numbers.length > 0 && enough(frames.get(line.frame))))
-  const kindsOf = (line, index) => line.numbers.flatMap((number, slot) => [`${slot} ${number - index} ${line.frame}`, `${slot} = ${number} ${line.frame}`])
-  const kinds = new Map()
-  const tallies = running.map((list, i) => {
-    const tally = new Map()
-    for (const line of list) for (const kind of kindsOf(line, pages[i].index)) add(tally, kind)
-    for (const [kind, count] of tally) for (let n = 1; n <= count; n += 1) add(kinds, `${n} ${kind}`)
-    return tally
-  })
+  const byFrame = Map.groupBy(running.flatMap((list, i) => list.map((line) => ({ line, place: pages[i].index }))), ({ line }) => line.frame)
   const lastNumber = new Map()
-  for (const [i, list] of running.entries()) {
-    for (const line of list) {
-      const runs = kindsOf(line, pages[i].index).map((kind) => enough(kinds.get(`${tallies[i].get(kind)} ${kind}`)))
-      line.isPage = line.numbers.map((_, slot) => runs[2 * slot])
-      line.isEqual = line.numbers.map((_, slot) => runs[2 * slot + 1])
-      line.numbers.forEach((number, slot) => line.isPage[slot] && lastNumber.set(line.frame, Math.max(number, lastNumber.get(line.frame) ?? 0)))
-    }
+  for (const [frame, entries] of byFrame) {
+    const places = entries.map(({ place }) => place)
+    const slots = entries[0].line.numbers.map((_, slot) => {
+      const numbers = entries.map(({ line }) => Number(line.numbers[slot]))
+      const isPage = runThrough(places, numbers.map((number, n) => number - places[n]), enough)
+      numbers.forEach((number, n) => isPage[n] && lastNumber.set(frame, Math.max(number, lastNumber.get(frame) ?? 0)))
+      return { isPage, isEqual: runThrough(places, numbers, enough) }
+    })
+    entries.forEach(({ line }, n) => {
+      line.isPage = slots.map(({ isPage }) => isPage[n])
+      line.isEqual = slots.map(({ isEqual }) => isEqual[n])
+    })
   }
   // The lines that number the pages. Only such a line can also count them, and the count may leave out a cover.
   const numbering = running.map((list) => list.filter((line) => line.isPage.includes(true)))
-  const isCount = (line, slot) => line.isEqual[slot] && (line.numbers[slot] === pageCount || line.numbers[slot] === lastNumber.get(line.frame))
+  const isCount = (line, slot) => line.isEqual[slot] && [pageCount, lastNumber.get(line.frame)].includes(Number(line.numbers[slot]))
   return { pages, pageCount, lines, repeated, numbering, isCount }
 }
 
-/** Whether only printed page numbers differ. */
+/** Whether two numbers are written alike: 9 and 10, or 09 and 10, but not 09 and 9. */
+const isWrittenAlike = (one, two) => one.length === two.length || ![one, two].some((number) => number.length > 1 && number[0] === '0')
+
+/** Whether only printed page numbers differ. On sides with a page that is missing or unread, that can't be proven. */
 function onlyNumbering(left, i, right, j) {
   if (left.rest[i] !== right.rest[j] || left.numbering[i].length !== right.numbering[j].length) return false
-  const byFrame = (side, at) => [...side.numbering[at]].sort((x, y) => (x.frame < y.frame ? -1 : x.frame > y.frame ? 1 : 0))
+  const byFrame = (side, at) => [...side.numbering[at]].sort((x, y) => x.frame - y.frame)
   const [one, two] = [byFrame(left, i), byFrame(right, j)]
   const shift = right.pages[j].index - left.pages[i].index
   let changed = 0
@@ -3031,17 +3057,26 @@ function onlyNumbering(left, i, right, j) {
     const other = two[n]
     if (line.frame !== other.frame) return false
     for (const [slot, number] of line.numbers.entries()) {
+      if (other.numbers[slot] === number) continue
       const by = other.numbers[slot] - number
-      if (by === 0) continue
       const moved = by === shift && line.isPage[slot] && other.isPage[slot]
-      const counted = left.pageCount !== null && right.pageCount !== null && by === right.pageCount - left.pageCount &&
-        left.isCount(line, slot) && right.isCount(other, slot)
-      if (!moved && !counted) return false
+      const counted = by === right.pageCount - left.pageCount && left.isCount(line, slot) && right.isCount(other, slot)
+      if (by === 0 || !(moved || counted) || !isWrittenAlike(number, other.numbers[slot])) return false
       changed += 1
     }
   }
   // With no change in the text, something else on the page changed.
   return changed > 0
+}
+
+/**
+ * Whether two pages with the same words, but for the numbers in running lines, only got new page numbers. Unlike
+ * `onlyNumbering` this proves nothing about those numbers, so it also helps with one or two pages.
+ */
+function followsPage(left, i, right, j, isRepeated) {
+  const [one, two] = [left.lines[i], right.lines[j]].map((list) => list.filter(isRepeated).flatMap((line) => line.numbers))
+  const steps = [right.pages[j].index - left.pages[i].index, right.pageCount - left.pageCount]
+  return one.length === two.length && one.every((number, n) => number === two[n] || (steps.includes(two[n] - number) && isWrittenAlike(number, two[n])))
 }
 
 /** How often each word stands in a text, as two lists in the order of their numbers. Large documents have millions. */
@@ -3179,21 +3214,29 @@ function bestInOrder(options, size) {
 /**
  * Pair the pages that no content key matches. `matched` and `inOrder` hold what the keys matched, as positions;
  * `keysInOrder` finds equal keys in the same order. Returns the pairs by rising position, and which pages without a
- * pair look like another open page.
+ * pair look like another open page. A pair that is not in page order has `moved`.
  */
 function pairEditedPages({ before, after, beforeCount, afterCount, matched, inOrder, complete, keysInOrder }) {
-  const [left, right] = [readSide(before, beforeCount), readSide(after, afterCount)]
+  const frameIds = new Map()
+  const [left, right] = [readSide(before, beforeCount, frameIds), readSide(after, afterCount, frameIds)]
   const sides = [left, right]
   const taken = [new Set(matched.keys()), new Set(matched.values())]
-  const textOf = (side, i, keep) => side.lines[i].filter(keep).map((line) => line.text).join(' ')
   const isRepeated = (line) => left.repeated.has(line.frame) || right.repeated.has(line.frame)
   for (const side of sides) {
-    side.rest = side.lines.map((_, i) => {
-      const numbering = new Set(side.numbering[i])
-      return textOf(side, i, (line) => !numbering.has(line))
-    })
-    side.body = side.lines.map((_, i) => textOf(side, i, (line) => !isRepeated(line)))
+    const textOf = (keep) => side.lines.map((list, i) => list.filter((line) => keep(line, i)).map((line) => line.text).join(' '))
+    const numbering = side.numbering.map((list) => new Set(list))
+    // Three texts of a page: without the lines that number it, without all running lines, and without only the numbers
+    // in those. Pages of which the first is equal differ in no more than their numbering.
+    side.rest = textOf((line, i) => !numbering[i].has(line))
+    side.body = textOf((line) => !isRepeated(line))
+    side.frame = side.lines.map((list) => list.map((line) => (isRepeated(line) ? `\0${line.frame};` : line.text)).join(' '))
+    // Nothing on such a page tells it from another one.
+    side.isBare = side.body.map((text) => !HAS_WORD.test(text))
+    // On how many pages each text stands.
+    side.copies = Object.fromEntries(['rest', 'body', 'frame'].map((field) => [field, new Map()]))
+    for (const [field, copies] of Object.entries(side.copies)) side.lines.forEach((list, i) => list.length > 0 && add(copies, side[field][i]))
   }
+  const isUnique = (field, text) => sides.every((side) => side.copies[field].get(text) === 1)
   const count = wordCounter()
   const whole = sides.map((side) => {
     const known = []
@@ -3201,14 +3244,17 @@ function pairEditedPages({ before, after, beforeCount, afterCount, matched, inOr
   })
   const open = sides.map((side, s) => side.pages.flatMap((_, i) => (!taken[s].has(i) && side.lines[i].length > 0 && whole[s](i).total > 0 ? [i] : [])))
   const pairs = []
-  const anchors = [...inOrder]
-  const keep = (i, j, ambiguous) => {
+  // The pairs that later ones must keep order with.
+  const anchors = []
+  const keep = (i, j, { ambiguous = false, moved = false } = {}) => {
+    const score = similarity(whole[0](i), whole[1](j))
+    if (score === 0) return
     taken[0].add(i)
     taken[1].add(j)
-    anchors.push([i, j])
-    pairs.push({ i, j, ambiguous: ambiguous || !complete, similarity: similarity(whole[0](i), whole[1](j)), numberingOnly: onlyNumbering(left, i, right, j) })
+    if (!moved) anchors.push([i, j])
+    pairs.push({ i, j, moved, ambiguous: ambiguous || !complete, similarity: score, numberingOnly: complete && onlyNumbering(left, i, right, j) })
   }
-  /** Open pages between two neighbors that are paired, on both sides. */
+  /** Open pages between two anchors, on both sides. */
   const gaps = () => {
     anchors.sort((x, y) => x[0] - y[0])
     const lists = sides.map((side, s) => {
@@ -3222,32 +3268,53 @@ function pairEditedPages({ before, after, beforeCount, afterCount, matched, inOr
     })
     return lists[0].map((list, n) => [list, lists[1][n]])
   }
-
-  // First pages that differ in their numbering only, then pages that differ in lines that run through the document.
-  for (const field of ['rest', 'body']) {
-    const copies = sides.map((side) => {
-      const count = new Map()
-      side.lines.forEach((list, i) => list.length > 0 && add(count, side[field][i]))
-      return count
-    })
-    for (const [one, two] of gaps()) {
+  /** Pair the open pages in each gap that `isWanted` picks and that `keyOf` says are equal, in page order. No such pair is sure. */
+  const pairCopies = (isWanted, keyOf) => {
+    for (const gap of gaps()) {
+      const [one, two] = gap.map((list, s) => list.filter((i) => isWanted(sides[s], i)))
       if (one.length === 0 || two.length === 0) continue
-      for (const [x, y] of keysInOrder(one.map((i) => left[field][i]), two.map((j) => right[field][j]))) {
-        const key = left[field][one[x]]
-        // Nothing tells pages apart that hold no more than that.
-        keep(one[x], two[y], key === '' || copies.some((count) => count.get(key) > 1))
-      }
+      for (const [x, y] of keysInOrder(one.map((i) => keyOf(left, i)), two.map((j) => keyOf(right, j)))) keep(one[x], two[y], { ambiguous: true })
     }
   }
 
-  // Then the others, by the share of their words. Lines that run through the document are no evidence.
+  // Pages that stand on one page of each side only, and are equal: by their key, by all of their words but for page
+  // numbers, by all but the lines that number pages, or by all but the running lines.
+  const contents = [before, after].map((pages) => {
+    const copies = new Map()
+    for (const { content } of pages) add(copies, content)
+    return copies
+  })
+  const isOnly = (i) => contents.every((copies) => copies.get(before[i].content) === 1) && !(left.lines[i].length > 0 && left.isBare[i])
+  const equal = [...matched].filter(([i]) => isOnly(i)).map(([i, j]) => ({ i, j, score: 1, known: true }))
+  const held = [new Set(), new Set()]
+  for (const field of ['frame', 'rest', 'body']) {
+    const places = new Map(open[1].map((j) => [right[field][j], j]))
+    for (const i of open[0]) {
+      const j = places.get(left[field][i])
+      if (j === undefined || held[0].has(i) || held[1].has(j) || left.isBare[i] || !isUnique(field, left[field][i])) continue
+      const isSame = field === 'frame' && followsPage(left, i, right, j, isRepeated)
+      if (field === 'frame' && !isSame) continue
+      held[0].add(i)
+      held[1].add(j)
+      equal.push({ i, j, score: 1, isSame })
+    }
+  }
+  // Copies of one page wait. Which one became which is not known, so they must not keep other pages apart.
+  for (const [s, side] of sides.entries()) {
+    const isCopy = (i, field) => sides.every(({ copies }) => copies[field].has(side[field][i])) && !isUnique(field, side[field][i])
+    for (const i of open[s]) if (!side.isBare[i] && (isCopy(i, 'rest') || isCopy(i, 'body'))) held[s].add(i)
+  }
+
+  // The others are compared by the share of their words. Lines that run through the document are no evidence.
   const words = sides.map((side) => {
     const known = []
     return (i) => (known[i] ??= count(side.lines[i].filter((line) => !isRepeated(line)), true))
   })
-  const free = open.map((list, s) => list.filter((i) => !taken[s].has(i) && words[s](i).total > 0))
   let fits = [new Map(), new Map()]
-  if (free[0].length > 0 && free[1].length > 0) {
+  /** Pages with enough words in common that are in one gap, as options for `bestInOrder`. */
+  const similarOptions = (isHeld) => {
+    const free = open.map((list, s) => list.filter((i) => !taken[s].has(i) && !sides[s].isBare[i] && !isHeld[s].has(i)))
+    if (free[0].length === 0 || free[1].length === 0) return []
     const all = sides.map((side) => side.pages.map((_, i) => i))
     const lists = all.map((list, s) => list.map((i) => words[s](i)))
     const search = (find, targets, budget) => {
@@ -3261,25 +3328,53 @@ function pairEditedPages({ before, after, beforeCount, afterCount, matched, inOr
     const isFree = free.map((list) => new Set(list))
     fits = rivals.map((side, s) => new Map([...side].map(([i, found]) => [i, found.filter(([j]) => isFree[1 - s].has(j))])))
     const best = fits.map((side) => new Map([...side].map(([i, found]) => [i, found.reduce((top, [, score]) => Math.max(top, score), 0)])))
-    const options = []
-    for (const [one, two] of gaps()) {
-      const inGap = new Set(two)
-      for (const i of one) {
-        for (const [j, score] of fits[0].get(i) ?? []) {
-          if (inGap.has(j) && isAsGood(score, best[0].get(i)) && isAsGood(score, best[1].get(j))) options.push({ i, j, score })
-        }
-      }
-    }
     const hasRival = (found, chosen, score) => found.some(([at, other]) => at !== chosen && isRival(other, score))
-    for (const { i, j, score } of bestInOrder(options, after.length)) {
-      keep(i, j, !searched || hasRival(rivals[0].get(i), j, score) || hasRival(rivals[1].get(j), i, score))
+    return gaps().flatMap(([one, two]) => {
+      const inGap = new Set(two)
+      return one.flatMap((i) => (fits[0].get(i) ?? []).filter(([j, score]) => inGap.has(j) && isAsGood(score, best[0].get(i)) && isAsGood(score, best[1].get(j))).map(([j, score]) => (
+        { i, j, score, ambiguous: !searched || hasRival(rivals[0].get(i), j, score) || hasRival(rivals[1].get(j), i, score) })))
+    })
+  }
+  const pairBest = (options) => {
+    for (const option of bestInOrder(options.sort((x, y) => x.i - y.i), after.length)) {
+      if (option.known) anchors.push([option.i, option.j])
+      else keep(option.i, option.j, option)
     }
   }
+  pairBest([...equal, ...similarOptions(held)])
+  // A page with words that stand on no other page can't be mistaken for one, so it is paired wherever it went, like a
+  // page with an equal key.
+  for (const { i, j, isSame } of equal) if (isSame && !taken[0].has(i)) keep(i, j, { moved: true })
+  if (open.some((list, s) => list.some((i) => held[s].has(i) && !taken[s].has(i)))) {
+    for (const field of ['rest', 'body']) pairCopies((side, i) => !side.isBare[i], (side, i) => side[field][i])
+    pairBest(similarOptions([new Set(), new Set()]))
+  }
+  // Last the pages with nothing but running lines, in the places that are left.
+  for (const keyOf of [(side, i) => side.rest[i], () => '']) pairCopies((side, i) => side.isBare[i], keyOf)
+
+  pairs.sort((x, y) => x.i - y.i)
+  // A pair can also go past pages that a key matched. Then it is not in their order.
+  let next = 0
+  for (const pair of pairs) {
+    while (next < inOrder.length && inOrder[next][0] < pair.i) next += 1
+    if (inOrder[next - 1]?.[1] > pair.j || inOrder[next]?.[1] < pair.j) pair.moved = true
+  }
   const sideOf = { before: 0, after: 1 }
+  const bareLeft = open.map((list, s) => new Set(list.filter((i) => !taken[s].has(i) && sides[s].isBare[i]).map((i) => sides[s].rest[i])))
   return {
-    pairs: pairs.sort((x, y) => x.i - y.i),
+    pairs,
     hasWords: (side, at) => whole[sideOf[side]](at).total > 0,
-    fitsElsewhere: (side, at) => (fits[sideOf[side]].get(at) ?? []).some(([other]) => !taken[1 - sideOf[side]].has(other)),
+    /** Whether a page of the other side has the same words. Which page this one is, is then not known. */
+    hasCopy: (side, at) => {
+      const [one, two] = side === 'before' ? sides : [right, left]
+      return whole[sideOf[side]](at).total > 0 && (two.copies.rest.has(one.rest[at]) || (!one.isBare[at] && two.copies.body.has(one.body[at])))
+    },
+    /** Whether such a page, or a similar one, is not paired either. */
+    fitsElsewhere: (side, at) => {
+      const s = sideOf[side]
+      if (sides[s].isBare[at]) return whole[s](at).total > 0 && bareLeft[1 - s].has(sides[s].rest[at])
+      return (fits[s].get(at) ?? []).some(([other]) => !taken[1 - s].has(other))
+    },
   }
 }
 Object.assign(exports, { pairEditedPages })
