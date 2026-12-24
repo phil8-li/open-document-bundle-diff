@@ -106,7 +106,6 @@ test('BD-17 property: the unchanged words and the hunks give back both texts, ov
     }
     assert.equal(hunks.length === 0, solid(before) === solid(after) && words(before, after, options).length === 0)
     assert.deepEqual(compareText(before, after, options), { hunks, aligned })
-    // The other way round, the same number of words is taken out and put in.
     if (options === undefined) changed += hunks.length
   }
   assert.ok(changed > 1500, `${changed}`)
@@ -139,17 +138,17 @@ test('BD-17: very long and very different texts finish within fixed bounds', () 
   const long = (word) => word.repeat(Math.ceil(size / word.length)).slice(0, size)
   // One word in the middle of a million characters.
   const plain = long('one two three four five ')
-  const edited = `${plain.slice(0, 500_004)}SIX ${plain.slice(500_004)}`
-  assert.deepEqual(compareText(plain, edited), { hunks: [{ before: { start: 500_003, end: 500_003 }, after: { start: 500_004, end: 500_007 } }], aligned: true })
+  const edited = `${plain.slice(0, 499_992)}SIX ${plain.slice(499_992)}`
+  assert.deepEqual(compareText(plain, edited), { hunks: [{ before: { start: 499_991, end: 499_991 }, after: { start: 499_992, end: 499_995 } }], aligned: true })
   // Nothing in common, texts that nearly fit in many ways, one word as long as the text, and a million words.
   for (const [before, after, options] of [
-    [long('a b c d '), long('e f g h ')], [long('a b a '), long('a a b ')], [`x${long('y')}`, `${long('y')}z`], [long('一二三'), long('一三二')], [long('a b c '), long('c b a '), { maxEdits: Number.MAX_SAFE_INTEGER }],
+    [long('a b c d '), long('e f g h ')], [long('a b c '), long('c b a ')], [`x${long('y')}`, `${long('y')}z`], [long('一二三'), long('一三二')], [long('a b c '), long('c b a '), { maxEdits: Number.MAX_SAFE_INTEGER }],
   ]) {
     const { hunks, aligned } = compareText(before, after, options)
     assert.equal(hunks.length, 1)
     assert.equal(aligned, before[0] === 'x')
   }
-  // Only words that differ can use up the bound. A text that is only longer is aligned.
+  // A text that only grew at one place needs no search, however much was added.
   assert.equal(compareText('a', `a ${plain}`).aligned, true)
 })
 

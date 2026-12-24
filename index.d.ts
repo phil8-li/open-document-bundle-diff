@@ -554,3 +554,29 @@ export function adjudicateCandidates(
   proposal: IdentityProposal,
   decisions: readonly IdentityDecision[],
 ): IdentityAdjudication
+
+export type TextHunk = {
+  /** Unicode code point offsets, end-exclusive. An empty range is the place of an insertion or a removal: right after the word before it. */
+  before: { start: number; end: number }
+  after: { start: number; end: number }
+}
+
+export type TextDiff = {
+  /** In reading order. Something other than white space stands between two hunks. */
+  hunks: TextHunk[]
+  /** `false` when the texts were too different or too long to align. One hunk then covers the whole difference. */
+  aligned: boolean
+}
+
+export type CompareTextOptions = {
+  /** The most words taken out and put in that are searched for. A changed word counts twice. Default 2,000. */
+  maxEdits?: number
+}
+
+/**
+ * Compare two texts word by word. A word is letters, marks and digits of any script together, one Chinese or Japanese
+ * character, or any other character alone. A number with separators, such as `1,240.50` or `10:30`, is one word.
+ * White space only separates words. Characters are compared as they are: normalize both texts first if one stores
+ * accents as separate characters. Throws `invalid text` for a value that is not a well-formed string.
+ */
+export function compareText(before: string, after: string, options?: CompareTextOptions): TextDiff
