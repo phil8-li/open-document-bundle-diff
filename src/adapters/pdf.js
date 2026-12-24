@@ -47,6 +47,10 @@ const UNREAD = [[DAMAGED, 'damagedStream'], [MISSING, 'missingPart'], [EXTERNAL,
 const STREAM_TROUBLE = new Map([
   ['damaged', DAMAGED], ['invalid', DAMAGED], ['predictor', DAMAGED], ['missing', MISSING], ['external', EXTERNAL],
 ])
+// Filters of ISO 32000-1, table 6, that are not decoded here.
+const KNOWN_FILTERS = ['ASCIIHexDecode', 'AHx', 'ASCII85Decode', 'A85', 'LZWDecode', 'LZW', 'RunLengthDecode', 'RL', 'CCITTFaxDecode', 'CCF', 'JBIG2Decode', 'DCTDecode', 'DCT', 'JPXDecode', 'Crypt']
+// Decoded content that reads like what `encoded` gives. It is marked, so that no page passes for another one.
+const LIKE_ENCODED = new RegExp(`^(?:decoded |(?:${KNOWN_FILTERS.join('|')}) | [0-9a-f]{64} [0-9a-f]{64}$)`, 'gm')
 // The end of a stream, after an optional line break.
 const STREAM_END = /[\s\0]{0,4}endstream/y
 // Rounds spent on telling apart the objects of one loop, before their numbers are used instead.
@@ -191,6 +195,49 @@ class Parser {
   }
 }
 
+/**
+ * What part of its content a page shows, when `width` and `height` don't say it: a box that does not start at 0 0, or
+ * that goes over the edge of the sheet. Other pages keep the keys they had before this was looked at.
+ */
+function placeOf(visible, sheet, unit) {
+  if (!visible) return unit === 1 ? [] : [`unit ${unit}`]
+  const shown = sheet ? visible.map((edge, i) => (i < 2 ? Math.max : Math.min)(edge, sheet[i])) : visible
+  if (shown[0] === 0 && shown[1] === 0 && shown[2] === visible[2] && shown[3] === visible[3]) return []
+  // Viewers don't agree on a crop box that lies next to the sheet, so both boxes count.
+  return [`box ${(shown[0] < shown[2] && shown[1] < shown[3] ? shown : [...visible, ...sheet]).join(' ')}`]
+}
+
+/** The lengths one object number stood for that may fit a stream: the last one, and the ones next to it in the file. */
+function lengthsNear(known, start) {
+  let low = 0
+  for (let high = known.length; low < high;) {
+    const middle = (low + high) >> 1
+    if (known[middle].at < start) low = middle + 1
+    else high = middle
+  }
+  return [known.at(-1), known[low], known[low - 1]].filter(Boolean).map(({ value }) => value)
+}
+
+/** Whether the text between two objects holds the end of a stream without its beginning. */
+function hasEndLeftOver(text, opened) {
+  let at = 0
+  if (opened) {
+    // An object that could not be read may hold a stream. Its own end is not left over.
+    const begin = text.search(/(?<!end)stream[\r\n]/)
+    const end = begin === -1 ? -1 : text.indexOf('endstream', begin)
+    if (end !== -1) at = end + 'endstream'.length
+  }
+  // Comments, cross-reference tables and `endobj` belong here. After anything else, a `%` may be part of the data.
+  const parser = new Parser(text, at)
+  const usual = /(?:endobj|startxref|xref|\d+|[nf])(?=[\s\0%]|$)/y
+  for (;;) {
+    parser.skipSpace()
+    usual.lastIndex = parser.at
+    if (!usual.test(text)) return text.includes('endstream', parser.at)
+    parser.at = usual.lastIndex
+  }
+}
+
 /** Where a stream of this length ends, or null if the length is not a length or does not lead to `endstream`. */
 function streamEnd(source, start, length) {
   // A negative length would send the reader back to objects it has read.
@@ -199,14 +246,17 @@ function streamEnd(source, start, length) {
   return STREAM_END.test(source) ? STREAM_END.lastIndex : null
 }
 
+/** Undo the differences a tool stored instead of samples (ISO 32000-1, 7.4.4.4). Null if a setting or a row does not fit. */
 function undoPredictor(data, param) {
-  const number = (key, fallback) => (Number.isSafeInteger(param(key)) ? param(key) : fallback)
-  const predictor = number('Predictor', 1)
+  // A setting that is left out has its usual value. One that is not a count is malformed.
+  const [predictor, colors, bits, columns] = [['Predictor', 1], ['Colors', 1], ['BitsPerComponent', 8], ['Columns', 1]].map(([key, usual]) => param(key) ?? usual)
+  if (![predictor, colors, columns].every((value) => Number.isSafeInteger(value) && value > 0) || ![1, 2, 4, 8, 16].includes(bits)) return null
   if (predictor === 1) return data
-  if (predictor < 10) return null
-  const pixelBytes = Math.max(1, (number('Colors', 1) * number('BitsPerComponent', 8)) >> 3)
-  const rowBytes = Math.ceil((number('Columns', 1) * number('Colors', 1) * number('BitsPerComponent', 8)) / 8)
-  if (!(rowBytes > 0) || data.length % (rowBytes + 1) !== 0) return null
+  if (predictor !== 2 && (predictor < 10 || predictor > 15)) return null
+  const rowBytes = Math.ceil((columns * colors * bits) / 8)
+  if (predictor === 2) return data.length % rowBytes === 0 ? addSamples(data, rowBytes, columns * colors, colors, bits) : null
+  const pixelBytes = Math.max(1, Math.floor((colors * bits) / 8))
+  if (data.length % (rowBytes + 1) !== 0) return null
   const rows = data.length / (rowBytes + 1)
   const out = Buffer.alloc(rows * rowBytes)
   for (let row = 0; row < rows; row += 1) {
@@ -227,6 +277,29 @@ function undoPredictor(data, param) {
         predicted = dl <= du && dl <= dc ? left : du <= dc ? up : corner
       }
       out[at] = data[row * (rowBytes + 1) + 1 + i] + predicted
+    }
+  }
+  return out
+}
+
+/** Predictor 2, from TIFF: each sample is stored as the difference to the same color of the pixel before it. */
+function addSamples(data, rowBytes, samples, colors, bits) {
+  const out = Buffer.from(data)
+  const perByte = 8 / bits
+  const mask = 2 ** bits - 1
+  for (let row = 0; row < out.length; row += rowBytes) {
+    if (bits === 8) {
+      for (let at = row + colors; at < row + rowBytes; at += 1) out[at] += out[at - colors]
+      continue
+    }
+    if (bits === 16) {
+      for (let at = row + 2 * colors; at < row + rowBytes; at += 2) out.writeUInt16BE((out.readUInt16BE(at) + out.readUInt16BE(at - 2 * colors)) & mask, at)
+      continue
+    }
+    for (let i = colors; i < samples; i += 1) {
+      const [at, from] = [i, i - colors].map((sample) => ({ byte: row + Math.floor(sample / perByte), shift: 8 - bits * ((sample % perByte) + 1) }))
+      const sample = (out[at.byte] >> at.shift) + (out[from.byte] >> from.shift)
+      out[at.byte] = (out[at.byte] & ~(mask << at.shift)) | ((sample & mask) << at.shift)
     }
   }
   return out
@@ -283,7 +356,9 @@ class PdfDocument {
     // Lengths stored as separate objects, so a stream can be cut exactly.
     const integers = new Map()
     for (const match of source.matchAll(/(\d{1,10})[\s\0]{1,20}\d{1,5}[\s\0]{1,20}obj[\s\0]{0,20}(\d{1,10})[\s\0]{0,20}endobj/g)) {
-      integers.set(Number(match[1]), Number(match[2]))
+      const known = integers.get(Number(match[1])) ?? []
+      if (known.length === 0) integers.set(Number(match[1]), known)
+      known.push({ at: match.index, value: Number(match[2]) })
     }
     // Found in a comment, a number and `obj` are not an object. `%PDF-1.7` and `%%EOF` end where they end,
     // because some files go on in the same line.
@@ -292,13 +367,18 @@ class PdfDocument {
     const loose = new RegExp(strict.source.slice(strict.source.indexOf('(?<!')), 'g')
     let at = 0
     let checked = 0
+    // Whether the text after `checked` starts inside an object that could not be read.
+    let opened = false
     for (;;) {
       const marker = this.damaged ? loose : strict
       marker.lastIndex = at
       const match = marker.exec(source)
       // A stream whose length points at the word `endstream` inside its data ends there. The real end is then left
-      // over, without a beginning.
-      if (match?.[0][0] !== '%' && /(?:end)?stream/.exec(source.slice(checked, match?.index).replace(/%[^\r\n]*/g, ' '))?.[0] === 'endstream') this.doubt(this.cuts.at(-1)?.stream)
+      // over, and may belong to any stream before it.
+      if (match?.[0][0] !== '%' && hasEndLeftOver(source.slice(checked, match?.index), opened)) {
+        this.damaged = true
+        for (const { stream } of this.cuts) stream.doubtful = true
+      }
       if (!match) break
       at = marker.lastIndex
       if (match[0][0] === '%') {
@@ -308,6 +388,7 @@ class PdfDocument {
       }
       const before = source.slice(checked, match.index)
       checked = at
+      opened = true
       if (match[2] === 'obj') {
         // Two numbers came before it, but not in a form that is read here, for example with a comment between them.
         if (/\d[\s\0]+\d+[\s\0]*$/.test(before.replace(/%[^\r\n]*/g, ' '))) this.damaged = true
@@ -329,6 +410,7 @@ class PdfDocument {
       this.spendParsing(parser.at - at)
       at = parser.at
       checked = at
+      opened = false
       if (match[2] === 'trailer') {
         this.mergeTrailer(value)
         this.revision += 1
@@ -393,9 +475,10 @@ class PdfDocument {
     }
     const start = opening.lastIndex
     const declared = dict.get('Length')
-    const length = declared instanceof Ref ? integers.get(declared.number) : declared
+    const lengths = declared instanceof Ref ? lengthsNear(integers.get(declared.number) ?? [], start) : [declared]
+    const length = lengths.find((value) => streamEnd(source, start, value) !== null)
     let end = start + length
-    let close = streamEnd(source, start, length)
+    let close = length === undefined ? null : streamEnd(source, start, length)
     if (close === null) {
       end = source.indexOf('endstream', start)
       if (end === -1) {
@@ -489,7 +572,8 @@ class PdfDocument {
       }
       this.budget.spend(data.length)
       const param = this.resolve(params[i])
-      if (param instanceof Map) data = undoPredictor(data, (key) => this.resolve(param.get(key)))
+      if (param !== null && !(param instanceof Map)) return { data: null, filter: 'invalid' }
+      if (param) data = undoPredictor(data, (key) => this.resolve(param.get(key)))
       if (!data) return { data: null, filter: 'predictor' }
     }
     return { data, filter: null }
@@ -552,7 +636,9 @@ class PdfDocument {
     for (let round = 1, kinds = 1; ; round += 1) {
       const numbered = round > MAX_LOOP_ROUNDS
       const name = (number) => (numbered && names.has(number) ? `object ${number}` : names.get(number) ?? this.nodes.get(number).digest)
-      names = new Map(members.map(({ number, value }) => [number, `${numbered ? `${number} ` : ''}${this.hash(value, 0, name)}`]))
+      // Without a word for itself, an object that names itself would look like one that names an equal neighbor.
+      const from = (owner) => (number) => (number === owner && members.length > 1 ? 'self' : name(number))
+      names = new Map(members.map(({ number, value }) => [number, `${numbered ? `${number} ` : ''}${this.hash(value, 0, from(number))}`]))
       const found = new Set(names.values()).size
       if (numbered || found === kinds) break
       kinds = found
@@ -590,11 +676,12 @@ class PdfDocument {
       return sha256(`stream ${this.hash(dict, depth + 1, link)} ${known.data}`)
     }
     if (value instanceof Map) {
-      const type = value.get('Type')
+      const type = this.resolve(value.get('Type'))
       if (type instanceof Name && (type.value === 'Page' || type.value === 'Pages')) return 'page'
+      const view = type instanceof Name && type.value === 'OCG' ? ` ${this.viewOf(value)}`.trimEnd() : ''
       const keys = [...value.keys()].filter((key) => isList(value) || !['Parent', 'P', 'StructParent', 'StructParents'].includes(key))
       const parts = keys.sort().map((key) => [key, this.hash(value.get(key), depth + 1, link)])
-      return keep(sha256(`dict ${JSON.stringify(parts)}`))
+      return keep(sha256(`dict ${JSON.stringify(parts)}${view}`))
     }
     if (Array.isArray(value)) {
       return keep(sha256(`array ${JSON.stringify(value.map((entry) => this.hash(entry, depth + 1, link)))}`))
@@ -602,6 +689,49 @@ class PdfDocument {
     if (value instanceof Name) return `/${value.value}`
     if (value instanceof Text) return sha256(`text ${value.value}`)
     return String(value)
+  }
+
+  /** What the document says about a layer (an optional content group) besides that it is shown, which is the usual case. */
+  viewOf(layer) {
+    this.layers ??= this.readLayers()
+    // Counted like a reference, so that the trouble is met on every page that uses the layer.
+    this.references += 1
+    this.trouble |= this.layers.trouble
+    return this.layers.view(layer)
+  }
+
+  /** The view a file opens with (ISO 32000-1, 8.11.4.3). It is stored in the catalog, far from the pages it changes. */
+  readLayers() {
+    const outer = this.trouble
+    this.trouble = 0
+    const dictOf = (value) => {
+      if (value !== null && !(value instanceof Map)) this.trouble |= MALFORMED
+      return value instanceof Map ? value : new Map()
+    }
+    const listOf = (value) => {
+      if (value !== null && !Array.isArray(value)) this.trouble |= MALFORMED
+      return Array.isArray(value) ? value.map((entry) => this.resolve(entry)) : []
+    }
+    const properties = this.resolve(dictOf(this.resolve(this.trailer.get('Root'))).get('OCProperties'))
+    const settings = this.resolve(dictOf(properties).get('D'))
+    if (properties !== null && settings === null && this.trouble === 0) this.trouble = MALFORMED
+    const get = (key) => this.resolve(dictOf(settings).get(key))
+    const base = get('BaseState')
+    if (base !== null && !(base instanceof Name)) this.trouble |= MALFORMED
+    const [on, off] = ['ON', 'OFF'].map((key) => new Set(listOf(get(key))))
+    const events = listOf(get('AS')).map((entry) => ({ layers: listOf(this.resolve(dictOf(entry).get('OCGs'))), when: ['Event', 'Category'].map((key) => dictOf(entry).get(key) ?? null) }))
+    const intents = asList(get('Intent')).map((entry) => this.resolve(entry))
+    const intent = intents.length === 0 || intents.some((entry) => entry instanceof Name && ['View', 'All'].includes(entry.value)) ? [] : [`intent ${this.inspect(intents).digest}`]
+    const usual = base === null || base.value === 'ON' ? [] : [`base ${base.value}`]
+    const { trouble } = this
+    this.trouble = outer
+    return {
+      trouble,
+      view: (layer) => [
+        ...(off.has(layer) ? ['base OFF'] : on.has(layer) ? [] : usual), ...intent,
+        ...events.filter((event) => event.layers.includes(layer)).map((event) => `on ${this.inspect(event.when).digest}`),
+      ].join(' '),
+    }
   }
 
   readPages(unsupported) {
@@ -658,19 +788,19 @@ class PdfDocument {
         return ''
       }
       const { data, filter } = this.decode(stream)
-      if (data) return data.toString('latin1')
+      if (data) return data.toString('latin1').replace(LIKE_ENCODED, 'decoded $&')
       if (STREAM_TROUBLE.has(filter)) this.trouble |= STREAM_TROUBLE.get(filter)
       else unsupported.add('streamFilter', location)
-      return this.encoded(stream, filter)
+      return this.encoded(stream, filter, streams.length === 1)
     })
-    const layout = this.readLayout(dict, inherited)
+    const { place, ...layout } = this.readLayout(dict, inherited)
     const resources = this.inspect(inherited.Resources ?? null)
     const annotations = this.inspect(dict.get('Annots') ?? null)
     const below = resources.trouble | annotations.trouble
     if (below & UNDECODED) unsupported.add('streamFilter', `${location} resources`)
     const unread = UNREAD.filter(([bit]) => (this.trouble | below) & bit)
     for (const [, kind] of unread) unsupported.add(kind, location)
-    const facts = [sha256(Buffer.from(parts.join('\n'), 'latin1')), resources.digest, annotations.digest]
+    const facts = [sha256(Buffer.from(parts.join('\n'), 'latin1')), resources.digest, annotations.digest, ...place]
     return {
       index,
       content: unread.length === 0 ? `sha256:${sha256(facts.join(' '))}` : null,
@@ -681,7 +811,7 @@ class PdfDocument {
   }
 
   // The bytes of page content that is not decoded, with everything that says how to decode them.
-  encoded(stream, filter) {
+  encoded(stream, filter, alone) {
     const [filters, params] = ['Filter', 'DecodeParms'].map((key) => asList(this.resolve(stream.dict.get(key))))
     const { digest, trouble } = this.inspect([filters, params])
     const names = filters.map((entry) => this.resolve(entry)).map((entry) => (entry instanceof Name ? entry.value : null))
@@ -689,7 +819,7 @@ class PdfDocument {
     this.trouble |= trouble
     // Keys once named only the first filter. The two usual forms keep that key, so that stored manifests still fit:
     // one filter, and ASCII85 around Flate. ASCII85 alone is rare, and gets the longer key like all others.
-    if (plain && (names.length === 1 ? names[0] !== 'ASCII85Decode' : names.join(' ') === 'ASCII85Decode FlateDecode')) return `${filter} ${stream.raw.toString('latin1')}`
+    if (alone && plain && KNOWN_FILTERS.includes(filter) && (names.length === 1 ? names[0] !== 'ASCII85Decode' : names.join(' ') === 'ASCII85Decode FlateDecode')) return `${filter} ${stream.raw.toString('latin1')}`
     return ` ${digest} ${sha256(stream.raw)}`
   }
 
@@ -697,18 +827,24 @@ class PdfDocument {
   readLayout(dict, inherited) {
     const outer = this.trouble
     this.trouble = 0
-    const box = this.resolve(inherited.CropBox) ?? this.resolve(inherited.MediaBox)
-    const corners = Array.isArray(box) ? box.map((value) => this.resolve(value)) : []
+    const [crop, media] = [inherited.CropBox, inherited.MediaBox].map((entry) => this.resolve(entry))
+    const box = crop ?? media
+    // Any two opposite corners may be given. Lower left and upper right say the same.
+    const [visible, sheet] = [box, media].map((entry) => {
+      const corners = Array.isArray(entry) ? entry.map((value) => this.resolve(value)) : []
+      if (corners.length !== 4 || !corners.every(Number.isFinite)) return null
+      return [0, 1].map((side) => Math.min(corners[side], corners[side + 2])).concat([2, 3].map((side) => Math.max(corners[side], corners[side - 2])))
+    })
     const unit = this.resolve(dict.get('UserUnit')) ?? 1
     const rotation = this.resolve(inherited.Rotate) ?? 0
     // Numbers that can be read can still give a size that is too large for a number.
     const isSize = (value) => Number.isFinite(value) && value > 0
-    const measured = corners.length === 4 && corners.every(Number.isFinite) && isSize(unit)
-    const [width, height] = [0, 1].map((side) => (measured ? Math.abs(corners[side + 2] - corners[side]) * unit : null))
+    const [width, height] = [0, 1].map((side) => (visible && isSize(unit) ? (visible[side + 2] - visible[side]) * unit : null))
     const turned = Number.isSafeInteger(rotation) && rotation % 90 === 0
-    if (this.trouble === 0 && (!turned || !isSize(unit) || (box !== null && !(isSize(width) && isSize(height))))) this.trouble = MALFORMED
+    if (this.trouble === 0 && (!turned || !isSize(unit) || (media !== null && !sheet) || (box !== null && !(isSize(width) && isSize(height))))) this.trouble = MALFORMED
     this.trouble |= outer
     return {
+      place: this.trouble === 0 ? placeOf(visible, sheet, unit) : [],
       rotation: turned ? ((rotation % 360) + 360) % 360 : 0,
       width: isSize(width) ? width : null,
       height: isSize(height) ? height : null,
