@@ -287,6 +287,8 @@ test('BD-16 regression: a page with the same words, or with only another page nu
     const numbered = (list, from = 1) => list.map((text, n) => `${text}\n${foot(n + from, list.length)}`)
     // The printed number moved with the page, or stayed as it was printed.
     assert.deepEqual(brief(diff(numbered([a, b, c, d]), numbered([d, a, b, c]))), [[0, 1, false, true], [1, 2, false, true], [2, 3, false, true], [3, 0, false, true]])
+    // One page moved by two places, and there is one more page.
+    assert.deepEqual(brief(diff(numbered([a, b, c, d]), numbered([a, c, d, b, e]))).find(([i]) => i === 1), [1, 3, false, true])
     const [p, q, r, s, t] = numbered([a, b, c, d, e])
     assert.deepEqual(brief(diff(rewritten([p, q, r, s, t], 'x'), rewritten([p, s, r, q, t], 'y'))), [[0, 0, false, false], [1, 3, false, false], [2, 2, false, false], [3, 1, false, false], [4, 4, false, false]])
     // Two pages are too few to prove that a number is a page number, but enough to find the page.
