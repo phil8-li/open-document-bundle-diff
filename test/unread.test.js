@@ -331,6 +331,197 @@ test('BD-15 regression: a PDF is never full, not even one without pages', () => 
   assert.deepEqual([manifest.complete, manifest.outcome, manifest.unsupportedContent, manifest.pageSet.pages], [true, 'partial', [], []])
 })
 
+// --- What a page shows, and its key once left out ---------------------------
+
+const TEXT = 'BT 20 700 Td (Price 100) Tj 0 -600 Td (Penalty 500) Tj ET'
+
+test('BD-15 regression: a page that shows another part of the same content is a replaced page', () => {
+  const page = (boxes, n = 1) => read(pdf([`${boxes} /Contents 9 0 R`], obj(9, flate(TEXT))), n)
+  const shown = '/MediaBox [0 0 612 792]'
+  for (const [name, one, two] of [
+    ['the crop box moved', `${shown} /CropBox [0 0 612 396]`, `${shown} /CropBox [0 396 612 792]`],
+    ['the media box moved', '/MediaBox [0 0 612 396]', '/MediaBox [0 396 612 792]'],
+    ['the media box moved below a larger crop box', `/MediaBox [0 0 612 396] /CropBox [0 0 612 792]`, `/MediaBox [0 396 612 792] /CropBox [0 0 612 792]`],
+    ['boxes that do not meet', `/MediaBox [0 0 612 396] /CropBox [0 400 612 796]`, `/MediaBox [0 1 612 397] /CropBox [0 400 612 796]`],
+    ['a unit without a box', '', '/UserUnit 2'],
+  ]) {
+    const [before, after] = [page(one), page(two, 2)]
+    assert.deepEqual([before.complete, after.complete, changes(before, after)], [true, true, [['replaced', 0, 0]]], name)
+    assert.ok(compare(before, after).changes.some((change) => change.id === 'pdf:pages'), name)
+  }
+  // The same place written in another way is the same page. So is a media box that changes outside the crop box.
+  for (const [one, two] of [
+    [`${shown} /CropBox [0 396 612 792]`, `${shown} /CropBox [612 792 0 396]`], [`${shown} /CropBox [0 9 612 792]`, `/MediaBox [0 0 700 900] /CropBox [0 9 612 792]`],
+    [shown, `${shown} /CropBox [0 0 612 792]`], [shown, `/MediaBox [0 0 612 900] /CropBox [0 0 612 792]`],
+  ]) assert.deepEqual(changes(page(one), page(two, 2)), [], two)
+  // A box at 0 0 keeps the key it had in 0.4.0, and a smaller one still counts as another size.
+  const known = `sha256:${sha([sha(TEXT), 'null', 'null'].join(' '))}`
+  assert.deepEqual([keys(page(shown)), keys(page(''))], [[known], [known]])
+  assert.deepEqual(changes(page(shown), page(`${shown} /CropBox [0 0 300 400]`, 2)), [['resized', 0, 0]])
+  // What a page shows is not known when its media box can't be read.
+  assert.deepEqual(unread(page('/MediaBox [0 0 612] /CropBox [0 0 612 396]')), [['damagedStructure', 'page 1']])
+  assert.deepEqual(unread(page('/MediaBox 70 0 R /CropBox [0 0 612 396]')), [['missingPart', 'page 1']])
+})
+
+test('BD-15 regression: a layer that the document switches on or off changes the pages that use it, and no other page', () => {
+  const file = (settings, n = 1) => read(pdf(['/Contents 9 0 R /Resources << /Properties << /L1 12 0 R >> >>', '/Contents 10 0 R', '/Resources << /XObject << /X 14 0 R >> >>', '/Resources << /Properties << /M 15 0 R >> >>'],
+    obj(9, flate('/OC /L1 BDC BT (Clause 7 is void) Tj ET EMC')), obj(10, flate('BT (Clause 8) Tj ET')),
+    obj(12, '<< /Type /OCG /Name (Draft) >>'), obj(13, '<< /Type /OCG /Name (Other) >>'), obj(14, flate('BT ET', '/Subtype /Form /OC 12 0 R')), obj(15, '<< /Type /OCMD /OCGs [13 0 R 12 0 R] >>'),
+    obj(1, `<< /Type /Catalog /Pages 2 0 R ${settings && `/OCProperties << /OCGs [12 0 R 13 0 R] ${settings} >>`} >>`)).replace(obj(1, '<< /Type /Catalog /Pages 2 0 R >>'), ''), n)
+  const shown = file('/D << /ON [12 0 R] >>')
+  const edited = [['replaced', 0, 0], ['replaced', 2, 2], ['replaced', 3, 3]]
+  assert.equal(shown.complete, true)
+  // A layer is shown unless something says otherwise.
+  for (const settings of ['', '/D << >>', '/D << /BaseState /ON /Order [12 0 R] >>', '/D << /BaseState /OFF /ON [12 0 R 13 0 R] >>', '/D << /AS [] /Intent /View >>']) assert.deepEqual(changes(shown, file(settings, 2)), [], settings)
+  for (const settings of ['/D << /OFF [12 0 R] >>', '/D << /ON [12 0 R] /OFF [12 0 R] >>', '/D << /BaseState /OFF /ON [13 0 R] >>', '/D << /AS [<< /Event /View /Category [/View] /OCGs [12 0 R] >>] >>']) {
+    const after = file(settings, 2)
+    assert.deepEqual([after.complete, changes(shown, after)], [true, edited], settings)
+  }
+  assert.deepEqual(changes(shown, file('/D << /OFF [13 0 R] >>', 2)), [['replaced', 3, 3]])
+  assert.deepEqual(changes(file('/D << /OFF [12 0 R] >>'), file('/D << /BaseState /OFF /ON [13 0 R] >>', 2)), [])
+  assert.deepEqual(changes(shown, file('/D << /Intent /Design >>', 2)), edited)
+  // Without the settings, nothing says what these pages show.
+  for (const [settings, kind] of [['/D 70 0 R', 'missingPart'], ['', 'damagedStructure'], ['/D [12 0 R]', 'damagedStructure'], ['/D << /OFF 12 >>', 'damagedStructure'], ['/D << /OFF [70 0 R] >>', 'missingPart'], ['/D << /BaseState (OFF) >>', 'damagedStructure']]) {
+    const after = file(settings || ' ', 2)
+    assert.deepEqual([keys(after).map((key) => key === null), unread(after)], [[true, false, true, true], [[kind, 'page 1'], [kind, 'page 3'], [kind, 'page 4']]], settings)
+  }
+})
+
+/** Flate data that a tool stored as differences, as ISO 32000-1, 7.4.4.4 defines them. `rows` holds the samples of each row. */
+function differences(rows, { predictor, colors, bits }) {
+  const size = Math.max(1, Math.floor((colors * bits) / 8))
+  const pack = (row) => Buffer.from(row.map((sample) => sample.toString(2).padStart(bits, '0')).join('').replace(/.{1,8}/g, (byte) => `${byte.padEnd(8, '0')} `).trim().split(' ').map((byte) => parseInt(byte, 2)))
+  const plain = rows.map(pack)
+  const packed = rows.map((row, y) => {
+    if (predictor === 2) return pack(row.map((sample, i) => (sample - (i >= colors ? row[i - colors] : 0) + 2 ** bits) % 2 ** bits))
+    const kind = predictor === 15 ? y % 5 : predictor - 10
+    const at = (line, i) => (i < 0 ? 0 : line?.[i] ?? 0)
+    return Buffer.from([kind, ...plain[y].map((byte, i) => {
+      const [left, up, corner] = [at(plain[y], i - size), at(plain[y - 1], i), at(plain[y - 1], i - size)]
+      const nearest = [left, up, corner].map((value) => [Math.abs(left + up - corner - value), value]).sort((a, b) => a[0] - b[0])[0][1]
+      return byte - [0, left, up, (left + up) >> 1, nearest][kind]
+    })])
+  })
+  return { plain: Buffer.concat(plain), data: deflateSync(Buffer.concat(packed)).toString('latin1'), settings: `/DecodeParms << /Predictor ${predictor} /Colors ${colors} /BitsPerComponent ${bits} /Columns ${rows[0].length / colors} >>` }
+}
+const picture = (dict, data, n = 1) => read(pdf(['/Resources << /XObject << /X 9 0 R >> >>'], obj(9, stream(dict, data))), n)
+
+test('BD-15 regression: a picture stored as differences is the same picture as one stored plainly', () => {
+  let seed = 7
+  const rand = (n) => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % n
+  for (const predictor of [2, 10, 11, 12, 13, 14, 15]) {
+    for (const [colors, bits, columns] of [[3, 8, 8], [1, 8, 5], [4, 8, 3], [3, 16, 4], [1, 1, 13], [3, 4, 5], [1, 2, 9]]) {
+      const rows = Array.from({ length: 6 }, () => Array.from({ length: colors * columns }, () => rand(2 ** bits)))
+      const { plain, data, settings } = differences(rows, { predictor, colors, bits })
+      const name = `${predictor} ${colors} ${bits}`
+      const manifest = picture(`/Filter /FlateDecode ${settings}`, data)
+      assert.deepEqual([manifest.complete, keys(manifest)], [true, keys(picture('', plain.toString('latin1')))], name)
+    }
+  }
+  // A row that is cut off, and a kind of row that does not exist, are damage.
+  const settings = '/Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 3 >>'
+  for (const bytes of [[2, 1, 1, 1, 2, 1], [5, 1, 1, 1]]) assert.deepEqual(unread(picture(settings, deflateSync(Buffer.from(bytes)).toString('latin1'))), [['damagedStream', 'page 1']])
+})
+
+test('BD-15 regression: a filter setting that is malformed leaves the page unread', () => {
+  const page = (settings, bytes) => read(pdf(['/Contents 9 0 R'], obj(9, stream(`/Filter /FlateDecode /DecodeParms ${settings}`, deflateSync(Buffer.from(bytes)).toString('latin1')))))
+  const words = 'BT (Hello) Tj ET'
+  for (const [settings, bytes] of [
+    ['/Bad', words], ['123', words], ['[123]', words], ['(12)', words], ['<< /Predictor (bad) >>', words], ['<< /Predictor 12.5 >>', words], ['<< /Predictor 0 >>', words], ['<< /Predictor -1 >>', words], ['<< /Predictor 7 >>', words],
+    ['<< /Predictor 16 >>', [0, 65]], ['<< /Predictor 12 /Columns (bad) >>', [0, 65]], ['<< /Predictor 12 /Colors 1.5 >>', [0, 65]], ['<< /Predictor 12 /Colors -1 /Columns -2 >>', [0, 65, 66]],
+    ['<< /Predictor 12 /BitsPerComponent 3 >>', [0, 65]], ['<< /Predictor 12 /BitsPerComponent /Eight >>', [0, 65]], ['<< /Predictor 12 /Colors 536870912 /BitsPerComponent 16 >>', [0, 65]], ['<< /Predictor 2 /Columns 0 >>', [65]],
+  ]) {
+    const manifest = page(settings, bytes)
+    assert.deepEqual([manifest.complete, keys(manifest), unread(manifest)], [false, [null], [['damagedStream', 'page 1']]], settings)
+  }
+  // Settings left out, or given as null, have their usual values.
+  const plain = keys(read(pdf(['/Contents 9 0 R'], obj(9, flate(words)))))
+  for (const settings of ['null', '[null]', '<< >>', '<< /Predictor null >>', '<< /Predictor 1 /Columns 5 >>']) assert.deepEqual(keys(page(settings, words)), plain, settings)
+})
+
+test('BD-15 regression: the end of a stream that is left over always leaves the page unread, whatever stands before it', () => {
+  const file = (price, tail, n) => read(pdf(['/Contents 9 0 R', '/Contents 8 0 R'], obj(8, flate('BT (whole) Tj ET')), `9 0 obj << /Length 11 >>\nstream\nBT (ok) Tj\n${tail(price)}\nendobj\n`), n)
+  for (const [name, tail] of [
+    ['a word that holds "stream"', (price) => `endstream\nendobj\n(Upstream clause: pay $${price}) Tj ET\nendstream`],
+    ['the same without endobj', (price) => `endstream\n(Upstream pay $${price}) Tj ET\nendstream`],
+    ['a percent sign in the same line', (price) => `endstream\nendobj\n(100% discount: pay $${price}) Tj ET endstream`],
+    ['another object in between', (price) => `endstream\nendobj\n50 0 obj << /Length 4 >>\nstream\nABCD\nendstream\nendobj\n(pay $${price})\nendstream`],
+    ['a trailer in between', (price) => `endstream\nendobj\n${TRAILER}(pay $${price})\nendstream`],
+  ]) {
+    const [before, after] = [file(100, tail, 1), file(999, tail, 2)]
+    for (const manifest of [before, after]) assert.deepEqual([manifest.complete, keys(manifest).map((key) => key === null), unread(manifest)], [false, [true, false], [['damagedStream', 'page 1'], ['damagedStructure', 'document']]], name)
+    assert.deepEqual(comparePdfPages(before.pageSet, after.pageSet).unreadablePages, { before: [0], after: [0] }, name)
+  }
+  // The word in a comment, and in an object that can't be read, is not an end that is left over.
+  const sound = pdf(['/Contents 9 0 R'], obj(9, stream('', 'BT (ok) Tj')))
+  for (const text of ['% endstream\n', 'startxref\n0\n%%EOF\n% endstream\n']) assert.equal(read(sound + text).complete, true, text)
+  const broken = read(sound.replace(TRAILER, `7 0 obj << /A ] /Length 2 >>\nstream\nhi\nendstream\nendobj\n${TRAILER}`))
+  assert.deepEqual([keys(broken), unread(broken)], [keys(read(sound)), [['damagedStructure', 'document']]])
+})
+
+test('BD-15 regression: a stream of an older revision is cut where its own length says, although a later one changed that length', () => {
+  const save = (text) => `9 0 obj << /Length 20 0 R >>\nstream\n${text}\nendstream\nendobj\n${obj(20, `${text.length}`)}`
+  const file = (...texts) => read(pdf(['/Contents 9 0 R'], ...texts.flatMap((text, i) => (i ? [TRAILER, save(text)] : [save(text)]))))
+  const long = 'BT (endstream) Tj (Clause 1: long old text) Tj ET'
+  for (const texts of [[long, 'BT (Short) Tj ET'], ['BT (Short) Tj ET', `${long} Tj`, long, 'BT (Last) Tj ET']]) {
+    const manifest = file(...texts)
+    assert.deepEqual([manifest.complete, keys(manifest)], [true, keys(file(texts.at(-1)))])
+  }
+  // The length may also stand before the stream.
+  const first = read(pdf(['/Contents 9 0 R'], obj(20, `${long.length}`), save(long).slice(0, -obj(20, `${long.length}`).length), TRAILER, obj(20, '5'), `9 0 obj << /Length 20 0 R >>\nstream\nBT ET\nendstream\nendobj\n`))
+  assert.equal(first.complete, true)
+})
+
+test('BD-15 regression: an object of a loop that names itself is not the same as one that names its neighbor', () => {
+  const loop = (a, b, n = 1) => read(pdf(['/Annots [10 0 R]'], obj(10, a), obj(11, b)), n)
+  const [before, after] = [loop('<< /A 10 0 R /B 11 0 R >>', '<< /A 11 0 R /B 10 0 R >>'), loop('<< /A 11 0 R /B 10 0 R >>', '<< /A 10 0 R /B 11 0 R >>', 2)]
+  assert.deepEqual(changes(before, after), [['replaced', 0, 0]])
+})
+
+test('BD-15 regression: a page stays out of the key of another page, also when its type is stored as another object', () => {
+  const file = (text, n) => read(pdf(['/Contents 30 0 R', '/Annots [<< /Subtype /Link /Dest [3 0 R /Fit] >>]'], obj(21, '/Page'), obj(30, flate(text))).replace('3 0 obj << /Type /Page', '3 0 obj << /Type 21 0 R'), n)
+  assert.deepEqual(changes(file('one', 1), file('two', 2)), [['replaced', 0, 0]])
+})
+
+test('BD-15 regression: stored bytes that are not decoded never pass for decoded content', () => {
+  const page = (content, ...objects) => read(pdf([`/Contents ${content}`], ...objects))
+  const one = (dict, data) => page('9 0 R', obj(9, stream(dict, data)))
+  const long = ` ${sha('a')} ${sha('b')}`
+  for (const [a, b] of [
+    [one('/Filter /LZWDecode', 'abc'), one('', 'LZWDecode abc')], [one('/Filter /BT', '(x) Tj ET'), one('', 'BT (x) Tj ET')], [one('', long), one('', `decoded ${long}`)], [one('', 'LZWDecode abc'), one('', 'decoded LZWDecode abc')],
+    [page('[9 0 R 10 0 R]', obj(9, stream('/Filter /LZWDecode', 'a')), obj(10, stream('', 'b'))), one('/Filter /LZWDecode', 'a\nb')],
+    [page('[9 0 R 10 0 R]', obj(9, stream('', 'a')), obj(10, stream('/Filter /LZWDecode', 'b'))), one('', 'a\nLZWDecode b')],
+  ]) assert.notDeepEqual(keys(a), keys(b))
+  // Ordinary content, and one stream with a known filter, keep the keys they had.
+  const known = (data) => [`sha256:${sha([sha(data), 'null', 'null'].join(' '))}`]
+  assert.deepEqual([keys(one('', 'BT ET')), keys(page('[9 0 R 10 0 R]', obj(9, stream('', 'q')), obj(10, stream('', 'Q')))), keys(one('/Filter /LZWDecode', 'abc'))], [known('BT ET'), known('q\nQ'), known('LZWDecode abc')])
+})
+
+test('BD-15: rules for damage and text that no other test holds', () => {
+  const pages = ['/Annots [20 0 R]', '']
+  // An object without its end, and a number that follows other characters, may hide an object.
+  for (const [name, body] of [
+    ['no endobj', pdf(pages, '20 0 obj (a)\n', obj(21, '(b)'))], ['another word', pdf(pages, '20 0 obj (a) endobi\n')], ['a number after a letter', pdf(pages, obj(20, '(a)'), 'x21 0 obj (b) endobj\n')], ['a number after a bracket', pdf(pages, obj(20, '(a)'), '>21 0 obj (b) endobj\n')],
+  ]) assert.deepEqual(unread(read(body)), [['damagedStructure', 'document']], name)
+  assert.equal(read(pdf(pages, obj(20, '(a)').trim(), obj(21, '(b)'))).complete, true)
+  // Escapes in a string are the characters they stand for.
+  const note = (text) => keys(read(pdf([`/Annots [<< /Subtype /Text /Contents ${text} >>]`])))
+  assert.deepEqual(note('(\\n\\r\\t\\b\\f\\(\\101\\\nB)'), note('<0A0D09080C284142>'))
+  assert.notDeepEqual(note('(\\n)'), note('(n)'))
+  // A page's content streams are one text with a break between them, as a viewer reads them.
+  const contents = (parts) => keys(read(pdf([`/Contents [${parts.map((_, i) => `${9 + i} 0 R`).join(' ')}]`], ...parts.map((part, i) => obj(9 + i, stream('', part))))))
+  assert.deepEqual(contents(['q', '1 0 0 1 0 0 cm']), contents(['q\n1 0 0 1 0 0 cm']))
+  assert.notDeepEqual(contents(['q', '1 0 0 1 0 0 cm']), contents(['q1 0 0 1 0 0 cm']))
+  // Forms and signatures are compared by their bytes, so they leave the manifest complete.
+  const form = read(pdf([''], obj(20, '<< /XFA (form) >>'), obj(21, '<< /Type /Sig /Contents <00> >>')))
+  assert.deepEqual([form.complete, form.unsupportedContent.map((u) => [u.kind, u.coverage])], [true, [['signature', 'bytes'], ['textNotExtracted', 'bytes'], ['xfa', 'bytes']]])
+})
+
+test('BD-15: a link that goes to another page is not a change of the page, which is a stated limit', () => {
+  const file = (target, n) => read(pdf([`/Annots [<< /Subtype /Link /Dest [${target} 0 R /Fit] >>]`, '/Contents 9 0 R', '/Contents 10 0 R'], obj(9, flate('two')), obj(10, flate('three'))), n)
+  assert.deepEqual([changes(file(4, 1), file(5, 2)), compare(file(4, 1), file(5, 2)).changes], [[], [{ id: 'pdf:file', kind: 'replaced' }]])
+})
+
 // --- Office ---------------------------------------------------------------
 
 const p = (text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`
