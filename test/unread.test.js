@@ -273,7 +273,7 @@ test('BD-15 regression: page content is never cut short without a word when its 
   const packed = (length) => read(pdf(['/Contents 9 0 R'], obj(9, flate('BT ET').replace(/\/Length \d+/, length))))
   assert.deepEqual([keys(packed('/Length 5')), unread(packed('/Length 5'))], [keys(packed('/Length 13')), [['damagedStructure', 'document']]])
   assert.equal(packed('/Length 13').complete, true)
-  for (const [length, objects] of [[`/Length ${size}`, ''], ['/Length 20 0 R', obj(20, `${size}`)]]) {
+  for (const [length, objects] of [[`/Length ${size}`, ''], [`/Length ${size}.0`, ''], ['/Length 20 0 R', obj(20, `${size}`)]]) {
     const [before, after] = [terms(100, length, objects), terms(999, length, objects, 2)]
     assert.deepEqual([before.complete, after.complete, changes(before, after)], [true, true, [['replaced', 0, 0]]], length)
   }
@@ -284,7 +284,7 @@ test('BD-15 regression: a length stored in an unusual place does not make a good
   // The last line break is part of the content here, and the length says so.
   const direct = content('BT ET\n', 6, '')
   assert.equal(direct.complete, true)
-  for (const objects of [obj(20, '6'), '20 0 obj % length\n6\nendobj\n', obj(20, '+6'), obj(21, flate('20 0 6', '/Type /ObjStm /N 1 /First 5'))]) {
+  for (const objects of [obj(20, '6'), '20 0 obj % length\n6\nendobj\n', obj(20, '+6'), obj(20, '6.0'), obj(21, flate('20 0 6', '/Type /ObjStm /N 1 /First 5'))]) {
     const manifest = content('BT ET\n', '20 0 R', objects)
     assert.deepEqual([manifest.complete, keys(manifest)], [true, keys(direct)], objects)
   }
@@ -525,13 +525,15 @@ test('BD-15 regression: the end of a stream that is left over always leaves the 
 }))
 
 test('BD-15 regression: a stream of an older revision is cut where its own length says, although a later one changed that length', withBothKinds(() => {
-  const save = (text) => `9 0 obj << /Length 20 0 R >>\nstream\n${text}\nendstream\nendobj\n${obj(20, `${text.length}`)}`
+  const save = (text, end = '') => `9 0 obj << /Length 20 0 R >>\nstream\n${text}\nendstream\nendobj\n${obj(20, `${text.length}${end}`)}`
   const file = (...texts) => read(pdf(['/Contents 9 0 R'], ...texts.flatMap((text, i) => (i ? [TRAILER, save(text)] : [save(text)]))))
   const long = 'BT (endstream) Tj (Clause 1: long old text) Tj ET'
   for (const texts of [[long, 'BT (Short) Tj ET'], ['BT (Short) Tj ET', `${long} Tj`, long, 'BT (Last) Tj ET']]) {
     const manifest = file(...texts)
     assert.deepEqual([manifest.complete, keys(manifest)], [true, keys(file(texts.at(-1)))])
   }
+  // A length with a decimal point is read like the same number without one.
+  assert.equal(read(pdf(['/Contents 9 0 R'], save('BT (Old) Tj ET', '.0'), TRAILER, save('BT (Newer) Tj ET', '.0'))).complete, true)
   // The length may also stand before the stream.
   const first = read(pdf(['/Contents 9 0 R'], obj(20, `${long.length}`), save(long).slice(0, -obj(20, `${long.length}`).length), TRAILER, obj(20, '5'), `9 0 obj << /Length 20 0 R >>\nstream\nBT ET\nendstream\nendobj\n`))
   assert.equal(first.complete, true)

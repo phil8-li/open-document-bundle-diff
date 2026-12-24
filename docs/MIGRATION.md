@@ -6,7 +6,7 @@ You don't need to change calls. `comparePdfPages` without a third argument gives
 
 **New rows, only if you ask for them.** With `matchEdited: true`, `contentChanges` can hold `replaced` rows with `basis: 'similarText'`. In TypeScript the type of `basis` is now `'samePosition' | 'similarText'`, also for callers that don't use the option. Code that assigns it to the literal type `'samePosition'` needs a check first.
 
-**Page keys by glyph, only if you ask for them (`fontKeys: 'glyphs'`).** Nothing changes until you pass the option. To start with it, read the older version of each file again with `fontKeys: 'glyphs'`, because its keys never equal stored keys of the default kind. If you compare the two kinds, every page shows as changed, and none as the same. To go back, leave the option out and read the files again, or use the manifests you stored before.
+**Page keys by glyph, only if you ask for them (`fontKeys: 'glyphs'`).** Nothing changes until you pass the option. To start with it, read the older version of each file again with `fontKeys: 'glyphs'`, because its keys never equal stored keys of the default kind. If you compare the two kinds, every page shows as changed, and none as the same. To go back, leave the option out and read the files again, or use the manifests you stored before. If you stored glyph keys with a build of 0.5.0 before its release, make them again: a page whose font or picture has a whole number with a decimal point, such as `1.0`, now has another key.
 
 **Stored PDF page keys.** A key changes once, and the page then reads as `replaced` when you compare a stored manifest with a new one, if:
 

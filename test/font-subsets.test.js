@@ -263,16 +263,22 @@ test('BD-18 regression: a whole number with a decimal point is another value, be
     const [before, after] = pair(picture(usual), picture(usual.replace(from, to)))
     assert.deepEqual([same(before, after), after.complete, after.fontKeys.pagesByBytes], [[false], true, 0], to)
   }
-  // The same settings for the content of the page, where they are not part of what is drawn.
-  const stored = (settings, change = () => {}) => {
-    const f = cffPage()
-    const { data } = f.objects.get(4)
-    const row = 1 + data.length
-    f.objects.set(4, { dict: `<< /DecodeParms << /Predictor 12 /Columns ${settings(row - 1)} >> >>`, data: Buffer.concat([Buffer.from([0]), data]) })
-    change(f)
+  // The default keys take the two for one, as they did before.
+  const plain = ['Width 2', 'Width 2.0'].map((width) => keys(putTogether(picture(usual.replace('Width 2', width))), 'bytes'))
+  assert.deepEqual(plain[0], plain[1])
+  // The same settings for the content of the page or for the font, where they are not part of what is drawn, and for a
+  // page that is compared by its bytes: here its text has no font.
+  const stored = (number, end, text) => {
+    const f = cffPage({}, { text })
+    if (text === '') f.objects.get(4).data = Buffer.from('BT <0005> Tj ET')
+    const { dict, data } = f.objects.get(number)
+    f.objects.set(number, { dict: dict.replace('<<', `<< /DecodeParms << /Predictor 12 /Columns ${data.length}${end} >>`), data: Buffer.concat([Buffer.from([0]), data]) })
     return f
   }
-  for (const change of [undefined, (f) => replace(f.objects.get(5), '/Identity-H', '/Identity-V')]) assert.deepEqual(same(...pair(stored((size) => size, change), stored((size) => `${size}.0`, change))), [false])
+  for (const [number, text] of [[4, undefined], [4, ''], [8, undefined]]) {
+    const [before, after] = pair(stored(number, '', text), stored(number, '.0', text))
+    assert.deepEqual([same(before, after), before.fontKeys.pagesByBytes, after.complete], [[false], text === '' ? 1 : 0, true], `${number} ${text}`)
+  }
 })
 
 test('BD-18 regression: a map to glyphs that has more entries than there are codes changes the key', () => {

@@ -28,6 +28,7 @@ These run in a checkout. The [tests](https://github.com/phil8-li/open-document-b
 - `scripts/browser-check.mjs` checks the explorer. Run it after changing `demo/`; see [testing](TESTING.md).
 - `src/edited-pages.js` only proposes. Never put its pairs in `alignment`, and never let it make a row surer: `numberingOnly` is `false` unless every difference is proven to be a page number. Copies and header-only pages are paired last, because a guess about them must not decide about others.
 - In `simpleFont` (`src/adapters/pdf-glyphs.js`), every way in which a viewer may look up a glyph must count. Before you change it, run `scripts/font-check.mjs --only "way to a glyph" --quartz`, which draws the same fonts with two viewers.
+- In the PDF reader, `resolve` gives `66` for `66.0`, and `follow` gives a `Real`. For glyph keys, read a code or a size that is left out of the key with `whole` or `follow`. What a key leaves out must be checked, because a viewer may refuse it. `scripts/font-check.mjs --only "table of widths"` and `--only "decimal point"` look for such cases.
 - `PARSER_VERSION` in `src/adapters/common.js` must match the package version. A test checks it.
 - The demo bundle is generated. Run `npm run build:demo` after changing the core or the demo.
 

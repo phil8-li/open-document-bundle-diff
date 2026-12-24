@@ -97,7 +97,7 @@ Say which words changed between two texts, for tools that highlight them.
 
 Let a caller compare PDF pages by the characters they draw, so that a new character in a font subset doesn't change the pages that don't draw it. An equal key must mean an equal picture. What is not understood completely is compared by its bytes.
 
-**Acceptance test** — For two versions of a report from Chrome, Quartz and pdfkit with a new character on one page, every other page keeps its key. No page with an equal key has another picture in PDF.js or Quartz after random changes to fonts, encodings, widths and strings. Without the option every manifest is the same as before. A damaged font never throws.
+**Acceptance test** — For two versions of a report from Chrome, Quartz and pdfkit with a new character on one page, every other page keeps its key. No page with an equal key has another picture in PDF.js or Quartz after random changes to fonts, encodings, widths and strings. A table of widths, a code or a size that one of them refuses changes the key. Without the option every manifest is the same as before. A damaged font never throws.
 
 ## Requirements status and traceability (BD-01..BD-18)
 
@@ -120,9 +120,9 @@ Let a caller compare PDF pages by the characters they draw, so that a new charac
 | **BD-15** files and outcomes | `outcome`, `coverage`, new kinds, and incomplete manifests for missing or damaged content; 23 files from 14 tools. | Implemented (verified on Node 22.12.0, 22, 24; CI passed at `b7ab7d0` on 2026-12-24, before the fixes of 0.5.0). Files saved by Microsoft Office or LibreOffice are not covered. | `src/adapters/`, `adapters.d.ts`, `fixtures/documents/` | `test/real-files.test.js` (8 tests), `test/unread.test.js` (36 tests), `fixtures/documents/read-back.py`, `scripts/check-package.mjs` |
 | **BD-15** misleading matches | Equal numbers in another language, repeated and swapped pages never become a match alone. | Implemented (CI passed at `b7ab7d0` on 2026-12-24) | `src/pdf-pages.js`, `src/identity.js` (unchanged) | `test/page-match.test.js` (3 tests) |
 | **BD-15** page alignment | Suggestions for the pages of a translation. | Tested and not kept: 203 correct and 0 false pairs on the held-out corpus, against 219 and 6 for the in-order baseline. Not in the package. | `fixtures/alignment/` | `test/page-match.test.js` (5 tests) |
-| **BD-16** | Optional `matchEdited` in `comparePdfPages`: pairs by words with `similarity` and `numberingOnly`. The result without it is unchanged. | Implemented (verified locally on Node 22.12.0, 22, 24; not yet run on GitHub) | `src/edited-pages.js`, `src/pdf-pages.js` | `test/edited-pages.test.js` (19 tests, 200 random edited documents, 10,000 pages) |
+| **BD-16** | Optional `matchEdited` in `comparePdfPages`: pairs by words with `similarity` and `numberingOnly`. The result without it is unchanged. | Implemented (verified locally on Node 22.12.0, 22, 24; not yet run on GitHub) | `src/edited-pages.js`, `src/pdf-pages.js` | `test/edited-pages.test.js` (20 tests, 200 random edited documents, 10,000 pages) |
 | **BD-17** | `compareText`: changed words as code point ranges. The explorer uses it. | Implemented (verified locally on Node 22.12.0, 22, 24; not yet run on GitHub) | `src/text.js`, `demo/app.js` | `test/compare-text.test.js` (10 tests, 1,500 random pairs, 1,000,000 characters), `scripts/browser-check.mjs` |
-| **BD-18** | `fontKeys: 'glyphs'` for `extractPdf`. | Implemented for TrueType, CID-keyed CFF and Type 3 (verified locally on Node 24; not yet run on GitHub). Other fonts are compared by their bytes. | `src/adapters/pdf-glyphs.js`, `src/adapters/pdf-fonts.js` | `test/font-subsets.test.js` (14 tests), `scripts/font-check.mjs` |
+| **BD-18** | `fontKeys: 'glyphs'` for `extractPdf`. | Implemented for TrueType, CID-keyed CFF and Type 3 (verified locally on Node 24; not yet run on GitHub). Other fonts are compared by their bytes. | `src/adapters/pdf-glyphs.js`, `src/adapters/pdf-fonts.js` | `test/font-subsets.test.js` (17 tests), `scripts/font-check.mjs` |
 
 ## Non-functional requirements
 
