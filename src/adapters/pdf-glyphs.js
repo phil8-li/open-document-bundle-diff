@@ -5,7 +5,9 @@ import { digest, fail, readCidCff, readCidWidths, readToUnicode, readTrueType } 
 // Everything else counts as it is written. A page with anything that is not understood is compared by its bytes.
 
 // Characters, table entries and glyph data read for one file. Pages after that are compared by their bytes.
-const MAX_WORK = 100_000_000
+const MAX_WORK = 50_000_000
+// Characters in the operators of one page, form or glyph. They are all held in memory at once.
+const MAX_CONTENT = 8_000_000
 const MAX_NESTING = 12
 
 const need = (condition) => condition || fail()
@@ -124,6 +126,7 @@ export class GlyphKeys {
   draw(parts, resources, isGlyph = false) {
     need(resources === null || resources instanceof Map)
     const source = parts.join('\n')
+    need(source.length <= MAX_CONTENT)
     this.spend(source.length)
     // Viewers don't agree on whether a word ends where a part ends, so there must be a space, and nothing may go on after it.
     const ends = []
