@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.5.0
+
+`comparePdfPages` takes an optional third argument and `compareText` is new. Without the argument, `comparePdfPages` gives the same result as before, except for very long documents with many equal pages. Some page keys and manifests from the adapters change, because the old ones hid an edit or a loss. See [upgrading](docs/MIGRATION.md).
+
+### Added
+
+- `comparePdfPages(before, after, { matchEdited: true })` also pairs pages by their words, so a report whose printed page numbers moved is no longer a list of removed and inserted pages. Such a row has `basis: 'similarText'`, `similarity` and `numberingOnly` (BD-16).
+- `compareText` gives the words that changed between two texts, as code point ranges for highlight tools (BD-17).
+- The explorer marks the words that changed on a page (BD-17).
+
+### Fixed
+
+The first four missed changes and the lost hyphen are in 0.3.0 and 0.4.0. In all of them `compare` did report the change: `pdf:file`, or the Word part, was `replaced`. Only the page keys, `comparePdfPages` and `paragraphs` were silent. So a tool that looks at the file was warned, and one that looks only at pages or text was not.
+
+- **Missed change:** a PDF page whose crop or media box moved to another part of the content kept its key, because only the size of the box was read. The place now counts (BD-15).
+- **Missed change:** a PDF layer that the document switches on or off changed what its pages show, but not their keys (BD-15).
+- **Missed change:** when a stream's length pointed at the word `endstream` inside its data, an edit after it could go unseen if the rest held the word `stream`, a percent sign or another object. Every page that may be cut short is now unread (BD-15).
+- **Missed change:** a malformed filter setting, such as `/Columns (bad)` or `/DecodeParms /Bad`, was read as if it had its usual value. The page is now unread (BD-15).
+- **Missed change:** two objects in a loop could swap which one names itself without a new key (BD-15).
+- **Lost text:** a no-break hyphen, which is also a minus sign, was left out of Word paragraphs: `Balance -500` was read as `Balance 500`. A tab that is set from the margin was left out too (BD-15).
+- **Invented text:** tab stops in a paragraph's formatting were read as tabs, and tabs and line breaks inside a tracked deletion were kept. A paragraph with tracked formatting got the style it had before the change (BD-15).
+- **False removal:** an Office part that only the list of content types names, or that only an ID in the text points to, was `removed` from a `complete` manifest when it was lost. The manifest is now incomplete (BD-15).
+- In a document with more than 2,000,000 possible pairs of equal pages, one new page made most other pages look `moved`. Pages that occur once now fix the order first. Two loops over repeated pages no longer take quadratic time (BD-10).
+- A picture stored with TIFF predictor 2 was reported as damaged. It is now read (BD-15).
+- An Office file with `%PDF-` in its first 1,024 bytes was read as a damaged PDF by `extractDocument` (BD-15).
+- Saving a Word file again showed a header named `Header1.XML`, or one in another folder, as edited (BD-15).
+- A PDF saved twice with different stream lengths under one number was reported as damaged (BD-15).
+- A link to a page whose type is stored as another object pulled that page into the key of the page with the link (BD-15).
+- Undecoded page content could get the key of other, decoded content in a crafted file (BD-15).
+- Explorer: in the list of every change, the first row of a file was marked when its second row was chosen (BD-13).
+
 ## 0.4.0
 
 No function was added or removed. Manifests from the adapters gain two fields, and some damaged files that used to look complete are now incomplete. See [upgrading](docs/MIGRATION.md).

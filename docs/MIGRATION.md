@@ -1,5 +1,39 @@
 # Upgrading
 
+## 0.4.0 to 0.5.0
+
+You don't need to change calls. `comparePdfPages` without a third argument gives the same bytes as before, with one exception: a document with more than 2,000,000 possible pairs of equal pages, such as 1,415 blank pages on each side. There, most pages looked `moved` after one insertion, and no longer do.
+
+**New rows, only if you ask for them.** With `matchEdited: true`, `contentChanges` can hold `replaced` rows with `basis: 'similarText'`. In TypeScript the type of `basis` is now `'samePosition' | 'similarText'`, also for callers that don't use the option. Code that assigns it to the literal type `'samePosition'` needs a check first.
+
+**Stored PDF page keys.** A key changes once, and the page then reads as `replaced` when you compare a stored manifest with a new one, if:
+
+- the box that the page shows doesn't start at `0 0`, or a crop box goes over the edge of the media box, or the page has a `UserUnit` but no box;
+- the page uses a layer that the document hides, shows only in some views, or gives another purpose than viewing;
+- the page uses objects that refer to each other in a loop, and one of them also names itself;
+- the page has several content streams of which one is not decoded, or one with a filter that the PDF standard doesn't define;
+- its content holds a line that starts with the name of a filter;
+- it links to a page whose type is stored as another object.
+
+No page in the 23 fixtures is affected.
+
+**More PDF pages are unread** (`content: null`, and the manifest is `complete: false`): pages with a malformed filter setting or media box, pages that use a layer when the layer settings are damaged or missing, and pages whose content may have been cut short. That is every page before a left-over `endstream`, unless the content has a checksum. The word in a comment between two objects counts too, because a `%` there may be data. Fewer are unread, too: pictures with TIFF predictor 2, and files with an older stream whose length was changed later.
+
+**Word text.** `paragraphs[].text` now has `-` for a no-break hyphen and a tab for one that is set from the margin. It no longer has tabs for tab stops, or tabs and breaks from tracked deletions. Compare stored text with new text only after reading both files again. `style` is the current style, also when the change of style is tracked. Page numbers and dates that Word fills in (`pgNum`, `yearLong` and similar) are listed as `textNotExtracted`, so such a file is `partial` instead of `full`.
+
+**Office parts.**
+
+- The manifest is also incomplete, with `missingPart`, when the list of content types names a part that isn't in the file, or when a part refers to an ID that no relationship describes. In the second case `location` is the relationship part.
+- `[Content_Types].xml` is now read, so a file where it isn't well-formed is refused with `invalid xml`.
+- The content key of a Word header, footer or note part with an unusual name, such as `word/Header1.XML` or `word/parts/top.xml`, changes once.
+- As before, a workbook without a listed worksheet or string table is refused with `invalid office document`. It gives no incomplete manifest, because there is no sheet to compare.
+
+**`extractDocument`** looks for a password-protected or ZIP file before it looks for a PDF header. A file that starts like a ZIP and also holds `%PDF-` is now read as an Office file, or refused. To read it as a PDF, call `extractPdf`.
+
+**To go back,** install 0.4.0 again and keep manifests of the two versions apart: `provenance.parserVersion` says which one made a manifest. Don't compare a stored 0.5.0 manifest with a 0.4.0 one, because the keys above differ. Rows with `basis: 'similarText'` are new in 0.5.0, so an older reader of stored results has to skip them. Nothing else is stored.
+
+No assertion that passed in 0.4.0 was changed.
+
 ## 0.3.0 to 0.4.0
 
 You don't need to change valid calls. Only `open-document-bundle-diff/adapters` behaves differently (BD-15).

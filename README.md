@@ -14,7 +14,7 @@ npm run demo        # side-by-side revision explorer at http://127.0.0.1:4173
 npm pack
 ```
 
-The package is not on npm, and `private` prevents publishing it by accident. Install the tarball in your own ESM project with `npm install /absolute/path/to/open-document-bundle-diff-0.4.0.tgz`.
+The package is not on npm, and `private` prevents publishing it by accident. Install the tarball in your own ESM project with `npm install /absolute/path/to/open-document-bundle-diff-0.5.0.tgz`.
 
 You can also open [demo/index.html](demo/index.html) directly from disk. It uses the same library code and sends nothing anywhere.
 
@@ -123,6 +123,48 @@ console.log(result.extractionChanges) // OCR read the same scan differently
 
 Pages are matched by content key, so inserting a page does not make every later page look changed. When identical pages repeat, the count is exact and the row says `ambiguous: true`.
 
+A printed page number is part of what a page shows. Insert a page in a report with `Page 3 of 20` at the foot, and no key matches any more. Pass `matchEdited: true` to also pair such pages by their words. Your own extractor must supply `text`.
+
+```js
+import { comparePdfPages } from 'open-document-bundle-diff'
+
+const topics = ['Opening hours and holidays', 'Buses leave from the north gate', 'Lunch is served in the hall', 'Lost items are kept in the office']
+const report = (version, list) => ({
+  document: 'report', version, complete: true,
+  pages: list.map((topic, index) => {
+    const text = `${topic}\nPage ${index + 1} of ${list.length}`
+    return { index, content: `key of ${text}`, text }
+  }),
+})
+const [hours, buses, lunch, lost] = topics
+const edited = comparePdfPages(
+  report('1', topics),
+  report('2', ['Welcome to the school', hours, buses, 'Lunch is served in the gym', lost]),
+  { matchEdited: true },
+)
+for (const change of edited.contentChanges) {
+  if (change.kind === 'replaced' && change.basis === 'similarText') console.log(change.beforeIndex, change.afterIndex, change.similarity, change.numberingOnly)
+}
+// The page about lunch has numberingOnly: false. The other three only got a new page number.
+```
+
+A pair is a proposal from the text. It never says that a page is unchanged, and `ambiguous: true` means that another page fits about as well. `numberingOnly` is `true` only when every difference is proven to be a printed page number. It says nothing about pictures.
+
+## Which words changed
+
+```js
+import { compareText } from 'open-document-bundle-diff'
+
+const before = 'Pay 1,240.50 by 10:30.'
+const after = 'Pay 1,340.50 by 10:30 on Friday.'
+const { hunks } = compareText(before, after)
+const cut = (text, { start, end }) => Array.from(text).slice(start, end).join('')
+console.log(hunks.map((hunk) => [cut(before, hunk.before), cut(after, hunk.after)]))
+// [['1,240.50', '1,340.50'], ['', 'on Friday']]
+```
+
+Offsets count Unicode code points, not UTF-16 units. A number with separators is one word, each Chinese or Japanese character is one, and white space is never a change. If the texts are too different, `aligned` is `false` and one hunk covers the whole difference.
+
 ## Read PDF, Word and Excel files
 
 ```js
@@ -172,7 +214,7 @@ Full contracts are in [index.d.ts](index.d.ts), [adapters.d.ts](adapters.d.ts), 
 
 | Import | Exports |
 | --- | --- |
-| `open-document-bundle-diff` | `compare`, `comparePartitions`, `compareAdjacent`, `compareAdjacentPartitions`, `groupTransitions`, `summarizeVersionChain`, `importManifestJsonl`, `importManifestJsonlStream`, `compareJsonlStreams`, `isPartitionedManifest`, `comparePdfPages`, `proposeIdentityCandidates`, `adjudicateCandidates` |
+| `open-document-bundle-diff` | `compare`, `comparePartitions`, `compareAdjacent`, `compareAdjacentPartitions`, `groupTransitions`, `summarizeVersionChain`, `importManifestJsonl`, `importManifestJsonlStream`, `compareJsonlStreams`, `isPartitionedManifest`, `comparePdfPages`, `compareText`, `proposeIdentityCandidates`, `adjudicateCandidates` |
 | `open-document-bundle-diff/browser` | The same, for browsers |
 | `open-document-bundle-diff/adapters` | `extractDocument`, `extractPdf`, `extractDocx`, `extractXlsx` (Node only) |
 | `open-document-bundle-diff/spill` | `createTempDirSpill`, `removeStaleSpillDirs` (Node only) |

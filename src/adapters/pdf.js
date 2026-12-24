@@ -218,24 +218,15 @@ function lengthsNear(known, start) {
   return [known.at(-1), known[low], known[low - 1]].filter(Boolean).map(({ value }) => value)
 }
 
-/** Whether the text between two objects holds the end of a stream without its beginning. */
+/**
+ * Whether the text between two objects holds the end of a stream without its beginning. A comment counts too: after
+ * a stream that was cut short, a `%` may be part of its data.
+ */
 function hasEndLeftOver(text, opened) {
-  let at = 0
-  if (opened) {
-    // An object that could not be read may hold a stream. Its own end is not left over.
-    const begin = text.search(/(?<!end)stream[\r\n]/)
-    const end = begin === -1 ? -1 : text.indexOf('endstream', begin)
-    if (end !== -1) at = end + 'endstream'.length
-  }
-  // Comments, cross-reference tables and `endobj` belong here. After anything else, a `%` may be part of the data.
-  const parser = new Parser(text, at)
-  const usual = /(?:endobj|startxref|xref|\d+|[nf])(?=[\s\0%]|$)/y
-  for (;;) {
-    parser.skipSpace()
-    usual.lastIndex = parser.at
-    if (!usual.test(text)) return text.includes('endstream', parser.at)
-    parser.at = usual.lastIndex
-  }
+  // An object that could not be read may hold a stream. Its own end is not left over.
+  const begin = opened ? text.search(/(?<!end)stream[\r\n]/) : -1
+  const own = begin === -1 ? -1 : text.indexOf('endstream', begin)
+  return text.includes('endstream', own === -1 ? 0 : own + 'endstream'.length)
 }
 
 /** Where a stream of this length ends, or null if the length is not a length or does not lead to `endstream`. */
@@ -367,6 +358,8 @@ class PdfDocument {
     const loose = new RegExp(strict.source.slice(strict.source.indexOf('(?<!')), 'g')
     let at = 0
     let checked = 0
+    // How many streams are known to be doubtful, so that each one is marked once.
+    let doubted = 0
     // Whether the text after `checked` starts inside an object that could not be read.
     let opened = false
     for (;;) {
@@ -377,7 +370,7 @@ class PdfDocument {
       // over, and may belong to any stream before it.
       if (match?.[0][0] !== '%' && hasEndLeftOver(source.slice(checked, match?.index), opened)) {
         this.damaged = true
-        for (const { stream } of this.cuts) stream.doubtful = true
+        for (; doubted < this.cuts.length; doubted += 1) this.cuts[doubted].stream.doubtful = true
       }
       if (!match) break
       at = marker.lastIndex
@@ -694,8 +687,6 @@ class PdfDocument {
   /** What the document says about a layer (an optional content group) besides that it is shown, which is the usual case. */
   viewOf(layer) {
     this.layers ??= this.readLayers()
-    // Counted like a reference, so that the trouble is met on every page that uses the layer.
-    this.references += 1
     this.trouble |= this.layers.trouble
     return this.layers.view(layer)
   }

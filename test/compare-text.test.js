@@ -71,6 +71,7 @@ test('BD-17: offsets count code points, and never fall inside a character', () =
   // A mark stays with what it marks: a letter, a kana, an ideograph or a sign.
   for (const [before, after, expected] of [
     ['cafe\u0301 x', 'cafe x', [['cafe\u0301', 'cafe']]], ['か\u3099く', 'かく', [['か\u3099', 'か']]], ['葛\u{E0100}城', '葛城', [['葛\u{E0100}', '葛']]], ['a ≠\u0338 b', 'a ≠ b', [['≠\u0338', '≠']]],
+    ['👩\u200d👩 x', '👩\u200d👨 x', [['👩\u200d👩', '👩\u200d👨']]], ['👍🏽 x', '👍🏿 x', [['👍🏽', '👍🏿']]],
     ['❤\ufe0f ok', '❤ ok', [['❤\ufe0f', '❤']]], ['می\u200cروم x', 'میروم x', [['می\u200cروم', 'میروم']]],
   ]) assert.deepEqual(words(before, after), expected, before)
 })

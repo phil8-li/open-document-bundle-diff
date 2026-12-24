@@ -13,7 +13,7 @@ The next listing omits a manual because a folder is unreadable. Mark it `unknown
 - **BD-03** Emit added, removed, replaced and renamed where justified. Return both replaced and renamed when both changed.
 - **BD-04** If the absent side is incomplete, use unknownBefore or unknownAfter. Expose incomplete coverage even when no changes were found.
 
-## Deliverables and acceptance criteria (BD-05..BD-13)
+## Deliverables and acceptance criteria (BD-05..BD-17)
 
 ### BD-05 | Partition-aware coverage
 
@@ -81,7 +81,19 @@ Test the adapters on PDF, Word and Excel files made by independent tools with re
 
 **Acceptance test** — Page counts, sizes, paragraphs, sheets and cells equal what pypdf, python-docx and openpyxl read in the same bytes. Encryption, unsupported filters, damaged streams, embedded objects, macros, password-protected Office files and external links each appear in the manifest. Damage at any position in a real PDF never gives a removal. Pages with the same numbers in another language, repeated template pages and swapped pages stay visible and need a named decision. The alignment rule is written and the held-out corpus frozen before the code exists.
 
-## Requirements status and traceability (BD-01..BD-15)
+### BD-16 | Edited and renumbered pages
+
+Pair the pages of a report whose printed page numbers moved, and pages with an edit next to an inserted page. Tell a page that only got a new number from one that says something else. Only on request, and without a change to the result of other calls.
+
+**Acceptance test** — Insert a cover in a 20-page report with `Page 3 of 20` at the foot, wherever an extractor puts that line: 20 pairs with `numberingOnly: true`, and one inserted page. "The wall has 4 anchors" that becomes "5 anchors" on a page that moved by one is an edit. So is a year in a running title. Documents of one and two pages, and roman numerals, prove nothing. Repeated forms, swapped pages, blank pages and pages that share only a header give no sure pair. Pages without text are never paired by words, and an unread page is never removed.
+
+### BD-17 | Changed words
+
+Say which words changed between two texts, for tools that highlight them.
+
+**Acceptance test** — The unchanged words and the hunks give back both texts, apart from white space, over random texts. Offsets are code points and never fall inside a character. `1,240.50` and `10:30` are never half changed. Two texts of 1,000,000 characters finish within a fixed amount of work.
+
+## Requirements status and traceability (BD-01..BD-17)
 
 | ID | Summary | Status | Implementing modules | Verification tests |
 | --- | --- | --- | --- | --- |
@@ -94,14 +106,16 @@ Test the adapters on PDF, Word and Excel files made by independent tools with re
 | **BD-07** | Version chain timeline summaries (`summarizeVersionChain`) over 2+ ordered flat or partitioned snapshots using adjacent-transition reachability, separating observed removal from reappearance and access recovery, preserving intermediate unknowns, enforcing linear revision lineage once started, and preventing automatic ID reassignment. | Implemented (CI passed on `ubuntu-latest` 2026-12-23; verified on Node 22.12.0, 22, 24) | `src/version-chain.js`, `index.js` | `test/version-chain.test.js` (16 tests), `test/properties.test.js` (BD-07 flat + partitioned ground-truth fuzz oracles) |
 | **BD-08** | Separate endpoint comparison from adjacent history. `compareAdjacent` / `compareAdjacentPartitions` require `after.parentRevision === before.revision`; `groupTransitions` and `transitions` give one entry per scoped ID with ordered reasons, observed before/after identities and `contentChanged`. `compare` and `comparePartitions` unchanged. | Implemented (CI passed on `ubuntu-latest` 2026-12-23; verified on Node 22.12.0, 22, 24) | `src/adjacent.js`, `src/transitions.js`, `src/flat.js` | `test/transitions.test.js` (10 tests: Gate 1 regression, lineage rejection matrix, 400-pair oracle) |
 | **BD-09** | `compareJsonlStreams` with sorted runs and optional `createTempDirSpill` storage. | Implemented (CI passed on `ubuntu-latest` 2026-12-23; verified on Node 22.12.0, 22, 24) | `src/external.js`, `src/spill.js` | `test/external.test.js` (7 tests: 120-case oracle, damaged files, killed process), `scripts/bench-jsonl.mjs` |
-| **BD-10** | `comparePdfPages` with separate layout, content and extraction changes. | Implemented (CI passed on `ubuntu-latest` 2026-12-23; verified on Node 22.12.0, 22, 24) | `src/pdf-pages.js` | `test/pdf-pages.test.js` (8 tests, 500-case count check) |
+| **BD-10** | `comparePdfPages` with separate layout, content and extraction changes. | Implemented (CI passed on `ubuntu-latest` 2026-12-23; verified on Node 22.12.0, 22, 24) | `src/pdf-pages.js` | `test/pdf-pages.test.js` (11 tests, 500-case count check, 300-case order check) |
 | **BD-11** | `extractDocument`, `extractPdf`, `extractDocx`, `extractXlsx`. | Implemented (CI passed on `ubuntu-latest` 2026-12-23; verified on Node 22.12.0, 22, 24) | `src/adapters.js`, `src/adapters/` | `test/adapters.test.js` (12 tests) |
 | **BD-12** | `proposeIdentityCandidates`, `adjudicateCandidates`. | Implemented (CI passed on `ubuntu-latest` 2026-12-23; verified on Node 22.12.0, 22, 24) | `src/identity.js` | `test/identity.test.js` (7 tests) |
 | **BD-13** | Revision explorer and browser entry. | Implemented (CI passed on `ubuntu-latest` 2026-12-23; checked in Chromium and WebKit on macOS with axe, by keyboard and at 320 px) | `demo/`, `browser.js` | `test/package.test.js` (5 tests, including packaging), `scripts/browser-check.mjs` (9 checks per browser) |
-| **BD-14** | Reproducible performance checks: exact API op + V8 precise inner basic-block (`ranges[1..]`) + V8 `HeapProfiler` sampled allocation bounds in `npm test`, quadratic negative controls (Proxy, Map, `for...of`, indexed loop, `reduce`, `map().includes()`, array spread/concat copies, object spread/assign/keys/values, `values()` spread, version-chain reachability, and unhashed XLSX shared strings), separate serial `N/2N/4N` performance job (`scripts/bench-perf.mjs`) and fixed-runner CI job. | Implemented (verified locally via `gate.py` on Node 22.12.0, 22.23.5, 24.22.3; new `performance` CI job pending push) | `test/perf-harness.js`, `test/perf-controls.js`, `test/perf-workload.js`, `scripts/bench-perf.mjs`, `.github/workflows/ci.yml` | `test/performance.test.js` (7 tests), `test/partitions.test.js`, `test/version-chain.test.js`, `test/adapters.test.js`, `scripts/bench-perf.mjs` |
-| **BD-15** files and outcomes | `outcome`, `coverage`, new kinds, and incomplete manifests for missing or damaged content; 23 files from 14 tools. | Implemented (verified locally on Node 22.12.0, 22, 24; CI pending push). Files saved by Microsoft Office or LibreOffice are not covered. | `src/adapters/`, `adapters.d.ts`, `fixtures/documents/` | `test/real-files.test.js` (8 tests), `test/unread.test.js` (17 tests), `fixtures/documents/read-back.py`, `scripts/check-package.mjs` |
-| **BD-15** misleading matches | Equal numbers in another language, repeated and swapped pages never become a match alone. | Implemented (verified locally; CI pending push) | `src/pdf-pages.js`, `src/identity.js` (unchanged) | `test/page-match.test.js` (3 tests) |
+| **BD-14** | Reproducible performance checks: exact API op + V8 precise inner basic-block (`ranges[1..]`) + V8 `HeapProfiler` sampled allocation bounds in `npm test`, quadratic negative controls (Proxy, Map, `for...of`, indexed loop, `reduce`, `map().includes()`, array spread/concat copies, object spread/assign/keys/values, `values()` spread, version-chain reachability, and unhashed XLSX shared strings), separate serial `N/2N/4N` performance job (`scripts/bench-perf.mjs`) and fixed-runner CI job. | Implemented (verified on Node 22.12.0, 22.23.5, 24.22.3; the `performance` job passed on GitHub at `b7ab7d0` on 2026-12-24) | `test/perf-harness.js`, `test/perf-controls.js`, `test/perf-workload.js`, `scripts/bench-perf.mjs`, `.github/workflows/ci.yml` | `test/performance.test.js` (7 tests), `test/partitions.test.js`, `test/version-chain.test.js`, `test/adapters.test.js`, `scripts/bench-perf.mjs` |
+| **BD-15** files and outcomes | `outcome`, `coverage`, new kinds, and incomplete manifests for missing or damaged content; 23 files from 14 tools. | Implemented (verified on Node 22.12.0, 22, 24; CI passed at `b7ab7d0` on 2026-12-24, before the fixes of 0.5.0). Files saved by Microsoft Office or LibreOffice are not covered. | `src/adapters/`, `adapters.d.ts`, `fixtures/documents/` | `test/real-files.test.js` (8 tests), `test/unread.test.js` (33 tests), `fixtures/documents/read-back.py`, `scripts/check-package.mjs` |
+| **BD-15** misleading matches | Equal numbers in another language, repeated and swapped pages never become a match alone. | Implemented (CI passed at `b7ab7d0` on 2026-12-24) | `src/pdf-pages.js`, `src/identity.js` (unchanged) | `test/page-match.test.js` (3 tests) |
 | **BD-15** page alignment | Suggestions for the pages of a translation. | Tested and not kept: 203 correct and 0 false pairs on the held-out corpus, against 219 and 6 for the in-order baseline. Not in the package. | `fixtures/alignment/` | `test/page-match.test.js` (5 tests) |
+| **BD-16** | Optional `matchEdited` in `comparePdfPages`: pairs by words with `similarity` and `numberingOnly`. The result without it is unchanged. | Implemented (verified locally on Node 22.12.0, 22, 24; not yet run on GitHub) | `src/edited-pages.js`, `src/pdf-pages.js` | `test/edited-pages.test.js` (11 tests, 200 random edited documents, 10,000 pages) |
+| **BD-17** | `compareText`: changed words as code point ranges. The explorer uses it. | Implemented (verified locally on Node 22.12.0, 22, 24; not yet run on GitHub) | `src/text.js`, `demo/app.js` | `test/compare-text.test.js` (10 tests, 1,500 random pairs, 1,000,000 characters), `scripts/browser-check.mjs` |
 
 ## Non-functional requirements
 

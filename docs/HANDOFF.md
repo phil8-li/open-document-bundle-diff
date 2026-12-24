@@ -1,6 +1,6 @@
 # Handoff
 
-Version 0.4.0 implements BD-01 to BD-15. The 0.3.0 push workflow (`a994670`) passed on GitHub Actions `ubuntu-latest` on 2026-12-23. All 143 tests pass on Node.js 22.12.0, 22.23.5 and 24.22.3 on a clean clone. Nothing has been published.
+Version 0.5.0 implements BD-01 to BD-17. All 183 tests pass on Node.js 22.12.0, 22.23.5 and 24.22.3 on a clean clone. GitHub Actions passed for 0.4.0 at `b7ab7d0` on 2026-12-24, with the `verify`, `performance` and browser jobs. 0.5.0 has not run there yet. Nothing has been published.
 
 Read [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and [testing](TESTING.md) first.
 
@@ -26,6 +26,7 @@ These run in a checkout. The [tests](https://github.com/phil8-li/open-document-b
 - An adapter manifest is `complete` exactly when no `unsupportedContent` entry has `coverage: 'none'`. Add an entry for anything a reader can't read, and never set `complete` by hand.
 - `fixtures/` holds files from other tools and the page alignment experiment. It isn't packed. Its hashes are checked by tests, so don't edit those files.
 - `scripts/browser-check.mjs` checks the explorer. Run it after changing `demo/`; see [testing](TESTING.md).
+- `src/edited-pages.js` only proposes. Never put its pairs in `alignment`, and never let it make a row surer: `numberingOnly` is `false` unless every difference is proven to be a page number.
 - `PARSER_VERSION` in `src/adapters/common.js` must match the package version. A test checks it.
 - The demo bundle is generated. Run `npm run build:demo` after changing the core or the demo.
 

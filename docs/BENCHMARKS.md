@@ -50,6 +50,20 @@ One run each after a warm-up, with `node --expose-gc bench.mjs`.
 | `comparePdfPages` | 2,000 pages, 200 of them blank, one inserted | 11.5 ms | 7.7 MB |
 | `proposeIdentityCandidates` | 10,000 items, every ID replaced | 72.3 ms | 19.1 MB |
 
+## Text of pages (BD-16, BD-17)
+
+One run on macOS arm64 (Apple M5 Pro), Node.js v24.22.3, with a load average near 200 from other work. Only processor time is given, because wall time says little under such load. Every page has 300 made-up words.
+
+| Operation | Input | Processor time |
+| --- | --- | ---: |
+| `comparePdfPages`, `matchEdited` | 1,000 pages, one inserted, printed page numbers moved | 0.9 s |
+| `comparePdfPages`, `matchEdited` | the same, and one word edited on every 50th page | 1.6 s |
+| `comparePdfPages`, `matchEdited` | the same, and one word edited on every page | 3.5 s |
+| `compareText` | 1,000,000 characters each, 500 words changed | 0.3 s |
+| `compareText` | 1,000,000 characters each, nothing in common | 0.3 s |
+
+With 10,000 pages of 300 words each, 1.2 GB of memory was in use when 200 of them were edited, and 3 GB when all of them were.
+
 ## Reproducible scaling and load investigation (BD-14)
 
 Concurrent local runs on Node.js v24.22.3 exceeded the original 250 ms (BD-05) and 300 ms (BD-07) wall-clock limits on 10,000 one-item partitions (561.2 ms and 629.8 ms), while isolated reruns passed. We tested load sensitivity against algorithmic scaling on Node.js v24.22.3 (darwin arm64, Apple M5 Pro, 15 CPUs, seed `20261223`, 7 warmed rounds per size) across `N = 2,500`, `2N = 5,000`, and `4N = 10,000`, comparing idle runs with 60 concurrent CPU-burner processes:

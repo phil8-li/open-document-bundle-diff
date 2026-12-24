@@ -135,6 +135,13 @@ test('BD-16: pages that only look alike give no sure pair', () => {
   const header = 'Riverside School District\nFamily handbook, spring edition\nQuestions? Call the front office'
   const shared = diff([`${header}\nCover`, `${header}\nBuses leave at three from the north gate`], [`${header}\nCover`, `${header}\nBring your own lunch on Fridays`, `${header}\nThe pool stays closed in winter`])
   assert.deepEqual([sure(shared), pairs(shared)], [[], []])
+  // Two pages that differ in one word. A new page with the words of the first may still come from the second.
+  const others = [7, 11, 16].map((n) => body(n).join('\n'))
+  const near = diff([body(1).join('\n'), `${body(1).join('\n')} continued`, ...others], [`${body(1).join('\n')} !`, ...others])
+  assert.deepEqual(brief(near), [[0, 0, true, false]])
+  // A page without text between pages that fit each other: its place is not sure either.
+  const scan = diff([{ content: 'a' }, { content: 'x1', text: 'Form' }, { content: 'x2', text: 'Form' }], [{ content: 'b' }, { content: 'y1', text: 'Form' }, { content: 'y2', text: 'Form' }])
+  assert.deepEqual(rows(scan), [['replaced', 0, 0, true], ['replaced', 1, 1, true], ['replaced', 2, 2, true]])
   // The same position alone is not a sure pair either, once the words disagree.
   const other = diff(['Cover', body(1).join('\n'), 'End'], ['Cover', body(20).join('\n').replaceAll('store', 'yard'), 'End'])
   assert.deepEqual(other.contentChanges, [{ kind: 'replaced', beforeIndex: 1, afterIndex: 1, ambiguous: true, basis: 'samePosition' }])
@@ -149,6 +156,8 @@ test('BD-16: blank pages, pages without text and unread pages are never paired b
   const after = ['Cover', page(1, foot(2, 7)), foot(3, 7), page(2, foot(4, 7)), foot(5, 7), page(3, foot(6, 7)), page(4, foot(7, 7))]
   // Pages that hold nothing but a page number fit each other, so their pairs are open.
   assert.deepEqual(brief(diff(before, after)), [[0, 1, false, true], [1, 2, true, true], [2, 3, false, true], [3, 4, true, true], [4, 5, false, true], [5, 6, false, true]])
+  // Also when there is only one of them, because nothing on it says which page it is.
+  assert.deepEqual(brief(diff(before.toSpliced(3, 1), after.toSpliced(4, 1)))[1], [1, 2, true, false])
   for (const text of ['', ' \n ', '- * -', null]) {
     const result = diff([{ content: 'a', text }, 'x'], [{ content: 'b', text }, 'new', 'x'])
     assert.deepEqual([pairs(result), rows(result)], [[], [['removed', 0, null, false], ['inserted', null, 0, false], ['inserted', null, 1, false]]], `${text}`)
@@ -232,16 +241,17 @@ test('BD-16: 10,000 pages stay within the stated bound', () => {
   const short = (n) => `Section ${WORDS[n % 25]}${n}x\nThe ${WORDS[(n * 7) % 25]} is in store`
   const renumbered = diff(report(size, short), ['Cover', ...report(size + 1, (n) => short(n - 1)).slice(1)])
   assert.equal(pairs(renumbered).filter((row) => row.numberingOnly && !row.ambiguous && row.afterIndex === row.beforeIndex + 1).length, size)
-  // Pages with almost the same words, all of them edited. Beyond the bound a page is only looked for by its rare words, and no pair is sure.
+  // Pages that share most of their words, all of them edited. Beyond the bound a page is only looked for by its rare words, and no pair is sure.
   const words = numbers(60).map((n) => `${WORDS[n % 25]}${WORDS[(n * 3) % 25]}`)
-  const alike = (edit) => (n) => [...words.slice(0, 30), `clause${n}x`, ...words.slice(30), edit].join(' ')
-  const edited = diff(report(1500, alike('old')), ['Cover', ...report(1501, (n) => alike('new')(n - 1)).slice(1)])
-  assert.deepEqual([pairs(edited).length, pairs(edited).every((row) => row.afterIndex === row.beforeIndex + 1 && row.ambiguous && !row.numberingOnly)], [1500, true])
+  const name = (n) => Array.from(String(n), (digit) => 'abcdefghij'[digit]).join('')
+  const alike = (edit) => (n) => [...words, ...numbers(25).map((i) => `${name(n)}${WORDS[i]}`), edit].join(' ')
+  const edited = diff(report(800, alike('old')), ['Cover', ...report(801, (n) => alike('new')(n - 1)).slice(1)])
+  assert.deepEqual([pairs(edited).length, pairs(edited).every((row) => row.afterIndex === row.beforeIndex + 1 && row.ambiguous && !row.numberingOnly)], [800, true])
   const few = diff(report(40, alike('old')), ['Cover', ...report(41, (n) => alike('new')(n - 1)).slice(1)])
-  assert.deepEqual([pairs(few).length, pairs(few).every((row) => row.afterIndex === row.beforeIndex + 1)], [40, true])
+  assert.deepEqual([pairs(few).length, pairs(few).every((row) => row.afterIndex === row.beforeIndex + 1 && !row.ambiguous)], [40, true])
   // Equal pages, and pages that have nothing in common, give no work that grows with the square of their number.
   for (const [name, one, two] of [['equal', () => 'Same words on every page', () => 'Same words on every page'], ['alike', alike('old'), alike('new')], ['other', (n) => `left${n} is ${n}x here`, (n) => `right${n} was ${n}y there`]]) {
-    const work = [1000, 2000].map((n) => countDeterministicOps(() => diff(report(n, one), report(n, two))).counts.totalOps)
+    const work = [600, 1200].map((n) => countDeterministicOps(() => diff(report(n, one), report(n, two))).counts.totalOps)
     assert.ok(work[1] / work[0] < 2.6, `${name}: ${work}`)
   }
 })

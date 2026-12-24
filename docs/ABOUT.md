@@ -10,7 +10,7 @@ Open Document Bundle Diff compares listings by stable ID and keeps three outcome
 
 ## What it doesn't do
 
-- It doesn't compare text inside files. Use [jsdiff](https://github.com/kpdecker/jsdiff) on the files it marks as replaced.
+- It doesn't read text out of files, apart from Word paragraphs. Give it the text of two versions, and `compareText` says which words changed.
 - It doesn't fetch files, manage permissions or store history.
 - It doesn't guess that two files are the same. It can suggest matches, and a person decides.
 - It doesn't match the pages of a translation. A [prototype](https://github.com/phil8-li/open-document-bundle-diff/blob/main/fixtures/alignment/README.md) was tested and not kept.
@@ -18,4 +18,4 @@ Open Document Bundle Diff compares listings by stable ID and keeps three outcome
 
 ## Status
 
-Version 0.4.0 is a reference implementation, MIT licensed, with no runtime dependencies. It isn't published to npm.
+Version 0.5.0 is a reference implementation, MIT licensed, with no runtime dependencies. It isn't published to npm.

@@ -73,7 +73,10 @@ export type UnsupportedCoverage = 'content' | 'address' | 'bytes' | 'none'
 /** Content that was found but not interpreted. It was never run, opened, fetched or recalculated. */
 export type UnsupportedContent = {
   kind: UnsupportedKind
-  /** A part name, a page, `page N resources`, or `document`. */
+  /**
+   * A part name, a page, `page N resources`, or `document`. When a part refers to an ID that nothing describes, the
+   * part name is the relationship part that should describe it.
+   */
   location: string
   count: number
   coverage: UnsupportedCoverage
@@ -92,7 +95,11 @@ export type DocumentManifest = Manifest & {
 }
 
 export type PdfManifest = DocumentManifest & {
-  /** Input for `comparePdfPages`. Text is `null`: add it from your own extractor. */
+  /**
+   * Input for `comparePdfPages`. Text is `null`: add it from your own extractor. `content` covers what the page draws,
+   * its fonts, pictures and annotations, which part of it is shown, and whether its layers are shown. It leaves out
+   * which page a link to another page of the same file leads to.
+   */
   pageSet: PdfPageSet
 }
 
@@ -102,7 +109,11 @@ export type DocxParagraph = {
   /** Word's own paragraph ID, when the file has one. */
   paragraphId: string | null
   style: string | null
-  /** Text as it reads with tracked insertions accepted and deletions removed. */
+  /**
+   * Text as it reads with tracked insertions accepted and deletions removed. A tab is `\t`, a line, column or page
+   * break is `\n`, and a no-break hyphen is `-`. Left out without an entry in `unsupportedContent`: optional hyphens,
+   * the numbers of lists, and the marks of notes, which Word counts itself.
+   */
   text: string
 }
 

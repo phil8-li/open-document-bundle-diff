@@ -4,7 +4,7 @@ import { compareCodeUnits, isNonEmptyString, isPlainObject } from '../validation
 
 // Recorded in provenance. Bump with the package version: a new parser can produce new content keys.
 export const PARSER = 'open-document-bundle-diff/adapters'
-export const PARSER_VERSION = '0.4.0'
+export const PARSER_VERSION = '0.5.0'
 
 const DEFAULT_LIMITS = {
   maxBytes: 64 * 1024 * 1024,

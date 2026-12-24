@@ -34,6 +34,8 @@ After editing `demo/app.js`, `demo/sample.js` or the core, run `npm run build:de
 - **BD-07:** `complete (present) -> incomplete (unseen) -> complete (present)` classifies as `accessRecovered` with `continuousPresence: true`, `observedRemovalCount: 0`, and intermediate unknowns preserved in both `steps` and `observations`. `complete (present) -> complete (absent) -> complete (present)` records `removed` then `reappeared`. `complete (present) -> incomplete (unseen) -> complete (absent)` confirms `removed` at v3 with `lastSeenVersion`. `complete (absent) -> incomplete (unseen) -> complete (present)` records `added` with `lastAbsentVersion`. Partitioned chains evaluate reachability across every adjacent transition (never endpoint-only seal checks). Linear revision lineage is enforced once started. No automatic ID reassignment.
 
 - **BD-15:** The adapters give the same pages, paragraphs, sheets and cells as pypdf, python-docx and openpyxl on 20 readable files, and `unsupported` on 3 locked ones. Removing one listed header part gives `unknownAfter`. Overwriting 8 bytes at any tested position of six real PDFs never gives a removal, and every incomplete manifest names a reason. Equal numbers in another language, repeated forms and swapped pages never become a match without a named decision.
+- **BD-16:** A cover in front of 20 pages with `Page 3 of 20` first, second or last in their text gives one inserted page and 20 pairs that differ in their numbering only. The same with `3/20`, a bare number, a running title with a year, Chinese text and leading zeros. A number in the text that moved along with the page, a table cell equal to the page number, a new year in the running title, `Yes` and `No` that swapped places, roman numerals, and documents of one or two pages are never called numbering. Forms, swapped pages, blank pages, pages that share a header, unread and incomplete sides never give a sure wrong pair.
+- **BD-17:** The unchanged words and the hunks give back both texts in 1,500 random pairs, and no shorter list of changed words exists in 300. Amounts and times are never half changed. Astral characters, marks, joiners and variation selectors are never split. Texts of 1,000,000 characters finish, aligned or not.
 
 ## Negative test requirements
 
@@ -57,18 +59,32 @@ Replay previous examples. Compare expected JSON outputs and errors, including un
 - `test/transitions.test.js`: 10 tests covering BD-08: the endpoint/adjacent regression, 17 lineage and shape rejections on both manifest forms, single-read getters, replace plus rename, metadata-only changes, unknown sides, contradictory rows, and a 400-pair oracle.
 
 - `test/external.test.js`: 7 tests covering BD-09: 120 random pairs against the in-memory functions with tiny and large runs, partial partitions and recovery, delivery only after success, 12 failure cases with cleanup, storage faults after the merge, damaged temporary files, and a killed process.
-- `test/pdf-pages.test.js`: 8 tests covering BD-10, including 500 random page lists whose counts must reconcile.
+- `test/pdf-pages.test.js`: 11 tests covering BD-10, including 500 random page lists whose counts must reconcile, 300 whose order is checked by an independent count, long documents beyond the search bound, and the work for repeated pages.
+- `test/edited-pages.test.js`: 11 tests covering BD-16: every acceptance case, 200 random edited documents with known pairs, and 10,000 pages.
+- `test/compare-text.test.js`: 10 tests covering BD-17: units of several scripts, offsets, two property tests, bounds and rejections.
 - `test/identity.test.js`: 7 tests covering BD-12, including decisions replayed on changed evidence.
 - `test/adapters.test.js`: 12 tests covering BD-11 on files built by `test/document-fixtures.js`, with deterministic regex-scan and hashed-byte bounds on pathological inputs.
 - `test/performance.test.js`: 7 tests covering BD-14 exact API operation and V8 precise inner basic-block (`ranges[1..]`) repeatability, fresh-isolate cold-to-warm V8 inner block invariance across helper inlining, V8 `HeapProfiler` sampled allocation ratio bounds, direct `countDeterministicOps` regression checks (`Array` iterators, `Object` ops, `unshift`, object spread allocations), deliberately quadratic negative controls for BD-05 (caller Proxy scan, internal Map scan, `for...of`, indexed `for` loop, `reduce`, `map().includes()`, array spread copying accumulator, object spread/assign/keys/values, `values()` spread), BD-07 (quadratic version-chain reachability and `concat` copying accumulator), BD-11 (real unhashed shared-strings XLSX extractor), and strict CLI/harness input validation (using `test/perf-harness.js`, `test/perf-controls.js`, `test/perf-workload.js`).
 - `test/real-files.test.js`: 8 tests covering BD-15 on the files in `fixtures/documents`: provenance and hashes, agreement with other parsers, edits and re-saves, an outcome for every unread portion, missing parts, damaged pages, and a sweep of more than 1,000 damaged copies.
-- `test/unread.test.js`: 17 tests covering BD-15 on the smallest form of each finding from its review: loops between objects (with 300 random object graphs), streams stored in another file, repeated definitions, comments, missing or malformed page settings, missing, wrong and unusual lengths, filters that are not decoded, positions outside an object stream, sizes too large for a number, a PDF without pages, and Office part names in other spellings.
+- `test/unread.test.js`: 33 tests covering BD-15 on the smallest form of each finding from its review: loops between objects (with 300 random object graphs), streams stored in another file, repeated definitions, comments, missing or malformed page settings, missing, wrong and unusual lengths, filters that are not decoded, positions outside an object stream, sizes too large for a number, a PDF without pages, and Office part names in other spellings. Since 0.5.0 also page boxes, layers, stored differences, malformed settings, stream ends that are left over, lengths of older revisions, Word characters, lost parts that only a list or an ID names, and rules that no test held before.
 - `test/page-match.test.js`: 8 tests covering BD-15. Three show that misleading pages can't clear a review through `comparePdfPages` or `adjudicateCandidates`. Five cover the alignment prototype in `fixtures/alignment`, including its frozen inputs and recorded scores.
 - `test/package.test.js`: 5 tests covering packed links, Node-free core, the demo bundle and the demo server.
 
-**Total:** 143 tests across 15 files (`npm test`).
+**Total:** 183 tests across 17 files (`npm test`).
 
-## What was checked locally
+## What was checked for 0.5.0
+
+On macOS arm64 (Apple M5 Pro), 2026-12-24, while other work kept the load average between 30 and 440:
+
+- @GATE@
+- Page keys, items and paragraphs of the 23 fixtures are the same as in 0.4.0. So is `comparePdfPages` without options, byte for byte, on 60,000 random pairs and on three lists just below the search bound.
+- 3,000 random PDF models written twice with other numbers, updates and layouts gave the same keys, and one edit reached exactly its pages. 12,000 damaged copies of three fixture PDFs gave no removed page.
+- Predictor 2: 44 random pictures that Pillow 13.0.0 (libtiff) stored give the key of their plain samples. Word characters: python-docx 1.2.0 reads the test paragraphs the same way.
+- `matchEdited` on the 60 documents of the alignment corpus, with page numbers added and 7,000 random sets of edits: 28,695 sure pairs, of which 3 join a page to another one. In all three the true page was gone, and a new page with nearly the same words had come. 17,532 pairs were called numbering, and all of them differ in printed page numbers only.
+- 48 single changes to the code, one at a time: 42 were noticed by the tests at once. One showed a line that did nothing, which is gone. Five showed missing cases, which are tests now.
+- The explorer: all 9 browser checks in Chromium 138 and in WebKit 18.5, with the marked words and the marked row.
+
+## What was checked for 0.4.0
 
 - GitHub Actions push workflow (`verify` matrix on `ubuntu-latest`) passed at the 0.3.0 baseline (`a994670`) on 2026-12-23.
 - macOS arm64 (Apple M5 Pro): all 143 tests, `example.mjs`, `bench.mjs`, `scripts/bench-jsonl.mjs 100000`, `scripts/bench-perf.mjs`, and `scripts/check-package.mjs` on Node.js v22.12.0, v22.23.5, and v24.22.3 on clean clones of `HEAD`.
@@ -89,3 +105,6 @@ Replay previous examples. Compare expected JSON outputs and errors, including un
 - The Safari app, and any screen reader or other assistive technology. WebKit from Playwright is not Safari.
 - Files saved by Microsoft Office or LibreOffice, and real VBA projects. The macro parts in the fixtures hold placeholder bytes.
 - Page alignment on real translations.
+- `matchEdited` on text from a real PDF extractor. The tests use made-up text and the alignment corpus.
+- The 528 PDFs installed with macOS were not run again after the fixes of 0.5.0, and neither were layers in a viewer.
+- 0.5.0 on GitHub Actions, and in Firefox.
