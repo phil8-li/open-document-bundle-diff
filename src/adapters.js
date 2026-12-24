@@ -24,7 +24,7 @@ function encryptedManifest(bytes, opts, format) {
 }
 
 export function extractPdf(input, options) {
-  const opts = parseOptions(options)
+  const opts = parseOptions(options, ['fontKeys'])
   return readPdf(readInput(input, opts.limits), opts)
 }
 
