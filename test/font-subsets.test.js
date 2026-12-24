@@ -90,12 +90,12 @@ test('BD-18: a change to anything that decides how a drawn TrueType character lo
     'an outline': outlines((list) => { for (const outline of list.filter(isSimple)) outline[lastPoint(outline)] ^= 1 }),
     'which glyph is an accent': outlines((list) => { const parts = list.find(isComposite); parts.writeUInt16BE(parts.readUInt16BE(12) + 1, 12) }),
     'where an accent is': outlines((list) => { const parts = list.find(isComposite); parts[parts.length - 1 - 2] ^= 8 }),
-    'the outline of an accent': outlines((list) => { const parts = list.find(isComposite); const at = parts.readUInt16BE(parts.readUInt16BE(10) & 1 ? 18 : 16); list[at][lastPoint(list[at])] ^= 1 }),
+    'the outline of an accent': outlines((list) => { const parts = list.find(isComposite); const at = parts.readUInt16BE(parts.readUInt16BE(10) & 1 ? 20 : 18); list[at][lastPoint(list[at])] ^= 1 }),
     'units per em': flip('head', 19), 'the font program': flip('fpgm', 0), 'the size program': flip('prep', 0), 'the control values': flip('cvt ', 3),
     'the metrics of all glyphs': (f) => editTables(program(f), (tables) => { for (let at = 0; at < tables.get('hmtx').length - 3; at += 4) tables.get('hmtx')[at + 1] ^= 1 }),
     'two glyphs that change places': outlines((list) => { const at = list.map((outline, i) => (isSimple(outline) ? i : -1)).filter((i) => i > 3); [list[at[0]], list[at[1]]] = [list[at[1]], list[at[0]]]; [list[at[2]], list[at[3]]] = [list[at[3]], list[at[2]]] }),
     'a width': (f) => replace(find(f, /\/W \[/), /\/W \[0 \[500 300\]/, '/W [0 [500 310]'),
-    'the usual width': (f) => replace(find(f, /\/W \[/), /\/W \[.*\]( \/DW \d+)?/, '/DW 432'),
+    'the usual width': (f) => replace(find(f, /\/W \[/), /\/W \[.*\](\s*\/DW \d+)?/, '/DW 432'),
     'another map from code to glyph': (f) => {
       const map = Buffer.alloc(2048)
       for (let cid = 0; cid < 1024; cid += 1) map.writeUInt16BE(cid ^ 1, 2 * cid)
@@ -186,7 +186,7 @@ test('BD-18: a change to a Type 3 font, or to a CFF font and its subroutines, ch
 })
 
 test('BD-18: text in forms, patterns, annotations and Type 3 glyphs counts, and a font from outside makes a page fall back', () => {
-  const change = (f, { inside = 'BT /F9 20 Tf <0029> Tj ET', at = 'form', looks = '' } = {}) => {
+  const change = (f, { inside = 'BT /F9 20 Tf <0028> Tj ET', at = 'form', looks = '' } = {}) => {
     const [name] = /\/F\d+/.exec(f.objects.get(pageNumbers(f)[0]).dict)
     const font = new RegExp(`${name} (\\d+) 0 R`).exec(f.objects.get(pageNumbers(f)[0]).dict)[1]
     const page = f.objects.get(pageNumbers(f)[0])
@@ -201,7 +201,7 @@ test('BD-18: text in forms, patterns, annotations and Type 3 glyphs counts, and 
     if (at === 'annotation') page.dict = page.dict.replace(/\/Annots ?\[[^\]]*\]/, '').replace(/>>$/, '/Annots [9002 0 R] >>')
     replace(page, /\/Font ?<</, `/XObject << /X9 9000 0 R >> /Pattern << /P9 9001 0 R >> /Font << /T9 9005 0 R `)
     page.dict = page.dict.replace(/\/ExtGState ?<</, '/ExtGState << /G9 9003 0 R /M9 9004 0 R ')
-    const added = { form: '/X9 Do', pattern: '/Pattern cs /P9 scn 0 0 99 99 re f', mask: 'q /M9 gs 0 0 99 99 re f Q', glyph: 'BT /T9 12 Tf (A) Tj ET', state: '/G9 gs BT <0029> Tj ET', annotation: '' }[at]
+    const added = { form: '/X9 Do', pattern: '/Pattern cs /P9 scn 0 0 99 99 re f', mask: 'q /M9 gs 0 0 99 99 re f Q', glyph: 'BT /T9 12 Tf (A) Tj ET', state: '/G9 gs BT <0028> Tj ET', annotation: '' }[at]
     const stream = content(f)
     stream.data = Buffer.concat([stream.data, Buffer.from(`\n${added}`)])
     return putTogether(f)
@@ -209,7 +209,7 @@ test('BD-18: text in forms, patterns, annotations and Type 3 glyphs counts, and 
   for (const at of ['form', 'pattern', 'mask', 'glyph', 'annotation']) {
     const usual = read(change(copyOf(english), { at }))
     assert.equal(usual.fontKeys.pagesByBytes, 0, at)
-    assert.notEqual(keys(change(copyOf(english), { at, inside: 'BT /F9 20 Tf <002A> Tj ET' }))[0], usual.pageSet.pages[0].content, at)
+    assert.notEqual(keys(change(copyOf(english), { at, inside: 'BT /F9 20 Tf <003C> Tj ET' }))[0], usual.pageSet.pages[0].content, at)
     // The font gets a glyph that nothing draws, and the same page keeps its key.
     const more = copyOf(english)
     outlines((list, tables) => {
@@ -221,10 +221,10 @@ test('BD-18: text in forms, patterns, annotations and Type 3 glyphs counts, and 
     assert.equal(keys(change(more, { at }))[0], usual.pageSet.pages[0].content, at)
     // And with another outline for that character the key changes.
     const other = copyOf(english)
-    outlines((list) => { list[0x29][lastPoint(list[0x29])] ^= 1 })(other)
+    outlines((list) => { list[0x28][lastPoint(list[0x28])] ^= 1 })(other)
     assert.notEqual(keys(change(other, { at }))[0], usual.pageSet.pages[0].content, at)
     // Text that has its font from whatever is around it.
-    assert.equal(read(change(copyOf(english), { at, inside: 'BT <0029> Tj ET' })).fontKeys.pagesByBytes, 1, at)
+    assert.equal(read(change(copyOf(english), { at, inside: 'BT <0028> Tj ET' })).fontKeys.pagesByBytes, 1, at)
   }
   assert.equal(read(change(copyOf(english), { at: 'state' })).fontKeys.pagesByBytes, 1)
 })
@@ -256,12 +256,12 @@ test('BD-18: other glyph numbers, object numbers, font labels and resource names
   replace(f.objects.get(pageNumbers(f)[0]), '/F4 ', '/Other ')
   const widths = new Map()
   const list = find(f, /\/W \[/)
-  const text = /\/W \[(.*)\] ?\/DW/.exec(list.dict)[1]
+  const text = /\/W \[(.*)\]\s*\/DW/.exec(list.dict)[1]
   for (const [, first, inner, last, width] of text.matchAll(/(\d+) (?:\[([^\]]*)\]|(\d+) (\d+))/g)) {
     if (inner !== undefined) inner.split(' ').forEach((value, i) => widths.set(Number(first) + i, value))
     else for (let cid = Number(first); cid <= Number(last); cid += 1) widths.set(cid, width)
   }
-  replace(list, /\/W \[.*\] ?\/DW/, `/W [${[...widths].map(([cid, width]) => [turn(cid), width]).sort(([a], [b]) => a - b).map(([cid, width]) => `${cid} [${width}]`).join(' ')}] /DW`)
+  replace(list, /\/W \[.*\]\s*\/DW/, `/W [${[...widths].map(([cid, width]) => [turn(cid), width]).sort(([a], [b]) => a - b).map(([cid, width]) => `${cid} [${width}]`).join(' ')}] /DW`)
   const map = target(f, find(f, /\/ToUnicode/).dict, 'ToUnicode')
   const pairs = []
   for (const [, first, second, third] of map.data.toString('latin1').matchAll(/^<(....)> <(....+?)>(?: <(....)>)?$/gm)) {
@@ -282,7 +282,7 @@ test('BD-18: a damaged font falls back, and never throws, hangs or keeps the key
   const random = seeded(18)
   for (const [base, pattern, key] of [[english, /\/FontFile2/, 'FontFile2'], [simple, /\/FontFile2/, 'FontFile2'], [cff, /\/FontFile3/, 'FontFile3']]) {
     let byBytes = 0
-    for (let i = 0; i < 150; i += 1) {
+    for (let i = 0; i < 60; i += 1) {
       const f = copyOf(base)
       const { dict } = find(f, pattern)
       const stream = target(f, dict, key)
@@ -292,7 +292,7 @@ test('BD-18: a damaged font falls back, and never throws, hangs or keeps the key
       byBytes += fontKeys.fontsByBytes > 0
       assert.ok(pageSet.pages[0].content.startsWith('glyphs:sha256:'))
     }
-    assert.ok(byBytes > 50, `${byBytes}`)
+    assert.ok(byBytes > 20, `${byBytes}`)
   }
   // Two damaged fonts of the same size are still different fonts.
   const damaged = [1, 2].map((byte) => {

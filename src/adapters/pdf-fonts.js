@@ -117,10 +117,10 @@ export function readToUnicode(source, size, spend) {
   }
 }
 
-// What differs between two subsets of one font without a change to any glyph: checksums, counts, and which characters
-// are there. The rest of each table counts for the whole font.
+// What differs between two subsets of one font without a change to any glyph: checksums, counts, how places are
+// stored, and which characters are there. The rest of each table counts for the whole font.
 const SUBSET_FIELDS = {
-  head: [[8, 12]], hhea: [[34, 36]], vhea: [[34, 36]], maxp: [[4, 14], [28, 32]], 'OS/2': [[2, 4], [42, 58], [64, 68]],
+  head: [[8, 12], [50, 52]], hhea: [[34, 36]], vhea: [[34, 36]], maxp: [[4, 14], [28, 32]], 'OS/2': [[2, 4], [42, 58], [64, 68]],
 }
 // These hold one entry for each glyph, or names. `glyphFacts` and `readCmap` read what matters in them.
 const GLYPH_TABLES = ['glyf', 'loca', 'hmtx', 'vmtx', 'hdmx', 'LTSH', 'cmap', 'name', 'post', 'Zapf']
@@ -190,7 +190,11 @@ export function readTrueType(data, spend) {
   const glyph = (id) => {
     need(id < count)
     if (!known.has(id)) {
-      const bytes = Buffer.from(outline(id))
+      const whole = outline(id)
+      const { end } = sizes[id]
+      // Up to three zeros fill the place up to the next outline, and how many depends on how places are stored.
+      const isFilled = whole.length - end < 4 && whole.subarray(end).every((byte) => byte === 0)
+      const bytes = Buffer.from(isFilled ? whole.subarray(0, end) : whole)
       const inside = parts.get(id) ?? []
       for (const { at } of inside) bytes.writeUInt16BE(0, at)
       known.set(id, digest(sha256(bytes), metrics.map((read) => read(id)), inside.map((part) => glyph(part.id))))
@@ -229,7 +233,7 @@ function readDeviceWidths(table, count, spend) {
 
 /** Check one glyph of a `glyf` table. Gives its size, and the glyphs it is made of when it has no outline of its own. */
 function checkOutline(bytes, count) {
-  if (bytes.length === 0) return { points: 0, contours: 0 }
+  if (bytes.length === 0) return { points: 0, contours: 0, end: 0 }
   const contours = bytes.readInt16BE(0)
   need(bytes.readInt16BE(2) <= bytes.readInt16BE(6) && bytes.readInt16BE(4) <= bytes.readInt16BE(8))
   let at = 10
@@ -246,7 +250,7 @@ function checkOutline(bytes, count) {
     } while (flags & 0x0020)
     if (flags & 0x0100) at += 2 + bytes.readUInt16BE(at)
     need(at <= bytes.length)
-    return { points: 0, contours: 0, parts }
+    return { points: 0, contours: 0, end: at, parts }
   }
   need(contours > 0)
   let points = 0
@@ -266,7 +270,7 @@ function checkOutline(bytes, count) {
     coordinates += (1 + repeat) * ((flag & 2 ? 1 : flag & 16 ? 0 : 2) + (flag & 4 ? 1 : flag & 32 ? 0 : 2))
   }
   need(at + coordinates <= bytes.length)
-  return { points, contours }
+  return { points, contours, end: at + coordinates }
 }
 
 /** The character maps of a font, in file order: `kind` names the map, and `find` gives a glyph number or 0. */
