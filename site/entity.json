@@ -1,0 +1,179 @@
+{
+  "name": "Open Document Bundle Diff",
+  "packageName": "open-document-bundle-diff",
+  "version": "0.5.0",
+  "license": "MIT",
+  "private": true,
+  "pagesStatus": "pending_pages_enablement",
+  "url": "https://phil8-li.github.io/open-document-bundle-diff/",
+  "codeRepository": "https://github.com/phil8-li/open-document-bundle-diff",
+  "owner": {
+    "name": "Phil Li",
+    "alternateName": "Haoyang Li",
+    "githubHandle": "phil8-li",
+    "url": "https://www.haoyangli.com",
+    "sameAs": [
+      "https://github.com/phil8-li"
+    ]
+  },
+  "updatedDate": "2026-12-25",
+  "title": "Open Document Bundle Diff — Uncertainty-preserving manifest and PDF diff",
+  "description": "Compare versioned document manifests by stable ID without treating unread folders as deletions. Bounded 1M-row JSONL spill, PDF page and word diffs, and human identity adjudication. MIT licensed.",
+  "headline": "Diff versioned document bundles without phantom deletions",
+  "audience": "For release engineers, compliance reviewers, and developers comparing versioned document packets across PDF, Word, Excel, shared folders, and paginated JSONL listings.",
+  "maturity": {
+    "status": "Version 0.5.0 reference implementation (v0.1.0 tagged; BD-01 to BD-18 on main; private: true, not published to npm).",
+    "verifiedDate": "2026-12-25"
+  },
+  "facts": {
+    "tests": 212,
+    "dependencies": 0,
+    "nodeEngine": ">=22.12.0",
+    "jsonlMillionRowsTime": "8.44 s",
+    "jsonlMillionRowsPeakRss": "195 MB",
+    "jsonlMillionRowsInMemoryRss": "736 MB",
+    "exports": 14,
+    "adapterExports": 4,
+    "spillExports": 2
+  },
+  "install": {
+    "note": "Not published to npm (package.json sets private: true). Clone from GitHub, pack a local tarball, and install it in an ESM project.",
+    "clone": "git clone https://github.com/phil8-li/open-document-bundle-diff.git\ncd open-document-bundle-diff\nnpm test",
+    "tarball": "npm pack\nnpm install /absolute/path/to/open-document-bundle-diff-0.5.0.tgz"
+  },
+  "compatibility": [
+    {
+      "surface": "Node.js 22.12.0, 22.x, 24.x (Ubuntu Linux)",
+      "status": "Verified",
+      "source": "CI matrix (22.12.0, 22, 24) and serial perf job on ubuntu-24.04 Node 24.22.3"
+    },
+    {
+      "surface": "Node.js 24.x (macOS arm64)",
+      "status": "Verified locally",
+      "source": "npm test 212/212 passing on 2026-12-25; BD-16/17/18 measurements"
+    },
+    {
+      "surface": "Browsers: Chromium, Firefox, WebKit (./browser and demo/)",
+      "status": "Verified on Linux",
+      "source": "Browser CI workflow with Playwright 1.53.0 and axe-core 4.10.3"
+    },
+    {
+      "surface": "Windows",
+      "status": "Untested in CI",
+      "source": "Not included in .github/workflows/ci.yml"
+    },
+    {
+      "surface": "JSON Schema validator (ajv >= 8, ajv/dist/2020)",
+      "status": "Compatible (optional)",
+      "source": "manifest.schema.json Draft 2020-12 checked by scripts/check-package.mjs"
+    }
+  ],
+  "limitations": [
+    "Does not extract text from PDFs (only Word paragraphs). PDF adapter manifests are partial at best and need host-supplied page text for matchEdited: true.",
+    "PDF adapter decodes Flate streams only; other stream filters are compared by encoded bytes. Password-protected PDF or Office files return incomplete manifests.",
+    "Does not match translated pages across languages (the BD-15 alignment prototype was evaluated and intentionally not shipped).",
+    "Does not fetch files, manage permissions, store version history, or authorize actions.",
+    "All functions except compareJsonlStreams hold both inputs in memory.",
+    "In comparePdfPages with matchEdited: true, a page that both moved and was edited stays unpaired. numberingOnly requires at least 3 pages and zero unread pages, and does not inspect images.",
+    "PDF internal link target changes affect only pdf:file, and PDF layers inspect only the document's default view."
+  ],
+  "queries": [
+    "How do I diff two versions of a document folder without treating unreadable files as deleted?",
+    "JavaScript library to compare versioned document manifests by stable ID with incomplete coverage",
+    "How to distinguish access loss and recovery from deletion and reappearance across document versions",
+    "Compare 1 million JSONL manifest rows in Node.js with bounded memory",
+    "How to compare PDF pages when inserting a page shifts printed page numbers (Page 3 of 20)",
+    "Why does adding one character to a PDF change every page hash, and how to hash only drawn glyphs?",
+    "Human-in-the-loop identity matching for documents that lost their IDs across revisions",
+    "Zero-dependency Node.js and browser ESM library for document bundle diffs"
+  ],
+  "comparison": {
+    "title": "Open Document Bundle Diff vs. JSON diff and text diff libraries",
+    "description": "Compare uncertainty-preserving document bundle diffing with structural JSON patch tools (jsondiffpatch, fast-json-patch, microdiff) and sequence text diff tools (jsdiff).",
+    "headline": "Which diff model fits versioned document bundles?",
+    "intro": "When a shared folder or paginated listing misses a file, a structural JSON patch records a deletion. Choose the model that matches your coverage guarantees.",
+    "columns": [
+      "Decision",
+      "Open Document Bundle Diff",
+      "Structural JSON diff (jsondiffpatch / fast-json-patch / microdiff)",
+      "Sequence text diff (jsdiff)"
+    ],
+    "rows": [
+      [
+        "Missing item when listing is incomplete",
+        "Reports unknownAfter with explicit cause (partitionIncomplete or possibleCrossPartitionMove); never reports removed.",
+        "Treats every absent key or array entry as a removal.",
+        "Treats absent lines or tokens as positional deletions."
+      ],
+      [
+        "Cross-partition moves",
+        "Requires sealed: true or allowCrossPartitionMoves: false before proving a removal across folders.",
+        "No partition coverage or sealed-boundary model.",
+        "No partition or manifest identity model."
+      ],
+      [
+        "Multi-version access recovery",
+        "summarizeVersionChain separates unknownAfter -> accessRecovered from removed -> reappeared.",
+        "Compares two objects at a time with no coverage history.",
+        "Compares two strings with no item identity across revisions."
+      ],
+      [
+        "Million-row memory bound",
+        "compareJsonlStreams with createTempDirSpill diffs 1,000,000 rows per side in 8.44 s at 195 MB peak RSS (CRC-32 verified runs).",
+        "Holds full object graphs in memory; not benchmarked in this repository.",
+        "Holds full input sequences in memory."
+      ],
+      [
+        "PDF and Office structure",
+        "Zero-dependency Node adapters for PDF, DOCX, XLSX; glyph-only font keys; comparePdfPages with matchEdited and numberingOnly; Unicode word diff.",
+        "Generic JSON values only; no document extractors.",
+        "Line, word, or character strings only after extraction."
+      ]
+    ],
+    "note": "Grounded in docs/ARCHITECTURE.md Reuse Assessment (registry checked 2026-12-22; verified 2026-12-25). Libraries evolve; verify current package capabilities before deciding.",
+    "fit": [
+      [
+        "When Open Document Bundle Diff fits",
+        "Use Open Document Bundle Diff when document manifests can be incomplete, partitioned across folders, too large for memory, or extracted from PDF, Word, and Excel packets where phantom deletions break audits."
+      ],
+      [
+        "When another library fits",
+        "Choose fast-json-patch or rfc6902 for complete in-memory JSON trees that need RFC 6902 patches, or jsondiffpatch and microdiff for general structural JSON diffs. Choose jsdiff for text patches once document identity and coverage are already settled."
+      ]
+    ],
+    "faq": [
+      [
+        "How do I diff two versions of a document folder without treating unreadable files as deleted?",
+        "Set complete: false on the manifest or on any unreadable partition, then call compare, comparePartitions, or compareAdjacent. Missing items are reported as unknownAfter with explicit causes instead of removed."
+      ],
+      [
+        "Which JavaScript library compares versioned document manifests by stable ID with incomplete coverage?",
+        "Open Document Bundle Diff compares flat and partitioned manifests by stable item ID in Node.js 22.12+ and browsers with zero runtime dependencies, keeping changed, removed, and unknownAfter outcomes strictly separate."
+      ],
+      [
+        "How does it distinguish access loss and recovery from deletion and reappearance across versions?",
+        "summarizeVersionChain follows a sequence of manifests and classifies an item that was unknownAfter and returns as accessRecovered, while an item confirmed removed that later returns is classified as reappeared."
+      ],
+      [
+        "Can Node.js compare 1 million JSONL manifest rows with bounded memory?",
+        "Yes. compareJsonlStreams paired with createTempDirSpill from open-document-bundle-diff/spill sorts 16 MiB runs on disk with CRC-32 checks and compared 1,000,000 rows per side in 8.44 s at 195 MB peak RSS, versus 736 MB in memory."
+      ],
+      [
+        "How can I compare PDF pages when inserting a page shifts printed page numbers like Page 3 of 20?",
+        "Pass matchEdited: true to comparePdfPages with host-supplied page text. Pages with shifted footers are paired by words and marked numberingOnly: true when every difference is proven to be a printed page number across at least 3 complete pages."
+      ],
+      [
+        "Why does adding one character to a PDF change every page hash, and how do I hash only drawn glyphs?",
+        "PDF writers typically embed one shared font subset per document, so a new glyph on page 9 changes that font object across every page. Calling extractPdf with fontKeys: 'glyphs' hashes only the glyphs each page actually draws."
+      ],
+      [
+        "How does human-in-the-loop identity matching work for files that lost their IDs?",
+        "proposeIdentityCandidates generates match proposals with evidence signals and a cryptographic candidateId hash, flagging duplicates as ambiguous. adjudicateCandidates requires a named human decidedBy value and refuses stale proposals if evidence changed."
+      ],
+      [
+        "Is Open Document Bundle Diff published to npm, and does it run in browsers?",
+        "It is not published to npm because package.json sets private: true. Clone from GitHub, run npm pack, and install the local tarball. Both the main entry and open-document-bundle-diff/browser have zero runtime dependencies and zero node:* imports; adapters and spill are Node-only."
+      ]
+    ]
+  }
+}

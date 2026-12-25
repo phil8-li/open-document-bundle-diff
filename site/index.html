@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b1120" media="(prefers-color-scheme: dark)">
+  <title>Open Document Bundle Diff — Uncertainty-preserving manifest and PDF diff</title>
+  <meta name="description" content="Compare versioned document manifests by stable ID without treating unread folders as deletions. Bounded 1M-row JSONL spill, PDF page and word diffs, and human identity adjudication. MIT licensed.">
+  <link rel="canonical" href="https://phil8-li.github.io/open-document-bundle-diff/">
+  <link rel="alternate" type="text/markdown" href="./index.md">
+  <link rel="icon" href="./favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Open Document Bundle Diff">
+  <meta property="og:title" content="Open Document Bundle Diff — Uncertainty-preserving manifest and PDF diff">
+  <meta property="og:description" content="Compare versioned document manifests by stable ID without treating unread folders as deletions. Bounded 1M-row JSONL spill, PDF page and word diffs, and human identity adjudication. MIT licensed.">
+  <meta property="og:url" content="https://phil8-li.github.io/open-document-bundle-diff/">
+  <meta property="og:image" content="https://phil8-li.github.io/open-document-bundle-diff/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Open Document Bundle Diff ledger diagram showing changed, removed, and unknownAfter outcomes">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Open Document Bundle Diff — Uncertainty-preserving manifest and PDF diff">
+  <meta name="twitter:description" content="Compare versioned document manifests by stable ID without treating unread folders as deletions. Bounded 1M-row JSONL spill, PDF page and word diffs, and human identity adjudication. MIT licensed.">
+  <meta name="twitter:image" content="https://phil8-li.github.io/open-document-bundle-diff/og.png">
+  <meta name="twitter:image:alt" content="Open Document Bundle Diff ledger diagram showing changed, removed, and unknownAfter outcomes">
+  <script>try{const t=localStorage.getItem('bundle-diff-site-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch{}</script>
+  <link rel="stylesheet" href="./styles.css">
+  <!-- AEO:JSONLD:START -->
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Person",
+      "@id": "https://phil8-li.github.io/open-document-bundle-diff/#author",
+      "name": "Phil Li",
+      "alternateName": "Haoyang Li",
+      "url": "https://www.haoyangli.com",
+      "sameAs": [
+        "https://github.com/phil8-li"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://phil8-li.github.io/open-document-bundle-diff/#site",
+      "name": "Open Document Bundle Diff",
+      "url": "https://phil8-li.github.io/open-document-bundle-diff/",
+      "publisher": {
+        "@id": "https://phil8-li.github.io/open-document-bundle-diff/#author"
+      },
+      "inLanguage": "en"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://phil8-li.github.io/open-document-bundle-diff/#app",
+      "name": "Open Document Bundle Diff",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Linux, macOS, Modern Browsers",
+      "softwareVersion": "0.5.0",
+      "url": "https://phil8-li.github.io/open-document-bundle-diff/",
+      "description": "Compare versioned document manifests by stable ID without treating unread folders as deletions. Bounded 1M-row JSONL spill, PDF page and word diffs, and human identity adjudication. MIT licensed.",
+      "author": {
+        "@id": "https://phil8-li.github.io/open-document-bundle-diff/#author"
+      },
+      "license": "https://github.com/phil8-li/open-document-bundle-diff/blob/main/LICENSE",
+      "image": "https://phil8-li.github.io/open-document-bundle-diff/og.png",
+      "isAccessibleForFree": true
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "@id": "https://phil8-li.github.io/open-document-bundle-diff/#source",
+      "name": "Open Document Bundle Diff",
+      "url": "https://phil8-li.github.io/open-document-bundle-diff/",
+      "codeRepository": "https://github.com/phil8-li/open-document-bundle-diff",
+      "description": "Compare versioned document manifests by stable ID without treating unread folders as deletions. Bounded 1M-row JSONL spill, PDF page and word diffs, and human identity adjudication. MIT licensed.",
+      "author": {
+        "@id": "https://phil8-li.github.io/open-document-bundle-diff/#author"
+      },
+      "license": "https://github.com/phil8-li/open-document-bundle-diff/blob/main/LICENSE",
+      "programmingLanguage": [
+        "JavaScript",
+        "TypeScript"
+      ],
+      "runtimePlatform": "Node.js >=22.12.0, Modern Browsers",
+      "version": "0.5.0",
+      "image": "https://phil8-li.github.io/open-document-bundle-diff/og.png"
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://phil8-li.github.io/open-document-bundle-diff/#page",
+      "url": "https://phil8-li.github.io/open-document-bundle-diff/",
+      "name": "Open Document Bundle Diff — Uncertainty-preserving manifest and PDF diff",
+      "description": "Compare versioned document manifests by stable ID without treating unread folders as deletions. Bounded 1M-row JSONL spill, PDF page and word diffs, and human identity adjudication. MIT licensed.",
+      "about": {
+        "@id": "https://phil8-li.github.io/open-document-bundle-diff/#source"
+      },
+      "mainEntity": {
+        "@id": "https://phil8-li.github.io/open-document-bundle-diff/#app"
+      },
+      "isPartOf": {
+        "@id": "https://phil8-li.github.io/open-document-bundle-diff/#site"
+      },
+      "breadcrumb": {
+        "@id": "https://phil8-li.github.io/open-document-bundle-diff/#breadcrumbs"
+      },
+      "inLanguage": "en",
+      "dateModified": "2026-12-25"
+    },
+    {
+      "@type": "BreadcrumbList",
+      "@id": "https://phil8-li.github.io/open-document-bundle-diff/#breadcrumbs",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Open Document Bundle Diff",
+          "item": "https://phil8-li.github.io/open-document-bundle-diff/"
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <!-- AEO:JSONLD:END -->
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="./">
+        <svg viewBox="0 0 64 64" width="24" height="24" aria-hidden="true">
+          <rect x="4" y="4" width="56" height="56" rx="14" fill="currentColor" opacity="0.12"/>
+          <rect x="13" y="14" width="16" height="36" rx="3" fill="none" stroke="currentColor" stroke-width="4"/>
+          <rect x="35" y="14" width="16" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="4"/>
+          <path d="M43 37 L51 45 L43 53 L35 45 Z" fill="var(--status-unknown-ink)"/>
+        </svg>
+        <span>Open Document Bundle Diff</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="./demo/">Revision Explorer</a>
+        <a href="./compare/">Compare</a>
+        <a href="#install">Install</a>
+        <a href="#compatibility">Compatibility</a>
+        <a href="https://github.com/phil8-li/open-document-bundle-diff">GitHub</a>
+        <button type="button" class="theme-btn" id="theme-toggle" aria-pressed="false">Dark theme</button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="hero" aria-labelledby="hero-heading">
+      <div class="wrap">
+        <div class="hero-grid">
+          <div>
+            <h1 id="hero-heading">Diff versioned document bundles without phantom deletions</h1>
+            <p class="hero-lead">Open Document Bundle Diff by Phil Li (phil8-li) is an MIT-licensed, zero-dependency JavaScript and TypeScript library for Node.js 22.12+ and browsers that compares versioned document manifests by stable ID while separating confirmed removals from unreadable listings.</p>
+            <p class="hero-meta">Built for release engineers, compliance reviewers, and document-pipeline developers working with PDF, Word, Excel, shared folders, and paginated JSONL manifests.</p>
+            <div class="cta-row">
+              <a class="btn btn-primary" href="./demo/">Open Revision Explorer</a>
+              <a class="btn btn-secondary" href="./compare/">Compare approaches</a>
+              <a class="btn btn-secondary" href="https://github.com/phil8-li/open-document-bundle-diff">View source on GitHub</a>
+            </div>
+          </div>
+
+          <figure class="ledger-card" aria-labelledby="ledger-caption">
+            <div class="ledger-bar">
+              <span>compareAdjacent(march, april)</span>
+              <span>complete: true -> false</span>
+            </div>
+            <div class="ledger-cols">
+              <div class="ledger-col">
+                <div class="ledger-col-head"><span>March</span><code>r1 · complete: true</code></div>
+                <div class="ledger-item"><strong>id: form</strong><span>Form.pdf · sha256:aaa</span></div>
+                <div class="ledger-item"><strong>id: map</strong><span>Map.pdf · sha256:bbb</span></div>
+              </div>
+              <div class="ledger-col">
+                <div class="ledger-col-head"><span>April</span><code>r2 · complete: false</code></div>
+                <div class="ledger-item"><strong>id: form</strong><span>Form 2026.pdf · sha256:ccc</span></div>
+                <div class="ledger-item ledger-item-missing"><strong>id: map</strong><span>folder unreadable in r2</span></div>
+              </div>
+            </div>
+            <div class="ledger-outcomes">
+              <p class="ledger-outcomes-title" id="ledger-caption">Three distinct transition states instead of false deletions</p>
+              <div class="outcome-row">
+                <div>
+                  <strong>form</strong>
+                  <span class="detail">Form.pdf -> Form 2026.pdf · contentChanged: true</span>
+                </div>
+                <span class="tag tag-changed">changed: replaced, renamed</span>
+              </div>
+              <div class="outcome-row outcome-unknown">
+                <div>
+                  <strong>map</strong>
+                  <span class="detail">Missing from incomplete listing · contentChanged: null</span>
+                </div>
+                <span class="tag tag-unknown">unknownAfter</span>
+              </div>
+              <div class="outcome-row">
+                <div>
+                  <strong>conduct (sealed partition)</strong>
+                  <span class="detail">Absent from sealed, complete folder · proven removal</span>
+                </div>
+                <span class="tag tag-removed">removed</span>
+              </div>
+            </div>
+          </figure>
+        </div>
+
+        <dl class="stats" aria-label="Verified repository metrics">
+          <div class="stat">
+            <dt class="stat-label">Passing tests (2026-12-25)</dt>
+            <dd class="stat-value">212 passing tests</dd>
+          </div>
+          <div class="stat">
+            <dt class="stat-label">Runtime dependencies</dt>
+            <dd class="stat-value">0 runtime dependencies</dd>
+          </div>
+          <div class="stat">
+            <dt class="stat-label">1,000,000 JSONL rows / side</dt>
+            <dd class="stat-value">195 MB RSS · 8.44 s</dd>
+          </div>
+          <div class="stat">
+            <dt class="stat-label">Runtimes &amp; license</dt>
+            <dd class="stat-value">Node 22.12+ &amp; Browser · MIT</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="band band-alt" id="capabilities" aria-labelledby="capabilities-heading">
+      <div class="wrap">
+        <h2 id="capabilities-heading">Capabilities built for incomplete and large document packets</h2>
+        <p class="band-intro">Every export is pure ESM with strict TypeScript declarations. Core and browser entry points share 14 identical exports with zero Node built-ins; file adapters and disk spill live on Node-only subpaths.</p>
+        <div class="cap-grid">
+          <article class="cap-card">
+            <h3>Three-way uncertainty-preserving diff</h3>
+            <p><code>compare</code> and <code>comparePartitions</code> keep <code>changed</code>, <code>removed</code>, and <code>unknownBefore</code> / <code>unknownAfter</code> strictly separate with explicit causes (<code>partitionIncomplete</code>, <code>possibleCrossPartitionMove</code>). Proving a removal across folders requires <code>sealed: true</code> or <code>allowCrossPartitionMoves: false</code>.</p>
+          </article>
+          <article class="cap-card">
+            <h3>Adjacency checks and multi-version chains</h3>
+            <p><code>compareAdjacent</code> enforces <code>after.parentRevision === before.revision</code> and returns consolidated <code>transitions</code> for downstream graphs. <code>summarizeVersionChain</code> separates <code>unknownAfter -&gt; accessRecovered</code> from <code>removed -&gt; reappeared</code>.</p>
+          </article>
+          <article class="cap-card">
+            <h3>Bounded 1,000,000-row JSONL external diff</h3>
+            <p><code>compareJsonlStreams</code> paired with <code>createTempDirSpill</code> (<code>open-document-bundle-diff/spill</code>) sorts 16 MiB runs on disk with CRC-32 checks and delivers rows to <code>onRow</code> only after full verification — peaking at 195 MB RSS in 8.44 s versus 736 MB in memory.</p>
+          </article>
+          <article class="cap-card">
+            <h3>PDF, Word, and Excel structure plus page and word diffs</h3>
+            <p>Node-only <code>open-document-bundle-diff/adapters</code> extracts PDF, DOCX, and XLSX with explicit <code>outcome</code> and <code>unsupportedContent</code> coverage. <code>extractPdf(..., { fontKeys: 'glyphs' })</code> hashes only drawn glyphs per page; <code>comparePdfPages(..., { matchEdited: true })</code> pairs shifted page numbers (<code>numberingOnly</code>); <code>compareText</code> runs Unicode code-point Myers word diffs.</p>
+          </article>
+          <article class="cap-card cap-card-wide">
+            <h3>Human-adjudicated identity matching for files that lost their IDs</h3>
+            <p><code>proposeIdentityCandidates</code> matches unlinked files by content and label signals with a cryptographic <code>candidateId</code> hash, flagging duplicates as <code>ambiguous</code>. <code>adjudicateCandidates</code> requires a named <code>decidedBy</code> reviewer, prevents merging two accepted pairs onto one file, and refuses stale decisions if evidence changed.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="install" aria-labelledby="install-heading">
+      <div class="wrap">
+        <h2 id="install-heading">Install from source and compare two revisions</h2>
+        <p class="band-intro">Open Document Bundle Diff sets <code>"private": true</code> in <code>package.json</code> and is not published to the npm registry. Verify from a local GitHub checkout or pack a local tarball for another ESM project.</p>
+        <div class="code-grid">
+          <div class="code-panel">
+            <div class="code-head">
+              <h3>Clone, test, and pack tarball</h3>
+              <button type="button" class="copy-btn" data-copy-target="install-cmd">Copy install commands</button>
+            </div>
+            <pre tabindex="0" role="region" aria-label="Clone, test, and local tarball install commands"><code id="install-cmd">git clone https://github.com/phil8-li/open-document-bundle-diff.git
+cd open-document-bundle-diff
+npm test
+node example.mjs
+npm run demo
+
+# Install into another ESM project via local tarball:
+npm pack
+npm install /absolute/path/to/open-document-bundle-diff-0.5.0.tgz</code></pre>
+            <p class="code-note">Try the offline <a href="./demo/">Revision Explorer</a> directly in your browser (Changes, PDF pages, and Possible matches tabs — zero network calls).</p>
+          </div>
+
+          <div class="code-panel">
+            <div class="code-head">
+              <h3>Minimal adjacent comparison</h3>
+              <button type="button" class="copy-btn" data-copy-target="example-code">Copy example</button>
+            </div>
+            <pre tabindex="0" role="region" aria-label="Minimal adjacent comparison example"><code id="example-code">import { compare, compareAdjacent } from 'open-document-bundle-diff'
+
+const march = {
+  scope: 'school', bundle: 'packet', version: '1',
+  revision: 'r1', parentRevision: null, complete: true,
+  items: [
+    { id: 'form', label: 'Form.pdf', content: 'sha256:aaa' },
+    { id: 'map', label: 'Map.pdf', content: 'sha256:bbb' },
+  ],
+}
+const april = {
+  ...march, version: '2', revision: 'r2', parentRevision: 'r1',
+  complete: false, // one folder could not be read
+  items: [{ id: 'form', label: 'Form 2026.pdf', content: 'sha256:ccc' }],
+}
+
+const { transitions } = compareAdjacent(march, april)
+// [
+//   ['form', 'changed', ['replaced', 'renamed'], true],
+//   ['map',  'unknown', ['unknownAfter'],        null]
+// ]</code></pre>
+            <p class="code-note">Entry points: <code>.</code>, <code>./browser</code>, <code>./adapters</code> (Node), <code>./spill</code> (Node), and <code>./manifest.schema.json</code>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band band-alt" id="compatibility" aria-labelledby="compat-heading">
+      <div class="wrap">
+        <h2 id="compat-heading">Compatibility matrix (verified 2026-12-25)</h2>
+        <p class="band-intro">Checked against shipped CI workflows, local test execution on Node 24, and strict consumer packaging tests.</p>
+        <div class="table-wrap">
+          <table aria-label="Platform compatibility matrix">
+            <thead>
+              <tr>
+                <th scope="col">Surface</th>
+                <th scope="col">Support status</th>
+                <th scope="col">Verification source</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Node.js 22.12.0, 22.x, 24.x (Ubuntu Linux)</th>
+                <td><span class="cell-label" aria-hidden="true">Support status</span>Verified</td>
+                <td><span class="cell-label" aria-hidden="true">Verification source</span><code>.github/workflows/ci.yml</code> matrix (22.12.0, 22, 24) and serial perf job on <code>ubuntu-24.04</code> Node 24.22.3</td>
+              </tr>
+              <tr>
+                <th scope="row">Node.js 24.x (macOS arm64)</th>
+                <td><span class="cell-label" aria-hidden="true">Support status</span>Verified locally</td>
+                <td><span class="cell-label" aria-hidden="true">Verification source</span><code>npm test</code> 212/212 passing on 2026-12-25; BD-16/17/18 benchmark measurements</td>
+              </tr>
+              <tr>
+                <th scope="row">Browsers: Chromium, Firefox, WebKit (<code>./browser</code> and <code>demo/</code>)</th>
+                <td><span class="cell-label" aria-hidden="true">Support status</span>Verified on Linux</td>
+                <td><span class="cell-label" aria-hidden="true">Verification source</span><code>.github/workflows/browsers.yml</code> (Playwright 1.53.0, axe-core 4.10.3)</td>
+              </tr>
+              <tr>
+                <th scope="row">Windows</th>
+                <td><span class="cell-label" aria-hidden="true">Support status</span>Untested in CI</td>
+                <td><span class="cell-label" aria-hidden="true">Verification source</span>Not covered in <code>.github/workflows/ci.yml</code></td>
+              </tr>
+              <tr>
+                <th scope="row">JSON Schema validator (<code>ajv &gt;= 8</code>, <code>ajv/dist/2020</code>)</th>
+                <td><span class="cell-label" aria-hidden="true">Support status</span>Compatible (optional)</td>
+                <td><span class="cell-label" aria-hidden="true">Verification source</span><code>manifest.schema.json</code> Draft 2020-12 verified by <code>scripts/check-package.mjs</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="limitations" aria-labelledby="limits-heading">
+      <div class="wrap">
+        <h2 id="limits-heading">Maturity and known limitations</h2>
+        <p class="band-intro">Current scope and explicit boundaries documented in <code>docs/ABOUT.md</code> and <code>docs/ARCHITECTURE.md</code>.</p>
+        <div class="limits-grid">
+          <div class="maturity-box">
+            <h3>Release maturity (2026-12-25)</h3>
+            <p><strong>Version 0.5.0</strong> reference implementation (<code>v0.1.0</code> tagged; tickets BD-01 through BD-18 implemented on <code>main</code>).</p>
+            <p>The package sets <code>"private": true</code> and is installed via local source checkout or <code>npm pack</code> tarball. Nothing in this library executes file macros, fetches external resources, or authorizes actions.</p>
+          </div>
+          <ul class="limits-list">
+            <li><strong>No PDF text extraction:</strong> Only Word paragraphs are extracted; PDF manifests are <code>partial</code> at best and require host-supplied page <code>text</code> for <code>matchEdited: true</code>.</li>
+            <li><strong>PDF stream filters and encryption:</strong> Decodes Flate streams only (other filters compare encoded bytes). Password-protected PDF and Office files return incomplete manifests.</li>
+            <li><strong>No cross-language page matching:</strong> The BD-15 translated-page alignment prototype was scored and intentionally not shipped.</li>
+            <li><strong>In-memory default:</strong> Every function except <code>compareJsonlStreams</code> holds both manifests in memory.</li>
+            <li><strong>Page-edit and numbering bounds:</strong> With <code>matchEdited: true</code>, a page that both moved and was edited stays unpaired. <code>numberingOnly</code> requires at least 3 pages and zero unread pages, and does not inspect images.</li>
+            <li><strong>PDF links and layers:</strong> Internal link target changes affect only <code>pdf:file</code>, and PDF optional-content layers inspect only the default view.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-group">
+          <h2>Site and AI mirrors</h2>
+          <ul class="footer-links">
+            <li><a href="./demo/">Revision Explorer</a></li>
+            <li><a href="./compare/">Compare approaches &amp; FAQ</a></li>
+            <li><a href="./index.md">Homepage Markdown</a></li>
+            <li><a href="./llms.txt">llms.txt</a></li>
+            <li><a href="./llms-full.txt">llms-full.txt</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Repository and documentation</h2>
+          <ul class="footer-links">
+            <li><a href="https://github.com/phil8-li/open-document-bundle-diff">GitHub repository</a></li>
+            <li><a href="https://github.com/phil8-li/open-document-bundle-diff/blob/main/docs/ARCHITECTURE.md">Architecture</a></li>
+            <li><a href="https://github.com/phil8-li/open-document-bundle-diff/blob/main/docs/BENCHMARKS.md">Benchmarks</a></li>
+            <li><a href="https://github.com/phil8-li/open-document-bundle-diff/blob/main/AGENTS.md">Contributing</a></li>
+            <li><a href="https://github.com/phil8-li/open-document-bundle-diff/issues">Issues</a></li>
+            <li><a href="https://github.com/phil8-li/open-document-bundle-diff/blob/main/LICENSE">MIT License</a></li>
+          </ul>
+        </div>
+      </div>
+      <p class="footer-meta">Authored by <a href="https://www.haoyangli.com">Phil Li (Haoyang Li)</a> · MIT License · Last verified 2026-12-25.</p>
+    </div>
+  </footer>
+
+  <p class="sr-only" role="status" id="copy-status"></p>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -7,6 +7,8 @@ Use it for release attachments, publishing packages, shared folders and any othe
 ## Run locally
 
 ```sh
+git clone https://github.com/phil8-li/open-document-bundle-diff.git
+cd open-document-bundle-diff
 npm test
 node example.mjs
 npm run bench:perf  # serial N/2N/4N scaling and quadratic control checks
@@ -14,9 +16,9 @@ npm run demo        # side-by-side revision explorer at http://127.0.0.1:4173
 npm pack
 ```
 
-The package is not on npm, and `private` prevents publishing it by accident. Install the tarball in your own ESM project with `npm install /absolute/path/to/open-document-bundle-diff-0.5.0.tgz`.
+The package is not published to npm (`"private": true` prevents accidental publishing). Install the packed tarball in your own ESM project with `npm install /absolute/path/to/open-document-bundle-diff-0.5.0.tgz`.
 
-You can also open [demo/index.html](demo/index.html) directly from disk. It uses the same library code and sends nothing anywhere.
+You can also open [demo/index.html](demo/index.html) directly from disk. It uses the same library code and sends nothing anywhere. A static documentation and landing site is staged in the repository (`site/`) targeting `https://phil8-li.github.io/open-document-bundle-diff/` once GitHub Pages is enabled.
 
 ## Compare two versions
 
@@ -231,6 +233,28 @@ Full contracts are in [index.d.ts](index.d.ts), [adapters.d.ts](adapters.d.ts), 
 - Every call either returns a full result or throws. Error messages have fixed text and never quote your data.
 - Nothing here decides that an action is safe. An unknown result means someone needs to look.
 
-## More
+## Maturity and limitations
 
-[About](docs/ABOUT.md), [requirements](docs/REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [benchmarks](docs/BENCHMARKS.md), [testing](docs/TESTING.md), [upgrading](docs/MIGRATION.md), [roadmap](docs/ROADMAP.md), [handoff](docs/HANDOFF.md), [changelog](CHANGELOG.md) and the [contributor guide](https://github.com/phil8-li/open-document-bundle-diff/blob/main/AGENTS.md). [MIT license](LICENSE). The demo includes MIT-licensed design tokens and icons; see [their license](demo/vendor/LICENSE-design-tokens.txt).
+Version `0.5.0` reference implementation (`v0.1.0` tagged; BD-01 to BD-18 implemented on `main`; `"private": true`, verified 2026-12-25 with 212 passing tests and 0 runtime dependencies).
+
+- PDF text is not extracted (only Word paragraphs); PDF manifests are `partial` at best and need host-supplied page `text` for `matchEdited: true`.
+- The PDF adapter decodes Flate streams only (other filters compare encoded bytes), and password-protected PDF or Office files return incomplete manifests.
+- Cross-language translated page matching is not shipped (BD-15 prototype evaluated and omitted).
+- Every function except `compareJsonlStreams` holds both manifests in memory.
+- With `matchEdited: true`, a page that both moved and was edited stays unpaired; `numberingOnly` requires at least 3 pages and zero unread pages, and does not inspect images.
+
+## Documentation map
+
+| Document | Purpose |
+| --- | --- |
+| [docs/ABOUT.md](docs/ABOUT.md) | Problem statement, scope, and non-goals |
+| [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Ticket contracts BD-01 through BD-18 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Design decisions, boundaries, and reuse assessment |
+| [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | 1M-row JSONL spill, in-memory, and scaling measurements |
+| [docs/TESTING.md](docs/TESTING.md) | Verification suites and performance controls |
+| [docs/MIGRATION.md](docs/MIGRATION.md) | Version upgrade notes |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Completed tickets and possible next work |
+| [docs/HANDOFF.md](docs/HANDOFF.md) | Maintainer handoff notes |
+| [CHANGELOG.md](CHANGELOG.md) | Release history |
+| [AGENTS.md](https://github.com/phil8-li/open-document-bundle-diff/blob/main/AGENTS.md) | Contributor contract |
+| [LICENSE](LICENSE) | MIT license (demo vendored tokens/icons license: [demo/vendor/LICENSE-design-tokens.txt](demo/vendor/LICENSE-design-tokens.txt)) |

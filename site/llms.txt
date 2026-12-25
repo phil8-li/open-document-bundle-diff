@@ -1,0 +1,39 @@
+# Open Document Bundle Diff
+
+> Open Document Bundle Diff by Phil Li (Haoyang Li, phil8-li) is an open-source, MIT-licensed, zero-dependency JavaScript and TypeScript library for Node.js 22.12+ and browsers that compares versioned document manifests by stable ID while preserving partial-coverage uncertainty.
+
+Version 0.5.0 (MIT, `private: true` — install from GitHub checkout or `npm pack` tarball; not published to npm). 212 passing tests (2026-12-25), 0 runtime dependencies, Node.js >=22.12.0 and modern browsers.
+
+Note on GitHub Pages: canonical URLs below target `https://phil8-li.github.io/open-document-bundle-diff/` (pending GitHub Pages enablement; all docs and demos also run locally from the repository checkout).
+
+## Start here
+
+- [Homepage Markdown mirror](https://phil8-li.github.io/open-document-bundle-diff/index.md): capabilities, verified install, minimal code example, compatibility matrix, and limitations.
+- [Comparison and FAQ (Markdown)](https://phil8-li.github.io/open-document-bundle-diff/compare/index.md): comparison against structural JSON diff and sequence text diff libraries plus 8 Q&As.
+- [Complete single-file Markdown docs](https://phil8-li.github.io/open-document-bundle-diff/llms-full.txt): combined `index.md` and `compare/index.md` for coding agents and answer engines.
+- [Interactive Revision Explorer](https://phil8-li.github.io/open-document-bundle-diff/demo/): offline browser explorer for Changes, PDF pages, and Possible matches.
+
+## Verified install (not on npm)
+
+```sh
+git clone https://github.com/phil8-li/open-document-bundle-diff.git
+cd open-document-bundle-diff
+npm test
+npm pack
+npm install /absolute/path/to/open-document-bundle-diff-0.5.0.tgz
+```
+
+## Project references
+
+- [README and quick start](https://github.com/phil8-li/open-document-bundle-diff#readme)
+- [About](https://github.com/phil8-li/open-document-bundle-diff/blob/main/docs/ABOUT.md)
+- [Requirements](https://github.com/phil8-li/open-document-bundle-diff/blob/main/docs/REQUIREMENTS.md)
+- [Architecture and reuse assessment](https://github.com/phil8-li/open-document-bundle-diff/blob/main/docs/ARCHITECTURE.md)
+- [Benchmarks](https://github.com/phil8-li/open-document-bundle-diff/blob/main/docs/BENCHMARKS.md)
+- [Testing](https://github.com/phil8-li/open-document-bundle-diff/blob/main/docs/TESTING.md)
+- [Migration](https://github.com/phil8-li/open-document-bundle-diff/blob/main/docs/MIGRATION.md)
+- [Roadmap](https://github.com/phil8-li/open-document-bundle-diff/blob/main/docs/ROADMAP.md)
+- [JSON Schema (Draft 2020-12)](https://github.com/phil8-li/open-document-bundle-diff/blob/main/manifest.schema.json)
+- [Contributor contract (AGENTS.md)](https://github.com/phil8-li/open-document-bundle-diff/blob/main/AGENTS.md)
+- [Issues](https://github.com/phil8-li/open-document-bundle-diff/issues)
+- [MIT License](https://github.com/phil8-li/open-document-bundle-diff/blob/main/LICENSE)

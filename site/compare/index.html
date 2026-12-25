@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b1120" media="(prefers-color-scheme: dark)">
+  <title>Open Document Bundle Diff vs. JSON diff and text diff libraries</title>
+  <meta name="description" content="Compare uncertainty-preserving document bundle diffing with structural JSON patch tools (jsondiffpatch, fast-json-patch, microdiff) and sequence text diff tools (jsdiff).">
+  <link rel="canonical" href="https://phil8-li.github.io/open-document-bundle-diff/compare/">
+  <link rel="alternate" type="text/markdown" href="./index.md">
+  <link rel="icon" href="../favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Open Document Bundle Diff">
+  <meta property="og:title" content="Open Document Bundle Diff vs. JSON diff and text diff libraries">
+  <meta property="og:description" content="Compare uncertainty-preserving document bundle diffing with structural JSON patch tools (jsondiffpatch, fast-json-patch, microdiff) and sequence text diff tools (jsdiff).">
+  <meta property="og:url" content="https://phil8-li.github.io/open-document-bundle-diff/compare/">
+  <meta property="og:image" content="https://phil8-li.github.io/open-document-bundle-diff/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Open Document Bundle Diff ledger diagram showing changed, removed, and unknownAfter outcomes">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Open Document Bundle Diff vs. JSON diff and text diff libraries">
+  <meta name="twitter:description" content="Compare uncertainty-preserving document bundle diffing with structural JSON patch tools (jsondiffpatch, fast-json-patch, microdiff) and sequence text diff tools (jsdiff).">
+  <meta name="twitter:image" content="https://phil8-li.github.io/open-document-bundle-diff/og.png">
+  <meta name="twitter:image:alt" content="Open Document Bundle Diff ledger diagram showing changed, removed, and unknownAfter outcomes">
+  <script>try{const t=localStorage.getItem('bundle-diff-site-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch{}</script>
+  <link rel="stylesheet" href="../styles.css">
+  <!-- AEO:JSONLD:START -->
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Person",
+      "@id": "https://phil8-li.github.io/open-document-bundle-diff/#author",
+      "name": "Phil Li",
+      "alternateName": "Haoyang Li",
+      "url": "https://www.haoyangli.com",
+      "sameAs": [
+        "https://github.com/phil8-li"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://phil8-li.github.io/open-document-bundle-diff/#site",
+      "name": "Open Document Bundle Diff",
+      "url": "https://phil8-li.github.io/open-document-bundle-diff/",
+      "publisher": {
+        "@id": "https://phil8-li.github.io/open-document-bundle-diff/#author"
+      },
+      "inLanguage": "en"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://phil8-li.github.io/open-document-bundle-diff/#app",
+      "name": "Open Document Bundle Diff",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Linux, macOS, Modern Browsers",
+      "softwareVersion": "0.5.0",
+      "url": "https://phil8-li.github.io/open-document-bundle-diff/",
+      "description": "Compare versioned document manifests by stable ID without treating unread folders as deletions. Bounded 1M-row JSONL spill, PDF page and word diffs, and human identity adjudication. MIT licensed.",
+      "author": {
+        "@id": "https://phil8-li.github.io/open-document-bundle-diff/#author"
+      },
+      "license": "https://github.com/phil8-li/open-document-bundle-diff/blob/main/LICENSE",
+      "image": "https://phil8-li.github.io/open-document-bundle-diff/og.png",
+      "isAccessibleForFree": true
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "@id": "https://phil8-li.github.io/open-document-bundle-diff/#source",
+      "name": "Open Document Bundle Diff",
+      "url": "https://phil8-li.github.io/open-document-bundle-diff/",
+      "codeRepository": "https://github.com/phil8-li/open-document-bundle-diff",
+      "description": "Compare versioned document manifests by stable ID without treating unread folders as deletions. Bounded 1M-row JSONL spill, PDF page and word diffs, and human identity adjudication. MIT licensed.",
+      "author": {
+        "@id": "https://phil8-li.github.io/open-document-bundle-diff/#author"
+      },
+      "license": "https://github.com/phil8-li/open-document-bundle-diff/blob/main/LICENSE",
+      "programmingLanguage": [
+        "JavaScript",
+        "TypeScript"
+      ],
+      "runtimePlatform": "Node.js >=22.12.0, Modern Browsers",
+      "version": "0.5.0",
+      "image": "https://phil8-li.github.io/open-document-bundle-diff/og.png"
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://phil8-li.github.io/open-document-bundle-diff/compare/#page",
+      "url": "https://phil8-li.github.io/open-document-bundle-diff/compare/",
+      "name": "Open Document Bundle Diff vs. JSON diff and text diff libraries",
+      "description": "Compare uncertainty-preserving document bundle diffing with structural JSON patch tools (jsondiffpatch, fast-json-patch, microdiff) and sequence text diff tools (jsdiff).",
+      "about": {
+        "@id": "https://phil8-li.github.io/open-document-bundle-diff/#source"
+      },
+      "mainEntity": {
+        "@id": "https://phil8-li.github.io/open-document-bundle-diff/compare/#faq"
+      },
+      "isPartOf": {
+        "@id": "https://phil8-li.github.io/open-document-bundle-diff/#site"
+      },
+      "breadcrumb": {
+        "@id": "https://phil8-li.github.io/open-document-bundle-diff/compare/#breadcrumbs"
+      },
+      "inLanguage": "en",
+      "dateModified": "2026-12-25"
+    },
+    {
+      "@type": "BreadcrumbList",
+      "@id": "https://phil8-li.github.io/open-document-bundle-diff/compare/#breadcrumbs",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Open Document Bundle Diff",
+          "item": "https://phil8-li.github.io/open-document-bundle-diff/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Compare approaches",
+          "item": "https://phil8-li.github.io/open-document-bundle-diff/compare/"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://phil8-li.github.io/open-document-bundle-diff/compare/#faq",
+      "isPartOf": {
+        "@id": "https://phil8-li.github.io/open-document-bundle-diff/compare/#page"
+      },
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "How do I diff two versions of a document folder without treating unreadable files as deleted?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Set complete: false on the manifest or on any unreadable partition, then call compare, comparePartitions, or compareAdjacent. Missing items are reported as unknownAfter with explicit causes instead of removed."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Which JavaScript library compares versioned document manifests by stable ID with incomplete coverage?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Open Document Bundle Diff compares flat and partitioned manifests by stable item ID in Node.js 22.12+ and browsers with zero runtime dependencies, keeping changed, removed, and unknownAfter outcomes strictly separate."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How does it distinguish access loss and recovery from deletion and reappearance across versions?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "summarizeVersionChain follows a sequence of manifests and classifies an item that was unknownAfter and returns as accessRecovered, while an item confirmed removed that later returns is classified as reappeared."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can Node.js compare 1 million JSONL manifest rows with bounded memory?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. compareJsonlStreams paired with createTempDirSpill from open-document-bundle-diff/spill sorts 16 MiB runs on disk with CRC-32 checks and compared 1,000,000 rows per side in 8.44 s at 195 MB peak RSS, versus 736 MB in memory."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How can I compare PDF pages when inserting a page shifts printed page numbers like Page 3 of 20?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Pass matchEdited: true to comparePdfPages with host-supplied page text. Pages with shifted footers are paired by words and marked numberingOnly: true when every difference is proven to be a printed page number across at least 3 complete pages."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Why does adding one character to a PDF change every page hash, and how do I hash only drawn glyphs?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "PDF writers typically embed one shared font subset per document, so a new glyph on page 9 changes that font object across every page. Calling extractPdf with fontKeys: 'glyphs' hashes only the glyphs each page actually draws."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How does human-in-the-loop identity matching work for files that lost their IDs?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "proposeIdentityCandidates generates match proposals with evidence signals and a cryptographic candidateId hash, flagging duplicates as ambiguous. adjudicateCandidates requires a named human decidedBy value and refuses stale proposals if evidence changed."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is Open Document Bundle Diff published to npm, and does it run in browsers?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "It is not published to npm because package.json sets private: true. Clone from GitHub, run npm pack, and install the local tarball. Both the main entry and open-document-bundle-diff/browser have zero runtime dependencies and zero node:* imports; adapters and spill are Node-only."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <!-- AEO:JSONLD:END -->
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="../">
+        <svg viewBox="0 0 64 64" width="24" height="24" aria-hidden="true">
+          <rect x="4" y="4" width="56" height="56" rx="14" fill="currentColor" opacity="0.12"/>
+          <rect x="13" y="14" width="16" height="36" rx="3" fill="none" stroke="currentColor" stroke-width="4"/>
+          <rect x="35" y="14" width="16" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="4"/>
+          <path d="M43 37 L51 45 L43 53 L35 45 Z" fill="var(--status-unknown-ink)"/>
+        </svg>
+        <span>Open Document Bundle Diff</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="../">Overview</a>
+        <a href="../demo/">Revision Explorer</a>
+        <a href="https://github.com/phil8-li/open-document-bundle-diff">GitHub</a>
+        <button type="button" class="theme-btn" id="theme-toggle" aria-pressed="false">Dark theme</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap comparison-page" id="main" tabindex="-1">
+    <header>
+      <h1>Which diff model fits versioned document bundles?</h1>
+      <p class="hero-lead">When a shared folder or paginated listing misses a file, a structural JSON patch records a deletion. Choose the model that matches your coverage guarantees.</p>
+    </header>
+
+    <div class="table-wrap matrix">
+      <table aria-label="Document bundle diff approach comparison">
+        <thead>
+          <tr><th scope="col">Decision</th><th scope="col">Open Document Bundle Diff</th><th scope="col">Structural JSON diff (jsondiffpatch / fast-json-patch / microdiff)</th><th scope="col">Sequence text diff (jsdiff)</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Missing item when listing is incomplete</th><td><span class="cell-label" aria-hidden="true">Open Document Bundle Diff</span>Reports unknownAfter with explicit cause (partitionIncomplete or possibleCrossPartitionMove); never reports removed.</td><td><span class="cell-label" aria-hidden="true">Structural JSON diff (jsondiffpatch / fast-json-patch / microdiff)</span>Treats every absent key or array entry as a removal.</td><td><span class="cell-label" aria-hidden="true">Sequence text diff (jsdiff)</span>Treats absent lines or tokens as positional deletions.</td></tr>
+          <tr><th scope="row">Cross-partition moves</th><td><span class="cell-label" aria-hidden="true">Open Document Bundle Diff</span>Requires sealed: true or allowCrossPartitionMoves: false before proving a removal across folders.</td><td><span class="cell-label" aria-hidden="true">Structural JSON diff (jsondiffpatch / fast-json-patch / microdiff)</span>No partition coverage or sealed-boundary model.</td><td><span class="cell-label" aria-hidden="true">Sequence text diff (jsdiff)</span>No partition or manifest identity model.</td></tr>
+          <tr><th scope="row">Multi-version access recovery</th><td><span class="cell-label" aria-hidden="true">Open Document Bundle Diff</span>summarizeVersionChain separates unknownAfter -&gt; accessRecovered from removed -&gt; reappeared.</td><td><span class="cell-label" aria-hidden="true">Structural JSON diff (jsondiffpatch / fast-json-patch / microdiff)</span>Compares two objects at a time with no coverage history.</td><td><span class="cell-label" aria-hidden="true">Sequence text diff (jsdiff)</span>Compares two strings with no item identity across revisions.</td></tr>
+          <tr><th scope="row">Million-row memory bound</th><td><span class="cell-label" aria-hidden="true">Open Document Bundle Diff</span>compareJsonlStreams with createTempDirSpill diffs 1,000,000 rows per side in 8.44 s at 195 MB peak RSS (CRC-32 verified runs).</td><td><span class="cell-label" aria-hidden="true">Structural JSON diff (jsondiffpatch / fast-json-patch / microdiff)</span>Holds full object graphs in memory; not benchmarked in this repository.</td><td><span class="cell-label" aria-hidden="true">Sequence text diff (jsdiff)</span>Holds full input sequences in memory.</td></tr>
+          <tr><th scope="row">PDF and Office structure</th><td><span class="cell-label" aria-hidden="true">Open Document Bundle Diff</span>Zero-dependency Node adapters for PDF, DOCX, XLSX; glyph-only font keys; comparePdfPages with matchEdited and numberingOnly; Unicode word diff.</td><td><span class="cell-label" aria-hidden="true">Structural JSON diff (jsondiffpatch / fast-json-patch / microdiff)</span>Generic JSON values only; no document extractors.</td><td><span class="cell-label" aria-hidden="true">Sequence text diff (jsdiff)</span>Line, word, or character strings only after extraction.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="caveat">Grounded in docs/ARCHITECTURE.md Reuse Assessment (registry checked 2026-12-22; verified 2026-12-25). Libraries evolve; verify current package capabilities before deciding.</p>
+
+    <div class="fit-grid">
+      <section class="fit-card"><h2>When Open Document Bundle Diff fits</h2><p>Use Open Document Bundle Diff when document manifests can be incomplete, partitioned across folders, too large for memory, or extracted from PDF, Word, and Excel packets where phantom deletions break audits.</p></section>
+      <section class="fit-card"><h2>When another library fits</h2><p>Choose fast-json-patch or rfc6902 for complete in-memory JSON trees that need RFC 6902 patches, or jsondiffpatch and microdiff for general structural JSON diffs. Choose jsdiff for text patches once document identity and coverage are already settled.</p></section>
+    </div>
+
+    <section class="faq-section" id="faq" aria-labelledby="faq-heading">
+      <h2 id="faq-heading">Frequently asked questions</h2>
+      <article><h3>How do I diff two versions of a document folder without treating unreadable files as deleted?</h3><p>Set complete: false on the manifest or on any unreadable partition, then call compare, comparePartitions, or compareAdjacent. Missing items are reported as unknownAfter with explicit causes instead of removed.</p></article>
+      <article><h3>Which JavaScript library compares versioned document manifests by stable ID with incomplete coverage?</h3><p>Open Document Bundle Diff compares flat and partitioned manifests by stable item ID in Node.js 22.12+ and browsers with zero runtime dependencies, keeping changed, removed, and unknownAfter outcomes strictly separate.</p></article>
+      <article><h3>How does it distinguish access loss and recovery from deletion and reappearance across versions?</h3><p>summarizeVersionChain follows a sequence of manifests and classifies an item that was unknownAfter and returns as accessRecovered, while an item confirmed removed that later returns is classified as reappeared.</p></article>
+      <article><h3>Can Node.js compare 1 million JSONL manifest rows with bounded memory?</h3><p>Yes. compareJsonlStreams paired with createTempDirSpill from open-document-bundle-diff/spill sorts 16 MiB runs on disk with CRC-32 checks and compared 1,000,000 rows per side in 8.44 s at 195 MB peak RSS, versus 736 MB in memory.</p></article>
+      <article><h3>How can I compare PDF pages when inserting a page shifts printed page numbers like Page 3 of 20?</h3><p>Pass matchEdited: true to comparePdfPages with host-supplied page text. Pages with shifted footers are paired by words and marked numberingOnly: true when every difference is proven to be a printed page number across at least 3 complete pages.</p></article>
+      <article><h3>Why does adding one character to a PDF change every page hash, and how do I hash only drawn glyphs?</h3><p>PDF writers typically embed one shared font subset per document, so a new glyph on page 9 changes that font object across every page. Calling extractPdf with fontKeys: 'glyphs' hashes only the glyphs each page actually draws.</p></article>
+      <article><h3>How does human-in-the-loop identity matching work for files that lost their IDs?</h3><p>proposeIdentityCandidates generates match proposals with evidence signals and a cryptographic candidateId hash, flagging duplicates as ambiguous. adjudicateCandidates requires a named human decidedBy value and refuses stale proposals if evidence changed.</p></article>
+      <article><h3>Is Open Document Bundle Diff published to npm, and does it run in browsers?</h3><p>It is not published to npm because package.json sets private: true. Clone from GitHub, run npm pack, and install the local tarball. Both the main entry and open-document-bundle-diff/browser have zero runtime dependencies and zero node:* imports; adapters and spill are Node-only.</p></article>
+    </section>
+
+    <div class="cta-row">
+      <a class="btn btn-primary" href="../demo/">Open Revision Explorer</a>
+      <a class="btn btn-secondary" href="../">Back to overview</a>
+      <a class="btn btn-secondary" href="./index.md">Comparison in Markdown</a>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-group">
+          <h2>Mirrors and links</h2>
+          <ul class="footer-links">
+            <li><a href="../">Overview</a></li>
+            <li><a href="../demo/">Revision Explorer</a></li>
+            <li><a href="../index.md">Homepage Markdown</a></li>
+            <li><a href="./index.md">Comparison Markdown</a></li>
+            <li><a href="../llms.txt">llms.txt</a></li>
+            <li><a href="https://github.com/phil8-li/open-document-bundle-diff">GitHub</a></li>
+          </ul>
+        </div>
+      </div>
+      <p class="footer-meta">Authored by <a href="https://www.haoyangli.com">Phil Li (Haoyang Li)</a> · MIT License · Verified 2026-12-25.</p>
+    </div>
+  </footer>
+
+  <script type="module" src="../app.js"></script>
+</body>
+</html>
