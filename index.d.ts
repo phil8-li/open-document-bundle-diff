@@ -449,6 +449,8 @@ export type PdfContentChange =
        * when the text did not change at all. It says nothing about pictures.
        */
       numberingOnly: boolean
+      /** Only with `matchMovedEdited`. `true` when this pair crosses an anchor or an in-order key match. */
+      moved?: boolean
     })
   | { kind: 'removed' | 'unknownAfter'; beforeIndex: number; afterIndex: null; ambiguous: boolean }
   | { kind: 'inserted' | 'unknownBefore'; beforeIndex: null; afterIndex: number; ambiguous: boolean }
@@ -485,6 +487,12 @@ export type ComparePdfPagesOptions = {
    * in common. Default false.
    */
   matchEdited?: boolean
+  /**
+   * Also pair pages that both moved and were edited. Turns `matchEdited` on (`{ matchEdited: false, matchMovedEdited: true }`
+   * throws `invalid options`). Adds `moved` (`true` or `false`) to every `similarText` row, without adding rows to
+   * `alignment` or `layoutChanges`. Default false.
+   */
+  matchMovedEdited?: boolean
 }
 
 export function comparePdfPages(before: PdfPageSet, after: PdfPageSet, options?: ComparePdfPagesOptions): PdfPageDiff
@@ -614,3 +622,91 @@ export type CompareTextOptions = {
  * accents as separate characters. Throws `invalid text` for a value that is not a well-formed string.
  */
 export function compareText(before: string, after: string, options?: CompareTextOptions): TextDiff
+
+export type ReorgDocument = {
+  path: string
+  /** Any key that is equal only for equal bytes. */
+  content: string
+  /** `null` when the file could not be read. */
+  text: string | null
+}
+
+export type ReorgSide = {
+  complete: boolean
+  documents: readonly ReorgDocument[]
+}
+
+export type ReorgKind = 'renamed' | 'moved' | 'movedAndRenamed' | 'split' | 'merged'
+
+export type ReorgAmbiguity = {
+  reason: 'identicalCopies' | 'similarAlternative' | 'incompleteListing'
+  /** Fixed English text for each reason. */
+  explanation: string
+  /** Other paths that fit. */
+  alternatives: { before: string[]; after: string[] }
+}
+
+export type ReorgCandidate = {
+  /** Opaque. Covers paths, keys, kind and all evidence shown. */
+  candidateId: string
+  kind: ReorgKind
+  /** One path, or 2 and more for `merged`. */
+  before: string[]
+  /** One path, or 2 and more for `split`. */
+  after: string[]
+  /** The words differ. */
+  contentChanged: boolean
+  /** 0 to 1, over all files of the candidate. */
+  similarity: number
+  /** For each file on the "many" side: how much of it comes from the other side. */
+  parts: { path: string; share: number }[]
+  ambiguous: boolean
+  /** `null` exactly when not ambiguous. */
+  ambiguity: ReorgAmbiguity | null
+  inferred: true
+  requiresConfirmation: true
+  status: 'proposed'
+}
+
+export type ReorgProposal = {
+  complete: boolean
+  /** Ordered by first before path, then first after path. */
+  candidates: ReorgCandidate[]
+  unmatched: { before: string[]; after: string[] }
+}
+
+export type ProposeReorgOptions = {
+  /** Maximum number of parts in a proposed split or merge. Default 8. */
+  maxParts?: number
+}
+
+export type DecidedReorg = {
+  candidateId: string
+  before: string[]
+  after: string[]
+  ambiguous: boolean
+  decidedBy: string
+}
+
+export type ReorgAdjudication = {
+  accepted: DecidedReorg[]
+  rejected: DecidedReorg[]
+  /** `ruledOut` when an accepted candidate already uses one of the paths. */
+  unresolved: (Omit<DecidedReorg, 'decidedBy'> & { ruledOut: boolean })[]
+}
+
+/** Suggest renames, moves, splits and merges. Every suggestion requires human confirmation. */
+export function proposeBundleReorganization(
+  before: ReorgSide,
+  after: ReorgSide,
+  options?: ProposeReorgOptions,
+): ReorgProposal
+
+/**
+ * Apply named human decisions to a reorganization proposal. Each path may be accepted into at most
+ * one candidate, and ambiguous candidates require `acknowledgeAmbiguity: true`.
+ */
+export function adjudicateReorganization(
+  proposal: ReorgProposal,
+  decisions: readonly IdentityDecision[],
+): ReorgAdjudication
