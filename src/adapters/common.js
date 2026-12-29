@@ -23,7 +23,7 @@ const OPTION_KEYS = ['scope', 'bundle', 'version', 'revision', 'parentRevision',
 export function parseOptions(options, more = []) {
   if (!isPlainObject(options)) throw new Error('invalid options')
   for (const key of Object.keys(options)) if (![...OPTION_KEYS, ...more].includes(key)) throw new Error('invalid options')
-  const { scope, bundle, version, revision, parentRevision, extractedAt = null, limits = {}, fontKeys = 'bytes' } = options
+  const { scope, bundle, version, revision, parentRevision, extractedAt = null, limits, fontKeys = 'bytes', pdfText } = options
   if (!isNonEmptyString(scope) || !isNonEmptyString(bundle) || !isNonEmptyString(version)) {
     throw new Error('invalid options')
   }
@@ -33,11 +33,9 @@ export function parseOptions(options, more = []) {
   }
   if (extractedAt !== null && !isNonEmptyString(extractedAt)) throw new Error('invalid options')
   if (fontKeys !== 'bytes' && fontKeys !== 'glyphs') throw new Error('invalid options')
-  if (!isPlainObject(limits)) throw new Error('invalid options')
-  for (const [key, value] of Object.entries(limits)) {
-    if (!Object.hasOwn(DEFAULT_LIMITS, key) || !Number.isSafeInteger(value) || value <= 0) {
-      throw new Error('invalid options')
-    }
+  if (pdfText !== undefined && pdfText !== 'builtin' && typeof pdfText !== 'function') throw new Error('invalid options')
+  if (typeof pdfText === 'function' && pdfText.extractorName != null && !isNonEmptyString(pdfText.extractorName)) {
+    throw new Error('invalid options')
   }
   return {
     identity: {
@@ -49,8 +47,19 @@ export function parseOptions(options, more = []) {
     },
     extractedAt,
     fontKeys,
-    limits: { ...DEFAULT_LIMITS, ...limits },
+    pdfText,
+    limits: parseAdapterLimits(limits),
   }
+}
+
+export function parseAdapterLimits(limits = {}) {
+  if (!isPlainObject(limits)) throw new Error('invalid options')
+  for (const [key, value] of Object.entries(limits)) {
+    if (!Object.hasOwn(DEFAULT_LIMITS, key) || !Number.isSafeInteger(value) || value <= 0) {
+      throw new Error('invalid options')
+    }
+  }
+  return { ...DEFAULT_LIMITS, ...limits }
 }
 
 export function readInput(input, limits) {
@@ -120,7 +129,7 @@ export class UnsupportedContent {
     return [...this.entries.values()].every((entry) => entry.coverage !== 'none')
   }
 
-  /** Every entry only adds doubt: no outcome says that a file was understood. PDF text is never read. */
+  /** Every entry only adds doubt: no outcome says that a file was understood. PDF text is always best effort. */
   outcome(format, anythingRead) {
     if (!this.complete && !anythingRead) return 'unsupported'
     return format !== 'pdf' && [...this.entries.values()].every((entry) => entry.coverage === 'content') ? 'full' : 'partial'
