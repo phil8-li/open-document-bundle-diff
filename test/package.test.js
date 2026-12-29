@@ -97,3 +97,18 @@ test('BD-13: the demo server listens locally and serves only its own files', asy
     server.close()
   }
 })
+
+test('BD-25: the package includes the bundle API, command and samples but no handoff', () => {
+  assert.deepEqual(pkg.exports['./bundle'], { types: './bundle.d.ts', default: './src/bundle.js' })
+  assert.deepEqual(pkg.bin, { 'bundle-diff': 'bin/bundle-diff.mjs' })
+  for (const item of ['bin', 'examples', 'bundle.d.ts']) assert.ok(pkg.files.includes(item))
+  assert.deepEqual(pkg.files.filter((item) => item.startsWith('docs')), [
+    'docs/ABOUT.md', 'docs/ARCHITECTURE.md', 'docs/BENCHMARKS.md', 'docs/MIGRATION.md',
+    'docs/REQUIREMENTS.md', 'docs/ROADMAP.md', 'docs/TESTING.md',
+  ])
+})
+
+test('BD-25: example folders match the generator byte for byte', async () => {
+  const { execFileSync } = await import('node:child_process')
+  execFileSync(process.execPath, ['scripts/make-examples.mjs', '--check'], { cwd: root })
+})

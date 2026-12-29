@@ -58,14 +58,26 @@ export function assertCompatiblePair(before, after) {
   }
 }
 
-export function parseComparePartitionsOptions(options) {
+function readIncludeUnchanged({ includeUnchanged = false }) {
+  if (typeof includeUnchanged !== 'boolean') throw new Error('invalid options')
+  return includeUnchanged
+}
+
+export function parseCompareOptions(options = {}) {
+  if (!isPlainObject(options) || Object.keys(options).some((key) => key !== 'includeUnchanged')) {
+    throw new Error('invalid options')
+  }
+  return readIncludeUnchanged(options)
+}
+
+export function parseComparePartitionsOptions(options, more = []) {
   if (options === undefined) {
     return { allowCrossPartitionMoves: true }
   }
   if (!isPlainObject(options)) {
     throw new Error('invalid options')
   }
-  const allowed = new Set(['allowCrossPartitionMoves'])
+  const allowed = new Set(['allowCrossPartitionMoves', ...more])
   for (const key of Object.keys(options)) {
     if (!allowed.has(key)) throw new Error('invalid options')
   }
@@ -73,6 +85,9 @@ export function parseComparePartitionsOptions(options) {
     options.allowCrossPartitionMoves === undefined ? true : options.allowCrossPartitionMoves
   if (typeof allowCrossPartitionMoves !== 'boolean') {
     throw new Error('invalid options')
+  }
+  if (more.includes('includeUnchanged')) {
+    return { allowCrossPartitionMoves, includeUnchanged: readIncludeUnchanged(options) }
   }
   return { allowCrossPartitionMoves }
 }

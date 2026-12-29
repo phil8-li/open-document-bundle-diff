@@ -7,7 +7,30 @@ import { fileURLToPath } from 'node:url'
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 
+// The core must stay portable on its own. Only the document readers and bundle
+// engine may use these browser substitutes; never shim files or child processes.
+const aliases = new Map([
+  ['node:buffer', 'demo/shims/buffer.js'],
+  ['node:zlib', 'demo/shims/zlib.js'],
+  ['node:crypto', 'demo/shims/crypto.js'],
+  ['src/adapters/inflate.js', 'demo/shims/inflate.js'],
+])
+
 const toBindings = (names) => names.trim().replace(/,$/, '').replace(/\s+as\s+/g, ': ').replace(/\s+/g, ' ')
+const splitExports = (names) => names.split(',').map((n) => n.trim()).filter(Boolean).map((n) => n.split(/\s+as\s+/))
+
+// Keep line breaks (including those used for semicolon insertion). Do not
+// touch files with line continuations or multiline template data such as the
+// PDF glyph table. This is a space saving for this demo, not a JS minifier.
+export function compact(code) {
+  const lines = code.split('\n')
+  if (lines.some((line) => /\\(?:`|\r?$)/.test(line) || line.split('`').length % 2 === 0)) return code
+  return lines.map((line) => {
+    const text = line.replace(/^[ \t]+/, '')
+    if (text.startsWith('// ') && !/copyright|license|\*\//i.test(text)) return ''
+    return text
+  }).join('\n')
+}
 
 /** Handles only the import and export forms this repository uses, and fails on any other. */
 export function buildBundle(entry = 'demo/app.js') {
@@ -17,18 +40,29 @@ export function buildBundle(entry = 'demo/app.js') {
     if (modules.has(file)) return
     modules.set(file, null)
     const exported = []
+    const reader = /^src\/(?:adapters(?:\.js$|\/)|bundle\/)/.test(file)
     const resolve = (specifier) => {
-      if (!specifier.startsWith('.')) throw new Error(`${file} imports ${specifier}, which browsers cannot load`)
-      const target = path.posix.join(path.posix.dirname(file), specifier)
+      const local = specifier.startsWith('.')
+      const name = local ? path.posix.join(path.posix.dirname(file), specifier) : specifier
+      const alias = reader && aliases.get(name)
+      if (!local && !alias) throw new Error(`${file} imports ${specifier}, which browsers cannot load`)
+      const target = alias || name
       add(target)
       return JSON.stringify(target)
     }
-    const code = readFileSync(path.join(root, file), 'utf8')
+    const source = readFileSync(path.join(root, file), 'utf8')
+    let bytes = ''
+    if (reader && /\bBuffer\b/.test(source) && !/^import \{[^}]*\bBuffer\b[^}]*\} from 'node:buffer'/m.test(source)) {
+      add('demo/shims/buffer.js')
+      bytes = 'const { Buffer } = load("demo/shims/buffer.js")\n'
+    }
+    const code = (bytes + source)
+      .replace(/^import \* as (\w+) from '([^']+)'$/gm, (_, name, from) => `const ${name} = load(${resolve(from)})`)
       .replace(/^import \{([^}]*)\} from '([^']+)'$/gm, (_, names, from) => `const { ${toBindings(names)} } = load(${resolve(from)})`)
-      .replace(/^export \{([^}]*)\} from '([^']+)'$/gm, (_, names, from) => `{ const m = load(${resolve(from)}); ${names.split(',').map((n) => n.trim()).filter(Boolean).map((n) => `exports.${n} = m.${n}`).join('; ')} }`)
+      .replace(/^export \{([^}]*)\} from '([^']+)'$/gm, (_, names, from) => `{ const m = load(${resolve(from)}); ${splitExports(names).map(([local, pub = local]) => `exports.${pub} = m.${local}`).join('; ')} }`)
       .replace(/^export \* from '([^']+)'$/gm, (_, from) => `Object.assign(exports, load(${resolve(from)}))`)
       .replace(/^export \{([^}]*)\}$/gm, (_, names) => {
-        exported.push(...names.split(',').map((n) => n.trim()).filter(Boolean))
+        exported.push(...splitExports(names).map(([local, pub = local]) => (pub === local ? local : `${pub}: ${local}`)))
         return ''
       })
       .replace(/^export ((?:async )?(?:function\*?|class|const) )(\w+)/gm, (_, keyword, name) => {
@@ -36,7 +70,8 @@ export function buildBundle(entry = 'demo/app.js') {
         return keyword + name
       })
     if (/^(?:import|export)\b/m.test(code)) throw new Error(`${file} uses an import or export form the bundler does not handle`)
-    modules.set(file, `${code}${exported.length > 0 ? `Object.assign(exports, { ${exported.join(', ')} })\n` : ''}`)
+    const body = entry === 'browser.js' ? code : compact(code)
+    modules.set(file, `${body}${exported.length > 0 ? `Object.assign(exports, { ${exported.join(', ')} })\n` : ''}`)
   }
 
   add(entry)

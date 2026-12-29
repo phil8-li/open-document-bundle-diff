@@ -32,12 +32,16 @@ export type Change = {
   kind: ChangeKind
 }
 
+export type CompareOptions = { includeUnchanged?: boolean }
+export type UnchangedItem = { id: string }
+
 export type CompareResult = {
   complete: boolean
   changes: Change[]
+  unchanged?: UnchangedItem[]
 }
 
-export function compare(before: Manifest, after: Manifest): CompareResult
+export function compare(before: Manifest, after: Manifest, options?: CompareOptions): CompareResult
 
 export type Partition = {
   id: string
@@ -75,16 +79,20 @@ export type PartitionChange =
   | { id: string; kind: 'replaced' | 'renamed'; partition: string }
   | { id: string; kind: 'moved'; fromPartition: string; toPartition: string }
 
+export type ComparePartitionsDiffOptions = ComparePartitionsOptions & CompareOptions
+export type UnchangedPartitionItem = { id: string; partition: string }
+
 export type PartitionDiffResult = {
   complete: boolean
   partitions: PartitionCoverage[]
   changes: PartitionChange[]
+  unchanged?: UnchangedPartitionItem[]
 }
 
 export function comparePartitions(
   before: PartitionedManifest,
   after: PartitionedManifest,
-  options?: ComparePartitionsOptions,
+  options?: ComparePartitionsDiffOptions,
 ): PartitionDiffResult
 
 /** Raw change kinds, in the fixed order they appear in `reasons`. */

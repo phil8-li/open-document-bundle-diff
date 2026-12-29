@@ -3,10 +3,10 @@
 //   node scripts/check-package.mjs [--offline]      --offline skips TypeScript and Ajv
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const dir = mkdtempSync(path.join(os.tmpdir(), 'bundle-diff-consumer-'))
@@ -14,16 +14,55 @@ const run = (command, args, cwd = dir) => execFileSync(command, args, { cwd, enc
 const write = (name, text) => writeFileSync(path.join(dir, name), text)
 
 const EXPECTED_FILES = [
-  'CHANGELOG.md', 'LICENSE', 'README.md', 'adapters.d.ts', 'browser.d.ts', 'browser.js',
+  'CHANGELOG.md', 'LICENSE', 'README.md', 'adapters.d.ts', 'browser.d.ts', 'browser.js', 'bundle.d.ts',
+  'bin/bundle-diff.mjs',
+  'demo/shims/buffer.js', 'demo/shims/crypto.js', 'demo/shims/inflate.js', 'demo/shims/zlib.js',
   'demo/app.bundle.js', 'demo/app.js', 'demo/index.html', 'demo/sample.js', 'demo/serve.mjs', 'demo/styles.css',
   'demo/vendor/LICENSE-design-tokens.txt', 'demo/vendor/LICENSE-icons.txt', 'demo/vendor/palette.css', 'demo/vendor/tokens.css',
-  'docs/ABOUT.md', 'docs/ARCHITECTURE.md', 'docs/BENCHMARKS.md', 'docs/HANDOFF.md', 'docs/MIGRATION.md',
+  'docs/ABOUT.md', 'docs/ARCHITECTURE.md', 'docs/BENCHMARKS.md', 'docs/MIGRATION.md',
   'docs/REQUIREMENTS.md', 'docs/ROADMAP.md', 'docs/TESTING.md',
   'example.mjs', 'index.d.ts', 'index.js', 'manifest.schema.json', 'package.json', 'spill.d.ts',
+  ...['before', 'after'].flatMap((side) => ['reading-notes.md', 'release-notes.pdf', 'weather-log.xlsx', 'scanned-map.pdf']
+    .map((name) => `examples/${side}/${name}`)),
+  'examples/before/garden-plan.txt', 'examples/before/old-checklist.txt', 'examples/after/packing-list.txt', 'examples/after/plans/garden-plan.txt',
+  'src/adapters/inflate.js', 'src/adapters/pdf-encodings.js', 'src/adapters/pdf-text.js', 'src/adapters/pdftotext.js', 'src/adapters/read.js',
+  'src/adapters/xlsx-align.js', 'src/adapters/xlsx-cells.js', 'src/adapters/xlsx-formula.js', 'src/adapters/xml-stream.js',
+  'src/bundle.js', 'src/bundle/engine.js', 'src/bundle/features.js', 'src/bundle/files.js', 'src/bundle/format.js', 'src/bundle/node.js',
+  'src/bundle/sentences.js', 'src/bundle/source.js', 'src/bundle/zip.js', 'src/reorganize.js',
   'src/adapters.js', 'src/adapters/common.js', 'src/adapters/ooxml.js', 'src/adapters/pdf-fonts.js', 'src/adapters/pdf-glyphs.js', 'src/adapters/pdf.js', 'src/adapters/xml.js', 'src/adapters/zip.js',
   'src/adjacent.js', 'src/bytes.js', 'src/edited-pages.js', 'src/external.js', 'src/flat.js', 'src/identity.js', 'src/jsonl.js', 'src/partitions.js',
   'src/pdf-pages.js', 'src/spill.js', 'src/text.js', 'src/transitions.js', 'src/validation.js', 'src/version-chain.js',
 ]
+
+// Test the exact three commands a new reader sees. Validate *before* invoking
+// the shell, including the URL that Git redirects to this checkout's snapshot.
+function checkQuickStart(readme) {
+  const url = 'https://github.com/phil8-li/open-document-bundle-diff.git'
+  const block = /^```([^\n]*)\n([\s\S]*?)^```$/m.exec(readme)
+  assert.equal(block?.[1], 'sh', 'The first README example must be a shell block')
+  const script = block[2]
+  assert.equal(script, `git clone ${url}\ncd open-document-bundle-diff\nnode bin/bundle-diff.mjs examples/before examples/after\n`)
+
+  const repo = mkdtempSync(path.join(dir, 'snapshot-'))
+  const empty = mkdtempSync(path.join(dir, 'reader-'))
+  const files = run('git', ['ls-files', '-co', '--exclude-standard', '-z'], root).split('\0').filter(Boolean)
+  for (const file of files) if (existsSync(path.join(root, file))) cpSync(path.join(root, file), path.join(repo, file))
+  run('git', ['init', '-q'], repo)
+  run('git', ['add', '.'], repo)
+  run('git', ['-c', 'user.name=Reader', '-c', 'user.email=reader.invalid', 'commit', '-qm', 'Example'], repo)
+  const output = execFileSync('sh', ['-e'], {
+    cwd: empty, encoding: 'utf8', input: script,
+    env: {
+      ...process.env,
+      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_KEY_0: `url.${pathToFileURL(repo).href}.insteadOf`,
+      GIT_CONFIG_VALUE_0: url,
+      GIT_ALLOW_PROTOCOL: 'file',
+    },
+  })
+  assert.match(output, /^CHANGED\b[^]*^ADDED\b[^]*^REMOVED\b[^]*^RENAMED\b[^]*^NOT READ\b[^]*scanned-map\.pdf/m)
+  console.log('The first README example ran from an empty folder without a network or install.')
+}
 
 const SMOKE = `
 import assert from 'node:assert/strict'
@@ -32,13 +71,32 @@ import { createRequire } from 'node:module'
 import { compareAdjacent, compareJsonlStreams, comparePdfPages, compareText } from 'open-document-bundle-diff'
 import * as core from 'open-document-bundle-diff'
 import * as browser from 'open-document-bundle-diff/browser'
-import { extractDocument, extractPdf } from 'open-document-bundle-diff/adapters'
+import { compareXlsxCells, createPdftotextExtractor, extractDocument, extractPdf } from 'open-document-bundle-diff/adapters'
+import { compareBundles, formatBundleReport, openFolderBundle, openZipBundle } from 'open-document-bundle-diff/bundle'
 import { createTempDirSpill } from 'open-document-bundle-diff/spill'
 
 assert.deepEqual(Object.keys(browser), Object.keys(core))
+const samples = new URL('./examples/', import.meta.resolve('open-document-bundle-diff/package.json'))
+const folder = await openFolderBundle(new URL('before/', samples))
+const summary = await compareBundles(folder, new URL('after/', samples))
+assert.equal(summary.schema, 'open-document-bundle-diff/bundle-report@1')
+assert.deepEqual(summary.changed.map((file) => file.afterPath), ['reading-notes.md', 'release-notes.pdf', 'weather-log.xlsx'])
+assert.equal(summary.changed[0].details.textChanges.length, 1)
+assert.equal(summary.changed[1].details.textChanges.length, 1)
+assert.equal(summary.changed[2].details.cells.length, 1)
+assert.equal(summary.changed[2].details.rows.length, 1)
+assert.equal(summary.unread[0].reason, 'scanned')
+assert.deepEqual(JSON.parse(formatBundleReport(summary, { format: 'json' })), summary)
+assert.throws(() => openZipBundle(new Uint8Array()), { code: 'INVALID_ARCHIVE' })
+assert.equal(typeof createPdftotextExtractor(), 'function')
+assert.equal(typeof compareXlsxCells, 'function')
+const empty = { complete: true, documents: [] }
+const proposed = core.proposeBundleReorganization(empty, empty)
+assert.deepEqual(core.adjudicateReorganization(proposed, []).unresolved, [])
 const before = { scope: 's', bundle: 'b', version: '1', revision: 'r1', parentRevision: null, complete: true, items: [{ id: 'a', label: 'A', content: 'c1' }] }
 const after = { ...before, version: '2', revision: 'r2', parentRevision: 'r1', items: [{ id: 'a', label: 'B', content: 'c2' }] }
 assert.deepEqual(compareAdjacent(before, after).transitions[0].reasons, ['replaced', 'renamed'])
+assert.deepEqual(core.compare(before, after, { includeUnchanged: true }).unchanged, [])
 assert.throws(() => compareAdjacent(before, { ...after, parentRevision: 'other' }), /broken revision lineage/)
 
 const jsonl = ({ items, complete, ...header }) => [
@@ -87,11 +145,12 @@ const TYPES = `
 import {
   adjudicateCandidates, compare, compareAdjacent, compareAdjacentPartitions, compareJsonlStreams, comparePartitions,
   comparePdfPages, compareText, groupTransitions, importManifestJsonl, importManifestJsonlStream, isPartitionedManifest,
-  proposeIdentityCandidates, summarizeVersionChain,
+  adjudicateReorganization, proposeBundleReorganization, proposeIdentityCandidates, summarizeVersionChain,
   type ComparePdfPagesOptions, type CompareTextOptions, type Manifest, type PartitionedManifest, type PdfPageDiff, type SpillStorage, type TextDiff, type TextHunk, type VersionChainSummary, type VersionTransition,
 } from 'open-document-bundle-diff'
 import { compare as browserCompare } from 'open-document-bundle-diff/browser'
-import { extractDocument, extractPdf, extractXlsx, type UnsupportedCoverage, type UnsupportedKind } from 'open-document-bundle-diff/adapters'
+import { compareXlsxCells, createPdftotextExtractor, extractDocument, extractPdf, extractXlsx, type UnsupportedCoverage, type UnsupportedKind } from 'open-document-bundle-diff/adapters'
+import { compareBundles, formatBundleReport, openFolderBundle, openZipBundle, type BundleReport } from 'open-document-bundle-diff/bundle'
 import { createTempDirSpill, removeStaleSpillDirs } from 'open-document-bundle-diff/spill'
 
 const flat: Manifest = { scope: 's', bundle: 'b', version: '1', complete: true, items: [], revision: 'r1', parentRevision: null }
@@ -126,7 +185,23 @@ use(streamed.changes)
 // @ts-expect-error a bare string is not a stream
 use(compareJsonlStreams('x', ['y']), importManifestJsonlStream('x'))
 
+use(compare(flat, flat, { includeUnchanged: true }).unchanged?.[0]?.id)
+use(comparePartitions(parts, parts, { includeUnchanged: true }).unchanged?.[0]?.partition)
+const empty = { complete: true, documents: [] }
+use(adjudicateReorganization(proposeBundleReorganization(empty, empty), []).accepted)
+const bytes = new Uint8Array()
+const folder = await openFolderBundle('before')
+const zip = openZipBundle(bytes, { name: 'sample.zip' })
+const bundle: BundleReport = await compareBundles(folder, zip, { includeUnchanged: true, pdfText: async () => ['Page'] })
+use(bundle.unchanged?.[0]?.sameBytes, formatBundleReport(bundle, { format: 'markdown' }))
+use((await compareXlsxCells(bytes, bytes, { maxChanges: 10 })).cells[0]?.afterValue)
+// @ts-expect-error choose a supported output format
+formatBundleReport(bundle, { format: 'html' })
 const options = { scope: 's', bundle: 'b', version: '1' }
+use(extractPdf(bytes, { ...options, pdfText: createPdftotextExtractor() }).textStatus?.pages)
+use(extractDocument(bytes, { ...options, pdfText: 'builtin' }))
+// @ts-expect-error an asynchronous extractor is only supported by compareBundles
+extractPdf(bytes, { ...options, pdfText: async () => ['Page'] })
 const pages = extractPdf(new Uint8Array(), options).pageSet
 const elsewhere: UnsupportedKind = 'externalStream'
 const kinds: UnsupportedKind[] = [elsewhere, ...extractDocument(new Uint8Array(), options).unsupportedContent.map((u) => u.kind)]
@@ -136,7 +211,7 @@ use(outcome, extractPdf(new Uint8Array(), options).unsupportedContent.some((u) =
 // @ts-expect-error every entry has an outcome of its own
 use(extractPdf(new Uint8Array(), options).unsupportedContent[0]!.outcome)
 use(comparePdfPages(pages, pages).layoutChanges, kinds, compare(extractXlsx(new Uint8Array(), options), flat))
-const byWords: ComparePdfPagesOptions = { matchEdited: true }
+const byWords: ComparePdfPagesOptions = { matchEdited: true, matchMovedEdited: true }
 const diff: PdfPageDiff = comparePdfPages(pages, pages, byWords)
 for (const change of diff.contentChanges) {
   if (change.kind === 'replaced' && change.basis === 'similarText') use(change.similarity.toFixed(2), change.numberingOnly === true, change.ambiguous, change.afterIndex + 1)
@@ -213,6 +288,7 @@ for (const bad of [
 `
 
 try {
+  checkQuickStart(readFileSync(path.join(root, 'README.md'), 'utf8'))
   const [packed] = JSON.parse(run('npm', ['pack', '--json', '--pack-destination', dir], root))
   assert.deepEqual(packed.files.map((file) => file.path).sort(), [...EXPECTED_FILES].sort())
   console.log(`Packed ${packed.files.length} files, ${packed.size} bytes (${packed.unpackedSize} unpacked).`)
@@ -242,6 +318,11 @@ try {
   write('smoke.mjs', SMOKE)
   run('node', ['smoke.mjs'])
   run('node', [path.join(installed, 'example.mjs')])
+  const samples = path.join(installed, 'examples')
+  const cli = run('npx', ['--offline', '--no-install', 'bundle-diff', path.join(samples, 'before'), path.join(samples, 'after'), '--format', 'json'])
+  const report = JSON.parse(cli)
+  assert.deepEqual([report.changed.length, report.added.length, report.removed.length, report.renamed.length, report.unread.length], [3, 1, 1, 1, 1])
+  console.log('The installed bundle-diff command reported all five categories.')
   console.log(`${examples.length} README examples, every entry point and example.mjs ran.`)
 
   if (process.argv.includes('--offline')) {

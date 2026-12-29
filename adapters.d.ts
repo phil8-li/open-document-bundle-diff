@@ -30,7 +30,12 @@ export type AdapterOptions = {
   limits?: AdapterLimits
 }
 
-export type PdfOptions = AdapterOptions & {
+/** One entry per page in reading order. Use null for a page the extractor could not read. */
+export type PdfTextExtractor = ((bytes: Uint8Array) => readonly (string | null)[]) & { extractorName?: string }
+export type PdfTextStatus = 'text' | 'blank' | 'image' | 'drawing' | 'undecoded' | 'unread'
+export type PdfTextOption = 'builtin' | PdfTextExtractor
+export type DocumentOptions = AdapterOptions & { pdfText?: PdfTextOption }
+export type PdfOptions = DocumentOptions & {
   /**
    * What a font adds to the key of a page. `bytes` (default): the whole font program. `glyphs`: only the characters
    * that the page draws, each with its outline, its width and the text it stands for, so a subset with more characters
@@ -107,7 +112,7 @@ export type DocumentManifest = Manifest & {
   /**
    * `full`: everything was read and compared. `partial`: at least one entry in `unsupportedContent` has
    * coverage other than `content`, or the file is a PDF. A PDF is never `full`, even without pages or
-   * entries, because its text is not extracted.
+   * entries, because text extraction is best effort.
    * `unsupported`: nothing inside was read. No value says that a document was reviewed.
    */
   outcome: 'full' | 'partial' | 'unsupported'
@@ -116,11 +121,13 @@ export type DocumentManifest = Manifest & {
 
 export type PdfManifest = DocumentManifest & {
   /**
-   * Input for `comparePdfPages`. Text is `null`: add it from your own extractor. `content` covers what the page draws,
+   * Input for `comparePdfPages`. Text is `null` unless requested with `pdfText`. `content` covers what the page draws,
    * its fonts, pictures and annotations, which part of it is shown, and whether its layers are shown. It leaves out
    * which page a link to another page of the same file leads to.
    */
   pageSet: PdfPageSet
+  /** Present only with pdfText. Built-in extraction excludes annotations and form fields. */
+  textStatus?: { extractor: string; pages: PdfTextStatus[] }
   /** How the page keys were made. Absent for `bytes`. */
   fontKeys?: FontKeys
 }
@@ -158,13 +165,22 @@ export type XlsxManifest = DocumentManifest & {
   sheets?: XlsxSheet[]
 }
 
+/** Call a local pdftotext program on demand. No shell, temporary files or installation. */
+export function createPdftotextExtractor(options?: {
+  command?: string
+  timeoutMs?: number
+  maxOutputBytes?: number
+  /** Pass `-raw` (content-stream order). Default `true`. Set `false` for Poppler's default spatial order. */
+  raw?: boolean
+}): PdfTextExtractor
+
 export function extractPdf(input: Uint8Array, options: PdfOptions): PdfManifest
 export function extractDocx(input: Uint8Array, options: AdapterOptions): DocxManifest
 export function extractXlsx(input: Uint8Array, options: AdapterOptions): XlsxManifest
 /** Detect the format from the bytes and call the matching adapter. */
 export function extractDocument(
   input: Uint8Array,
-  options: AdapterOptions,
+  options: DocumentOptions,
 ): PdfManifest | DocxManifest | XlsxManifest
 
 export type CellValue = string | number | boolean | null

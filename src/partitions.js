@@ -181,14 +181,18 @@ export function compareIndexedPartitions(beforeIndexed, afterIndexed, opts) {
     ...new Set([...beforeIndexed.items.keys(), ...afterIndexed.items.keys()]),
   ].sort(compareCodeUnits)
   const changes = []
+  const unchanged = opts.includeUnchanged ? [] : null
   for (const id of itemIds) {
-    diffItem(id, beforeIndexed.items.get(id), afterIndexed.items.get(id), changes)
+    const previous = changes.length
+    const right = afterIndexed.items.get(id)
+    diffItem(id, beforeIndexed.items.get(id), right, changes)
+    if (unchanged && changes.length === previous) unchanged.push({ id, partition: right.partition })
   }
-  return { complete, partitions, changes }
+  return { complete, partitions, changes, ...(unchanged && { unchanged }) }
 }
 
 export function comparePartitions(before, after, options) {
-  const opts = parseComparePartitionsOptions(options)
+  const opts = parseComparePartitionsOptions(options, ['includeUnchanged'])
   const beforeIndexed = indexPartitionedManifest(before)
   const afterIndexed = indexPartitionedManifest(after)
   return compareIndexedPartitions(beforeIndexed, afterIndexed, opts)

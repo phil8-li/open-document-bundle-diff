@@ -1,8 +1,9 @@
 import { inflateSync } from 'node:zlib'
 import { ByteBudget, UnsupportedContent, buildManifest, sha256 } from './common.js'
 import { GlyphKeys } from './pdf-glyphs.js'
+import { readPageText } from './pdf-text.js'
 
-// Reads PDF structure only: objects, streams and the page tree. It does not decode text, run
+// Reads PDF structure: objects, streams and the page tree. It does not run
 // scripts, follow links or render. Every object definition in the file is read in file order,
 // so later updates replace earlier ones without trusting the cross-reference table.
 
@@ -312,7 +313,8 @@ function addSamples(data, rowBytes, samples, colors, bits) {
 }
 
 class PdfDocument {
-  constructor(bytes, { limits, fontKeys }) {
+  constructor(bytes, { limits, fontKeys, pdfText }) {
+    this.pageText = pdfText ? [] : null
     this.bytes = bytes
     this.limits = limits
     this.budget = new ByteBudget(limits)
@@ -555,11 +557,11 @@ class PdfDocument {
 
   // `data` is the decoded bytes, or null with `filter` naming what could not be decoded. `odd` names the settings with a
   // decimal point that must not have one. They are read here, but Quartz draws no picture with them, so glyph keys count them.
-  decode(stream) {
+  decode(stream, textFilter) {
     if (isExternal(stream.dict)) return { data: null, filter: 'external' }
     const outer = this.trouble
     this.trouble = 0
-    const result = this.applyFilters(stream)
+    const result = this.applyFilters(stream, textFilter)
     const missing = this.trouble & MISSING
     this.trouble = outer
     if (missing) return { data: null, filter: 'missing' }
@@ -568,7 +570,7 @@ class PdfDocument {
     return result
   }
 
-  applyFilters(stream) {
+  applyFilters(stream, textFilter) {
     const filters = asList(this.resolve(stream.dict.get('Filter')))
     const params = asList(this.resolve(stream.dict.get('DecodeParms')))
     let data = stream.raw
@@ -576,11 +578,14 @@ class PdfDocument {
     for (const [i, rawFilter] of filters.entries()) {
       const filter = this.resolve(rawFilter)
       if (!(filter instanceof Name)) return { data: null, filter: 'invalid' }
-      if (filter.value !== 'FlateDecode' && filter.value !== 'Fl') return { data: null, filter: filter.value }
+      const flate = filter.value === 'FlateDecode' || filter.value === 'Fl'
+      if (!flate && !textFilter) return { data: null, filter: filter.value }
       const allowed = Math.max(1024 * 1024, data.length * this.limits.maxCompressionRatio)
       const cap = Math.min(allowed, Math.max(1, this.budget.remaining))
+      const param = this.resolve(params[i])
       try {
-        data = inflateSync(data, { maxOutputLength: cap })
+        data = flate ? inflateSync(data, { maxOutputLength: cap }) : textFilter(filter.value, data, cap, param)
+        if (!data) return { data: null, filter: filter.value }
       } catch (error) {
         if (error.code === 'ERR_BUFFER_TOO_LARGE') {
           throw new Error(`document exceeds ${cap === allowed ? 'maxCompressionRatio' : 'maxUncompressedBytes'}`)
@@ -588,7 +593,6 @@ class PdfDocument {
         return { data: null, filter: 'damaged' }
       }
       this.budget.spend(data.length)
-      const param = this.resolve(params[i])
       if (param !== null && !(param instanceof Map)) return { data: null, filter: 'invalid' }
       if (param) {
         data = undoPredictor(data, (key) => {
@@ -853,7 +857,7 @@ class PdfDocument {
     const unread = UNREAD.filter(([bit]) => (this.trouble | below) & bit)
     for (const [, kind] of unread) unsupported.add(kind, location)
     const facts = [sha256(Buffer.from(parts.join('\n'), 'latin1')), resources.digest, annotations.digest, ...place, ...oddSettings]
-    return {
+    const page = {
       index,
       content: unread.length > 0 ? null : this.glyphs?.page({
         parts: isDecoded && oddSettings.length === 0 ? parts : null, resources: inherited.Resources, annotations: dict.get('Annots'), group: dict.get('Group'), place, bytes: facts,
@@ -862,6 +866,10 @@ class PdfDocument {
       text: null,
       extractor: null,
     }
+    // Read the actual streams, not the escaped lines used for the page key.
+    if (this.pageText) this.pageText.push(page.content === null ? { status: 'unread', text: null } :
+      readPageText(this, { Name, Text, Parser, Stream }, { streams, resources: inherited.Resources }))
+    return page
   }
 
   // The bytes of page content that is not decoded, with everything that says how to decode them.
@@ -943,6 +951,33 @@ class PdfDocument {
   }
 }
 
+function addText(pdf, pages, extractor) {
+  const builtin = extractor === 'builtin'
+  const name = builtin ? 'open-document-bundle-diff/pdf-text' : extractor.extractorName ?? 'custom'
+  const supplied = builtin || pdf.trailer.has('Encrypt') ? null : extractor(Buffer.from(pdf.bytes))
+  if (!builtin && !pdf.trailer.has('Encrypt') && (!Array.isArray(supplied) || supplied.length !== pages.length)) {
+    throw new Error('invalid pdf text')
+  }
+  const statuses = pages.map((page, i) => {
+    let { status, text } = pdf.pageText[i]
+    if (supplied) {
+      const value = supplied[i]
+      if (value !== null && typeof value !== 'string') throw new Error('invalid pdf text')
+      if (value?.trim() && page.content !== null) {
+        status = 'text'
+        text = value
+      } else if (status === 'text') {
+        status = 'undecoded'
+        text = null
+      }
+    }
+    page.text = text
+    page.extractor = text === null ? null : name
+    return status
+  })
+  return { extractor: name, pages: statuses }
+}
+
 export function readPdf(bytes, opts) {
   if (!bytes.subarray(0, 1024).includes('%PDF-')) throw invalid()
   const pdf = new PdfDocument(bytes, opts)
@@ -954,11 +989,11 @@ export function readPdf(bytes, opts) {
     unsupported.add('encrypted', 'document')
   } else {
     pdf.reportUnsupported(unsupported)
-    // Fonts and forms are not decoded, so page text must come from a separate extractor.
     result = pdf.readPages(unsupported)
-    unsupported.add('textNotExtracted', 'document', result.pages.length)
     if (!result.complete) unsupported.add('damagedStructure', 'document')
   }
+  const textStatus = opts.pdfText && addText(pdf, result.pages, opts.pdfText)
+  unsupported.add('textNotExtracted', 'document', result.pages.filter((page) => page.text === null).length)
   if (unsupported.complete) {
     const layout = result.pages.map(({ content, rotation, width, height }) => [content, rotation, width, height])
     items.push({ id: 'pdf:pages', label: 'Pages', content: `${pdf.glyphs ? 'glyphs:' : ''}sha256:${sha256(JSON.stringify(layout))}` })
@@ -966,6 +1001,7 @@ export function readPdf(bytes, opts) {
   return buildManifest({
     bytes, format: 'pdf', opts, items, unsupported,
     ...(pdf.glyphs && { fontKeys: pdf.glyphs.summary() }),
+    ...(textStatus && { textStatus }),
     anythingRead: result.pages.some((page) => page.content !== null),
     pageSet: {
       document: JSON.stringify([opts.identity.scope, opts.identity.bundle]),
