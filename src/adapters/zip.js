@@ -79,15 +79,19 @@ export function openZip(bytes, limits, budget) {
     ranges.push([localStart, dataEnd])
 
     if (name.endsWith('/')) continue
+    const raw = bytes.subarray(dataStart, dataEnd)
     entries.set(name, {
       name,
+      raw,
+      method,
+      size,
+      crc,
       read() {
-        const data = bytes.subarray(dataStart, dataEnd)
         budget.spend(size)
-        let content = data
+        let content = raw
         if (method === 8) {
           try {
-            content = inflateRawSync(data, { maxOutputLength: Math.max(1, size) })
+            content = inflateRawSync(raw, { maxOutputLength: Math.max(1, size) })
           } catch {
             throw invalid()
           }

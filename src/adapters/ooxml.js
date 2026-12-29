@@ -35,7 +35,7 @@ const RELATIONSHIP_PART = /(^|\/)_rels\/([^/]*)\.rels$/i
 // Attributes in this namespace hold the ID of a relationship, whatever their name is.
 const ID_NAMESPACE = /xmlns:([^\s=:]+)\s*=\s*["']http:\/\/(?:schemas\.openxmlformats\.org\/officeDocument\/2006|purl\.oclc\.org\/ooxml\/officeDocument)\/relationships["']/g
 
-const attributeOf = (attributes, wanted) => {
+export const attributeOf = (attributes, wanted) => {
   for (const [name, value] of attributes) if (localName(name) === wanted) return value
   return undefined
 }
@@ -64,7 +64,7 @@ function decodeName(name) {
 
 const partKey = (name) => decodeName(name).toLowerCase()
 
-class OfficePackage {
+export class OfficePackage {
   constructor(bytes, limits) {
     this.entries = openZip(bytes, limits, new ByteBudget(limits))
     this.contents = new Map()
