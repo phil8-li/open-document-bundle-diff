@@ -3,6 +3,9 @@
   "version": "0.5.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "bundle-diff": "bin/bundle-diff.mjs"
+  },
   "exports": {
     ".": {
       "types": "./index.d.ts",
@@ -15,6 +18,10 @@
     "./adapters": {
       "types": "./adapters.d.ts",
       "default": "./src/adapters.js"
+    },
+    "./bundle": {
+      "types": "./bundle.d.ts",
+      "default": "./src/bundle.js"
     },
     "./spill": {
       "types": "./spill.d.ts",
@@ -33,6 +40,8 @@
     "bench": "node --expose-gc bench.mjs",
     "bench:jsonl": "node scripts/bench-jsonl.mjs",
     "bench:perf": "node --expose-gc scripts/bench-perf.mjs",
+    "bench:xlsx": "node scripts/bench-xlsx.mjs",
+    "og": "node site/og-gen.mjs",
     "build:demo": "node scripts/build-demo.mjs",
     "check:package": "node scripts/check-package.mjs"
   },
@@ -50,7 +59,16 @@
     "src",
     "demo",
     "manifest.schema.json",
-    "docs",
+    "bin",
+    "examples",
+    "bundle.d.ts",
+    "docs/ABOUT.md",
+    "docs/ARCHITECTURE.md",
+    "docs/BENCHMARKS.md",
+    "docs/MIGRATION.md",
+    "docs/REQUIREMENTS.md",
+    "docs/ROADMAP.md",
+    "docs/TESTING.md",
     "CHANGELOG.md",
     "example.mjs"
   ]
