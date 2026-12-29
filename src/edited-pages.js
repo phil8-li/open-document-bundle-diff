@@ -238,7 +238,7 @@ function likelyPages(from, list, others, index) {
 // A page fits clearly worse than the best one if at least twice as many of its words differ.
 const isAsGood = (score, best) => 1 - score <= 2 * (1 - best) + 1e-9
 // A pair is only sure if every other page also has a tenth of its words less in common.
-const isRival = (score, chosen) => isAsGood(score, chosen) || score > chosen - 0.1
+export const isRival = (score, chosen) => isAsGood(score, chosen) || score > chosen - 0.1
 
 /** Pairs in page order with the highest sum of scores. `options` lists [i, j, score, ...] by rising i. */
 function bestInOrder(options, size) {
@@ -263,12 +263,30 @@ function bestInOrder(options, size) {
   return chosen.reverse()
 }
 
+/** Tracks non-crossing pairs so a candidate can be tested in O(log n). */
+function crossingTracker(size) {
+  const maxBefore = new Int32Array(size + 1).fill(-1)
+  const minAfter = new Int32Array(size + 1).fill(0x7fffffff)
+  const addPair = (i, j) => {
+    for (let n = i + 1; n <= size; n += n & -n) if (j > maxBefore[n]) maxBefore[n] = j
+    for (let n = size - i; n <= size; n += n & -n) if (j < minAfter[n]) minAfter[n] = j
+  }
+  const crosses = (i, j) => {
+    for (let n = i; n > 0; n -= n & -n) if (maxBefore[n] > j) return true
+    for (let n = size - i - 1; n > 0; n -= n & -n) if (minAfter[n] < j) return true
+    return false
+  }
+  return { addPair, crosses }
+}
+
+const hasRival = (found, chosen, score) => found.some(([at, other]) => at !== chosen && isRival(other, score))
+
 /**
  * Pair the pages that no content key matches. `matched` and `inOrder` hold what the keys matched, as positions;
  * `keysInOrder` finds equal keys in the same order. Returns the pairs by rising position, and which pages without a
  * pair look like another open page. A pair that is not in page order has `moved`.
  */
-export function pairEditedPages({ before, after, beforeCount, afterCount, matched, inOrder, complete, keysInOrder }) {
+export function pairEditedPages({ before, after, beforeCount, afterCount, matched, inOrder, complete, keysInOrder, matchMovedEdited = false }) {
   const frameIds = new Map()
   const [left, right] = [readSide(before, beforeCount, frameIds), readSide(after, afterCount, frameIds)]
   const sides = [left, right]
@@ -363,6 +381,8 @@ export function pairEditedPages({ before, after, beforeCount, afterCount, matche
     return (i) => (known[i] ??= count(side.lines[i].filter((line) => !isRepeated(line)), true))
   })
   let fits = [new Map(), new Map()]
+  let lastRivals = [new Map(), new Map()]
+  let lastSearched = true
   /** Pages with enough words in common that are in one gap, as options for `bestInOrder`. */
   const similarOptions = (isHeld) => {
     const free = open.map((list, s) => list.filter((i) => !taken[s].has(i) && !sides[s].isBare[i] && !isHeld[s].has(i)))
@@ -377,10 +397,11 @@ export function pairEditedPages({ before, after, beforeCount, afterCount, matche
     let rivals = search(similarPages, all, { steps: MAX_STEPS })
     const searched = !rivals.includes(null)
     if (!searched) rivals = search(likelyPages, free)
+    lastRivals = rivals
+    lastSearched = searched
     const isFree = free.map((list) => new Set(list))
     fits = rivals.map((side, s) => new Map([...side].map(([i, found]) => [i, found.filter(([j]) => isFree[1 - s].has(j))])))
     const best = fits.map((side) => new Map([...side].map(([i, found]) => [i, found.reduce((top, [, score]) => Math.max(top, score), 0)])))
-    const hasRival = (found, chosen, score) => found.some(([at, other]) => at !== chosen && isRival(other, score))
     return gaps().flatMap(([one, two]) => {
       const inGap = new Set(two)
       return one.flatMap((i) => (fits[0].get(i) ?? []).filter(([j, score]) => inGap.has(j) && isAsGood(score, best[0].get(i)) && isAsGood(score, best[1].get(j))).map(([j, score]) => (
@@ -400,6 +421,56 @@ export function pairEditedPages({ before, after, beforeCount, afterCount, matche
   if (open.some((list, s) => list.some((i) => held[s].has(i) && !taken[s].has(i)))) {
     for (const field of ['rest', 'body']) pairCopies((side, i) => !side.isBare[i], (side, i) => side[field][i])
     pairBest(similarOptions([new Set(), new Set()]))
+  }
+  // Second pass: pair remaining open, non-bare pages even when they crossed an anchor.
+  if (matchMovedEdited && before.length > 0 && after.length > 0) {
+    const candidates = []
+    const seen = new Set()
+    const push = (i, j, score) => {
+      if (taken[0].has(i) || taken[1].has(j) || left.isBare[i] || right.isBare[j] || score < MIN_SIMILARITY) return
+      const key = `${i},${j}`
+      if (seen.has(key)) return
+      seen.add(key)
+      candidates.push({ i, j, score })
+    }
+    for (const [i, found] of fits[0]) for (const [j, score] of found) push(i, j, score)
+    for (const [j, found] of fits[1]) for (const [i, score] of found) push(i, j, score)
+    if (candidates.length > 0) {
+      candidates.sort((x, y) =>
+        y.score - x.score ||
+        Math.abs(before[x.i].index - after[x.j].index) - Math.abs(before[y.i].index - after[y.j].index) ||
+        x.i - y.i ||
+        x.j - y.j,
+      )
+      const tracker = crossingTracker(before.length)
+      for (const [x, y] of anchors) tracker.addPair(x, y)
+      for (const [x, y] of inOrder) tracker.addPair(x, y)
+      const hasOtherCopy = (i, j) =>
+        contents[0].get(before[i].content) > 1 ||
+        contents[1].get(after[j].content) > 1 ||
+        ['rest', 'body'].some((field) => {
+          const a = left[field][i]
+          const b = right[field][j]
+          return (
+            left.copies[field].get(a) > 1 ||
+            right.copies[field].get(b) > 1 ||
+            (a !== b && (right.copies[field].has(a) || left.copies[field].has(b)))
+          )
+        })
+      // In non-increasing score order, the first open pair on both endpoints is each endpoint's best open fit.
+      for (const { i, j, score } of candidates) {
+        if (taken[0].has(i) || taken[1].has(j)) continue
+        const moved = tracker.crosses(i, j)
+        const ambiguous =
+          !lastSearched ||
+          !complete ||
+          hasOtherCopy(i, j) ||
+          hasRival(lastRivals[0].get(i) ?? [], j, score) ||
+          hasRival(lastRivals[1].get(j) ?? [], i, score)
+        keep(i, j, { ambiguous, moved })
+        if (!moved && taken[0].has(i)) tracker.addPair(i, j)
+      }
+    }
   }
   // Last the pages with nothing but running lines, in the places that are left.
   for (const keyOf of [(side, i) => side.rest[i], () => '']) pairCopies((side, i) => side.isBare[i], keyOf)

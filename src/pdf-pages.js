@@ -147,9 +147,16 @@ function comparePair(left, right, ambiguous, out) {
 
 function parseOptions(options = {}) {
   if (!isPlainObject(options)) throw new Error('invalid options')
-  const { matchEdited = false, ...rest } = options
-  if (Object.keys(rest).length > 0 || typeof matchEdited !== 'boolean') throw new Error('invalid options')
-  return { matchEdited }
+  const { matchEdited, matchMovedEdited = false, ...rest } = options
+  if (
+    Object.keys(rest).length > 0 ||
+    typeof matchMovedEdited !== 'boolean' ||
+    (matchEdited !== undefined && typeof matchEdited !== 'boolean') ||
+    (matchMovedEdited && matchEdited === false)
+  ) {
+    throw new Error('invalid options')
+  }
+  return { matchEdited: matchMovedEdited || matchEdited === true, matchMovedEdited }
 }
 
 /**
@@ -159,7 +166,7 @@ function parseOptions(options = {}) {
  * matches are also paired by their words.
  */
 export function comparePdfPages(before, after, options) {
-  const { matchEdited } = parseOptions(options)
+  const { matchEdited, matchMovedEdited } = parseOptions(options)
   const left = parsePageSet(before)
   const right = parsePageSet(after)
   if (left.document !== right.document || left.version === right.version) {
@@ -205,14 +212,15 @@ export function comparePdfPages(before, after, options) {
   }
 
   const edited = matchEdited
-    ? pairEditedPages({ before: a, after: b, beforeCount: left.pageCount, afterCount: right.pageCount, matched, inOrder, complete, keysInOrder })
+    ? pairEditedPages({ before: a, after: b, beforeCount: left.pageCount, afterCount: right.pageCount, matched, inOrder, complete, keysInOrder, matchMovedEdited })
     : { pairs: [], hasWords: () => false, hasCopy: () => false, fitsElsewhere: () => false }
   const anchors = [...inOrder.map(([i, j]) => ({ i, j })), ...edited.pairs.filter((pair) => !pair.moved)].sort((x, y) => x.i - y.i)
   // Pages that were paired by their words out of page order. They are in no gap.
   const movedPairs = new Map(edited.pairs.filter((pair) => pair.moved).map((pair) => [pair.i, pair]))
   const movedTo = new Set([...movedPairs.values()].map(({ j }) => j))
-  const addTextPair = ({ i, j, ambiguous, similarity, numberingOnly }) => out.contentChanges.push({
+  const addTextPair = ({ i, j, ambiguous, similarity, numberingOnly, moved }) => out.contentChanges.push({
     kind: 'replaced', beforeIndex: a[i].index, afterIndex: b[j].index, ambiguous, basis: 'similarText', similarity, numberingOnly,
+    ...(matchMovedEdited ? { moved } : {}),
   })
 
   // Walk the gaps between pages that kept their order. Equal-sized gaps pair up as replacements.
