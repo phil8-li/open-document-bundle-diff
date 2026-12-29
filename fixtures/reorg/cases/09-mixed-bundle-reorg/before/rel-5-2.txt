@@ -1,0 +1,3 @@
+Release 5.2 expands the JSONL importer to display clear row numbers on syntax errors.
+Documentation adds a compact walkthrough showing how to inspect two archive folders.
+Default memory limit stays unchanged at sixteen megabytes per sorted run.

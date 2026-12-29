@@ -1,0 +1,5 @@
+Weather Observation Form
+Station: ________
+Temperature (C): ____
+Rainfall (mm): ____
+Sky Condition: ________

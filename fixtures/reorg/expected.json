@@ -1,0 +1,981 @@
+{
+  "schemaVersion": 1,
+  "seed": 20261231,
+  "license": "MIT",
+  "provenance": "Purely synthetic generic documents generated deterministically by fixtures/reorg/generate.mjs.",
+  "counts": {
+    "cases": 9,
+    "totalEvents": 62,
+    "byKind": {
+      "rename": 7,
+      "renameAndModify": 7,
+      "split": 7,
+      "merge": 7,
+      "move": 2,
+      "moveAndRename": 3,
+      "moveAndEdit": 2,
+      "pdfPageMoveAndEdit": 8,
+      "ambiguous": 7,
+      "deleted": 6,
+      "added": 6
+    }
+  },
+  "cases": [
+    {
+      "id": "01-exact-renames",
+      "description": "Six exact renames across Markdown, plain text, CSV, and DOCX, plus two unchanged files.",
+      "isPdfPageCase": false,
+      "beforeFiles": [
+        "autumn-wx.md",
+        "harbor-ref.txt",
+        "june-wx.csv",
+        "orchard-draft.docx",
+        "rel-13.txt",
+        "seed-ref.txt",
+        "spring-reading.md",
+        "walk-plan.txt"
+      ],
+      "afterFiles": [
+        "harbor-point-june.csv",
+        "harbor-ref.txt",
+        "kanazawa-walk-itinerary.txt",
+        "orchard-pruning-guide.docx",
+        "reading-notes-spring.md",
+        "release-notes-1-3-0.txt",
+        "seed-ref.txt",
+        "weather-summary-autumn.md"
+      ],
+      "unchanged": [
+        "harbor-ref.txt",
+        "seed-ref.txt"
+      ],
+      "events": [
+        {
+          "id": "ev-01",
+          "kind": "rename",
+          "before": [
+            "spring-reading.md"
+          ],
+          "after": [
+            "reading-notes-spring.md"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-02",
+          "kind": "rename",
+          "before": [
+            "autumn-wx.md"
+          ],
+          "after": [
+            "weather-summary-autumn.md"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-03",
+          "kind": "rename",
+          "before": [
+            "walk-plan.txt"
+          ],
+          "after": [
+            "kanazawa-walk-itinerary.txt"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-04",
+          "kind": "rename",
+          "before": [
+            "rel-13.txt"
+          ],
+          "after": [
+            "release-notes-1-3-0.txt"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-05",
+          "kind": "rename",
+          "before": [
+            "june-wx.csv"
+          ],
+          "after": [
+            "harbor-point-june.csv"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-06",
+          "kind": "rename",
+          "before": [
+            "orchard-draft.docx"
+          ],
+          "after": [
+            "orchard-pruning-guide.docx"
+          ],
+          "ambiguous": false
+        }
+      ]
+    },
+    {
+      "id": "02-rename-and-modify",
+      "description": "Six files where both filename and content change without stable IDs.",
+      "isPdfPageCase": false,
+      "beforeFiles": [
+        "doc-a.md",
+        "doc-b.md",
+        "doc-c.md",
+        "map-old.docx",
+        "note-1.txt",
+        "note-2.txt",
+        "stable.txt"
+      ],
+      "afterFiles": [
+        "changelog-2-4-0.md",
+        "lisbon-tram-walk.md",
+        "north-herb-bed.txt",
+        "pine-valley-station.txt",
+        "river-cartography-notes.docx",
+        "stable.txt",
+        "timber-bridges-review.md"
+      ],
+      "unchanged": [
+        "stable.txt"
+      ],
+      "events": [
+        {
+          "id": "ev-07",
+          "kind": "renameAndModify",
+          "before": [
+            "doc-a.md"
+          ],
+          "after": [
+            "timber-bridges-review.md"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-08",
+          "kind": "renameAndModify",
+          "before": [
+            "doc-b.md"
+          ],
+          "after": [
+            "lisbon-tram-walk.md"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-09",
+          "kind": "renameAndModify",
+          "before": [
+            "doc-c.md"
+          ],
+          "after": [
+            "changelog-2-4-0.md"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-10",
+          "kind": "renameAndModify",
+          "before": [
+            "note-1.txt"
+          ],
+          "after": [
+            "pine-valley-station.txt"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-11",
+          "kind": "renameAndModify",
+          "before": [
+            "note-2.txt"
+          ],
+          "after": [
+            "north-herb-bed.txt"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-12",
+          "kind": "renameAndModify",
+          "before": [
+            "map-old.docx"
+          ],
+          "after": [
+            "river-cartography-notes.docx"
+          ],
+          "ambiguous": false
+        }
+      ]
+    },
+    {
+      "id": "03-splits",
+      "description": "Six split events (four 1-to-2 and two 1-to-3, mixing clean and lightly edited splits).",
+      "isPdfPageCase": false,
+      "beforeFiles": [
+        "annual-weather.md",
+        "garden-guide.md",
+        "kyoto-two-days.md",
+        "library-all.md",
+        "norway-loop.md",
+        "release-3-0.md"
+      ],
+      "afterFiles": [
+        "garden-sowing.md",
+        "garden-transplanting.md",
+        "kyoto-day-1.md",
+        "kyoto-day-2.md",
+        "leg-1-bergen.md",
+        "leg-2-flam.md",
+        "leg-3-myrdal.md",
+        "release-3-0-formatter.md",
+        "release-3-0-parser.md",
+        "shelf-a-botany.md",
+        "shelf-b-railways.md",
+        "shelf-c-crafts.md",
+        "weather-h1.md",
+        "weather-h2.md"
+      ],
+      "unchanged": [],
+      "events": [
+        {
+          "id": "ev-13",
+          "kind": "split",
+          "before": [
+            "annual-weather.md"
+          ],
+          "after": [
+            "weather-h1.md",
+            "weather-h2.md"
+          ],
+          "ambiguous": false,
+          "edited": false
+        },
+        {
+          "id": "ev-14",
+          "kind": "split",
+          "before": [
+            "kyoto-two-days.md"
+          ],
+          "after": [
+            "kyoto-day-1.md",
+            "kyoto-day-2.md"
+          ],
+          "ambiguous": false,
+          "edited": true
+        },
+        {
+          "id": "ev-15",
+          "kind": "split",
+          "before": [
+            "release-3-0.md"
+          ],
+          "after": [
+            "release-3-0-parser.md",
+            "release-3-0-formatter.md"
+          ],
+          "ambiguous": false,
+          "edited": true
+        },
+        {
+          "id": "ev-16",
+          "kind": "split",
+          "before": [
+            "garden-guide.md"
+          ],
+          "after": [
+            "garden-sowing.md",
+            "garden-transplanting.md"
+          ],
+          "ambiguous": false,
+          "edited": false
+        },
+        {
+          "id": "ev-17",
+          "kind": "split",
+          "before": [
+            "library-all.md"
+          ],
+          "after": [
+            "shelf-a-botany.md",
+            "shelf-b-railways.md",
+            "shelf-c-crafts.md"
+          ],
+          "ambiguous": false,
+          "edited": false
+        },
+        {
+          "id": "ev-18",
+          "kind": "split",
+          "before": [
+            "norway-loop.md"
+          ],
+          "after": [
+            "leg-1-bergen.md",
+            "leg-2-flam.md",
+            "leg-3-myrdal.md"
+          ],
+          "ambiguous": false,
+          "edited": true
+        }
+      ]
+    },
+    {
+      "id": "04-merges",
+      "description": "Six merge events (four 2-to-1 and two 3-to-1, mixing clean and lightly edited merges).",
+      "isPdfPageCase": false,
+      "beforeFiles": [
+        "compost-browns.md",
+        "compost-greens.md",
+        "edinburgh-am.md",
+        "edinburgh-pm.md",
+        "nav-1.md",
+        "nav-2.md",
+        "nav-3.md",
+        "rain-alder.md",
+        "rain-meadow.md",
+        "rel-1-1.md",
+        "rel-1-2.md",
+        "st-east.md",
+        "st-south.md",
+        "st-west.md"
+      ],
+      "afterFiles": [
+        "april-rainfall-combined.md",
+        "compost-handbook.md",
+        "edinburgh-full-day.md",
+        "navigation-manual.md",
+        "releases-1x.md",
+        "stations-wind-summary.md"
+      ],
+      "unchanged": [],
+      "events": [
+        {
+          "id": "ev-19",
+          "kind": "merge",
+          "before": [
+            "rel-1-1.md",
+            "rel-1-2.md"
+          ],
+          "after": [
+            "releases-1x.md"
+          ],
+          "ambiguous": false,
+          "edited": false
+        },
+        {
+          "id": "ev-20",
+          "kind": "merge",
+          "before": [
+            "rain-meadow.md",
+            "rain-alder.md"
+          ],
+          "after": [
+            "april-rainfall-combined.md"
+          ],
+          "ambiguous": false,
+          "edited": true
+        },
+        {
+          "id": "ev-21",
+          "kind": "merge",
+          "before": [
+            "edinburgh-am.md",
+            "edinburgh-pm.md"
+          ],
+          "after": [
+            "edinburgh-full-day.md"
+          ],
+          "ambiguous": false,
+          "edited": false
+        },
+        {
+          "id": "ev-22",
+          "kind": "merge",
+          "before": [
+            "compost-greens.md",
+            "compost-browns.md"
+          ],
+          "after": [
+            "compost-handbook.md"
+          ],
+          "ambiguous": false,
+          "edited": true
+        },
+        {
+          "id": "ev-23",
+          "kind": "merge",
+          "before": [
+            "nav-1.md",
+            "nav-2.md",
+            "nav-3.md"
+          ],
+          "after": [
+            "navigation-manual.md"
+          ],
+          "ambiguous": false,
+          "edited": false
+        },
+        {
+          "id": "ev-24",
+          "kind": "merge",
+          "before": [
+            "st-east.md",
+            "st-west.md",
+            "st-south.md"
+          ],
+          "after": [
+            "stations-wind-summary.md"
+          ],
+          "ambiguous": false,
+          "edited": true
+        }
+      ]
+    },
+    {
+      "id": "05-folder-moves",
+      "description": "Six cross-folder moves: 2 pure moves, 2 move+rename, 2 move+edit.",
+      "isPdfPageCase": false,
+      "beforeFiles": [
+        "drafts/herb-notes.md",
+        "inbox/cloud-codes.txt",
+        "inbox/train-plan.txt",
+        "notes/audit-e.txt",
+        "notes/rain-march.txt",
+        "staging/rel4.md"
+      ],
+      "afterFiles": [
+        "archive/herb-notes.md",
+        "catalog/audits/audit-e.txt",
+        "reference/weather/cloud-codes.txt",
+        "releases/2026/release-4-0-0.md",
+        "trips/autumn/bled-rail-itinerary.txt",
+        "weather/2026/rain-march.txt"
+      ],
+      "unchanged": [],
+      "events": [
+        {
+          "id": "ev-25",
+          "kind": "move",
+          "before": [
+            "drafts/herb-notes.md"
+          ],
+          "after": [
+            "archive/herb-notes.md"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-26",
+          "kind": "move",
+          "before": [
+            "inbox/cloud-codes.txt"
+          ],
+          "after": [
+            "reference/weather/cloud-codes.txt"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-27",
+          "kind": "moveAndRename",
+          "before": [
+            "inbox/train-plan.txt"
+          ],
+          "after": [
+            "trips/autumn/bled-rail-itinerary.txt"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-28",
+          "kind": "moveAndRename",
+          "before": [
+            "staging/rel4.md"
+          ],
+          "after": [
+            "releases/2026/release-4-0-0.md"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-29",
+          "kind": "moveAndEdit",
+          "before": [
+            "notes/rain-march.txt"
+          ],
+          "after": [
+            "weather/2026/rain-march.txt"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-30",
+          "kind": "moveAndEdit",
+          "before": [
+            "notes/audit-e.txt"
+          ],
+          "after": [
+            "catalog/audits/audit-e.txt"
+          ],
+          "ambiguous": false
+        }
+      ]
+    },
+    {
+      "id": "06-moved-edited-pdf-pages",
+      "description": "Four multi-page PDFs with eight moved-and-edited page events (plus real PDF bytes and extracted PdfPageSet JSON).",
+      "isPdfPageCase": true,
+      "beforeFiles": [
+        "field-guide.pdf",
+        "release-handbook.pdf",
+        "seed-catalog.pdf",
+        "trail-almanac.pdf"
+      ],
+      "afterFiles": [
+        "field-guide.pdf",
+        "release-handbook.pdf",
+        "seed-catalog.pdf",
+        "trail-almanac.pdf"
+      ],
+      "unchanged": [],
+      "events": [
+        {
+          "id": "ev-31",
+          "kind": "pdfPageMoveAndEdit",
+          "document": "field-guide.pdf",
+          "beforePage": 1,
+          "afterPage": 3,
+          "ambiguous": false
+        },
+        {
+          "id": "ev-32",
+          "kind": "pdfPageMoveAndEdit",
+          "document": "field-guide.pdf",
+          "beforePage": 3,
+          "afterPage": 1,
+          "ambiguous": false
+        },
+        {
+          "id": "ev-33",
+          "kind": "pdfPageMoveAndEdit",
+          "document": "release-handbook.pdf",
+          "beforePage": 4,
+          "afterPage": 2,
+          "ambiguous": false
+        },
+        {
+          "id": "ev-34",
+          "kind": "pdfPageMoveAndEdit",
+          "document": "release-handbook.pdf",
+          "beforePage": 2,
+          "afterPage": 6,
+          "ambiguous": false
+        },
+        {
+          "id": "ev-35",
+          "kind": "pdfPageMoveAndEdit",
+          "document": "trail-almanac.pdf",
+          "beforePage": 0,
+          "afterPage": 4,
+          "ambiguous": false
+        },
+        {
+          "id": "ev-36",
+          "kind": "pdfPageMoveAndEdit",
+          "document": "seed-catalog.pdf",
+          "beforePage": 3,
+          "afterPage": 1,
+          "ambiguous": false
+        },
+        {
+          "id": "ev-37",
+          "kind": "pdfPageMoveAndEdit",
+          "document": "seed-catalog.pdf",
+          "beforePage": 0,
+          "afterPage": 3,
+          "ambiguous": false
+        },
+        {
+          "id": "ev-38",
+          "kind": "pdfPageMoveAndEdit",
+          "document": "seed-catalog.pdf",
+          "beforePage": 4,
+          "afterPage": 5,
+          "ambiguous": false
+        }
+      ]
+    },
+    {
+      "id": "07-ambiguous-templates",
+      "description": "Six identical or strictly symmetric template groups where the matcher MUST report ambiguous: true.",
+      "isPdfPageCase": false,
+      "beforeFiles": [
+        "form-1.txt",
+        "form-2.txt",
+        "form-3.txt",
+        "garden-north.md",
+        "garden-south.md",
+        "pack-1.md",
+        "pack-2.md",
+        "reading-a.md",
+        "reading-b.md",
+        "station-a.csv",
+        "station-b.csv",
+        "template.txt"
+      ],
+      "afterFiles": [
+        "archive/w-a.txt",
+        "archive/w-b.txt",
+        "archive/w-c.txt",
+        "bag-east.md",
+        "bag-west.md",
+        "copy-alpha.txt",
+        "copy-beta.txt",
+        "log-01.md",
+        "log-02.md",
+        "plot-x.md",
+        "plot-y.md",
+        "sensor-1.csv",
+        "sensor-2.csv"
+      ],
+      "unchanged": [],
+      "events": [
+        {
+          "id": "ev-39",
+          "kind": "ambiguous",
+          "subtype": "identical",
+          "before": [
+            "reading-a.md",
+            "reading-b.md"
+          ],
+          "after": [
+            "log-01.md",
+            "log-02.md"
+          ],
+          "ambiguous": true
+        },
+        {
+          "id": "ev-40",
+          "kind": "ambiguous",
+          "subtype": "identical",
+          "before": [
+            "form-1.txt",
+            "form-2.txt",
+            "form-3.txt"
+          ],
+          "after": [
+            "archive/w-a.txt",
+            "archive/w-b.txt",
+            "archive/w-c.txt"
+          ],
+          "ambiguous": true
+        },
+        {
+          "id": "ev-41",
+          "kind": "ambiguous",
+          "subtype": "nearIdenticalTied",
+          "before": [
+            "garden-north.md",
+            "garden-south.md"
+          ],
+          "after": [
+            "plot-x.md",
+            "plot-y.md"
+          ],
+          "ambiguous": true
+        },
+        {
+          "id": "ev-42",
+          "kind": "ambiguous",
+          "subtype": "identical",
+          "before": [
+            "template.txt"
+          ],
+          "after": [
+            "copy-alpha.txt",
+            "copy-beta.txt"
+          ],
+          "ambiguous": true
+        },
+        {
+          "id": "ev-43",
+          "kind": "ambiguous",
+          "subtype": "identical",
+          "before": [
+            "pack-1.md",
+            "pack-2.md"
+          ],
+          "after": [
+            "bag-east.md",
+            "bag-west.md"
+          ],
+          "ambiguous": true
+        },
+        {
+          "id": "ev-44",
+          "kind": "ambiguous",
+          "subtype": "identical",
+          "before": [
+            "station-a.csv",
+            "station-b.csv"
+          ],
+          "after": [
+            "sensor-1.csv",
+            "sensor-2.csv"
+          ],
+          "ambiguous": true
+        }
+      ]
+    },
+    {
+      "id": "08-unrelated-add-delete",
+      "description": "Five true unrelated deletions and five true unrelated additions, including two distinct monthly form instances with different numbers.",
+      "isPdfPageCase": false,
+      "beforeFiles": [
+        "bicycle-tuneup.txt",
+        "origami-crane.md",
+        "sourdough-starter.md",
+        "telescope-notes.txt",
+        "weather-march.txt"
+      ],
+      "afterFiles": [
+        "bird-feeder.txt",
+        "chess-openings.md",
+        "ferry-schedule.md",
+        "knitting-gauge.txt",
+        "weather-april.txt"
+      ],
+      "unchanged": [],
+      "events": [
+        {
+          "id": "ev-45",
+          "kind": "deleted",
+          "before": [
+            "sourdough-starter.md"
+          ],
+          "after": [],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-46",
+          "kind": "deleted",
+          "before": [
+            "bicycle-tuneup.txt"
+          ],
+          "after": [],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-47",
+          "kind": "deleted",
+          "before": [
+            "origami-crane.md"
+          ],
+          "after": [],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-48",
+          "kind": "deleted",
+          "before": [
+            "telescope-notes.txt"
+          ],
+          "after": [],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-49",
+          "kind": "deleted",
+          "before": [
+            "weather-march.txt"
+          ],
+          "after": [],
+          "ambiguous": false,
+          "subtype": "distinctFormInstance"
+        },
+        {
+          "id": "ev-50",
+          "kind": "added",
+          "before": [],
+          "after": [
+            "ferry-schedule.md"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-51",
+          "kind": "added",
+          "before": [],
+          "after": [
+            "knitting-gauge.txt"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-52",
+          "kind": "added",
+          "before": [],
+          "after": [
+            "chess-openings.md"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-53",
+          "kind": "added",
+          "before": [],
+          "after": [
+            "bird-feeder.txt"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-54",
+          "kind": "added",
+          "before": [],
+          "after": [
+            "weather-april.txt"
+          ],
+          "ambiguous": false,
+          "subtype": "distinctFormInstance"
+        }
+      ]
+    },
+    {
+      "id": "09-mixed-bundle-reorg",
+      "description": "Realistic combined reorganization mixing rename, rename+modify, split, merge, move+rename, ambiguity, add/delete, and unchanged files.",
+      "isPdfPageCase": false,
+      "beforeFiles": [
+        "audit-1.txt",
+        "audit-2.txt",
+        "ghent-am.md",
+        "ghent-pm.md",
+        "inbox/willow-gauge.txt",
+        "old-kite-plan.txt",
+        "orchard-tasks.md",
+        "ref/u1.txt",
+        "ref/u2.txt",
+        "ref/u3.txt",
+        "rel-5-2.txt",
+        "victoria-old.txt"
+      ],
+      "afterFiles": [
+        "forms/audit-alpha.txt",
+        "forms/audit-beta.txt",
+        "ghent-day-trip.md",
+        "new-lantern-care.txt",
+        "orchard-spring-mulching.md",
+        "orchard-winter-pruning.md",
+        "ref/u1.txt",
+        "ref/u2.txt",
+        "ref/u3.txt",
+        "release-5-3-notes.txt",
+        "victoria-park-guide.txt",
+        "weather/stations/willow-bend-gauge.txt"
+      ],
+      "unchanged": [
+        "ref/u1.txt",
+        "ref/u2.txt",
+        "ref/u3.txt"
+      ],
+      "events": [
+        {
+          "id": "ev-55",
+          "kind": "rename",
+          "before": [
+            "victoria-old.txt"
+          ],
+          "after": [
+            "victoria-park-guide.txt"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-56",
+          "kind": "renameAndModify",
+          "before": [
+            "rel-5-2.txt"
+          ],
+          "after": [
+            "release-5-3-notes.txt"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-57",
+          "kind": "split",
+          "before": [
+            "orchard-tasks.md"
+          ],
+          "after": [
+            "orchard-winter-pruning.md",
+            "orchard-spring-mulching.md"
+          ],
+          "ambiguous": false,
+          "edited": false
+        },
+        {
+          "id": "ev-58",
+          "kind": "merge",
+          "before": [
+            "ghent-am.md",
+            "ghent-pm.md"
+          ],
+          "after": [
+            "ghent-day-trip.md"
+          ],
+          "ambiguous": false,
+          "edited": false
+        },
+        {
+          "id": "ev-59",
+          "kind": "moveAndRename",
+          "before": [
+            "inbox/willow-gauge.txt"
+          ],
+          "after": [
+            "weather/stations/willow-bend-gauge.txt"
+          ],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-60",
+          "kind": "ambiguous",
+          "subtype": "identical",
+          "before": [
+            "audit-1.txt",
+            "audit-2.txt"
+          ],
+          "after": [
+            "forms/audit-alpha.txt",
+            "forms/audit-beta.txt"
+          ],
+          "ambiguous": true
+        },
+        {
+          "id": "ev-61",
+          "kind": "deleted",
+          "before": [
+            "old-kite-plan.txt"
+          ],
+          "after": [],
+          "ambiguous": false
+        },
+        {
+          "id": "ev-62",
+          "kind": "added",
+          "before": [],
+          "after": [
+            "new-lantern-care.txt"
+          ],
+          "ambiguous": false
+        }
+      ]
+    }
+  ]
+}

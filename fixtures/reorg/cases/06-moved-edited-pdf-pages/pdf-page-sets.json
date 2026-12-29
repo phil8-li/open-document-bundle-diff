@@ -1,0 +1,471 @@
+{
+  "field-guide.pdf": {
+    "before": {
+      "document": "field-guide.pdf",
+      "version": "1",
+      "complete": true,
+      "pages": [
+        {
+          "index": 0,
+          "content": "sha256:155acd308c4fceac543b3d2eaae281b055a1e778f8fbf75182b597775ea84671",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Field Guide Introduction: Coastal birds and tidal habitats along northern rocky shores.\nPage 1 of 5",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 1,
+          "content": "sha256:b42bef12c010b0d4308829debb2ac60ca0bf18828e6965c82dd50a36c474eb6d",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Chapter 1 Oystercatcher: Bold black and white plumage with bright orange bill probing mussel beds.\nPage 2 of 5",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 2,
+          "content": "sha256:41f60a52b2151d2baa0df2ea01db67417c423eac798a30d8d59ffc7dd90cf7a5",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Chapter 2 Curlew: Long downward curving bill sweeping across mudflats during receding low tide.\nPage 3 of 5",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 3,
+          "content": "sha256:e229066361edd0d54353214128d98e1c3274a6dca3015e60c6f38ebe1f5a1ff9",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Chapter 3 Puffin: Compact seabird nesting in grassy cliff burrows and carrying small silver sandeels.\nPage 4 of 5",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 4,
+          "content": "sha256:fcaa3986a734ade47a4432903d5bd828eed4bdb74b932cefc26cc2b76397d7d0",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Field Guide Appendix: Binocular magnification chart and tide table glossary.\nPage 5 of 5",
+          "extractor": "synthetic-oracle/1.0"
+        }
+      ]
+    },
+    "after": {
+      "document": "field-guide.pdf",
+      "version": "2",
+      "complete": true,
+      "pages": [
+        {
+          "index": 0,
+          "content": "sha256:155acd308c4fceac543b3d2eaae281b055a1e778f8fbf75182b597775ea84671",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Field Guide Introduction: Coastal birds and tidal habitats along northern rocky shores.\nPage 1 of 5",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 1,
+          "content": "sha256:4a05e1c2cf5f9b32f156ee0b69dfce579bc283f82bbd4dc6fb18cd29df8df752",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Chapter 3 Puffin: Compact seabird nesting in steep grassy cliff burrows and carrying bright silver sandeels.\nPage 2 of 5",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 2,
+          "content": "sha256:41f60a52b2151d2baa0df2ea01db67417c423eac798a30d8d59ffc7dd90cf7a5",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Chapter 2 Curlew: Long downward curving bill sweeping across mudflats during receding low tide.\nPage 3 of 5",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 3,
+          "content": "sha256:3a431afc3499e9ec2c698bf834a2dc4c393b467df7847c0d00612314fb3909d4",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Chapter 1 Oystercatcher: Bold black and white plumage with bright orange bill probing tidal mussel beds.\nPage 4 of 5",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 4,
+          "content": "sha256:fcaa3986a734ade47a4432903d5bd828eed4bdb74b932cefc26cc2b76397d7d0",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Field Guide Appendix: Binocular magnification chart and tide table glossary.\nPage 5 of 5",
+          "extractor": "synthetic-oracle/1.0"
+        }
+      ]
+    }
+  },
+  "release-handbook.pdf": {
+    "before": {
+      "document": "release-handbook.pdf",
+      "version": "1",
+      "complete": true,
+      "pages": [
+        {
+          "index": 0,
+          "content": "sha256:8a76dcf14239921dfb01ed47927ac4dda27a9515d576321d691b1f3f4d60aaec",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Handbook Overview: Steps for tagging and publishing a library release cleanly.\nPage 1 of 6",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 1,
+          "content": "sha256:0179de83cd1ddb296111128a03fe5c5353fed48a7cf1fae533ecc9ee2be979af",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Step 1 Versioning: Bump semantic version digits matching added features or bug fixes.\nPage 2 of 6",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 2,
+          "content": "sha256:f9c98b69aae7ac44ac397083281e4055cd7212bc98b1403247088e48948e9653",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Step 2 Changelog: Summarize every visible behavior change with short plain sentences.\nPage 3 of 6",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 3,
+          "content": "sha256:a2c567d43fa1f0c4d0102f79628165886984e16efa5156f06207be431a2ba4f1",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Step 3 Verification: Run the automated unit tests and offline packaging smoke check.\nPage 4 of 6",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 4,
+          "content": "sha256:e6887a94e53ad106b99a4e75eab4030593f112d89447622b6ab051f93d5745ff",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Step 4 Tagging: Create an annotated tag pointing at the verified merge commit.\nPage 5 of 6",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 5,
+          "content": "sha256:6a501a22da867cf8771330b11fa7ee7d9dc7f0c9a72eaee77828035395486fe2",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Step 5 Notes: Publish release notes listing supported runtime versions and SHA digests.\nPage 6 of 6",
+          "extractor": "synthetic-oracle/1.0"
+        }
+      ]
+    },
+    "after": {
+      "document": "release-handbook.pdf",
+      "version": "2",
+      "complete": true,
+      "pages": [
+        {
+          "index": 0,
+          "content": "sha256:74578a53bd40e184570be310b04c783a945c6c66e3b74e191f6c1b66ee7aad4d",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Release Handbook Cover: Second Edition 2026.\nPage 1 of 7",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 1,
+          "content": "sha256:f14ab9fdece8490492433947b34de24c586e119b9d11fec88323400a1057705b",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Handbook Overview: Steps for tagging and publishing a library release cleanly.\nPage 2 of 7",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 2,
+          "content": "sha256:81775dc3f7a4f299c316c24076354392b47fc78b89682788c3f19e6562294f7e",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Step 4 Tagging: Create a signed annotated tag pointing at the verified release commit.\nPage 3 of 7",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 3,
+          "content": "sha256:6a6ca06c5c36f5df7a4e2c9b66be022c0ca0dbf038f9c3ecfa2a86a78283f072",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Step 1 Versioning: Bump semantic version digits matching added features or bug fixes.\nPage 4 of 7",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 4,
+          "content": "sha256:5e5529431202e09a43b9f220bdd782e5b555e87252dc990d8499268a65ef4fda",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Step 3 Verification: Run the automated unit tests and offline packaging smoke check.\nPage 5 of 7",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 5,
+          "content": "sha256:a922d50686c85490e3867cb3cfe104c9d9081176437d9a7a1489d699eb0c559c",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Step 5 Notes: Publish release notes listing supported runtime versions and SHA digests.\nPage 6 of 7",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 6,
+          "content": "sha256:94c1d125047aab218ed1d3353af88dcadbeb9fa0eb34303a38c6d055b4291725",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Step 2 Changelog: Summarize every visible behavior change with crisp plain sentences and examples.\nPage 7 of 7",
+          "extractor": "synthetic-oracle/1.0"
+        }
+      ]
+    }
+  },
+  "trail-almanac.pdf": {
+    "before": {
+      "document": "trail-almanac.pdf",
+      "version": "1",
+      "complete": true,
+      "pages": [
+        {
+          "index": 0,
+          "content": "sha256:72c3b9b36b53b0b937320f4b52e05fdf8da251451c843d22c6946e25b3ae08c2",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "North Ridge Loop climbs steadily through old cedar forest toward a wide granite summit overlook.",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 1,
+          "content": "sha256:415ddfc74d19955064a73e983a773f4e7e46722b834755facad9ac433026602a",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "South Valley Trail follows a gentle gravel bank beside clear shallow pools and mossy boulders.",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 2,
+          "content": "sha256:39800476a6bc3f8ca6578239bc71fb8611de16eb5c547a93e1754a399a89d206",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "East Meadow Walk crosses wildflower fields lined with wooden split-rail fences and benches.",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 3,
+          "content": "sha256:de0879415bdcd1cd2a98752c82a13f273311e625ebbf3b8db1b307d94e26ca86",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "West Cove Path descends timber steps to a sheltered pebble beach visible at low tide.",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 4,
+          "content": "sha256:fa3ce9ad66495ed9bf06481c581e8c9c1ef20185cba2a52cc330777997e8c4f4",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Center Loop Connector links the visitor trailhead kiosk with all four seasonal loops.",
+          "extractor": "synthetic-oracle/1.0"
+        }
+      ]
+    },
+    "after": {
+      "document": "trail-almanac.pdf",
+      "version": "2",
+      "complete": true,
+      "pages": [
+        {
+          "index": 0,
+          "content": "sha256:415ddfc74d19955064a73e983a773f4e7e46722b834755facad9ac433026602a",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "South Valley Trail follows a gentle gravel bank beside clear shallow pools and mossy boulders.",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 1,
+          "content": "sha256:de0879415bdcd1cd2a98752c82a13f273311e625ebbf3b8db1b307d94e26ca86",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "West Cove Path descends timber steps to a sheltered pebble beach visible at low tide.",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 2,
+          "content": "sha256:004788e589b56d8fe37f5e2bf03166ad5f0780099a203ba8d649d2110a4285c3",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "East Meadow Walk crosses sunny wildflower fields lined with wooden split-rail fences and benches.",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 3,
+          "content": "sha256:fa3ce9ad66495ed9bf06481c581e8c9c1ef20185cba2a52cc330777997e8c4f4",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Center Loop Connector links the visitor trailhead kiosk with all four seasonal loops.",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 4,
+          "content": "sha256:ebff306c9f7d177222b80a109eb23193f1271a6d193eb3f8ff979ece6ed6211d",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "North Ridge Loop climbs steadily through old cedar forest toward a wide granite summit tower overlook.",
+          "extractor": "synthetic-oracle/1.0"
+        }
+      ]
+    }
+  },
+  "seed-catalog.pdf": {
+    "before": {
+      "document": "seed-catalog.pdf",
+      "version": "1",
+      "complete": true,
+      "pages": [
+        {
+          "index": 0,
+          "content": "sha256:0e67166b88ee9e3211639dd700034093d98d7c304bc3c13cdd7db29d8c88a12b",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Tomato Crimson: Indeterminate garden vine yielding ribbed dark fruit with rich flavor.",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 1,
+          "content": "sha256:b39201f09e4fbebdc9679de4fa9a085bb4b0ee35fa4bccfc0e97e84f54aa7d4e",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Basil Sweet Leaf: Aromatic sweet green leaves ideal for warm sunny garden borders and pots.",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 2,
+          "content": "sha256:5367104c6e8d66f96a81d5db4015439ae736fa7c5384daf687a6c06ca57cd028",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Radish Scarlet Globe: Crisp round crimson roots ready to harvest twenty-four days after sowing.",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 3,
+          "content": "sha256:ac8b5c3cb1fe27ed5a9131dada21b86c025206053a50642894302f9cd75d3967",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Carrot Amber Core: Sweet cylindrical orange roots growing best in loose stone-free sandy loam.",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 4,
+          "content": "sha256:aff22ebc8c7b5cad928dc044abf4f806b75237b8bd764c95dc1d7cce19981d00",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Pea Garden Snap: Crisp climbing pods harvested plump before inner seeds turn starchy and firm.",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 5,
+          "content": "sha256:66d50c6b786784f8d0ed7cd6f950be17acaeca33eb0ff550897a2996315097db",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Marigold Golden: Compact golden blossoms planted along vegetable rows to attract pollinators.",
+          "extractor": "synthetic-oracle/1.0"
+        }
+      ]
+    },
+    "after": {
+      "document": "seed-catalog.pdf",
+      "version": "2",
+      "complete": true,
+      "pages": [
+        {
+          "index": 0,
+          "content": "sha256:b39201f09e4fbebdc9679de4fa9a085bb4b0ee35fa4bccfc0e97e84f54aa7d4e",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Basil Sweet Leaf: Aromatic sweet green leaves ideal for warm sunny garden borders and pots.",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 1,
+          "content": "sha256:10d6afc3f4dabc30dceb2447c83b6754e1417183aae429e564213aed7fbdc17b",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Carrot Amber Core: Sweet cylindrical orange roots growing best in deep loose stone-free sandy loam.",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 2,
+          "content": "sha256:66d50c6b786784f8d0ed7cd6f950be17acaeca33eb0ff550897a2996315097db",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Marigold Golden: Compact golden blossoms planted along vegetable rows to attract pollinators.",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 3,
+          "content": "sha256:ad9ea87ca451d4f98df5668d12790884ba113ae42905ee64fa0dde07f4111845",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Tomato Crimson: Indeterminate garden vine yielding heavy ribbed dark fruit with rich flavor.",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 4,
+          "content": "sha256:514f0651e5015ca37701f423b27b6e8d8d47db3ac6e2d22f9e0b4a627b6ab9d5",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Pepper Red Horn: Sweet elongated red heirloom frying pepper maturing in late summer.",
+          "extractor": "synthetic-oracle/1.0"
+        },
+        {
+          "index": 5,
+          "content": "sha256:2f5b628942f61ea87361f3f0a55e6ed32a9dda708718b2fe7c6b7a2f60d45b95",
+          "rotation": 0,
+          "width": 612,
+          "height": 792,
+          "text": "Pea Garden Snap: Crisp climbing edible pods harvested plump before inner seeds turn starchy and firm.",
+          "extractor": "synthetic-oracle/1.0"
+        }
+      ]
+    }
+  }
+}
