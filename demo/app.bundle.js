@@ -9,65 +9,68 @@ const load = (name) => {
 const modules = {
 "demo/app.js": (exports, load) => {
 const { adjudicateCandidates, compare, compareAdjacent, comparePartitions, comparePdfPages, compareText, groupTransitions, importManifestJsonl, isPartitionedManifest, proposeIdentityCandidates, summarizeVersionChain } = load("browser.js")
+const { compareBundles } = load("src/bundle/engine.js")
+const { openFilesBundle } = load("src/bundle/files.js")
+const { openZipBundle } = load("src/bundle/zip.js")
 const { sample } = load("demo/sample.js")
 
 const REASONS = {
-  replaced: { label: 'Contents changed', icon: 'file-pen' },
-  renamed: { label: 'Renamed', icon: 'pencil' },
-  moved: { label: 'Moved', icon: 'arrow-right' },
-  added: { label: 'Added', icon: 'plus' },
-  removed: { label: 'Removed', icon: 'trash-2' },
-  unknownAfter: { label: 'Can’t confirm removal', icon: 'circle-alert' },
-  unknownBefore: { label: 'Can’t confirm it’s new', icon: 'circle-alert' },
+replaced: { label: 'Contents changed', icon: 'file-pen' },
+renamed: { label: 'Renamed', icon: 'pencil' },
+moved: { label: 'Moved', icon: 'arrow-right' },
+added: { label: 'Added', icon: 'plus' },
+removed: { label: 'Removed', icon: 'trash-2' },
+unknownAfter: { label: 'Can’t confirm removal', icon: 'circle-alert' },
+unknownBefore: { label: 'Can’t confirm it’s new', icon: 'circle-alert' },
 }
 const TABS = [
-  { id: 'changes', label: 'Changes', icon: 'columns-2' },
-  { id: 'pages', label: 'PDF pages', icon: 'file-text' },
-  { id: 'matches', label: 'Possible matches', icon: 'list-checks' },
+{ id: 'changes', label: 'Changes', icon: 'columns-2' },
+{ id: 'pages', label: 'PDF pages', icon: 'file-text' },
+{ id: 'matches', label: 'Possible matches', icon: 'list-checks' },
 ]
 
 const state = {
-  tab: 'changes',
-  source: 'sample',
-  beforeIndex: 0,
-  afterIndex: 1,
-  endpointOk: false,
-  files: { before: null, after: null },
-  // Sides whose file is still being read.
-  loading: new Set(),
-  view: 'grouped',
-  hidden: new Set(),
-  selected: null,
-  // Which row of that file: a file with two changes has two rows in the list of every change.
-  selectedRow: null,
-  showDetail: false,
-  pageChange: null,
-  decisions: new Map(),
-  checkedCopies: new Set(),
+tab: 'changes',
+source: 'sample',
+beforeIndex: 0,
+afterIndex: 1,
+endpointOk: false,
+files: { before: null, after: null },
+
+loading: new Set(),
+view: 'grouped',
+hidden: new Set(),
+selected: null,
+
+selectedRow: null,
+showDetail: false,
+pageChange: null,
+decisions: new Map(),
+checkedCopies: new Set(),
 }
 
-// --- small DOM helpers ----------------------------------------------------
+
 
 function h(tag, props = {}, ...children) {
-  const node = document.createElement(tag)
-  for (const [key, value] of Object.entries(props)) {
-    if (value === undefined || value === null || value === false) continue
-    if (key.startsWith('on')) node.addEventListener(key.slice(2), value)
-    else if (value === true) node.setAttribute(key, '')
-    else node.setAttribute(key, value)
-  }
-  node.append(...children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false))
-  return node
+const node = document.createElement(tag)
+for (const [key, value] of Object.entries(props)) {
+if (value === undefined || value === null || value === false) continue
+if (key.startsWith('on')) node.addEventListener(key.slice(2), value)
+else if (value === true) node.setAttribute(key, '')
+else node.setAttribute(key, value)
+}
+node.append(...children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false))
+return node
 }
 
 function icon(name) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  svg.setAttribute('class', 'icon')
-  svg.setAttribute('aria-hidden', 'true')
-  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use')
-  use.setAttribute('href', `#icon-${name}`)
-  svg.append(use)
-  return svg
+const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+svg.setAttribute('class', 'icon')
+svg.setAttribute('aria-hidden', 'true')
+const use = document.createElementNS('http://www.w3.org/2000/svg', 'use')
+use.setAttribute('href', `#icon-${name}`)
+svg.append(use)
+return svg
 }
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -75,568 +78,806 @@ const tag = (reason) => h('span', { class: `tag tag-${reason}` }, icon(REASONS[r
 const button = (label, onclick, props = {}) => h('button', { type: 'button', class: 'button', onclick, ...props }, label)
 
 function notice(kind, title, body, ...actions) {
-  const icons = { error: 'triangle-alert', partial: 'circle-alert', success: 'circle-check', empty: 'upload-cloud', loading: 'loader-circle' }
-  return h('section', { class: `notice notice-${kind}`, role: kind === 'error' ? 'alert' : null },
-    icon(icons[kind]),
-    h('div', {}, h('h2', {}, title), body && h('p', {}, body), actions.length > 0 && h('div', { class: 'actions' }, actions)))
+const icons = { error: 'triangle-alert', partial: 'circle-alert', success: 'circle-check', empty: 'upload-cloud', loading: 'loader-circle' }
+return h('section', { class: `notice notice-${kind}`, role: kind === 'error' ? 'alert' : null },
+icon(icons[kind]),
+h('div', {}, h('h2', {}, title), body && h('p', {}, body), actions.length > 0 && h('div', { class: 'actions' }, actions)))
 }
 
-// Screen readers skip an update with the same words, so a repeat gets a space nobody hears.
+
 function announce(message) {
-  const live = document.getElementById('live')
-  live.textContent = live.textContent === message ? `${message}\u00a0` : message
+const live = document.getElementById('live')
+live.textContent = live.textContent === message ? `${message}\u00a0` : message
 }
 
-// Screen readers don't notice a redraw, so say what the new result is.
+
 const announceResult = () => announce(document.querySelector('.notice h2')?.textContent ?? '')
 const announceRows = () => announce(document.getElementById('shown')?.textContent ?? '')
 
-// Redraw, then put focus back on the control that had it.
+
 function update(change, focusId) {
-  if (change) Object.assign(state, change)
-  const id = focusId ?? document.activeElement?.id
-  render()
-  if (id) document.getElementById(id)?.focus({ preventScroll: focusId === undefined })
+if (change) Object.assign(state, change)
+const id = focusId ?? document.activeElement?.id
+render()
+if (id) document.getElementById(id)?.focus({ preventScroll: focusId === undefined })
 }
 
-// --- comparing ------------------------------------------------------------
+
 
 const ADVICE = {
-  'incompatible manifests': 'The lists cover different bundles, or are the same version. Choose two versions of one bundle.',
-  'partition boundary violation': 'A file moved in or out of a locked folder. Check that the lists mark the right folders as locked.',
-  'duplicate item id': 'One list has the same ID twice. Fix the list, then open it again.',
-  'invalid item': 'A file entry is missing its ID, name or content key, or an ID appears twice.',
+'incompatible manifests': 'The lists cover different bundles, or are the same version. Choose two versions of one bundle.',
+'partition boundary violation': 'A file moved in or out of a locked folder. Check that the lists mark the right folders as locked.',
+'duplicate item id': 'One list has the same ID twice. Fix the list, then open it again.',
+'invalid item': 'A file entry is missing its ID, name or content key, or an ID appears twice.',
 }
 
 function selectedVersions() {
-  if (state.source === 'files') {
-    const { before, after } = state.files
-    return before?.manifest && after?.manifest ? { before, after } : null
-  }
-  return { before: sample.versions[state.beforeIndex], after: sample.versions[state.afterIndex] }
+if (state.source === 'files') {
+const { before, after } = state.files
+return before?.manifest && after?.manifest ? { before, after } : null
+}
+return { before: sample.versions[state.beforeIndex], after: sample.versions[state.afterIndex] }
 }
 
 const revisionOf = (manifest) => manifest.revision !== undefined && manifest.parentRevision !== undefined
 
 function runComparison({ before, after }) {
-  const left = before.manifest
-  const right = after.manifest
-  const adjacent = !state.endpointOk && revisionOf(left) && revisionOf(right)
-  try {
-    if (adjacent) {
-      const result = compareAdjacent(left, right)
-      return { ...result, relation: 'adjacent' }
-    }
-    const diff = isPartitionedManifest(left) ? comparePartitions(left, right) : compare(left, right)
-    return { ...diff, relation: 'endpoint', transitions: groupTransitions(diff, { before: left, after: right }) }
-  } catch (error) {
-    const lineage = /revision/.test(error.message)
-    return { error: error.message, lineage }
-  }
+const left = before.manifest
+const right = after.manifest
+const adjacent = !state.endpointOk && revisionOf(left) && revisionOf(right)
+try {
+if (adjacent) {
+const result = compareAdjacent(left, right)
+return { ...result, relation: 'adjacent' }
+}
+const diff = isPartitionedManifest(left) ? comparePartitions(left, right) : compare(left, right)
+return { ...diff, relation: 'endpoint', transitions: groupTransitions(diff, { before: left, after: right }) }
+} catch (error) {
+const lineage = /revision/.test(error.message)
+return { error: error.message, lineage }
+}
 }
 
 const folderName = (id) => (state.source === 'sample' ? sample.folders[id] ?? id : id)
 
-// --- Changes tab ----------------------------------------------------------
+
 
 function sourcePicker() {
-  const option = (value, label) =>
-    h('label', { class: 'segment' },
-      h('input', {
-        type: 'radio', name: 'source', id: `source-${value}`, checked: state.source === value,
-        onchange: () => {
-          update({ source: value, selected: null, showDetail: false, endpointOk: false })
-          announceResult()
-        },
-      }), h('span', {}, label))
-  return h('fieldset', { class: 'segments' }, h('legend', { class: 'visually-hidden' }, 'What to compare'),
-    option('sample', 'Sample packet'), option('files', 'Your lists'))
+const option = (value, label) =>
+h('label', { class: 'segment' },
+h('input', {
+type: 'radio', name: 'source', id: `source-${value}`, checked: state.source === value,
+onchange: () => {
+update({ source: value, selected: null, showDetail: false, endpointOk: false })
+announceResult()
+},
+}), h('span', {}, label))
+return h('fieldset', { class: 'segments' }, h('legend', { class: 'visually-hidden' }, 'What to compare'),
+option('sample', 'Sample packet'), option('files', 'Your lists'), option('bundles', 'Folders or ZIPs'))
 }
 
 function versionPicker(side) {
-  const key = `${side}Index`
-  const select = h('select', {
-    id: `pick-${side}`,
-    onchange: (event) => {
-      update({ [key]: Number(event.target.value), selected: null, showDetail: false, endpointOk: false })
-      announceResult()
-    },
-  }, sample.versions.map((v, i) => h('option', { value: i, selected: state[key] === i }, v.name)))
-  return h('label', { class: 'field' }, h('span', {}, side === 'before' ? 'Before' : 'After'), select)
+const key = `${side}Index`
+const select = h('select', {
+id: `pick-${side}`,
+onchange: (event) => {
+update({ [key]: Number(event.target.value), selected: null, showDetail: false, endpointOk: false })
+announceResult()
+},
+}, sample.versions.map((v, i) => h('option', { value: i, selected: state[key] === i }, v.name)))
+return h('label', { class: 'field' }, h('span', {}, side === 'before' ? 'Before' : 'After'), select)
 }
 
 const latestFile = { before: null, after: null }
 
 async function openFile(side, file) {
-  if (!file) return
-  latestFile[side] = file
-  // The list that was open here must not be compared while its replacement is read.
-  state.files[side] = null
-  state.loading.add(side)
-  update({ selected: null, showDetail: false })
-  announce(`Reading ${file.name}`)
-  let entry
-  try {
-    const text = await file.text()
-    let manifest
-    try {
-      manifest = JSON.parse(text)
-    } catch {
-      manifest = importManifestJsonl(text)
-    }
-    // Comparing a list with a renamed copy of itself checks its shape.
-    if (manifest === null || typeof manifest !== 'object') throw new Error('invalid manifest')
-    const copy = { ...manifest, version: `${manifest.version} copy` }
-    if (isPartitionedManifest(manifest)) comparePartitions(manifest, copy)
-    else compare(manifest, copy)
-    entry = { name: file.name, manifest }
-  } catch (error) {
-    entry = { name: file.name, error: ADVICE[error.message] ?? 'It isn’t a version list. Choose a .json or .jsonl list of files.' }
-  }
-  // A file that was slow to read must not replace one chosen after it.
-  if (latestFile[side] !== file) return
-  state.files[side] = entry
-  // Clear the input, or choosing the same file again after fixing it would do nothing.
-  if (entry.error) fileInputs[side].value = ''
-  state.loading.delete(side)
-  update({ endpointOk: false })
-  announce(entry.error ? `Couldn’t open ${file.name}` : `Opened ${file.name}`)
+if (!file) return
+latestFile[side] = file
+
+state.files[side] = null
+state.loading.add(side)
+update({ selected: null, showDetail: false })
+announce(`Reading ${file.name}`)
+let entry
+try {
+const text = await file.text()
+let manifest
+try {
+manifest = JSON.parse(text)
+} catch {
+manifest = importManifestJsonl(text)
 }
 
-// Kept between redraws, because a new file input always says that no file is chosen.
+if (manifest === null || typeof manifest !== 'object') throw new Error('invalid manifest')
+const copy = { ...manifest, version: `${manifest.version} copy` }
+if (isPartitionedManifest(manifest)) comparePartitions(manifest, copy)
+else compare(manifest, copy)
+entry = { name: file.name, manifest }
+} catch (error) {
+entry = { name: file.name, error: ADVICE[error.message] ?? 'It isn’t a version list. Choose a .json or .jsonl list of files.' }
+}
+
+if (latestFile[side] !== file) return
+state.files[side] = entry
+
+if (entry.error) fileInputs[side].value = ''
+state.loading.delete(side)
+update({ endpointOk: false })
+announce(entry.error ? `Couldn’t open ${file.name}` : `Opened ${file.name}`)
+}
+
+
 const fileInputs = Object.fromEntries(['before', 'after'].map((side) => [side, h('input', {
-  type: 'file', id: `file-${side}`, accept: '.json,.jsonl,application/json',
-  onchange: (event) => openFile(side, event.target.files[0]),
+type: 'file', id: `file-${side}`, accept: '.json,.jsonl,application/json',
+onchange: (event) => openFile(side, event.target.files[0]),
 })]))
 
 function filePicker(side) {
-  const entry = state.files[side]
-  return h('div', { class: 'file-picker' },
-    h('label', { class: 'field' },
-      h('span', {}, side === 'before' ? 'Earlier list' : 'Later list'),
-      fileInputs[side]),
-    entry && h('p', { class: 'file-name' }, icon(entry.error ? 'triangle-alert' : 'check'), entry.error ? 'Couldn’t open this file' : 'Ready to compare'))
+const entry = state.files[side]
+return h('div', { class: 'file-picker' },
+h('label', { class: 'field' },
+h('span', {}, side === 'before' ? 'Earlier list' : 'Later list'),
+fileInputs[side]),
+entry && h('p', { class: 'file-name' }, icon(entry.error ? 'triangle-alert' : 'check'), entry.error ? 'Couldn’t open this file' : 'Ready to compare'))
 }
 
 function changesView() {
-  const controls = h('div', { class: 'toolbar' }, sourcePicker(),
-    state.source === 'sample' ? [versionPicker('before'), versionPicker('after')] : [filePicker('before'), filePicker('after')])
+if (state.source === 'bundles') return bundlesView()
+const controls = h('div', { class: 'toolbar' }, sourcePicker(),
+state.source === 'sample' ? [versionPicker('before'), versionPicker('after')] : [filePicker('before'), filePicker('after')])
 
-  if (state.source === 'files' && state.loading.size > 0) {
-    return [controls, h('div', { 'aria-busy': 'true' }, notice('loading', 'Reading the list…', 'Your file stays on this device.'))]
-  }
-  const failed = state.source === 'files' && ['before', 'after'].find((side) => state.files[side]?.error)
-  if (failed) {
-    const entry = state.files[failed]
-    return [controls, notice('error', `${entry.name} can’t be read`, entry.error,
-      button('Choose another file', () => document.getElementById(`file-${failed}`).click(), { id: 'retry' }))]
-  }
-  const pair = selectedVersions()
-  if (!pair) {
-    return [controls, notice('empty', 'Open two lists to compare', 'Choose an earlier and a later version of the same bundle. Files stay on this device.',
-      button('Show the sample instead', () => update({ source: 'sample' }, 'source-sample'), { id: 'use-sample' })),
-    h('details', { class: 'example' }, h('summary', {}, 'What a list looks like'),
-      h('pre', { tabindex: '0' }, JSON.stringify({ scope: 'school', bundle: 'packet', version: '1', complete: true, items: [{ id: 'enroll', label: 'Enrollment form.pdf', content: 'sha256:…' }] }, null, 2)))]
-  }
-  const result = runComparison(pair)
-  if (result.error) return [controls, failureNotice(result, pair)]
-  return [controls, resultSummary(result, pair), h('div', { class: `split ${state.showDetail ? 'show-detail' : ''}` },
-    changeList(result), detailPane(result, pair))]
+if (state.source === 'files' && state.loading.size > 0) {
+return [controls, h('div', { 'aria-busy': 'true' }, notice('loading', 'Reading the list…', 'Your file stays on this device.'))]
+}
+const failed = state.source === 'files' && ['before', 'after'].find((side) => state.files[side]?.error)
+if (failed) {
+const entry = state.files[failed]
+return [controls, notice('error', `${entry.name} can’t be read`, entry.error,
+button('Choose another file', () => document.getElementById(`file-${failed}`).click(), { id: 'retry' }))]
+}
+const pair = selectedVersions()
+if (!pair) {
+return [controls, notice('empty', 'Open two lists to compare', 'Choose an earlier and a later version of the same bundle. Files stay on this device.',
+button('Show the sample instead', () => update({ source: 'sample' }, 'source-sample'), { id: 'use-sample' })),
+h('details', { class: 'example' }, h('summary', {}, 'What a list looks like'),
+h('pre', { tabindex: '0' }, JSON.stringify({ scope: 'school', bundle: 'packet', version: '1', complete: true, items: [{ id: 'enroll', label: 'Enrollment form.pdf', content: 'sha256:…' }] }, null, 2)))]
+}
+const result = runComparison(pair)
+if (result.error) return [controls, failureNotice(result, pair)]
+return [controls, resultSummary(result, pair), h('div', { class: `split ${state.showDetail ? 'show-detail' : ''}` },
+changeList(result), detailPane(result, pair))]
 }
 
 function failureNotice(result, { before, after }) {
-  const same = before === after
-  if (same) return notice('error', 'Choose two different versions', `Both sides are set to ${before.name}.`)
-  if (!result.lineage) return notice('error', 'These lists can’t be compared', ADVICE[result.error] ?? 'Check both lists, then open them again.')
-  return notice('error', `${after.name} doesn’t directly follow ${before.name}`,
-    'Other versions may sit between them, so changes can’t be traced to one step.',
-    button('Compare the two versions anyway', () => {
-      update({ endpointOk: true }, 'main')
-      announce('Comparing the two versions without their history')
-    }, { id: 'compare-anyway' }))
+const same = before === after
+if (same) return notice('error', 'Choose two different versions', `Both sides are set to ${before.name}.`)
+if (!result.lineage) return notice('error', 'These lists can’t be compared', ADVICE[result.error] ?? 'Check both lists, then open them again.')
+return notice('error', `${after.name} doesn’t directly follow ${before.name}`,
+'Other versions may sit between them, so changes can’t be traced to one step.',
+button('Compare the two versions anyway', () => {
+update({ endpointOk: true }, 'main')
+announce('Comparing the two versions without their history')
+}, { id: 'compare-anyway' }))
 }
 
 function resultSummary(result, { before, after }) {
-  const unknown = result.transitions.filter((t) => t.status === 'unknown').length
-  const known = result.transitions.length - unknown
-  const unread = (result.partitions ?? []).filter((p) => !p.complete).map((p) => folderName(p.id))
-  const span = `from ${before.name} to ${after.name}`
-  const endpoint = result.relation === 'endpoint' && 'This compares two versions only. It says nothing about versions between them.'
+const unknown = result.transitions.filter((t) => t.status === 'unknown').length
+const known = result.transitions.length - unknown
+const unread = (result.partitions ?? []).filter((p) => !p.complete).map((p) => folderName(p.id))
+const span = `from ${before.name} to ${after.name}`
+const endpoint = result.relation === 'endpoint' && 'This compares two versions only. It says nothing about versions between them.'
 
-  if (unread.length > 0 || !result.complete) {
-    const where = unread.length > 0 ? `The ${unread.join(' and ')} folder wasn’t fully read in one version.` : 'One list isn’t complete.'
-    const title = unknown > 0
-      ? `${plural(known, 'file')} changed ${span}. ${plural(unknown, 'file')} can’t be confirmed.`
-      : `${plural(known, 'file')} changed ${span}.`
-    return notice('partial', title, [where, endpoint].filter(Boolean).join(' '))
-  }
-  const title = known === 0 ? `No changes ${span}` : `${plural(known, 'file')} changed ${span}`
-  return notice('success', title, [result.partitions ? 'Every folder was read.' : 'Both lists are complete.', endpoint].filter(Boolean).join(' '))
+if (unread.length > 0 || !result.complete) {
+const where = unread.length > 0 ? `The ${unread.join(' and ')} folder wasn’t fully read in one version.` : 'One list isn’t complete.'
+const title = unknown > 0
+? `${plural(known, 'file')} changed ${span}. ${plural(unknown, 'file')} can’t be confirmed.`
+: `${plural(known, 'file')} changed ${span}.`
+return notice('partial', title, [where, endpoint].filter(Boolean).join(' '))
+}
+const title = known === 0 ? `No changes ${span}` : `${plural(known, 'file')} changed ${span}`
+return notice('success', title, [result.partitions ? 'Every folder was read.' : 'Both lists are complete.', endpoint].filter(Boolean).join(' '))
 }
 
 function rowsOf(result) {
-  if (state.view === 'grouped') return result.transitions.map((t) => ({ key: t.id, t, reasons: t.reasons }))
-  const byId = new Map(result.transitions.map((t) => [t.id, t]))
-  return result.changes.map((c) => ({ key: `${c.id}:${c.kind}`, t: byId.get(c.id), reasons: [c.kind] }))
+if (state.view === 'grouped') return result.transitions.map((t) => ({ key: t.id, t, reasons: t.reasons }))
+const byId = new Map(result.transitions.map((t) => [t.id, t]))
+return result.changes.map((c) => ({ key: `${c.id}:${c.kind}`, t: byId.get(c.id), reasons: [c.kind] }))
 }
 
 function changeList(result) {
-  const counts = {}
-  for (const change of result.changes) counts[change.kind] = (counts[change.kind] ?? 0) + 1
-  const present = Object.keys(REASONS).filter((reason) => counts[reason])
-  const every = rowsOf(result)
-  const rows = every.filter((row) => row.reasons.some((reason) => !state.hidden.has(reason)))
-  const selected = rows.find((row) => row.key === state.selectedRow && row.t.id === state.selected) ?? rows.find((row) => row.t.id === state.selected) ?? rows[0]
+const counts = {}
+for (const change of result.changes) counts[change.kind] = (counts[change.kind] ?? 0) + 1
+const present = Object.keys(REASONS).filter((reason) => counts[reason])
+const every = rowsOf(result)
+const rows = every.filter((row) => row.reasons.some((reason) => !state.hidden.has(reason)))
+const selected = rows.find((row) => row.key === state.selectedRow && row.t.id === state.selected) ?? rows.find((row) => row.t.id === state.selected) ?? rows[0]
 
-  const filters = present.length > 0 && h('fieldset', { class: 'filters' }, h('legend', {}, 'Show'),
-    present.map((reason) => h('label', { class: 'filter' },
-      h('input', {
-        type: 'checkbox', id: `filter-${reason}`, checked: !state.hidden.has(reason),
-        onchange: () => {
-          if (!state.hidden.delete(reason)) state.hidden.add(reason)
-          update()
-          announceRows()
-        },
-      }), icon(REASONS[reason].icon), h('span', {}, REASONS[reason].label), h('span', { class: 'count' }, counts[reason]))))
+const filters = present.length > 0 && h('fieldset', { class: 'filters' }, h('legend', {}, 'Show'),
+present.map((reason) => h('label', { class: 'filter' },
+h('input', {
+type: 'checkbox', id: `filter-${reason}`, checked: !state.hidden.has(reason),
+onchange: () => {
+if (!state.hidden.delete(reason)) state.hidden.add(reason)
+update()
+announceRows()
+},
+}), icon(REASONS[reason].icon), h('span', {}, REASONS[reason].label), h('span', { class: 'count' }, counts[reason]))))
 
-  const viewOption = (value, label) => h('label', { class: 'segment' },
-    h('input', { type: 'radio', name: 'view', id: `view-${value}`, checked: state.view === value,
-      onchange: () => {
-        update({ view: value })
-        announceRows()
-      } }),
-    h('span', {}, label))
+const viewOption = (value, label) => h('label', { class: 'segment' },
+h('input', { type: 'radio', name: 'view', id: `view-${value}`, checked: state.view === value,
+onchange: () => {
+update({ view: value })
+announceRows()
+} }),
+h('span', {}, label))
 
-  const move = (event) => {
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
-    if (!step) return
-    const items = [...event.currentTarget.querySelectorAll('button')]
-    const next = items[items.indexOf(document.activeElement) + step]
-    if (next) {
-      event.preventDefault()
-      next.focus()
-    }
-  }
-  return h('section', { class: 'list-pane', 'aria-label': 'Changed files' },
-    result.changes.length > 0 && h('fieldset', { class: 'segments wide' }, h('legend', { class: 'visually-hidden' }, 'How to list changes'),
-      viewOption('grouped', 'One row per file'), viewOption('raw', 'Every change')),
-    filters,
-    every.length > 0 && h('p', { class: 'visually-hidden', id: 'shown' }, `${rows.length} of ${plural(every.length, state.view === 'grouped' ? 'file' : 'change')} shown`),
-    rows.length === 0
-      ? h('p', { class: 'quiet' }, result.changes.length === 0 ? 'Nothing to list.' : 'Every change is hidden. Turn on a filter to see files.')
-      : h('ul', { class: 'rows', onkeydown: move }, rows.map((row) => {
-        const known = row.t.after ?? row.t.before
-        return h('li', {}, h('button', {
-          type: 'button', id: `row-${row.key}`, class: 'row', 'aria-current': row === selected ? 'true' : null,
-          onclick: () => {
-            update({ selected: row.t.id, selectedRow: row.key, showDetail: true })
-            if (matchMedia('(max-width: 860px)').matches) document.getElementById('back')?.focus()
-          },
-        }, h('span', { class: 'row-name' }, known.label), known.partition && h('span', { class: 'row-folder' }, folderName(known.partition)),
-        h('span', { class: 'tags' }, row.reasons.map(tag))))
-      })))
+const move = (event) => {
+const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+if (!step) return
+const items = [...event.currentTarget.querySelectorAll('button')]
+const next = items[items.indexOf(document.activeElement) + step]
+if (next) {
+event.preventDefault()
+next.focus()
+}
+}
+return h('section', { class: 'list-pane', 'aria-label': 'Changed files' },
+result.changes.length > 0 && h('fieldset', { class: 'segments wide' }, h('legend', { class: 'visually-hidden' }, 'How to list changes'),
+viewOption('grouped', 'One row per file'), viewOption('raw', 'Every change')),
+filters,
+every.length > 0 && h('p', { class: 'visually-hidden', id: 'shown' }, `${rows.length} of ${plural(every.length, state.view === 'grouped' ? 'file' : 'change')} shown`),
+rows.length === 0
+? h('p', { class: 'quiet' }, result.changes.length === 0 ? 'Nothing to list.' : 'Every change is hidden. Turn on a filter to see files.')
+: h('ul', { class: 'rows', onkeydown: move }, rows.map((row) => {
+const known = row.t.after ?? row.t.before
+return h('li', {}, h('button', {
+type: 'button', id: `row-${row.key}`, class: 'row', 'aria-current': row === selected ? 'true' : null,
+onclick: () => {
+update({ selected: row.t.id, selectedRow: row.key, showDetail: true })
+if (matchMedia('(max-width: 860px)').matches) document.getElementById('back')?.focus()
+},
+}, h('span', { class: 'row-name' }, known.label), known.partition && h('span', { class: 'row-folder' }, folderName(known.partition)),
+h('span', { class: 'tags' }, row.reasons.map(tag))))
+})))
 }
 
-// Lines on both sides are kept; the rest are marked as only on one side.
+
 function alignLines(before, after) {
-  const table = Array.from({ length: before.length + 1 }, () => Array(after.length + 1).fill(0))
-  for (let i = before.length - 1; i >= 0; i -= 1) {
-    for (let j = after.length - 1; j >= 0; j -= 1) {
-      table[i][j] = before[i] === after[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1])
-    }
-  }
-  const kept = { before: new Set(), after: new Set() }
-  for (let i = 0, j = 0; i < before.length && j < after.length;) {
-    if (before[i] === after[j]) {
-      kept.before.add(i)
-      kept.after.add(j)
-      i += 1
-      j += 1
-    } else if (table[i + 1][j] >= table[i][j + 1]) i += 1
-    else j += 1
-  }
-  return kept
+const table = Array.from({ length: before.length + 1 }, () => Array(after.length + 1).fill(0))
+for (let i = before.length - 1; i >= 0; i -= 1) {
+for (let j = after.length - 1; j >= 0; j -= 1) {
+table[i][j] = before[i] === after[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1])
+}
+}
+const kept = { before: new Set(), after: new Set() }
+for (let i = 0, j = 0; i < before.length && j < after.length;) {
+if (before[i] === after[j]) {
+kept.before.add(i)
+kept.after.add(j)
+i += 1
+j += 1
+} else if (table[i + 1][j] >= table[i][j + 1]) i += 1
+else j += 1
+}
+return kept
 }
 
 function versionCard(side, name, item, t, kept) {
-  const title = side === 'before' ? 'Before' : 'After'
-  if (!item) {
-    const unknown = t.status === 'unknown'
-    return h('section', { class: `version ${unknown ? 'version-unknown' : 'version-absent'}` },
-      h('h3', {}, title, h('span', { class: 'quiet' }, name)),
-      h('p', { class: 'absent' }, icon(unknown ? 'circle-alert' : 'x'),
-        unknown ? 'Not seen, but it may still exist' : side === 'before' ? 'Did not exist' : 'No longer in the bundle'))
-  }
-  const lines = state.source === 'sample' ? sample.text[item.content] : null
-  return h('section', { class: 'version' },
-    h('h3', {}, title, h('span', { class: 'quiet' }, name)),
-    h('dl', {},
-      h('dt', {}, 'Name'), h('dd', {}, item.label),
-      item.partition && [h('dt', {}, 'Folder'), h('dd', {}, folderName(item.partition))],
-      h('dt', {}, 'Content key'), h('dd', { class: 'mono' }, item.content)),
-    lines && h('ol', { class: 'preview', 'aria-label': `${title} text` }, lines.map((line, i) => {
-      const changed = kept && !kept[side].has(i)
-      return h('li', { class: changed ? `line-${side}` : null },
-        h('span', { class: 'marker', 'aria-hidden': 'true' }, changed ? (side === 'before' ? '−' : '+') : ''),
-        changed && h('span', { class: 'visually-hidden' }, side === 'before' ? 'Taken out: ' : 'Put in: '), line)
-    })))
+const title = side === 'before' ? 'Before' : 'After'
+if (!item) {
+const unknown = t.status === 'unknown'
+return h('section', { class: `version ${unknown ? 'version-unknown' : 'version-absent'}` },
+h('h3', {}, title, h('span', { class: 'quiet' }, name)),
+h('p', { class: 'absent' }, icon(unknown ? 'circle-alert' : 'x'),
+unknown ? 'Not seen, but it may still exist' : side === 'before' ? 'Did not exist' : 'No longer in the bundle'))
+}
+const lines = state.source === 'sample' ? sample.text[item.content] : null
+return h('section', { class: 'version' },
+h('h3', {}, title, h('span', { class: 'quiet' }, name)),
+h('dl', {},
+h('dt', {}, 'Name'), h('dd', {}, item.label),
+item.partition && [h('dt', {}, 'Folder'), h('dd', {}, folderName(item.partition))],
+h('dt', {}, 'Content key'), h('dd', { class: 'mono' }, item.content)),
+lines && h('ol', { class: 'preview', 'aria-label': `${title} text` }, lines.map((line, i) => {
+const changed = kept && !kept[side].has(i)
+return h('li', { class: changed ? `line-${side}` : null },
+h('span', { class: 'marker', 'aria-hidden': 'true' }, changed ? (side === 'before' ? '−' : '+') : ''),
+changed && h('span', { class: 'visually-hidden' }, side === 'before' ? 'Taken out: ' : 'Put in: '), line)
+})))
 }
 
 function whyUnknown(t, result) {
-  const seen = t.before ?? t.after
-  const home = seen.partition && folderName(seen.partition)
-  const missingSide = t.before ? 'later' : 'earlier'
-  const unread = (result.partitions ?? []).filter((p) => (t.before ? !p.afterComplete : !p.beforeComplete)).map((p) => folderName(p.id))
-  const outcome = t.before ? 'removed' : 'new'
-  const why = {
-    partitionIncomplete: `The ${home} folder wasn’t fully read in the ${missingSide} version. The file could be there, so it isn’t marked as ${outcome}.`,
-    possibleCrossPartitionMove: `${home} was fully read and the file isn’t there. It could have moved ${t.before ? 'to' : 'from'} ${unread.join(' or ') || 'another folder'}, which wasn’t fully read.`,
-    listingIncomplete: `The ${missingSide} list isn’t complete, so a missing file proves nothing.`,
-  }[t.unknownCause]
-  return h('section', { class: 'why' }, h('h3', {}, icon('circle-alert'), 'Why this isn’t settled'), h('p', {}, why),
-    h('p', {}, h('strong', {}, 'Next step: '), `get a full ${missingSide} list${unread.length > 0 ? ` with ${unread.join(' and ')} included` : ''}, then compare again.`))
+const seen = t.before ?? t.after
+const home = seen.partition && folderName(seen.partition)
+const missingSide = t.before ? 'later' : 'earlier'
+const unread = (result.partitions ?? []).filter((p) => (t.before ? !p.afterComplete : !p.beforeComplete)).map((p) => folderName(p.id))
+const outcome = t.before ? 'removed' : 'new'
+const why = {
+partitionIncomplete: `The ${home} folder wasn’t fully read in the ${missingSide} version. The file could be there, so it isn’t marked as ${outcome}.`,
+possibleCrossPartitionMove: `${home} was fully read and the file isn’t there. It could have moved ${t.before ? 'to' : 'from'} ${unread.join(' or ') || 'another folder'}, which wasn’t fully read.`,
+listingIncomplete: `The ${missingSide} list isn’t complete, so a missing file proves nothing.`,
+}[t.unknownCause]
+return h('section', { class: 'why' }, h('h3', {}, icon('circle-alert'), 'Why this isn’t settled'), h('p', {}, why),
+h('p', {}, h('strong', {}, 'Next step: '), `get a full ${missingSide} list${unread.length > 0 ? ` with ${unread.join(' and ')} included` : ''}, then compare again.`))
 }
 
 function folderTable(result) {
-  if (!result.partitions) return null
-  const { before, after } = selectedVersions()
-  const sealed = (manifest, id) => manifest.partitions.find((p) => p.id === id)?.sealed === true
-  const read = (ok) => [icon(ok ? 'check' : 'circle-alert'), ok ? 'Fully read' : 'Not fully read']
-  return h('details', { class: 'folders', open: !result.complete }, h('summary', {}, 'What was read in each folder'),
-    h('div', { class: 'table-scroll', tabindex: '0', role: 'group', 'aria-label': 'Folder coverage' }, h('table', {},
-      h('thead', {}, h('tr', {}, ['Folder', 'Before', 'After'].map((name) => h('th', { scope: 'col' }, name)))),
-      h('tbody', {}, result.partitions.map((p) => h('tr', {},
-        h('th', { scope: 'row' }, folderName(p.id), sealed(before.manifest, p.id) && sealed(after.manifest, p.id) && h('span', { class: 'sealed' }, icon('lock'), 'Locked')),
-        h('td', {}, read(p.beforeComplete)), h('td', {}, read(p.afterComplete))))))),
-    h('p', { class: 'quiet' }, 'Files can’t move in or out of a locked folder. A file missing from a fully read locked folder was removed.'))
+if (!result.partitions) return null
+const { before, after } = selectedVersions()
+const sealed = (manifest, id) => manifest.partitions.find((p) => p.id === id)?.sealed === true
+const read = (ok) => [icon(ok ? 'check' : 'circle-alert'), ok ? 'Fully read' : 'Not fully read']
+return h('details', { class: 'folders', open: !result.complete }, h('summary', {}, 'What was read in each folder'),
+h('div', { class: 'table-scroll', tabindex: '0', role: 'group', 'aria-label': 'Folder coverage' }, h('table', {},
+h('thead', {}, h('tr', {}, ['Folder', 'Before', 'After'].map((name) => h('th', { scope: 'col' }, name)))),
+h('tbody', {}, result.partitions.map((p) => h('tr', {},
+h('th', { scope: 'row' }, folderName(p.id), sealed(before.manifest, p.id) && sealed(after.manifest, p.id) && h('span', { class: 'sealed' }, icon('lock'), 'Locked')),
+h('td', {}, read(p.beforeComplete)), h('td', {}, read(p.afterComplete))))))),
+h('p', { class: 'quiet' }, 'Files can’t move in or out of a locked folder. A file missing from a fully read locked folder was removed.'))
 }
 
 function history(id) {
-  if (state.source !== 'sample') return null
-  const timeline = summarizeVersionChain(sample.versions.map((v) => v.manifest)).items.find((item) => item.id === id)
-  if (!timeline) return null
-  const words = { present: ['check', 'Seen'], absent: ['x', 'Not there'], unknown: ['circle-alert', 'Not known'] }
-  return h('section', { class: 'history' }, h('h3', {}, icon('history'), 'Across every version'),
-    h('ol', {}, timeline.observations.map((o, i) => h('li', {}, h('span', { class: 'quiet' }, sample.versions[i].name),
-      h('span', {}, icon(words[o.state][0]), words[o.state][1])))),
-    timeline.accessRecoveryCount > 0 && h('p', {}, 'The file was seen again once the folder could be read. It was never shown to be removed.'))
+if (state.source !== 'sample') return null
+const timeline = summarizeVersionChain(sample.versions.map((v) => v.manifest)).items.find((item) => item.id === id)
+if (!timeline) return null
+const words = { present: ['check', 'Seen'], absent: ['x', 'Not there'], unknown: ['circle-alert', 'Not known'] }
+return h('section', { class: 'history' }, h('h3', {}, icon('history'), 'Across every version'),
+h('ol', {}, timeline.observations.map((o, i) => h('li', {}, h('span', { class: 'quiet' }, sample.versions[i].name),
+h('span', {}, icon(words[o.state][0]), words[o.state][1])))),
+timeline.accessRecoveryCount > 0 && h('p', {}, 'The file was seen again once the folder could be read. It was never shown to be removed.'))
 }
 
 function detailPane(result, { before, after }) {
-  const rows = rowsOf(result).filter((row) => row.reasons.some((reason) => !state.hidden.has(reason)))
-  const t = (rows.find((row) => row.t.id === state.selected) ?? rows[0])?.t
-  if (!t) return h('section', { class: 'detail-pane', 'aria-label': 'Details' }, folderTable(result))
-  const lines = [t.before, t.after].map((item) => (item && state.source === 'sample' ? sample.text[item.content] : null))
-  const kept = lines[0] && lines[1] ? alignLines(lines[0], lines[1]) : null
-  const note = t.metadataOnly
-    ? 'Only the name or folder changed. The contents are the same.'
-    : t.contentChanged ? 'The contents are different. Check anything that depends on them.' : null
-  return h('section', { class: 'detail-pane', 'aria-label': 'Details' },
-    h('button', { type: 'button', class: 'button back', id: 'back', onclick: () => {
-      update({ showDetail: false })
-      document.querySelector('.row[aria-current]')?.focus()
-    } }, icon('arrow-left'), 'All files'),
-    h('header', { class: 'detail-head' }, h('h2', {}, (t.after ?? t.before).label), h('div', { class: 'tags' }, t.reasons.map(tag)), note && h('p', {}, note)),
-    t.status === 'unknown' && whyUnknown(t, result),
-    h('div', { class: 'versions' }, versionCard('before', before.name, t.before, t, kept), versionCard('after', after.name, t.after, t, kept)),
-    history(t.id), folderTable(result))
+const rows = rowsOf(result).filter((row) => row.reasons.some((reason) => !state.hidden.has(reason)))
+const t = (rows.find((row) => row.t.id === state.selected) ?? rows[0])?.t
+if (!t) return h('section', { class: 'detail-pane', 'aria-label': 'Details' }, folderTable(result))
+const lines = [t.before, t.after].map((item) => (item && state.source === 'sample' ? sample.text[item.content] : null))
+const kept = lines[0] && lines[1] ? alignLines(lines[0], lines[1]) : null
+const note = t.metadataOnly
+? 'Only the name or folder changed. The contents are the same.'
+: t.contentChanged ? 'The contents are different. Check anything that depends on them.' : null
+return h('section', { class: 'detail-pane', 'aria-label': 'Details' },
+h('button', { type: 'button', class: 'button back', id: 'back', onclick: () => {
+update({ showDetail: false })
+document.querySelector('.row[aria-current]')?.focus()
+} }, icon('arrow-left'), 'All files'),
+h('header', { class: 'detail-head' }, h('h2', {}, (t.after ?? t.before).label), h('div', { class: 'tags' }, t.reasons.map(tag)), note && h('p', {}, note)),
+t.status === 'unknown' && whyUnknown(t, result),
+h('div', { class: 'versions' }, versionCard('before', before.name, t.before, t, kept), versionCard('after', after.name, t.after, t, kept)),
+history(t.id), folderTable(result))
 }
 
-// --- PDF pages tab --------------------------------------------------------
+
+
+const bundles = { before: null, after: null, controller: null, report: null, selection: null }
+const sides = ['before', 'after']
+const groups = { changed: 'Changed', added: 'Added', removed: 'Removed', renamed: 'Renamed', unread: 'Not read' }
+const visible = (text) => text.replace(/[\p{Cc}\p{Cf}]/gu, (c) => `\\u{${c.codePointAt(0).toString(16)}}`)
+const showingBundles = () => state.tab === 'changes' && state.source === 'bundles'
+function redrawBundles() {
+if (!showingBundles()) return
+update({ showDetail: false })
+announceResult()
+}
+
+const refusal = {
+UNSAFE_PATH: 'This ZIP contains an unsafe path. Choose a different archive.',
+DUPLICATE_PATH: 'Two paths overlap or look alike. Give each file a distinct name and try again.',
+INVALID_ARCHIVE: 'The ZIP looks damaged. Create a fresh archive and try again.',
+UNSUPPORTED_ARCHIVE: 'Choose a single, standard ZIP instead of a split or ZIP64 archive.',
+LIMIT_EXCEEDED: 'This selection exceeds the size or complexity limits. Try a smaller folder.',
+}
+
+
+async function chooseBundle(side, kind, input) {
+const [file] = input.files
+if (!file) return
+bundleInputs[side][kind === 'zip' ? 'folder' : 'zip'].value = ''
+bundles.controller?.abort()
+const choice = {}
+Object.assign(bundles, { [side]: choice, report: null, selection: null, error: null, progress: null })
+try {
+if (kind === 'folder') choice.source = openFilesBundle(input.files)
+else {
+redrawBundles()
+const bytes = await file.arrayBuffer()
+if (bundles[side] !== choice) return
+choice.source = openZipBundle(new Uint8Array(bytes), { name: file.name })
+}
+} catch (error) {
+if (bundles[side] !== choice) return
+input.value = '' // Let the same file be chosen again after fixing it.
+choice.error = refusal[error.code] ?? 'Check that the files are available and choose again.'
+}
+const { before, after } = bundles
+if (!before?.source || !after?.source) return redrawBundles()
+const controller = new AbortController()
+bundles.controller = controller
+const { signal } = controller
+const onProgress = async (done, total) => {
+if (signal.aborted) return
+bundles.progress = `Reading files: ${done} of ${total}`
+if (showingBundles()) {
+const status = document.getElementById('bundle-progress')
+if (status) status.textContent = bundles.progress
+announce(bundles.progress)
+}
+
+if (globalThis.scheduler?.yield) await scheduler.yield()
+else await new Promise((resolve) => setTimeout(resolve, 0))
+}
+redrawBundles()
+try {
+const report = await compareBundles(before.source, after.source, { signal, onProgress })
+if (!signal.aborted) bundles.report = report
+} catch (error) {
+if (!signal.aborted) bundles.error = refusal[error.code] ?? 'Check both selections and choose again.'
+}
+if (!signal.aborted) redrawBundles()
+}
+
+
+const bundleInputs = { before: {}, after: {} }
+function bundlePicker(side) {
+const title = side === 'before' ? 'Earlier version' : 'Later version'
+const pick = (kind, label, glyph, attributes) => {
+const input = h('input', {
+type: 'file', id: `${kind}-${side}`, 'aria-label': `${label} for ${title.toLowerCase()}`,
+onchange: (event) => chooseBundle(side, kind, event.target), ...attributes,
+})
+bundleInputs[side][kind] = input
+return h('label', { class: 'button bundle-input' }, icon(glyph), label, input)
+}
+return h('fieldset', { class: 'bundle-picker' }, h('legend', {}, title),
+pick('folder', 'Folder', 'folder', { webkitdirectory: true, multiple: true }),
+pick('zip', 'ZIP', 'file-text', { accept: '.zip' }))
+}
+const bundlePickers = sides.map(bundlePicker)
+
+function bundlesView() {
+const controls = h('div', { class: 'toolbar bundle-toolbar' }, sourcePicker(), bundlePickers.map((picker, i) => {
+const source = bundles[sides[i]]?.source
+return h('div', {}, picker, source && h('p', { class: 'file-name' }, icon('check'), visible(source.name), ` · ${plural(source.entries.length, 'file')}`))
+}))
+const { before, after, report, progress } = bundles
+const failed = sides.find((side) => bundles[side]?.error)
+if (failed) return [controls, notice('error', `Can’t open the ${failed === 'before' ? 'earlier' : 'later'} version`, bundles[failed].error)]
+if (bundles.error) return [controls, notice('error', 'Can’t compare these versions', bundles.error)]
+if (!report) {
+if ((before && after) || (before && !before.source) || (after && !after.source)) {
+return [controls, h('div', { 'aria-busy': 'true' }, notice('loading', h('span', { id: 'bundle-progress' }, progress ?? 'Reading files…'), 'Files stay on this device.'))]
+}
+const title = before ? 'Choose the later version' : after ? 'Choose the earlier version' : 'Choose two versions to compare'
+return [controls, notice('empty', title, 'Choose a folder or ZIP for each version. The comparison runs here on your device. Nothing is uploaded.')]
+}
+const summary = Object.entries(groups).map(([key, label]) => `${report[key].length} ${label.toLowerCase()}`).join(', ')
+const empty = Object.keys(groups).every((key) => !report[key].length)
+const title = empty ? (report.complete ? 'No changes' : 'Some folders could not be listed') : summary
+const skipped = report.before.skipped.length + report.after.skipped.length
+const note = [`${report.unchangedCount} unchanged.`, skipped && `${skipped} skipped.`, !report.complete && 'Files not read may have changed.'].filter(Boolean)
+return [controls, notice(report.complete ? 'success' : 'partial', title, note.join(' ')), ...(!empty ? [bundleResults(report)] : [])]
+}
+
+function bundleResults(report) {
+const current = bundles.selection ?? Object.keys(groups).map((key) => report[key][0]).find(Boolean)
+if (!current) return null
+const byId = new Map(report.suggestions.map((s) => [s.candidateId, s]))
+const move = (event) => {
+const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+if (!step) return
+const items = [...event.currentTarget.querySelectorAll('button.row')]
+const next = items[items.indexOf(document.activeElement) + step]
+if (next) {
+event.preventDefault()
+next.focus()
+}
+}
+const list = Object.entries(groups).map(([key, label]) => {
+const entries = report[key]
+if (!entries.length) return null
+return h('section', { class: 'page-group' }, h('h2', {}, `${label} · ${plural(entries.length, 'file')}`),
+h('ul', { class: 'rows' }, entries.map((entry, i) => {
+const linked = entry.suggestedBy && byId.get(entry.suggestedBy)
+return h('li', {}, h('button', {
+type: 'button', class: 'row', id: `bundle-${key}-${i}`, 'aria-current': entry === current ? 'true' : null,
+onclick: () => {
+bundles.selection = entry
+update({ showDetail: true })
+if (matchMedia('(max-width: 860px)').matches) document.getElementById('back')?.focus()
+},
+}, h('span', { class: 'row-name' }, visible(entry.afterPath ?? entry.beforePath)),
+entry.ambiguous && h('span', { class: 'row-folder' }, 'Ambiguous match'),
+entry.requiresConfirmation && h('span', { class: 'row-folder' }, 'Inferred · please confirm'),
+linked && h('span', { class: 'row-folder' }, `Possible ${linked.kind === 'split' ? 'split' : 'merge'} · please confirm`)))
+})))
+})
+return h('div', { class: `split bundle-results ${state.showDetail ? 'show-detail' : ''}` },
+h('div', { class: 'list-pane', onkeydown: move }, list), bundleDetail(report, current))
+}
+
+const unreadAdvice = {
+encrypted: ['This file is locked.', 'Choose an unlocked copy.'],
+damaged: ['The file is damaged or incomplete.', 'Save a fresh copy.'],
+scanned: ['The pages are pictures without readable text.', 'Use text recognition and compare again.'],
+textNotDecoded: ['The text could not be decoded.', 'Export a searchable PDF.'],
+unknownEncoding: ['The text encoding is unknown.', 'Save the text as UTF-8.'],
+tooLarge: ['The file exceeds the reading limits.', 'Compare smaller files.'],
+symlink: ['This is a symbolic link.', 'Choose the file itself.'],
+unsupportedCompression: ['The compression method is not supported.', 'Use a standard ZIP with Deflate.'],
+notPermitted: ['The file could not be opened.', 'Check access and choose it again.'],
+folderNotListed: ['A folder could not be listed.', 'Compare two complete folders.'],
+extractorFailed: ['Text extraction failed.', 'Export a searchable PDF.'],
+}
+
+function bundleDetail(report, entry) {
+const { beforePath, afterPath, identity, reason, details } = entry
+const key = Object.keys(groups).find((group) => report[group].includes(entry))
+const [why, next] = unreadAdvice[reason] ?? ['This file could not be read.', 'Check the file and compare again.']
+const suggestions = report.suggestions.filter((s) =>
+(entry.suggestedBy && s.candidateId === entry.suggestedBy) ||
+(beforePath && s.before.includes(beforePath)) || (afterPath && s.after.includes(afterPath)))
+const basis = { path: 'the same path', sameBytes: 'identical bytes', similarText: 'similar text' }[identity.basis]
+const unreadWhere = { before: 'Not read in the earlier version', after: 'Not read in the later version', both: 'Not read in either version' }[entry.side] ?? 'Not read'
+const alternatives = [...new Set([...(entry.ambiguity?.alternatives?.before ?? []), ...(entry.ambiguity?.alternatives?.after ?? [])])]
+return h('section', { class: 'detail-pane', 'aria-label': 'File details' },
+button([icon('arrow-left'), 'All files'], () => {
+update({ showDetail: false })
+document.querySelector('.row[aria-current]')?.focus()
+}, { class: 'button back', id: 'back' }),
+h('header', { class: 'detail-head' }, h('h2', {}, visible(afterPath ?? beforePath)), h('p', {}, groups[key],
+key === 'renamed' && (entry.contentChanged ? ' · Contents changed' : ' · Same contents')),
+beforePath && afterPath && beforePath !== afterPath && h('p', {}, 'Previously: ', visible(beforePath)),
+identity.inferred && basis && h('p', { class: 'quiet' }, `Match inferred from ${basis}.`, entry.requiresConfirmation && ' Please confirm.'),
+entry.ambiguous && h('p', {}, 'Ambiguous match. ', entry.ambiguity?.explanation ?? 'Check the files to confirm.',
+alternatives.length > 0 && ` Other candidates: ${visible(alternatives.join(', '))}.`)),
+suggestions.map((s) => h('p', {}, `Possible ${s.kind === 'split' ? 'split' : 'merge'}: `,
+visible(s.before.join(', ')), ' → ', visible(s.after.join(', ')), '. Please confirm.',
+s.ambiguous && ` Ambiguous: ${s.ambiguity?.explanation ?? 'multiple matches fit.'}`)),
+reason && h('div', { class: 'why' }, h('h3', {}, icon('circle-alert'), unreadWhere), h('p', {}, why),
+entry.sameBytes !== null && h('p', {}, entry.sameBytes ? 'The stored bytes are identical on both sides, but the contents could not be read.' : 'The stored bytes differ between versions.'),
+h('p', {}, h('strong', {}, 'Next step: '), next)),
+details && bundleChanges(details))
+}
+
+function bundleChanges(details) {
+if (details.coverage === 'bytes') return h('p', {}, 'The stored bytes differ. This format was not compared as text.')
+const { pages = [], sheets = [], rows = [], cells = [], textChanges, otherParts = [] } = details
+const renderText = (change) => sides.map((side) => {
+const at = change[`${side}At`]
+if (change[side] == null) return null
+const place = [side === 'before' ? 'Before' : 'After', at?.part, at?.page && `page ${at.page}`, at?.line && `line ${at.line}`, at?.paragraph && `paragraph ${at.paragraph}`]
+return h('div', {}, h('strong', {}, visible(place.filter(Boolean).join(' · '))),
+h('p', {}, markRanges(change[side], change.marks[side], side, visible)))
+})
+const value = (cell, side) => [cell[`${side}Formula`] && `=${cell[`${side}Formula`]}`, cell[`${side}Value`]].filter((v) => v != null).join(' ') || 'empty'
+const pageLabels = { otherContent: 'other content changed', unknown: 'change not known' }
+const pageText = (p) => {
+const where = p.beforePage && p.afterPage && p.beforePage !== p.afterPage
+? `Pages ${p.beforePage} → ${p.afterPage}`
+: `Page ${p.beforePage ?? p.afterPage}`
+const what = p.kind === 'moved' ? 'moved' : `${pageLabels[p.kind] ?? p.kind}${p.moved ? ' (moved)' : ''}`
+return `${where}: ${what}${p.ambiguous ? ' (ambiguous)' : ''}`
+}
+
+const items = []
+let omitted = details.textChangesOmitted + (details.cellChangesOmitted ?? 0)
+function show(changes, describe) {
+const shown = changes.slice(0, 100 - items.length)
+omitted += changes.length - shown.length
+for (const c of shown) items.push(h('li', {}, describe(c)))
+}
+show(textChanges, renderText)
+show(cells, (c) => [visible(`${c.sheetName}!${c.afterRef ?? c.beforeRef} `),
+h('del', {}, h('span', { class: 'visually-hidden' }, 'Taken out: '), visible(value(c, 'before'))), ' → ',
+h('ins', {}, h('span', { class: 'visually-hidden' }, 'Put in: '), visible(value(c, 'after')))])
+show(rows, (r) => visible(`${r.sheetName} · row ${r.afterRow ?? r.beforeRow} ${r.kind}${r.ambiguous ? ' (ambiguous)' : ''}`))
+show(sheets, (s) => visible(`Sheet ${s.beforeName ?? s.afterName} ${s.kind === 'notAligned' ? 'could not be aligned' : s.kind}${s.kind === 'renamed' ? ` to ${s.afterName}` : ''}`))
+show(pages, pageText)
+show(otherParts, (part) => `Other part changed: ${visible(part)}`)
+return [!details.aligned && h('p', {}, 'The texts were too different to line up.'),
+sides.map((side) => details.unreadPages?.[side]?.length > 0 && h('p', {}, `Pages without readable text (${side}): ${details.unreadPages[side].join(', ')}`)),
+items.length > 0 ? h('ol', { class: 'bundle-edits' }, items) : h('p', {}, 'Spacing or line breaks changed.'),
+omitted > 0 && h('p', {}, `${plural(omitted, 'more change')} not shown.`)]
+}
+
+
 
 const pageNumber = (index) => `page ${index + 1}`
 const PAGE_CHANGES = {
-  moved: (c) => `Moved from ${pageNumber(c.beforeIndex)} to ${pageNumber(c.afterIndex)}`,
-  rotated: (c) => `Turned from ${c.beforeRotation}° to ${c.afterRotation}°`,
-  resized: () => 'Page size changed',
-  replaced: () => 'Contents changed',
-  removed: (c) => (c.ambiguous ? 'One of several identical pages was removed' : 'Removed'),
-  inserted: (c) => (c.ambiguous ? 'Another copy of an identical page was added' : 'Added'),
-  unknownAfter: () => 'Can’t confirm removal',
-  unknownBefore: () => 'Can’t confirm it’s new',
-  textChanged: () => 'Scanned text was read differently',
-  textRecovered: () => 'Text can now be read',
-  textLost: () => 'Text can no longer be read',
-  extractorChanged: () => 'Read by a different tool',
+moved: (c) => `Moved from ${pageNumber(c.beforeIndex)} to ${pageNumber(c.afterIndex)}`,
+rotated: (c) => `Turned from ${c.beforeRotation}° to ${c.afterRotation}°`,
+resized: () => 'Page size changed',
+replaced: () => 'Contents changed',
+removed: (c) => (c.ambiguous ? 'One of several identical pages was removed' : 'Removed'),
+inserted: (c) => (c.ambiguous ? 'Another copy of an identical page was added' : 'Added'),
+unknownAfter: () => 'Can’t confirm removal',
+unknownBefore: () => 'Can’t confirm it’s new',
+textChanged: () => 'Scanned text was read differently',
+textRecovered: () => 'Text can now be read',
+textLost: () => 'Text can no longer be read',
+extractorChanged: () => 'Read by a different tool',
 }
 
-// The text of one side, with the words that the other side doesn't have marked.
+
 function markWords(text, other, side) {
-  if (!text || !other) return text
-  const { hunks } = side === 'before' ? compareText(text, other) : compareText(other, text)
-  const points = Array.from(text)
-  let at = 0
-  const nodes = hunks.flatMap(({ [side]: { start, end } }) => {
-    const same = points.slice(at, start).join('')
-    at = end
-    return [same, end > start && h(side === 'before' ? 'del' : 'ins', {},
-      h('span', { class: 'visually-hidden' }, side === 'before' ? 'Taken out: ' : 'Put in: '), points.slice(start, end).join(''))]
-  })
-  return [...nodes, points.slice(at).join('')]
+if (!text || !other) return text
+const { hunks } = side === 'before' ? compareText(text, other) : compareText(other, text)
+return markRanges(text, hunks.map((hunk) => hunk[side]), side)
+}
+
+function markRanges(text, ranges, side, escape = (s) => s) {
+const points = Array.from(text)
+let at = 0
+const nodes = ranges.flatMap(({ start, end }) => {
+const same = escape(points.slice(at, start).join(''))
+at = end
+return [same, end > start && h(side === 'before' ? 'del' : 'ins', {},
+h('span', { class: 'visually-hidden' }, side === 'before' ? 'Taken out: ' : 'Put in: '), escape(points.slice(start, end).join('')))]
+})
+return [...nodes, escape(points.slice(at).join(''))]
 }
 
 function miniPage(page, other, side, label, current) {
-  if (!page) return h('div', { class: 'mini mini-gap' }, h('span', { class: 'quiet' }, 'No page'))
-  return h('figure', { class: `mini ${current ? 'mini-current' : ''}` },
-    h('div', { class: 'sheet', style: page.rotation ? `transform: rotate(${page.rotation}deg) scale(0.77)` : null },
-      h('strong', {}, markWords(page.title, other?.title, side) || 'Blank page'), page.title && h('span', { class: 'ink' }), page.title && h('span', { class: 'ink short' }),
-      page.text && h('q', {}, markWords(page.text, other?.text, side))),
-    h('figcaption', {}, label, current && h('span', { class: 'visually-hidden' }, ', selected')))
+if (!page) return h('div', { class: 'mini mini-gap' }, h('span', { class: 'quiet' }, 'No page'))
+return h('figure', { class: `mini ${current ? 'mini-current' : ''}` },
+h('div', { class: 'sheet', style: page.rotation ? `transform: rotate(${page.rotation}deg) scale(0.77)` : null },
+h('strong', {}, markWords(page.title, other?.title, side) || 'Blank page'), page.title && h('span', { class: 'ink' }), page.title && h('span', { class: 'ink short' }),
+page.text && h('q', {}, markWords(page.text, other?.text, side))),
+h('figcaption', {}, label, current && h('span', { class: 'visually-hidden' }, ', selected')))
 }
 
 function pagesView() {
-  const { before, after, name } = sample.handbook
-  const diff = comparePdfPages(before, after)
-  const groups = [
-    ['Contents', 'What a page says or shows', diff.contentChanges],
-    ['Layout', 'Order, rotation and size', diff.layoutChanges],
-    ['Scanned text', 'What a tool read from the page. The page itself is the same.', diff.extractionChanges],
-  ]
-  const all = groups.flatMap(([, , list]) => list)
-  const keyOf = (c) => `${c.kind}-${c.beforeIndex}-${c.afterIndex}`
-  const current = all.find((c) => keyOf(c) === state.pageChange) ?? all[0]
+const { before, after, name } = sample.handbook
+const diff = comparePdfPages(before, after)
+const groups = [
+['Contents', 'What a page says or shows', diff.contentChanges],
+['Layout', 'Order, rotation and size', diff.layoutChanges],
+['Scanned text', 'What a tool read from the page. The page itself is the same.', diff.extractionChanges],
+]
+const all = groups.flatMap(([, , list]) => list)
+const keyOf = (c) => `${c.kind}-${c.beforeIndex}-${c.afterIndex}`
+const current = all.find((c) => keyOf(c) === state.pageChange) ?? all[0]
 
-  const pairs = diff.alignment.map((p) => [p.beforeIndex, p.afterIndex])
-  for (const c of diff.contentChanges) pairs.push([c.beforeIndex, c.afterIndex])
-  pairs.sort((x, y) => (x[1] ?? x[0] - 0.5) - (y[1] ?? y[0] - 0.5))
+const pairs = diff.alignment.map((p) => [p.beforeIndex, p.afterIndex])
+for (const c of diff.contentChanges) pairs.push([c.beforeIndex, c.afterIndex])
+pairs.sort((x, y) => (x[1] ?? x[0] - 0.5) - (y[1] ?? y[0] - 0.5))
 
-  return [notice('success', `${plural(all.length, 'change')} in ${name}`, `${diff.beforePageCount} pages before, ${diff.afterPageCount} pages after. Pages are matched by what they show, so an added page doesn’t shift the rest.`),
-    h('div', { class: 'split' },
-      h('section', { class: 'list-pane', 'aria-label': 'Page changes' }, groups.map(([title, help, list]) => h('section', { class: 'page-group' },
-        h('h2', {}, title), h('p', { class: 'quiet' }, help),
-        list.length === 0 ? h('p', { class: 'quiet' }, 'No changes') : h('ul', { class: 'rows' }, list.map((c) => {
-          const title = (c.afterIndex !== null ? after.pages[c.afterIndex] : before.pages[c.beforeIndex]).title || 'Blank page'
-          return h('li', {}, h('button', {
-            type: 'button', class: 'row', id: `page-${keyOf(c)}`, 'aria-current': c === current ? 'true' : null,
-            onclick: () => {
-              update({ pageChange: keyOf(c) })
-              document.querySelector('.mini-current')?.scrollIntoView({ block: 'nearest' })
-            },
-          }, h('span', { class: 'row-name' }, title), h('span', { class: 'row-folder' }, PAGE_CHANGES[c.kind](c))))
-        }))))),
-      h('section', { class: 'detail-pane', 'aria-label': 'Pages side by side' },
-        h('div', { class: 'page-columns' }, h('h3', {}, 'Before'), h('h3', {}, 'After'),
-          pairs.map(([b, a]) => {
-            const isCurrent = current && ((b !== null && b === current.beforeIndex) || (a !== null && a === current.afterIndex))
-            const [left, right] = [before.pages[b], after.pages[a]]
-            return [miniPage(left, right, 'before', left && `Page ${b + 1}`, isCurrent), miniPage(right, left, 'after', right && `Page ${a + 1}`, isCurrent)]
-          }))))]
+return [notice('success', `${plural(all.length, 'change')} in ${name}`, `${diff.beforePageCount} pages before, ${diff.afterPageCount} pages after. Pages are matched by what they show, so an added page doesn’t shift the rest.`),
+h('div', { class: 'split' },
+h('section', { class: 'list-pane', 'aria-label': 'Page changes' }, groups.map(([title, help, list]) => h('section', { class: 'page-group' },
+h('h2', {}, title), h('p', { class: 'quiet' }, help),
+list.length === 0 ? h('p', { class: 'quiet' }, 'No changes') : h('ul', { class: 'rows' }, list.map((c) => {
+const title = (c.afterIndex !== null ? after.pages[c.afterIndex] : before.pages[c.beforeIndex]).title || 'Blank page'
+return h('li', {}, h('button', {
+type: 'button', class: 'row', id: `page-${keyOf(c)}`, 'aria-current': c === current ? 'true' : null,
+onclick: () => {
+update({ pageChange: keyOf(c) })
+document.querySelector('.mini-current')?.scrollIntoView({ block: 'nearest' })
+},
+}, h('span', { class: 'row-name' }, title), h('span', { class: 'row-folder' }, PAGE_CHANGES[c.kind](c))))
+}))))),
+h('section', { class: 'detail-pane', 'aria-label': 'Pages side by side' },
+h('div', { class: 'page-columns' }, h('h3', {}, 'Before'), h('h3', {}, 'After'),
+pairs.map(([b, a]) => {
+const isCurrent = current && ((b !== null && b === current.beforeIndex) || (a !== null && a === current.afterIndex))
+const [left, right] = [before.pages[b], after.pages[a]]
+return [miniPage(left, right, 'before', left && `Page ${b + 1}`, isCurrent), miniPage(right, left, 'after', right && `Page ${a + 1}`, isCurrent)]
+}))))]
 }
 
-// --- Possible matches tab -------------------------------------------------
+
 
 function evidence(candidate) {
-  const signal = Object.fromEntries(candidate.signals.map((s) => [s.signal, s]))
-  const { copies } = signal
-  const more = Math.max(copies.before, copies.after)
-  return [
-    [signal.content.match, signal.content.match ? 'Same contents' : 'Different contents'],
-    [signal.label.similarity === 1, signal.label.similarity === 1 ? 'Same name' : `Names ${Math.round(signal.label.similarity * 100)}% alike`],
-    [!candidate.ambiguous, candidate.ambiguous ? `${more} files share these ${copies.of === 'content' ? 'contents' : 'names'}` : 'No other file fits'],
-  ]
+const signal = Object.fromEntries(candidate.signals.map((s) => [s.signal, s]))
+const { copies } = signal
+const more = Math.max(copies.before, copies.after)
+return [
+[signal.content.match, signal.content.match ? 'Same contents' : 'Different contents'],
+[signal.label.similarity === 1, signal.label.similarity === 1 ? 'Same name' : `Names ${Math.round(signal.label.similarity * 100)}% alike`],
+[!candidate.ambiguous, candidate.ambiguous ? `${more} files share these ${copies.of === 'content' ? 'contents' : 'names'}` : 'No other file fits'],
+]
 }
 
 function matchesView() {
-  const { before, after } = sample.imported
-  const proposal = proposeIdentityCandidates(before, after)
-  const decisions = [...state.decisions].map(([candidateId, decision]) => ({
-    candidateId, decision, decidedBy: 'you', acknowledgeAmbiguity: state.checkedCopies.has(candidateId),
-  }))
-  const result = adjudicateCandidates(proposal, decisions)
-  const ruledOut = new Set(result.unresolved.filter((c) => c.ruledOut).map((c) => c.candidateId))
-  const open = result.unresolved.length - ruledOut.size
+const { before, after } = sample.imported
+const proposal = proposeIdentityCandidates(before, after)
+const decisions = [...state.decisions].map(([candidateId, decision]) => ({
+candidateId, decision, decidedBy: 'you', acknowledgeAmbiguity: state.checkedCopies.has(candidateId),
+}))
+const result = adjudicateCandidates(proposal, decisions)
+const ruledOut = new Set(result.unresolved.filter((c) => c.ruledOut).map((c) => c.candidateId))
+const open = result.unresolved.length - ruledOut.size
 
-  const alias = new Map(result.accepted.map((pair) => [pair.afterId, pair.beforeId]))
-  const matched = compare(before, { ...after, items: after.items.map((item) => ({ ...item, id: alias.get(item.id) ?? item.id })) })
-  const counts = groupTransitions(matched).reduce((map, t) => ({ ...map, [t.status]: (map[t.status] ?? 0) + 1 }), {})
+const alias = new Map(result.accepted.map((pair) => [pair.afterId, pair.beforeId]))
+const matched = compare(before, { ...after, items: after.items.map((item) => ({ ...item, id: alias.get(item.id) ?? item.id })) })
+const counts = groupTransitions(matched).reduce((map, t) => ({ ...map, [t.status]: (map[t.status] ?? 0) + 1 }), {})
 
-  const decide = ({ candidateId: id, before, after }, decision) => {
-    if (decision) state.decisions.set(id, decision)
-    else {
-      state.decisions.delete(id)
-      state.checkedCopies.delete(id)
-    }
-    update(null, `match-${id}`)
-    const did = decision === 'accept' ? 'Marked as the same file' : decision ? 'Marked as different files' : 'Decision cleared'
-    announce(`${did}: ${before.label} and ${after.label}`)
-  }
-  const card = (c) => {
-    const decision = state.decisions.get(c.candidateId)
-    const blocked = ruledOut.has(c.candidateId)
-    const needsCheck = c.ambiguous && !state.checkedCopies.has(c.candidateId)
-    const names = `${c.before.label} and ${c.after.label}`
-    return h('li', { class: 'match', id: `match-${c.candidateId}`, tabindex: '-1' },
-      h('div', { class: 'match-names' }, h('span', {}, c.before.label), icon('arrow-right'), h('span', {}, c.after.label)),
-      h('ul', { class: 'evidence' }, evidence(c).map(([good, words]) => h('li', {}, icon(good ? 'check' : 'circle-alert'), words))),
-      decision
-        ? h('div', { class: 'actions' }, h('strong', { class: 'decision' }, icon(decision === 'accept' ? 'circle-check' : 'x'), decision === 'accept' ? 'Same file' : 'Different files'),
-          button('Undo', () => decide(c, null), { 'aria-label': `Undo: ${names}` }))
-        : blocked
-          ? h('p', { class: 'quiet' }, 'One of these files is already matched.')
-          : [c.ambiguous && h('label', { class: 'filter' }, h('input', {
-            type: 'checkbox', id: `check-${c.candidateId}`, checked: !needsCheck,
-            onchange: (event) => {
-              if (event.target.checked) state.checkedCopies.add(c.candidateId)
-              else state.checkedCopies.delete(c.candidateId)
-              update()
-            },
-          }), h('span', {}, 'I checked the copies and this is the right one')),
-          h('div', { class: 'actions' },
-            button('Same file', () => decide(c, 'accept'), { disabled: needsCheck, 'aria-label': `Same file: ${names}` }),
-            button('Different files', () => decide(c, 'reject'), { 'aria-label': `Different files: ${names}` }))])
-  }
-
-  const title = open > 0 ? `${plural(open, 'possible match', 'possible matches')} to review` : 'Every match is reviewed'
-  const parts = [counts.changed && `${counts.changed} changed`, counts.removed && `${counts.removed} removed`, counts.added && `${counts.added} added`].filter(Boolean)
-  return [notice(open > 0 ? 'partial' : 'success', title, 'An import gave every file a new ID. Decide which old files (left) match new files (right).'),
-    h('p', { class: 'outcome', id: 'outcome' }, h('strong', {}, 'With your decisions: '), parts.length > 0 ? parts.join(', ') : 'no changes'),
-    h('ul', { class: 'matches' }, proposal.candidates.map(card))]
+const decide = ({ candidateId: id, before, after }, decision) => {
+if (decision) state.decisions.set(id, decision)
+else {
+state.decisions.delete(id)
+state.checkedCopies.delete(id)
+}
+update(null, `match-${id}`)
+const did = decision === 'accept' ? 'Marked as the same file' : decision ? 'Marked as different files' : 'Decision cleared'
+announce(`${did}: ${before.label} and ${after.label}`)
+}
+const card = (c) => {
+const decision = state.decisions.get(c.candidateId)
+const blocked = ruledOut.has(c.candidateId)
+const needsCheck = c.ambiguous && !state.checkedCopies.has(c.candidateId)
+const names = `${c.before.label} and ${c.after.label}`
+return h('li', { class: 'match', id: `match-${c.candidateId}`, tabindex: '-1' },
+h('div', { class: 'match-names' }, h('span', {}, c.before.label), icon('arrow-right'), h('span', {}, c.after.label)),
+h('ul', { class: 'evidence' }, evidence(c).map(([good, words]) => h('li', {}, icon(good ? 'check' : 'circle-alert'), words))),
+decision
+? h('div', { class: 'actions' }, h('strong', { class: 'decision' }, icon(decision === 'accept' ? 'circle-check' : 'x'), decision === 'accept' ? 'Same file' : 'Different files'),
+button('Undo', () => decide(c, null), { 'aria-label': `Undo: ${names}` }))
+: blocked
+? h('p', { class: 'quiet' }, 'One of these files is already matched.')
+: [c.ambiguous && h('label', { class: 'filter' }, h('input', {
+type: 'checkbox', id: `check-${c.candidateId}`, checked: !needsCheck,
+onchange: (event) => {
+if (event.target.checked) state.checkedCopies.add(c.candidateId)
+else state.checkedCopies.delete(c.candidateId)
+update()
+},
+}), h('span', {}, 'I checked the copies and this is the right one')),
+h('div', { class: 'actions' },
+button('Same file', () => decide(c, 'accept'), { disabled: needsCheck, 'aria-label': `Same file: ${names}` }),
+button('Different files', () => decide(c, 'reject'), { 'aria-label': `Different files: ${names}` }))])
 }
 
-// --- shell ----------------------------------------------------------------
+const title = open > 0 ? `${plural(open, 'possible match', 'possible matches')} to review` : 'Every match is reviewed'
+const parts = [counts.changed && `${counts.changed} changed`, counts.removed && `${counts.removed} removed`, counts.added && `${counts.added} added`].filter(Boolean)
+return [notice(open > 0 ? 'partial' : 'success', title, 'An import gave every file a new ID. Decide which old files (left) match new files (right).'),
+h('p', { class: 'outcome', id: 'outcome' }, h('strong', {}, 'With your decisions: '), parts.length > 0 ? parts.join(', ') : 'no changes'),
+h('ul', { class: 'matches' }, proposal.candidates.map(card))]
+}
+
+
 
 function render() {
-  const views = { changes: changesView, pages: pagesView, matches: matchesView }
-  const pick = (id) => () => update({ tab: id, showDetail: false }, `tab-${id}`)
-  const keys = (event) => {
-    const at = TABS.findIndex((t) => t.id === state.tab)
-    const next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: TABS.length - 1 }[event.key]
-    if (next === undefined) return
-    event.preventDefault()
-    pick(TABS[(next + TABS.length) % TABS.length].id)()
-  }
-  document.getElementById('tabs').replaceChildren(...TABS.map((t) => h('button', {
-    type: 'button', role: 'tab', id: `tab-${t.id}`, 'aria-selected': String(t.id === state.tab), 'aria-controls': 'panel',
-    tabindex: t.id === state.tab ? '0' : '-1', onclick: pick(t.id), onkeydown: keys,
-  }, icon(t.icon), t.label)))
-  document.getElementById('main').replaceChildren(
-    h('div', { role: 'tabpanel', id: 'panel', 'aria-labelledby': `tab-${state.tab}` }, ...views[state.tab]().flat(Infinity)))
+const views = { changes: changesView, pages: pagesView, matches: matchesView }
+const pick = (id) => () => update({ tab: id, showDetail: false }, `tab-${id}`)
+const keys = (event) => {
+const at = TABS.findIndex((t) => t.id === state.tab)
+const next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: TABS.length - 1 }[event.key]
+if (next === undefined) return
+event.preventDefault()
+pick(TABS[(next + TABS.length) % TABS.length].id)()
+}
+document.getElementById('tabs').replaceChildren(...TABS.map((t) => h('button', {
+type: 'button', role: 'tab', id: `tab-${t.id}`, 'aria-selected': String(t.id === state.tab), 'aria-controls': 'panel',
+tabindex: t.id === state.tab ? '0' : '-1', onclick: pick(t.id), onkeydown: keys,
+}, icon(t.icon), t.label)))
+document.getElementById('main').replaceChildren(
+h('div', { role: 'tabpanel', id: 'panel', 'aria-labelledby': `tab-${state.tab}` }, ...views[state.tab]().flat(Infinity)))
 }
 
 const theme = document.getElementById('theme')
 function setDark(dark) {
-  document.documentElement.classList.toggle('dark', dark)
-  theme.setAttribute('aria-pressed', String(dark))
+document.documentElement.classList.toggle('dark', dark)
+theme.setAttribute('aria-pressed', String(dark))
 }
 theme.addEventListener('click', () => setDark(!document.documentElement.classList.contains('dark')))
 setDark(matchMedia('(prefers-color-scheme: dark)').matches)
 
-// Links such as #pages or #changes/1/3 open a view directly. Versions count from 1.
+
 const [tab, from, to] = location.hash.slice(1).split('/')
 if (TABS.some((t) => t.id === tab)) state.tab = tab
 const inRange = (n) => sample.versions[Number(n) - 1] !== undefined
 if (inRange(from) && inRange(to)) Object.assign(state, { beforeIndex: from - 1, afterIndex: to - 1 })
-if (tab === 'files') state.source = 'files'
+if (tab === 'files' || tab === 'bundles') state.source = tab
 render()
 },
 "browser.js": (exports, load) => {
-// The core has no Node imports, so browsers get the same API. The adapters and temporary-file
-// storage need Node and live in their own entry points.
+
+
 Object.assign(exports, load("index.js"))
 },
 "index.js": (exports, load) => {
 const { compareIndexedFlat } = load("src/flat.js")
-const { assertCompatiblePair, indexFlatManifest, isPartitionedManifest, isRecordObject } = load("src/validation.js")
+const { assertCompatiblePair, indexFlatManifest, isPartitionedManifest, isRecordObject, parseCompareOptions } = load("src/validation.js")
 
 { const m = load("src/adjacent.js"); exports.compareAdjacent = m.compareAdjacent; exports.compareAdjacentPartitions = m.compareAdjacentPartitions }
 { const m = load("src/external.js"); exports.compareJsonlStreams = m.compareJsonlStreams }
@@ -649,233 +890,252 @@ const { assertCompatiblePair, indexFlatManifest, isPartitionedManifest, isRecord
 { const m = load("src/version-chain.js"); exports.summarizeVersionChain = m.summarizeVersionChain }
 
 
-function compare(before, after) {
-  if (!isRecordObject(before) || !isRecordObject(after)) {
-    throw new Error('invalid manifest')
-  }
-  assertCompatiblePair(before, after)
-  const beforeItems = indexFlatManifest(before)
-  const afterItems = indexFlatManifest(after)
-  return compareIndexedFlat(before, beforeItems, after, afterItems)
+function compare(before, after, options) {
+if (!isRecordObject(before) || !isRecordObject(after)) {
+throw new Error('invalid manifest')
+}
+const includeUnchanged = parseCompareOptions(options)
+assertCompatiblePair(before, after)
+const beforeItems = indexFlatManifest(before)
+const afterItems = indexFlatManifest(after)
+return compareIndexedFlat(before, beforeItems, after, afterItems, includeUnchanged)
 }
 Object.assign(exports, { isPartitionedManifest, compare })
 },
 "src/flat.js": (exports, load) => {
 const { compareCodeUnits } = load("src/validation.js")
 
-// Append the raw changes for one ID. `left` and `right` are the observed items, or undefined.
+
 function diffFlatItem(id, left, right, beforeComplete, afterComplete, changes) {
-  if (!left) {
-    changes.push({ id, kind: beforeComplete ? 'added' : 'unknownBefore' })
-    return
-  }
-  if (!right) {
-    changes.push({ id, kind: afterComplete ? 'removed' : 'unknownAfter' })
-    return
-  }
-  if (left.content !== right.content) changes.push({ id, kind: 'replaced' })
-  if (left.label !== right.label) changes.push({ id, kind: 'renamed' })
+if (!left) {
+changes.push({ id, kind: beforeComplete ? 'added' : 'unknownBefore' })
+return
+}
+if (!right) {
+changes.push({ id, kind: afterComplete ? 'removed' : 'unknownAfter' })
+return
+}
+if (left.content !== right.content) changes.push({ id, kind: 'replaced' })
+if (left.label !== right.label) changes.push({ id, kind: 'renamed' })
 }
 
-// Shared flat (non-partitioned) diff over two already-indexed snapshots.
-function compareIndexedFlat(beforeSnapshot, beforeMap, afterSnapshot, afterMap) {
-  const { complete: beforeComplete } = beforeSnapshot
-  const { complete: afterComplete } = afterSnapshot
-  const changes = []
-  const ids = [...new Set([...beforeMap.keys(), ...afterMap.keys()])].sort(compareCodeUnits)
-  for (const id of ids) {
-    diffFlatItem(id, beforeMap.get(id), afterMap.get(id), beforeComplete, afterComplete, changes)
-  }
-  return { complete: beforeComplete && afterComplete, changes }
+
+function compareIndexedFlat(beforeSnapshot, beforeMap, afterSnapshot, afterMap, includeUnchanged = false) {
+const { complete: beforeComplete } = beforeSnapshot
+const { complete: afterComplete } = afterSnapshot
+const changes = []
+const unchanged = includeUnchanged ? [] : null
+const ids = [...new Set([...beforeMap.keys(), ...afterMap.keys()])].sort(compareCodeUnits)
+for (const id of ids) {
+const previous = changes.length
+diffFlatItem(id, beforeMap.get(id), afterMap.get(id), beforeComplete, afterComplete, changes)
+if (unchanged && changes.length === previous) unchanged.push({ id })
+}
+return { complete: beforeComplete && afterComplete, changes, ...(unchanged && { unchanged }) }
 }
 Object.assign(exports, { diffFlatItem, compareIndexedFlat })
 },
 "src/validation.js": (exports, load) => {
 function isPlainObject(value) {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
-  const proto = Object.getPrototypeOf(value)
-  return proto === Object.prototype || proto === null
+if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+const proto = Object.getPrototypeOf(value)
+return proto === Object.prototype || proto === null
 }
 
 function isRecordObject(value) {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function isNonEmptyString(value) {
-  return typeof value === 'string' && value.trim().length > 0
+return typeof value === 'string' && value.trim().length > 0
 }
 
 function compareCodeUnits(a, b) {
-  if (a < b) return -1
-  if (a > b) return 1
-  return 0
+if (a < b) return -1
+if (a > b) return 1
+return 0
 }
 
 function assertValidItem(item) {
-  if (!isRecordObject(item)) throw new Error('invalid item')
-  const { id, label, content } = item
-  if (!isNonEmptyString(id) || !isNonEmptyString(label) || !isNonEmptyString(content)) {
-    throw new Error('invalid item')
-  }
-  return { id, label, content }
+if (!isRecordObject(item)) throw new Error('invalid item')
+const { id, label, content } = item
+if (!isNonEmptyString(id) || !isNonEmptyString(label) || !isNonEmptyString(content)) {
+throw new Error('invalid item')
+}
+return { id, label, content }
 }
 
 function indexFlatManifest(snapshot) {
-  if (!isRecordObject(snapshot)) throw new Error('invalid manifest')
-  const { scope, bundle, version, complete, items } = snapshot
-  if (
-    !isNonEmptyString(scope) ||
-    !isNonEmptyString(bundle) ||
-    !isNonEmptyString(version) ||
-    typeof complete !== 'boolean' ||
-    !Array.isArray(items)
-  ) {
-    throw new Error('invalid manifest')
-  }
-  const map = new Map()
-  for (const rawItem of items) {
-    const { id, label, content } = assertValidItem(rawItem)
-    if (map.has(id)) throw new Error('invalid item')
-    map.set(id, { label, content })
-  }
-  return map
+if (!isRecordObject(snapshot)) throw new Error('invalid manifest')
+const { scope, bundle, version, complete, items } = snapshot
+if (
+!isNonEmptyString(scope) ||
+!isNonEmptyString(bundle) ||
+!isNonEmptyString(version) ||
+typeof complete !== 'boolean' ||
+!Array.isArray(items)
+) {
+throw new Error('invalid manifest')
+}
+const map = new Map()
+for (const rawItem of items) {
+const { id, label, content } = assertValidItem(rawItem)
+if (map.has(id)) throw new Error('invalid item')
+map.set(id, { label, content })
+}
+return map
 }
 
 function assertCompatiblePair(before, after) {
-  if (
-    before.scope !== after.scope ||
-    before.bundle !== after.bundle ||
-    before.version === after.version
-  ) {
-    throw new Error('incompatible manifests')
-  }
+if (
+before.scope !== after.scope ||
+before.bundle !== after.bundle ||
+before.version === after.version
+) {
+throw new Error('incompatible manifests')
+}
 }
 
-function parseComparePartitionsOptions(options) {
-  if (options === undefined) {
-    return { allowCrossPartitionMoves: true }
-  }
-  if (!isPlainObject(options)) {
-    throw new Error('invalid options')
-  }
-  const allowed = new Set(['allowCrossPartitionMoves'])
-  for (const key of Object.keys(options)) {
-    if (!allowed.has(key)) throw new Error('invalid options')
-  }
-  const allowCrossPartitionMoves =
-    options.allowCrossPartitionMoves === undefined ? true : options.allowCrossPartitionMoves
-  if (typeof allowCrossPartitionMoves !== 'boolean') {
-    throw new Error('invalid options')
-  }
-  return { allowCrossPartitionMoves }
+function readIncludeUnchanged({ includeUnchanged = false }) {
+if (typeof includeUnchanged !== 'boolean') throw new Error('invalid options')
+return includeUnchanged
+}
+
+function parseCompareOptions(options = {}) {
+if (!isPlainObject(options) || Object.keys(options).some((key) => key !== 'includeUnchanged')) {
+throw new Error('invalid options')
+}
+return readIncludeUnchanged(options)
+}
+
+function parseComparePartitionsOptions(options, more = []) {
+if (options === undefined) {
+return { allowCrossPartitionMoves: true }
+}
+if (!isPlainObject(options)) {
+throw new Error('invalid options')
+}
+const allowed = new Set(['allowCrossPartitionMoves', ...more])
+for (const key of Object.keys(options)) {
+if (!allowed.has(key)) throw new Error('invalid options')
+}
+const allowCrossPartitionMoves =
+options.allowCrossPartitionMoves === undefined ? true : options.allowCrossPartitionMoves
+if (typeof allowCrossPartitionMoves !== 'boolean') {
+throw new Error('invalid options')
+}
+if (more.includes('includeUnchanged')) {
+return { allowCrossPartitionMoves, includeUnchanged: readIncludeUnchanged(options) }
+}
+return { allowCrossPartitionMoves }
 }
 
 function hasPartitionedShape(manifest) {
-  return (
-    isRecordObject(manifest) &&
-    Array.isArray(manifest.partitions) &&
-    !('items' in manifest && manifest.items !== undefined)
-  )
+return (
+isRecordObject(manifest) &&
+Array.isArray(manifest.partitions) &&
+!('items' in manifest && manifest.items !== undefined)
+)
 }
 
 function isPartitionedManifest(manifest) {
-  if (!hasPartitionedShape(manifest)) return false
-  const { scope, bundle, version, complete, partitions, revision, parentRevision } = manifest
-  if (
-    !isNonEmptyString(scope) ||
-    !isNonEmptyString(bundle) ||
-    !isNonEmptyString(version) ||
-    typeof complete !== 'boolean'
-  ) {
-    return false
-  }
-  if (revision !== undefined && !isNonEmptyString(revision)) return false
-  if (
-    parentRevision !== undefined &&
-    parentRevision !== null &&
-    !isNonEmptyString(parentRevision)
-  ) {
-    return false
-  }
-  for (const part of partitions) {
-    if (!isRecordObject(part)) return false
-    if (
-      !isNonEmptyString(part.id) ||
-      typeof part.complete !== 'boolean' ||
-      (part.sealed !== undefined && typeof part.sealed !== 'boolean') ||
-      !Array.isArray(part.items)
-    ) {
-      return false
-    }
-    for (const item of part.items) {
-      if (
-        !isRecordObject(item) ||
-        !isNonEmptyString(item.id) ||
-        !isNonEmptyString(item.label) ||
-        !isNonEmptyString(item.content)
-      ) {
-        return false
-      }
-    }
-  }
-  return true
+if (!hasPartitionedShape(manifest)) return false
+const { scope, bundle, version, complete, partitions, revision, parentRevision } = manifest
+if (
+!isNonEmptyString(scope) ||
+!isNonEmptyString(bundle) ||
+!isNonEmptyString(version) ||
+typeof complete !== 'boolean'
+) {
+return false
 }
-Object.assign(exports, { isPlainObject, isRecordObject, isNonEmptyString, compareCodeUnits, assertValidItem, indexFlatManifest, assertCompatiblePair, parseComparePartitionsOptions, hasPartitionedShape, isPartitionedManifest })
+if (revision !== undefined && !isNonEmptyString(revision)) return false
+if (
+parentRevision !== undefined &&
+parentRevision !== null &&
+!isNonEmptyString(parentRevision)
+) {
+return false
+}
+for (const part of partitions) {
+if (!isRecordObject(part)) return false
+if (
+!isNonEmptyString(part.id) ||
+typeof part.complete !== 'boolean' ||
+(part.sealed !== undefined && typeof part.sealed !== 'boolean') ||
+!Array.isArray(part.items)
+) {
+return false
+}
+for (const item of part.items) {
+if (
+!isRecordObject(item) ||
+!isNonEmptyString(item.id) ||
+!isNonEmptyString(item.label) ||
+!isNonEmptyString(item.content)
+) {
+return false
+}
+}
+}
+return true
+}
+Object.assign(exports, { isPlainObject, isRecordObject, isNonEmptyString, compareCodeUnits, assertValidItem, indexFlatManifest, assertCompatiblePair, parseCompareOptions, parseComparePartitionsOptions, hasPartitionedShape, isPartitionedManifest })
 },
 "src/adjacent.js": (exports, load) => {
 const { buildTransitions, diffSnapshots, readSnapshot } = load("src/transitions.js")
 const { isNonEmptyString } = load("src/validation.js")
 
 function assertAdjacentLineage(before, after) {
-  if (!isNonEmptyString(before.revision) || !isNonEmptyString(after.revision)) {
-    throw new Error('invalid revision lineage')
-  }
-  for (const { revision, parentRevision } of [before, after]) {
-    if (parentRevision !== undefined && parentRevision !== null && !isNonEmptyString(parentRevision)) {
-      throw new Error('invalid revision lineage')
-    }
-    if (parentRevision === revision) throw new Error('invalid revision lineage')
-  }
-  if (before.revision === after.revision) throw new Error('duplicate revision in chain')
-  if (before.parentRevision === after.revision) throw new Error('reversed revision lineage')
-  // Covers a skipped revision, a sibling branch, a new root and an undeclared parent.
-  if (after.parentRevision !== before.revision) throw new Error('broken revision lineage')
+if (!isNonEmptyString(before.revision) || !isNonEmptyString(after.revision)) {
+throw new Error('invalid revision lineage')
+}
+for (const { revision, parentRevision } of [before, after]) {
+if (parentRevision !== undefined && parentRevision !== null && !isNonEmptyString(parentRevision)) {
+throw new Error('invalid revision lineage')
+}
+if (parentRevision === revision) throw new Error('invalid revision lineage')
+}
+if (before.revision === after.revision) throw new Error('duplicate revision in chain')
+if (before.parentRevision === after.revision) throw new Error('reversed revision lineage')
+
+if (after.parentRevision !== before.revision) throw new Error('broken revision lineage')
 }
 
 function compareAdjacentSnapshots(before, after, options) {
-  if (
-    before.partitioned !== after.partitioned ||
-    before.scope !== after.scope ||
-    before.bundle !== after.bundle
-  ) {
-    throw new Error('incompatible manifests')
-  }
-  assertAdjacentLineage(before, after)
-  const diff = diffSnapshots(before, after, options)
-  return {
-    relation: 'adjacent',
-    scope: before.scope,
-    bundle: before.bundle,
-    fromVersion: before.version,
-    toVersion: after.version,
-    fromRevision: before.revision,
-    toRevision: after.revision,
-    ...diff,
-    transitions: buildTransitions(diff.changes, before, after, 'adjacent'),
-  }
+if (
+before.partitioned !== after.partitioned ||
+before.scope !== after.scope ||
+before.bundle !== after.bundle
+) {
+throw new Error('incompatible manifests')
+}
+assertAdjacentLineage(before, after)
+const diff = diffSnapshots(before, after, options)
+return {
+relation: 'adjacent',
+scope: before.scope,
+bundle: before.bundle,
+fromVersion: before.version,
+toVersion: after.version,
+fromRevision: before.revision,
+toRevision: after.revision,
+...diff,
+transitions: buildTransitions(diff.changes, before, after, 'adjacent'),
+}
 }
 
 /** Compare a snapshot with its direct child revision. Accepts two flat or two partitioned manifests. */
 function compareAdjacent(before, after, options) {
-  return compareAdjacentSnapshots(readSnapshot(before), readSnapshot(after), options)
+return compareAdjacentSnapshots(readSnapshot(before), readSnapshot(after), options)
 }
 
 /** `compareAdjacent` restricted to partitioned manifests. */
 function compareAdjacentPartitions(before, after, options) {
-  const left = readSnapshot(before)
-  const right = readSnapshot(after)
-  if (!left.partitioned || !right.partitioned) throw new Error('invalid manifest')
-  return compareAdjacentSnapshots(left, right, options)
+const left = readSnapshot(before)
+const right = readSnapshot(after)
+if (!left.partitioned || !right.partitioned) throw new Error('invalid manifest')
+return compareAdjacentSnapshots(left, right, options)
 }
 Object.assign(exports, { assertAdjacentLineage, compareAdjacent, compareAdjacentPartitions })
 },
@@ -884,173 +1144,173 @@ const { compareIndexedFlat } = load("src/flat.js")
 const { compareIndexedPartitions, indexPartitionedManifest } = load("src/partitions.js")
 const { assertCompatiblePair, compareCodeUnits, hasPartitionedShape, indexFlatManifest, isNonEmptyString, isPlainObject, isRecordObject, parseComparePartitionsOptions } = load("src/validation.js")
 
-// Fixed reason order. An ID is either observed on both sides (replaced/renamed/moved may
-// combine) or on one side only (exactly one of the four presence reasons).
+
+
 const REASON_ORDER = [
-  'replaced',
-  'renamed',
-  'moved',
-  'added',
-  'removed',
-  'unknownBefore',
-  'unknownAfter',
+'replaced',
+'renamed',
+'moved',
+'added',
+'removed',
+'unknownBefore',
+'unknownAfter',
 ]
 const COMBINABLE = new Set(['replaced', 'renamed', 'moved'])
 const KNOWN_REASONS = new Set(REASON_ORDER)
 const UNKNOWN_CAUSES = new Set(['partitionIncomplete', 'possibleCrossPartitionMove'])
 
 /**
- * Read every manifest field once into a fresh object so that validation and comparison see
- * the same values, then index the items.
- */
+* Read every manifest field once into a fresh object so that validation and comparison see
+* the same values, then index the items.
+*/
 function readSnapshot(manifest) {
-  if (!isRecordObject(manifest)) throw new Error('invalid manifest')
-  const { scope, bundle, version, complete, items, partitions, revision, parentRevision } = manifest
-  if (items !== undefined && partitions !== undefined) throw new Error('invalid manifest')
-  const partitioned = hasPartitionedShape({ partitions })
-  const fields = { scope, bundle, version, complete, revision, parentRevision, partitioned }
-  if (partitioned) {
-    return { ...fields, indexed: indexPartitionedManifest({ scope, bundle, version, complete, partitions }) }
-  }
-  return { ...fields, items: indexFlatManifest({ scope, bundle, version, complete, items }) }
+if (!isRecordObject(manifest)) throw new Error('invalid manifest')
+const { scope, bundle, version, complete, items, partitions, revision, parentRevision } = manifest
+if (items !== undefined && partitions !== undefined) throw new Error('invalid manifest')
+const partitioned = hasPartitionedShape({ partitions })
+const fields = { scope, bundle, version, complete, revision, parentRevision, partitioned }
+if (partitioned) {
+return { ...fields, indexed: indexPartitionedManifest({ scope, bundle, version, complete, partitions }) }
+}
+return { ...fields, items: indexFlatManifest({ scope, bundle, version, complete, items }) }
 }
 
 function diffSnapshots(before, after, options) {
-  if (before.partitioned !== after.partitioned) throw new Error('incompatible manifests')
-  if (before.partitioned) {
-    const opts = parseComparePartitionsOptions(options)
-    return compareIndexedPartitions(before.indexed, after.indexed, opts)
-  }
-  if (options !== undefined) throw new Error('invalid options')
-  assertCompatiblePair(before, after)
-  return compareIndexedFlat(before, before.items, after, after.items)
+if (before.partitioned !== after.partitioned) throw new Error('incompatible manifests')
+if (before.partitioned) {
+const opts = parseComparePartitionsOptions(options)
+return compareIndexedPartitions(before.indexed, after.indexed, opts)
+}
+if (options !== undefined) throw new Error('invalid options')
+assertCompatiblePair(before, after)
+return compareIndexedFlat(before, before.items, after, after.items)
 }
 
 function itemOf(snapshot, id) {
-  return (snapshot.partitioned ? snapshot.indexed.items : snapshot.items).get(id)
+return (snapshot.partitioned ? snapshot.indexed.items : snapshot.items).get(id)
 }
 
 function observedIdentity(item) {
-  if (!item) return null
-  return { content: item.content, label: item.label, partition: item.partition ?? null }
+if (!item) return null
+return { content: item.content, label: item.label, partition: item.partition ?? null }
 }
 
 function statusOf(reasons) {
-  if (reasons[0] === 'added' || reasons[0] === 'removed') return reasons[0]
-  if (reasons[0] === 'unknownBefore' || reasons[0] === 'unknownAfter') return 'unknown'
-  return 'changed'
+if (reasons[0] === 'added' || reasons[0] === 'removed') return reasons[0]
+if (reasons[0] === 'unknownBefore' || reasons[0] === 'unknownAfter') return 'unknown'
+return 'changed'
 }
 
 function groupChanges(changes) {
-  if (!Array.isArray(changes)) throw new Error('invalid diff result')
-  const byId = new Map()
-  for (const change of changes) {
-    if (!isRecordObject(change)) throw new Error('invalid diff result')
-    const { id, kind, reason } = change
-    if (!isNonEmptyString(id) || !KNOWN_REASONS.has(kind)) throw new Error('invalid diff result')
-    if (reason !== undefined && !UNKNOWN_CAUSES.has(reason)) throw new Error('invalid diff result')
-    let group = byId.get(id)
-    if (!group) {
-      group = { id, reasons: new Set(), unknownCause: null }
-      byId.set(id, group)
-    }
-    const conflicts =
-      group.reasons.has(kind) || (group.reasons.size > 0 && !COMBINABLE.has(kind)) ||
-      [...group.reasons].some((existing) => !COMBINABLE.has(existing))
-    if (conflicts) throw new Error('invalid diff result')
-    group.reasons.add(kind)
-    if (kind === 'unknownBefore' || kind === 'unknownAfter') {
-      group.unknownCause = reason ?? 'listingIncomplete'
-    }
-  }
+if (!Array.isArray(changes)) throw new Error('invalid diff result')
+const byId = new Map()
+for (const change of changes) {
+if (!isRecordObject(change)) throw new Error('invalid diff result')
+const { id, kind, reason } = change
+if (!isNonEmptyString(id) || !KNOWN_REASONS.has(kind)) throw new Error('invalid diff result')
+if (reason !== undefined && !UNKNOWN_CAUSES.has(reason)) throw new Error('invalid diff result')
+let group = byId.get(id)
+if (!group) {
+group = { id, reasons: new Set(), unknownCause: null }
+byId.set(id, group)
+}
+const conflicts =
+group.reasons.has(kind) || (group.reasons.size > 0 && !COMBINABLE.has(kind)) ||
+[...group.reasons].some((existing) => !COMBINABLE.has(existing))
+if (conflicts) throw new Error('invalid diff result')
+group.reasons.add(kind)
+if (kind === 'unknownBefore' || kind === 'unknownAfter') {
+group.unknownCause = reason ?? 'listingIncomplete'
+}
+}
 
-  return [...byId.values()]
-    .sort((a, b) => compareCodeUnits(a.id, b.id))
-    .map((group) => {
-      const reasons = REASON_ORDER.filter((reason) => group.reasons.has(reason))
-      const status = statusOf(reasons)
-      // null means "no two observed contents to compare", never "unchanged".
-      const contentChanged = status === 'changed' ? group.reasons.has('replaced') : null
-      return {
-        id: group.id,
-        status,
-        reasons,
-        contentChanged,
-        metadataOnly: contentChanged === false,
-        unknownCause: group.unknownCause,
-      }
-    })
+return [...byId.values()]
+.sort((a, b) => compareCodeUnits(a.id, b.id))
+.map((group) => {
+const reasons = REASON_ORDER.filter((reason) => group.reasons.has(reason))
+const status = statusOf(reasons)
+
+const contentChanged = status === 'changed' ? group.reasons.has('replaced') : null
+return {
+id: group.id,
+status,
+reasons,
+contentChanged,
+metadataOnly: contentChanged === false,
+unknownCause: group.unknownCause,
+}
+})
 }
 
 function toTransition({ id, ...facts }, before, after, relation, left, right) {
-  return {
-    relation,
-    scope: before.scope,
-    bundle: before.bundle,
-    id,
-    fromVersion: before.version,
-    toVersion: after.version,
-    fromRevision: before.revision ?? null,
-    toRevision: after.revision ?? null,
-    before: observedIdentity(left),
-    after: observedIdentity(right),
-    ...facts,
-  }
+return {
+relation,
+scope: before.scope,
+bundle: before.bundle,
+id,
+fromVersion: before.version,
+toVersion: after.version,
+fromRevision: before.revision ?? null,
+toRevision: after.revision ?? null,
+before: observedIdentity(left),
+after: observedIdentity(right),
+...facts,
+}
 }
 
 function buildTransitions(changes, before, after, relation) {
-  return groupChanges(changes).map((group) =>
-    toTransition(group, before, after, relation, itemOf(before, group.id), itemOf(after, group.id)),
-  )
+return groupChanges(changes).map((group) =>
+toTransition(group, before, after, relation, itemOf(before, group.id), itemOf(after, group.id)),
+)
 }
 
-// One ID's raw changes and observed items, for callers that never hold a whole snapshot.
+
 function buildTransition(changes, before, after, relation, left, right) {
-  const [group] = groupChanges(changes)
-  return toTransition(group, before, after, relation, left, right)
+const [group] = groupChanges(changes)
+return toTransition(group, before, after, relation, left, right)
 }
 
 function sameChanges(a, b) {
-  if (a.length !== b.length) return false
-  const keys = ['id', 'kind', 'partition', 'reason', 'fromPartition', 'toPartition']
-  return a.every((change, i) => isRecordObject(b[i]) && keys.every((key) => change[key] === b[i][key]))
+if (a.length !== b.length) return false
+const keys = ['id', 'kind', 'partition', 'reason', 'fromPartition', 'toPartition']
+return a.every((change, i) => isRecordObject(b[i]) && keys.every((key) => change[key] === b[i][key]))
 }
 
 /**
- * Group raw changes so each ID yields exactly one entry.
- *
- * With `{ before, after }` the entries are full endpoint transitions carrying both observed
- * identities, and the diff is checked against those manifests. Without them the entries hold
- * only what the raw changes prove: no scope, versions or identities are made up.
- */
+* Group raw changes so each ID yields exactly one entry.
+*
+* With `{ before, after }` the entries are full endpoint transitions carrying both observed
+* identities, and the diff is checked against those manifests. Without them the entries hold
+* only what the raw changes prove: no scope, versions or identities are made up.
+*/
 function groupTransitions(diff, context) {
-  if (!isRecordObject(diff)) throw new Error('invalid diff result')
-  const { changes } = diff
-  if (context === undefined) return groupChanges(changes)
+if (!isRecordObject(diff)) throw new Error('invalid diff result')
+const { changes } = diff
+if (context === undefined) return groupChanges(changes)
 
-  if (!isPlainObject(context)) throw new Error('invalid options')
-  for (const key of Object.keys(context)) {
-    if (key !== 'before' && key !== 'after' && key !== 'allowCrossPartitionMoves') {
-      throw new Error('invalid options')
-    }
-  }
-  const before = readSnapshot(context.before)
-  const after = readSnapshot(context.after)
-  const { allowCrossPartitionMoves } = context
-  const options = allowCrossPartitionMoves === undefined ? undefined : { allowCrossPartitionMoves }
-  const expected = diffSnapshots(before, after, options)
-  if (!Array.isArray(changes) || !sameChanges(expected.changes, changes)) {
-    throw new Error('diff does not match manifests')
-  }
-  assertOptionalRevision(before.revision)
-  assertOptionalRevision(after.revision)
-  return buildTransitions(expected.changes, before, after, 'endpoint')
+if (!isPlainObject(context)) throw new Error('invalid options')
+for (const key of Object.keys(context)) {
+if (key !== 'before' && key !== 'after' && key !== 'allowCrossPartitionMoves') {
+throw new Error('invalid options')
+}
+}
+const before = readSnapshot(context.before)
+const after = readSnapshot(context.after)
+const { allowCrossPartitionMoves } = context
+const options = allowCrossPartitionMoves === undefined ? undefined : { allowCrossPartitionMoves }
+const expected = diffSnapshots(before, after, options)
+if (!Array.isArray(changes) || !sameChanges(expected.changes, changes)) {
+throw new Error('diff does not match manifests')
+}
+assertOptionalRevision(before.revision)
+assertOptionalRevision(after.revision)
+return buildTransitions(expected.changes, before, after, 'endpoint')
 }
 
 function assertOptionalRevision(revision) {
-  if (revision !== undefined && !isNonEmptyString(revision)) {
-    throw new Error('invalid revision lineage')
-  }
+if (revision !== undefined && !isNonEmptyString(revision)) {
+throw new Error('invalid revision lineage')
+}
 }
 Object.assign(exports, { readSnapshot, diffSnapshots, buildTransitions, buildTransition, groupTransitions })
 },
@@ -1058,190 +1318,194 @@ Object.assign(exports, { readSnapshot, diffSnapshots, buildTransitions, buildTra
 const { assertCompatiblePair, assertValidItem, compareCodeUnits, isNonEmptyString, isRecordObject, parseComparePartitionsOptions } = load("src/validation.js")
 
 function indexPartitionedManifest(snapshot) {
-  if (!isRecordObject(snapshot)) throw new Error('invalid manifest')
-  const { scope, bundle, version, complete, partitions } = snapshot
-  if (
-    !isNonEmptyString(scope) ||
-    !isNonEmptyString(bundle) ||
-    !isNonEmptyString(version) ||
-    typeof complete !== 'boolean' ||
-    !Array.isArray(partitions)
-  ) {
-    throw new Error('invalid manifest')
-  }
+if (!isRecordObject(snapshot)) throw new Error('invalid manifest')
+const { scope, bundle, version, complete, partitions } = snapshot
+if (
+!isNonEmptyString(scope) ||
+!isNonEmptyString(bundle) ||
+!isNonEmptyString(version) ||
+typeof complete !== 'boolean' ||
+!Array.isArray(partitions)
+) {
+throw new Error('invalid manifest')
+}
 
-  const listingComplete = complete
-  const partitionMap = new Map()
-  const itemMap = new Map()
+const listingComplete = complete
+const partitionMap = new Map()
+const itemMap = new Map()
 
-  for (const rawPartition of partitions) {
-    if (!isRecordObject(rawPartition)) throw new Error('invalid partition')
-    const { id: partitionId, complete: partComplete, sealed, items } = rawPartition
-    if (
-      !isNonEmptyString(partitionId) ||
-      typeof partComplete !== 'boolean' ||
-      (sealed !== undefined && typeof sealed !== 'boolean') ||
-      !Array.isArray(items)
-    ) {
-      throw new Error('invalid partition')
-    }
-    if (partitionMap.has(partitionId)) throw new Error('duplicate partition id')
+for (const rawPartition of partitions) {
+if (!isRecordObject(rawPartition)) throw new Error('invalid partition')
+const { id: partitionId, complete: partComplete, sealed, items } = rawPartition
+if (
+!isNonEmptyString(partitionId) ||
+typeof partComplete !== 'boolean' ||
+(sealed !== undefined && typeof sealed !== 'boolean') ||
+!Array.isArray(items)
+) {
+throw new Error('invalid partition')
+}
+if (partitionMap.has(partitionId)) throw new Error('duplicate partition id')
 
-    const isSealed = sealed === true
-    partitionMap.set(partitionId, {
-      id: partitionId,
-      complete: partComplete,
-      sealed: isSealed,
-    })
+const isSealed = sealed === true
+partitionMap.set(partitionId, {
+id: partitionId,
+complete: partComplete,
+sealed: isSealed,
+})
 
-    for (const rawItem of items) {
-      const { id, label, content } = assertValidItem(rawItem)
-      if (itemMap.has(id)) throw new Error('duplicate item id')
-      itemMap.set(id, {
-        label,
-        content,
-        partition: partitionId,
-      })
-    }
-  }
+for (const rawItem of items) {
+const { id, label, content } = assertValidItem(rawItem)
+if (itemMap.has(id)) throw new Error('duplicate item id')
+itemMap.set(id, {
+label,
+content,
+partition: partitionId,
+})
+}
+}
 
-  return {
-    scope,
-    bundle,
-    version,
-    listingComplete,
-    partitions: partitionMap,
-    items: itemMap,
-  }
+return {
+scope,
+bundle,
+version,
+listingComplete,
+partitions: partitionMap,
+items: itemMap,
+}
 }
 
 function isPartitionSealedAcross(partitionId, beforeIndexed, afterIndexed) {
-  const beforePart = beforeIndexed.partitions.get(partitionId)
-  const afterPart = afterIndexed.partitions.get(partitionId)
-  if (beforePart && afterPart) {
-    return beforePart.sealed && afterPart.sealed
-  }
-  if (beforePart) return beforePart.sealed
-  if (afterPart) return afterPart.sealed
-  return false
+const beforePart = beforeIndexed.partitions.get(partitionId)
+const afterPart = afterIndexed.partitions.get(partitionId)
+if (beforePart && afterPart) {
+return beforePart.sealed && afterPart.sealed
+}
+if (beforePart) return beforePart.sealed
+if (afterPart) return afterPart.sealed
+return false
 }
 
 function isHomePartitionCompleteIn(partitionId, targetIndexed) {
-  const part = targetIndexed.partitions.get(partitionId)
-  if (part) return part.complete
-  return targetIndexed.listingComplete
+const part = targetIndexed.partitions.get(partitionId)
+if (part) return part.complete
+return targetIndexed.listingComplete
 }
 
 function collectUnsealedIncompletePartitions(targetIndexed, otherIndexed) {
-  const ids = new Set()
-  for (const [partId, part] of targetIndexed.partitions) {
-    if (!part.complete && !isPartitionSealedAcross(partId, otherIndexed, targetIndexed)) {
-      ids.add(partId)
-    }
-  }
-  return ids
+const ids = new Set()
+for (const [partId, part] of targetIndexed.partitions) {
+if (!part.complete && !isPartitionSealedAcross(partId, otherIndexed, targetIndexed)) {
+ids.add(partId)
+}
+}
+return ids
 }
 
 function hasOtherUnsealedIncomplete(listingComplete, unsealedIncompleteIds, excludePartitionId) {
-  if (!listingComplete) return true
-  if (unsealedIncompleteIds.size === 0) return false
-  if (unsealedIncompleteIds.size > 1) return true
-  return !unsealedIncompleteIds.has(excludePartitionId)
+if (!listingComplete) return true
+if (unsealedIncompleteIds.size === 0) return false
+if (unsealedIncompleteIds.size > 1) return true
+return !unsealedIncompleteIds.has(excludePartitionId)
 }
 
-// Resolve partition coverage once, then diff one item at a time. The in-memory and the
-// external comparison share this so their results cannot drift apart.
+
+
 function createPartitionDiffer(beforeIndexed, afterIndexed, { allowCrossPartitionMoves }) {
-  assertCompatiblePair(beforeIndexed, afterIndexed)
+assertCompatiblePair(beforeIndexed, afterIndexed)
 
-  const partitionIds = [
-    ...new Set([...beforeIndexed.partitions.keys(), ...afterIndexed.partitions.keys()]),
-  ].sort(compareCodeUnits)
+const partitionIds = [
+...new Set([...beforeIndexed.partitions.keys(), ...afterIndexed.partitions.keys()]),
+].sort(compareCodeUnits)
 
-  const partitions = []
-  let complete = beforeIndexed.listingComplete && afterIndexed.listingComplete
+const partitions = []
+let complete = beforeIndexed.listingComplete && afterIndexed.listingComplete
 
-  for (const pid of partitionIds) {
-    const beforeComplete = isHomePartitionCompleteIn(pid, beforeIndexed)
-    const afterComplete = isHomePartitionCompleteIn(pid, afterIndexed)
-    const bothComplete = beforeComplete && afterComplete
-    if (!bothComplete) complete = false
-    partitions.push({ id: pid, beforeComplete, afterComplete, complete: bothComplete })
-  }
+for (const pid of partitionIds) {
+const beforeComplete = isHomePartitionCompleteIn(pid, beforeIndexed)
+const afterComplete = isHomePartitionCompleteIn(pid, afterIndexed)
+const bothComplete = beforeComplete && afterComplete
+if (!bothComplete) complete = false
+partitions.push({ id: pid, beforeComplete, afterComplete, complete: bothComplete })
+}
 
-  // O(p) precomputation so each absent item answers cross-partition uncertainty in O(1)
-  const beforeUnsealedIncomplete = allowCrossPartitionMoves
-    ? collectUnsealedIncompletePartitions(beforeIndexed, afterIndexed)
-    : null
-  const afterUnsealedIncomplete = allowCrossPartitionMoves
-    ? collectUnsealedIncompletePartitions(afterIndexed, beforeIndexed)
-    : null
 
-  // Why an item seen only in `partition` might still exist on the side that lacks it, or null
-  // when its absence there is proven.
-  function absenceDoubt(partition, missingFrom, unsealedIncomplete) {
-    if (!isHomePartitionCompleteIn(partition, missingFrom)) return 'partitionIncomplete'
-    const mayHaveMoved =
-      allowCrossPartitionMoves &&
-      !isPartitionSealedAcross(partition, beforeIndexed, afterIndexed) &&
-      hasOtherUnsealedIncomplete(missingFrom.listingComplete, unsealedIncomplete, partition)
-    return mayHaveMoved ? 'possibleCrossPartitionMove' : null
-  }
+const beforeUnsealedIncomplete = allowCrossPartitionMoves
+? collectUnsealedIncompletePartitions(beforeIndexed, afterIndexed)
+: null
+const afterUnsealedIncomplete = allowCrossPartitionMoves
+? collectUnsealedIncompletePartitions(afterIndexed, beforeIndexed)
+: null
 
-  function diffItem(id, left, right, changes) {
-    if (!left) {
-      const { partition } = right
-      const reason = absenceDoubt(partition, beforeIndexed, beforeUnsealedIncomplete)
-      changes.push(
-        reason ? { id, kind: 'unknownBefore', partition, reason } : { id, kind: 'added', partition },
-      )
-      return
-    }
-    if (!right) {
-      const { partition } = left
-      const reason = absenceDoubt(partition, afterIndexed, afterUnsealedIncomplete)
-      changes.push(
-        reason ? { id, kind: 'unknownAfter', partition, reason } : { id, kind: 'removed', partition },
-      )
-      return
-    }
 
-    const moved = left.partition !== right.partition
-    if (
-      moved &&
-      (!allowCrossPartitionMoves ||
-        isPartitionSealedAcross(left.partition, beforeIndexed, afterIndexed) ||
-        isPartitionSealedAcross(right.partition, beforeIndexed, afterIndexed))
-    ) {
-      throw new Error('partition boundary violation')
-    }
-    if (left.content !== right.content) changes.push({ id, kind: 'replaced', partition: right.partition })
-    if (left.label !== right.label) changes.push({ id, kind: 'renamed', partition: right.partition })
-    if (moved) {
-      changes.push({ id, kind: 'moved', fromPartition: left.partition, toPartition: right.partition })
-    }
-  }
 
-  return { complete, partitions, diffItem }
+function absenceDoubt(partition, missingFrom, unsealedIncomplete) {
+if (!isHomePartitionCompleteIn(partition, missingFrom)) return 'partitionIncomplete'
+const mayHaveMoved =
+allowCrossPartitionMoves &&
+!isPartitionSealedAcross(partition, beforeIndexed, afterIndexed) &&
+hasOtherUnsealedIncomplete(missingFrom.listingComplete, unsealedIncomplete, partition)
+return mayHaveMoved ? 'possibleCrossPartitionMove' : null
+}
+
+function diffItem(id, left, right, changes) {
+if (!left) {
+const { partition } = right
+const reason = absenceDoubt(partition, beforeIndexed, beforeUnsealedIncomplete)
+changes.push(
+reason ? { id, kind: 'unknownBefore', partition, reason } : { id, kind: 'added', partition },
+)
+return
+}
+if (!right) {
+const { partition } = left
+const reason = absenceDoubt(partition, afterIndexed, afterUnsealedIncomplete)
+changes.push(
+reason ? { id, kind: 'unknownAfter', partition, reason } : { id, kind: 'removed', partition },
+)
+return
+}
+
+const moved = left.partition !== right.partition
+if (
+moved &&
+(!allowCrossPartitionMoves ||
+isPartitionSealedAcross(left.partition, beforeIndexed, afterIndexed) ||
+isPartitionSealedAcross(right.partition, beforeIndexed, afterIndexed))
+) {
+throw new Error('partition boundary violation')
+}
+if (left.content !== right.content) changes.push({ id, kind: 'replaced', partition: right.partition })
+if (left.label !== right.label) changes.push({ id, kind: 'renamed', partition: right.partition })
+if (moved) {
+changes.push({ id, kind: 'moved', fromPartition: left.partition, toPartition: right.partition })
+}
+}
+
+return { complete, partitions, diffItem }
 }
 
 function compareIndexedPartitions(beforeIndexed, afterIndexed, opts) {
-  const { complete, partitions, diffItem } = createPartitionDiffer(beforeIndexed, afterIndexed, opts)
-  const itemIds = [
-    ...new Set([...beforeIndexed.items.keys(), ...afterIndexed.items.keys()]),
-  ].sort(compareCodeUnits)
-  const changes = []
-  for (const id of itemIds) {
-    diffItem(id, beforeIndexed.items.get(id), afterIndexed.items.get(id), changes)
-  }
-  return { complete, partitions, changes }
+const { complete, partitions, diffItem } = createPartitionDiffer(beforeIndexed, afterIndexed, opts)
+const itemIds = [
+...new Set([...beforeIndexed.items.keys(), ...afterIndexed.items.keys()]),
+].sort(compareCodeUnits)
+const changes = []
+const unchanged = opts.includeUnchanged ? [] : null
+for (const id of itemIds) {
+const previous = changes.length
+const right = afterIndexed.items.get(id)
+diffItem(id, beforeIndexed.items.get(id), right, changes)
+if (unchanged && changes.length === previous) unchanged.push({ id, partition: right.partition })
+}
+return { complete, partitions, changes, ...(unchanged && { unchanged }) }
 }
 
 function comparePartitions(before, after, options) {
-  const opts = parseComparePartitionsOptions(options)
-  const beforeIndexed = indexPartitionedManifest(before)
-  const afterIndexed = indexPartitionedManifest(after)
-  return compareIndexedPartitions(beforeIndexed, afterIndexed, opts)
+const opts = parseComparePartitionsOptions(options, ['includeUnchanged'])
+const beforeIndexed = indexPartitionedManifest(before)
+const afterIndexed = indexPartitionedManifest(after)
+return compareIndexedPartitions(beforeIndexed, afterIndexed, opts)
 }
 Object.assign(exports, { indexPartitionedManifest, isPartitionSealedAcross, isHomePartitionCompleteIn, createPartitionDiffer, compareIndexedPartitions, comparePartitions })
 },
@@ -1256,484 +1520,484 @@ const { assertCompatiblePair, compareCodeUnits, isPlainObject, parseCompareParti
 const DEFAULT_RUN_BYTES = 16 * 1024 * 1024
 const CHUNK_CHARS = 64 * 1024
 const BATCH_ITEMS = 1024
-// Runs merged at once. More runs than this are first merged into longer ones.
+
 const MAX_FAN_IN = 64
 
 const encoder = new TextEncoder()
 
 /** Keeps sorted runs in memory. Used when the caller supplies no spill storage. */
 function createMemorySpill() {
-  return {
-    async open() {
-      const files = new Map()
-      return {
-        async write(name, chunks) {
-          const parts = []
-          for await (const chunk of chunks) parts.push(chunk)
-          files.set(name, parts)
-        },
-        async *read(name) {
-          yield* files.get(name)
-        },
-        async remove(name) {
-          files.delete(name)
-        },
-        async close() {
-          files.clear()
-        },
-      }
-    },
-  }
+return {
+async open() {
+const files = new Map()
+return {
+async write(name, chunks) {
+const parts = []
+for await (const chunk of chunks) parts.push(chunk)
+files.set(name, parts)
+},
+async *read(name) {
+yield* files.get(name)
+},
+async remove(name) {
+files.delete(name)
+},
+async close() {
+files.clear()
+},
+}
+},
+}
 }
 
 function parseOptions(options = {}) {
-  if (!isPlainObject(options)) throw new Error('invalid options')
-  const {
-    allowCrossPartitionMoves,
-    adjacent = false,
-    output = 'changes',
-    onRow,
-    runBytes = DEFAULT_RUN_BYTES,
-    spill = createMemorySpill(),
-    signal,
-    ...importOptions
-  } = options
-  if (
-    typeof adjacent !== 'boolean' ||
-    (output !== 'changes' && output !== 'transitions') ||
-    (onRow !== undefined && typeof onRow !== 'function') ||
-    !Number.isSafeInteger(runBytes) ||
-    runBytes <= 0 ||
-    spill === null ||
-    typeof spill !== 'object' ||
-    typeof spill.open !== 'function' ||
-    (signal !== undefined && typeof signal?.aborted !== 'boolean')
-  ) {
-    throw new Error('invalid options')
-  }
-  return {
-    partitionOptions: parseComparePartitionsOptions(
-      allowCrossPartitionMoves === undefined ? undefined : { allowCrossPartitionMoves },
-    ),
-    partitionOptionGiven: allowCrossPartitionMoves !== undefined,
-    adjacent,
-    output,
-    onRow,
-    runBytes,
-    spill,
-    signal,
-    importOptions: parseImportOptions(importOptions),
-  }
+if (!isPlainObject(options)) throw new Error('invalid options')
+const {
+allowCrossPartitionMoves,
+adjacent = false,
+output = 'changes',
+onRow,
+runBytes = DEFAULT_RUN_BYTES,
+spill = createMemorySpill(),
+signal,
+...importOptions
+} = options
+if (
+typeof adjacent !== 'boolean' ||
+(output !== 'changes' && output !== 'transitions') ||
+(onRow !== undefined && typeof onRow !== 'function') ||
+!Number.isSafeInteger(runBytes) ||
+runBytes <= 0 ||
+spill === null ||
+typeof spill !== 'object' ||
+typeof spill.open !== 'function' ||
+(signal !== undefined && typeof signal?.aborted !== 'boolean')
+) {
+throw new Error('invalid options')
+}
+return {
+partitionOptions: parseComparePartitionsOptions(
+allowCrossPartitionMoves === undefined ? undefined : { allowCrossPartitionMoves },
+),
+partitionOptionGiven: allowCrossPartitionMoves !== undefined,
+adjacent,
+output,
+onRow,
+runBytes,
+spill,
+signal,
+importOptions: parseImportOptions(importOptions),
+}
 }
 
-// Storage errors carry local paths, so only the error code is passed on.
+
 function storageError(cause) {
-  if (cause?.spillSafe === true) return cause
-  const error = new Error('spill storage failure')
-  if (typeof cause?.code === 'string') error.code = cause.code
-  return error
+if (cause?.spillSafe === true) return cause
+const error = new Error('spill storage failure')
+if (typeof cause?.code === 'string') error.code = cause.code
+return error
 }
 
 /** Wraps one spill session: names files, counts bytes and hides storage error details. */
 class RunStore {
-  constructor(session) {
-    this.session = session
-    this.nextId = 0
-    this.runCount = 0
-    this.spilledBytes = 0
-  }
+constructor(session) {
+this.session = session
+this.nextId = 0
+this.runCount = 0
+this.spilledBytes = 0
+}
 
-  // `batches` yields arrays of JSON-serializable rows. Errors thrown by it pass through unchanged.
-  async write(batches) {
-    const name = `run-${this.nextId}`
-    this.nextId += 1
-    const store = this
-    let rows = 0
-    let sourceError = null
-    async function* chunks() {
-      let text = ''
-      try {
-        for await (const batch of batches) {
-          for (const row of batch) {
-            text += `${JSON.stringify(row)}\n`
-            rows += 1
-            if (text.length >= CHUNK_CHARS) {
-              const bytes = encoder.encode(text)
-              store.spilledBytes += bytes.length
-              text = ''
-              yield bytes
-            }
-          }
-        }
-      } catch (error) {
-        sourceError = error
-        throw error
-      }
-      if (text.length > 0) {
-        const bytes = encoder.encode(text)
-        store.spilledBytes += bytes.length
-        yield bytes
-      }
-    }
-    try {
-      await this.session.write(name, chunks())
-    } catch (error) {
-      throw sourceError ?? storageError(error)
-    }
-    return { name, rows }
-  }
 
-  // Yields batches and fails if the stored run is short, long or unreadable.
-  async *read({ name, rows }) {
-    const decoder = new TextDecoder('utf-8', { fatal: true })
-    let pending = ''
-    let count = 0
-    const chunks = this.session.read(name)[Symbol.asyncIterator]()
-    try {
-      for (;;) {
-        let batch
-        try {
-          const { done, value } = await chunks.next()
-          if (done) break
-          const lines = (pending + decoder.decode(value, { stream: true })).split('\n')
-          pending = lines.pop()
-          batch = lines.map((line) => JSON.parse(line))
-        } catch (error) {
-          throw storageError(error)
-        }
-        count += batch.length
-        if (batch.length > 0) yield batch
-      }
-    } finally {
-      await chunks.return?.()
-    }
-    if (pending !== '' || count !== rows) throw new Error('spill storage failure')
-  }
+async write(batches) {
+const name = `run-${this.nextId}`
+this.nextId += 1
+const store = this
+let rows = 0
+let sourceError = null
+async function* chunks() {
+let text = ''
+try {
+for await (const batch of batches) {
+for (const row of batch) {
+text += `${JSON.stringify(row)}\n`
+rows += 1
+if (text.length >= CHUNK_CHARS) {
+const bytes = encoder.encode(text)
+store.spilledBytes += bytes.length
+text = ''
+yield bytes
+}
+}
+}
+} catch (error) {
+sourceError = error
+throw error
+}
+if (text.length > 0) {
+const bytes = encoder.encode(text)
+store.spilledBytes += bytes.length
+yield bytes
+}
+}
+try {
+await this.session.write(name, chunks())
+} catch (error) {
+throw sourceError ?? storageError(error)
+}
+return { name, rows }
+}
 
-  async remove(run) {
-    try {
-      await this.session.remove(run.name)
-    } catch (error) {
-      throw storageError(error)
-    }
-  }
+
+async *read({ name, rows }) {
+const decoder = new TextDecoder('utf-8', { fatal: true })
+let pending = ''
+let count = 0
+const chunks = this.session.read(name)[Symbol.asyncIterator]()
+try {
+for (;;) {
+let batch
+try {
+const { done, value } = await chunks.next()
+if (done) break
+const lines = (pending + decoder.decode(value, { stream: true })).split('\n')
+pending = lines.pop()
+batch = lines.map((line) => JSON.parse(line))
+} catch (error) {
+throw storageError(error)
+}
+count += batch.length
+if (batch.length > 0) yield batch
+}
+} finally {
+await chunks.return?.()
+}
+if (pending !== '' || count !== rows) throw new Error('spill storage failure')
+}
+
+async remove(run) {
+try {
+await this.session.remove(run.name)
+} catch (error) {
+throw storageError(error)
+}
+}
 }
 
 /** Accumulator that hands items to sorted runs instead of keeping one map of every item. */
 class SpillingAccumulator extends JsonlManifestAccumulator {
-  constructor(importOptions) {
-    super(importOptions)
-    this.buffer = []
-    this.bufferBytes = 0
-    this.itemPartitions = new Set()
-  }
+constructor(importOptions) {
+super(importOptions)
+this.buffer = []
+this.bufferBytes = 0
+this.itemPartitions = new Set()
+}
 
-  storeItem(id, { label, content, partition }) {
-    if (partition === undefined) {
-      this.buffer.push([id, label, content])
-    } else {
-      this.itemPartitions.add(partition)
-      // More distinct names than declarable partitions means at least one is undeclared.
-      if (this.itemPartitions.size > this.maxPartitions) throw new Error('unknown item partition')
-      this.buffer.push([id, label, content, partition])
-    }
-    this.bufferBytes += 64 + 2 * (id.length + label.length + content.length)
-  }
+storeItem(id, { label, content, partition }) {
+if (partition === undefined) {
+this.buffer.push([id, label, content])
+} else {
+this.itemPartitions.add(partition)
 
-  takeSortedRun() {
-    const run = this.buffer.sort((a, b) => compareCodeUnits(a[0], b[0]))
-    this.buffer = []
-    this.bufferBytes = 0
-    for (let i = 1; i < run.length; i += 1) {
-      if (run[i][0] === run[i - 1][0]) throw new Error('duplicate item id')
-    }
-    return run
-  }
+if (this.itemPartitions.size > this.maxPartitions) throw new Error('unknown item partition')
+this.buffer.push([id, label, content, partition])
+}
+this.bufferBytes += 64 + 2 * (id.length + label.length + content.length)
+}
 
-  finish() {
-    this.validateEnd()
-    for (const partition of this.itemPartitions) {
-      if (!this.partitions.has(partition)) throw new Error('unknown item partition')
-    }
-    const { scope, bundle, version, revision, parentRevision, partitioned } = this.header
-    return {
-      scope,
-      bundle,
-      version,
-      revision,
-      parentRevision,
-      partitioned,
-      complete: this.end.complete,
-      listingComplete: this.end.complete,
-      partitions: new Map([...this.partitions].map(([id, meta]) => [id, { id, ...meta }])),
-      itemCount: this.itemCount,
-    }
-  }
+takeSortedRun() {
+const run = this.buffer.sort((a, b) => compareCodeUnits(a[0], b[0]))
+this.buffer = []
+this.bufferBytes = 0
+for (let i = 1; i < run.length; i += 1) {
+if (run[i][0] === run[i - 1][0]) throw new Error('duplicate item id')
+}
+return run
+}
+
+finish() {
+this.validateEnd()
+for (const partition of this.itemPartitions) {
+if (!this.partitions.has(partition)) throw new Error('unknown item partition')
+}
+const { scope, bundle, version, revision, parentRevision, partitioned } = this.header
+return {
+scope,
+bundle,
+version,
+revision,
+parentRevision,
+partitioned,
+complete: this.end.complete,
+listingComplete: this.end.complete,
+partitions: new Map([...this.partitions].map(([id, meta]) => [id, { id, ...meta }])),
+itemCount: this.itemCount,
+}
+}
 }
 
 function assertNotAborted(signal) {
-  if (signal?.aborted) throw new Error('comparison aborted')
+if (signal?.aborted) throw new Error('comparison aborted')
 }
 
 async function spoolSide(input, store, opts) {
-  const accumulator = new SpillingAccumulator(opts.importOptions)
-  const runs = []
-  const flush = async () => {
-    if (accumulator.buffer.length === 0) return
-    runs.push(await store.write([accumulator.takeSortedRun()]))
-    store.runCount += 1
-  }
-  for await (const chunk of input) {
-    assertNotAborted(opts.signal)
-    accumulator.pushChunk(chunk)
-    if (accumulator.bufferBytes >= opts.runBytes) await flush()
-  }
-  const header = accumulator.finish()
-  await flush()
-  return { header, runs }
+const accumulator = new SpillingAccumulator(opts.importOptions)
+const runs = []
+const flush = async () => {
+if (accumulator.buffer.length === 0) return
+runs.push(await store.write([accumulator.takeSortedRun()]))
+store.runCount += 1
+}
+for await (const chunk of input) {
+assertNotAborted(opts.signal)
+accumulator.pushChunk(chunk)
+if (accumulator.bufferBytes >= opts.runBytes) await flush()
+}
+const header = accumulator.finish()
+await flush()
+return { header, runs }
 }
 
 class RunCursor {
-  constructor(batches) {
-    this.batches = batches
-    this.batch = []
-    this.index = 0
-  }
+constructor(batches) {
+this.batches = batches
+this.batch = []
+this.index = 0
+}
 
-  // Moves to the next batch when this one is used up. Returns false at the end.
-  async refill() {
-    while (this.index >= this.batch.length) {
-      const { done, value } = await this.batches.next()
-      if (done) return false
-      this.batch = value
-      this.index = 0
-    }
-    return true
-  }
+
+async refill() {
+while (this.index >= this.batch.length) {
+const { done, value } = await this.batches.next()
+if (done) return false
+this.batch = value
+this.index = 0
+}
+return true
+}
 }
 
 function siftDown(heap, start) {
-  let i = start
-  for (;;) {
-    let smallest = i
-    for (const child of [2 * i + 1, 2 * i + 2]) {
-      if (child < heap.length && keyOf(heap[child]) < keyOf(heap[smallest])) smallest = child
-    }
-    if (smallest === i) return
-    ;[heap[i], heap[smallest]] = [heap[smallest], heap[i]]
-    i = smallest
-  }
+let i = start
+for (;;) {
+let smallest = i
+for (const child of [2 * i + 1, 2 * i + 2]) {
+if (child < heap.length && keyOf(heap[child]) < keyOf(heap[smallest])) smallest = child
+}
+if (smallest === i) return
+;[heap[i], heap[smallest]] = [heap[smallest], heap[i]]
+i = smallest
+}
 }
 
 const keyOf = (cursor) => cursor.batch[cursor.index][0]
 
-// Merge sorted runs into batches in UTF-16 code-unit ID order. Rejects an ID seen twice.
-async function* mergeRuns(store, runs, signal) {
-  const sources = runs.map((run) => store.read(run))
-  try {
-    const heap = []
-    for (const source of sources) {
-      const cursor = new RunCursor(source)
-      if (await cursor.refill()) heap.push(cursor)
-    }
-    for (let i = (heap.length >> 1) - 1; i >= 0; i -= 1) siftDown(heap, i)
 
-    let previous
-    let batch = []
-    while (heap.length > 0) {
-      const cursor = heap[0]
-      const row = cursor.batch[cursor.index]
-      if (row[0] === previous) throw new Error('duplicate item id')
-      if (previous !== undefined && row[0] < previous) throw new Error('spill storage failure')
-      previous = row[0]
-      batch.push(row)
-      cursor.index += 1
-      if (cursor.index >= cursor.batch.length && !(await cursor.refill())) {
-        const last = heap.pop()
-        if (heap.length > 0 && last !== cursor) heap[0] = last
-      }
-      if (heap.length > 1) siftDown(heap, 0)
-      if (batch.length === BATCH_ITEMS) {
-        assertNotAborted(signal)
-        yield batch
-        batch = []
-      }
-    }
-    if (batch.length > 0) yield batch
-  } finally {
-    for (const source of sources) await source.return()
-  }
+async function* mergeRuns(store, runs, signal) {
+const sources = runs.map((run) => store.read(run))
+try {
+const heap = []
+for (const source of sources) {
+const cursor = new RunCursor(source)
+if (await cursor.refill()) heap.push(cursor)
+}
+for (let i = (heap.length >> 1) - 1; i >= 0; i -= 1) siftDown(heap, i)
+
+let previous
+let batch = []
+while (heap.length > 0) {
+const cursor = heap[0]
+const row = cursor.batch[cursor.index]
+if (row[0] === previous) throw new Error('duplicate item id')
+if (previous !== undefined && row[0] < previous) throw new Error('spill storage failure')
+previous = row[0]
+batch.push(row)
+cursor.index += 1
+if (cursor.index >= cursor.batch.length && !(await cursor.refill())) {
+const last = heap.pop()
+if (heap.length > 0 && last !== cursor) heap[0] = last
+}
+if (heap.length > 1) siftDown(heap, 0)
+if (batch.length === BATCH_ITEMS) {
+assertNotAborted(signal)
+yield batch
+batch = []
+}
+}
+if (batch.length > 0) yield batch
+} finally {
+for (const source of sources) await source.return()
+}
 }
 
 async function reduceRuns(store, runs, signal) {
-  const queue = [...runs]
-  while (queue.length > MAX_FAN_IN) {
-    const group = queue.splice(0, MAX_FAN_IN)
-    queue.push(await store.write(mergeRuns(store, group, signal)))
-    for (const run of group) await store.remove(run)
-  }
-  return queue
+const queue = [...runs]
+while (queue.length > MAX_FAN_IN) {
+const group = queue.splice(0, MAX_FAN_IN)
+queue.push(await store.write(mergeRuns(store, group, signal)))
+for (const run of group) await store.remove(run)
+}
+return queue
 }
 
 const toItem = ([, label, content, partition]) => ({ label, content, partition })
 
-// Walk both sorted sides together and yield batches of result rows.
+
 async function* joinSides(left, right, toRows) {
-  const a = new RunCursor(left)
-  const b = new RunCursor(right)
-  try {
-    let hasA = await a.refill()
-    let hasB = await b.refill()
-    let out = []
-    while (hasA || hasB) {
-      const idA = hasA ? keyOf(a) : null
-      const idB = hasB ? keyOf(b) : null
-      const takeA = hasA && (!hasB || idA <= idB)
-      const takeB = hasB && (!hasA || idB <= idA)
-      toRows(
-        takeA ? idA : idB,
-        takeA ? toItem(a.batch[a.index]) : undefined,
-        takeB ? toItem(b.batch[b.index]) : undefined,
-        out,
-      )
-      if (takeA) {
-        a.index += 1
-        if (a.index >= a.batch.length) hasA = await a.refill()
-      }
-      if (takeB) {
-        b.index += 1
-        if (b.index >= b.batch.length) hasB = await b.refill()
-      }
-      if (out.length >= BATCH_ITEMS) {
-        yield out
-        out = []
-      }
-    }
-    if (out.length > 0) yield out
-  } finally {
-    await left.return()
-    await right.return()
-  }
+const a = new RunCursor(left)
+const b = new RunCursor(right)
+try {
+let hasA = await a.refill()
+let hasB = await b.refill()
+let out = []
+while (hasA || hasB) {
+const idA = hasA ? keyOf(a) : null
+const idB = hasB ? keyOf(b) : null
+const takeA = hasA && (!hasB || idA <= idB)
+const takeB = hasB && (!hasA || idB <= idA)
+toRows(
+takeA ? idA : idB,
+takeA ? toItem(a.batch[a.index]) : undefined,
+takeB ? toItem(b.batch[b.index]) : undefined,
+out,
+)
+if (takeA) {
+a.index += 1
+if (a.index >= a.batch.length) hasA = await a.refill()
+}
+if (takeB) {
+b.index += 1
+if (b.index >= b.batch.length) hasB = await b.refill()
+}
+if (out.length >= BATCH_ITEMS) {
+yield out
+out = []
+}
+}
+if (out.length > 0) yield out
+} finally {
+await left.return()
+await right.return()
+}
 }
 
 function createDiffer(before, after, opts) {
-  if (before.partitioned !== after.partitioned) throw new Error('incompatible manifests')
-  if (before.partitioned) return createPartitionDiffer(before, after, opts.partitionOptions)
-  if (opts.partitionOptionGiven) throw new Error('invalid options')
-  assertCompatiblePair(before, after)
-  return {
-    complete: before.complete && after.complete,
-    diffItem: (id, left, right, changes) =>
-      diffFlatItem(id, left, right, before.complete, after.complete, changes),
-  }
+if (before.partitioned !== after.partitioned) throw new Error('incompatible manifests')
+if (before.partitioned) return createPartitionDiffer(before, after, opts.partitionOptions)
+if (opts.partitionOptionGiven) throw new Error('invalid options')
+assertCompatiblePair(before, after)
+return {
+complete: before.complete && after.complete,
+diffItem: (id, left, right, changes) =>
+diffFlatItem(id, left, right, before.complete, after.complete, changes),
+}
 }
 
 async function compareInSession(beforeInput, afterInput, store, opts) {
-  const left = await spoolSide(beforeInput, store, opts)
-  const right = await spoolSide(afterInput, store, opts)
-  const before = left.header
-  const after = right.header
+const left = await spoolSide(beforeInput, store, opts)
+const right = await spoolSide(afterInput, store, opts)
+const before = left.header
+const after = right.header
 
-  const relation = opts.adjacent ? 'adjacent' : 'endpoint'
-  const { complete, partitions, diffItem } = createDiffer(before, after, opts)
-  if (opts.adjacent) assertAdjacentLineage(before, after)
+const relation = opts.adjacent ? 'adjacent' : 'endpoint'
+const { complete, partitions, diffItem } = createDiffer(before, after, opts)
+if (opts.adjacent) assertAdjacentLineage(before, after)
 
-  const counts = {}
-  const toRows = (id, leftItem, rightItem, out) => {
-    const changes = []
-    diffItem(id, leftItem, rightItem, changes)
-    if (changes.length === 0) return
-    for (const { kind } of changes) counts[kind] = (counts[kind] ?? 0) + 1
-    if (opts.output === 'changes') out.push(...changes)
-    else out.push(buildTransition(changes, before, after, relation, leftItem, rightItem))
-  }
+const counts = {}
+const toRows = (id, leftItem, rightItem, out) => {
+const changes = []
+diffItem(id, leftItem, rightItem, changes)
+if (changes.length === 0) return
+for (const { kind } of changes) counts[kind] = (counts[kind] ?? 0) + 1
+if (opts.output === 'changes') out.push(...changes)
+else out.push(buildTransition(changes, before, after, relation, leftItem, rightItem))
+}
 
-  const beforeRuns = await reduceRuns(store, left.runs, opts.signal)
-  const afterRuns = await reduceRuns(store, right.runs, opts.signal)
-  const rows = joinSides(
-    mergeRuns(store, beforeRuns, opts.signal),
-    mergeRuns(store, afterRuns, opts.signal),
-    toRows,
-  )
+const beforeRuns = await reduceRuns(store, left.runs, opts.signal)
+const afterRuns = await reduceRuns(store, right.runs, opts.signal)
+const rows = joinSides(
+mergeRuns(store, beforeRuns, opts.signal),
+mergeRuns(store, afterRuns, opts.signal),
+toRows,
+)
 
-  let collected
-  let rowCount
-  if (opts.onRow) {
-    // Rows reach the caller only once the whole comparison has succeeded and the stored result
-    // has been read back in full. The second read can still fail, so callers stage their work.
-    const output = await store.write(rows)
-    rowCount = output.rows
-    for await (const _batch of store.read(output)) assertNotAborted(opts.signal)
-    for await (const batch of store.read(output)) {
-      for (const row of batch) await opts.onRow(row)
-    }
-  } else {
-    collected = []
-    for await (const batch of rows) for (const row of batch) collected.push(row)
-    rowCount = collected.length
-  }
+let collected
+let rowCount
+if (opts.onRow) {
 
-  return {
-    relation,
-    scope: before.scope,
-    bundle: before.bundle,
-    fromVersion: before.version,
-    toVersion: after.version,
-    fromRevision: before.revision,
-    toRevision: after.revision,
-    complete,
-    ...(partitions && { partitions }),
-    ...(collected && { [opts.output]: collected }),
-    counts,
-    stats: {
-      beforeItems: before.itemCount,
-      afterItems: after.itemCount,
-      rows: rowCount,
-      sortedRuns: store.runCount,
-      spilledBytes: store.spilledBytes,
-    },
-  }
+
+const output = await store.write(rows)
+rowCount = output.rows
+for await (const _batch of store.read(output)) assertNotAborted(opts.signal)
+for await (const batch of store.read(output)) {
+for (const row of batch) await opts.onRow(row)
+}
+} else {
+collected = []
+for await (const batch of rows) for (const row of batch) collected.push(row)
+rowCount = collected.length
+}
+
+return {
+relation,
+scope: before.scope,
+bundle: before.bundle,
+fromVersion: before.version,
+toVersion: after.version,
+fromRevision: before.revision,
+toRevision: after.revision,
+complete,
+...(partitions && { partitions }),
+...(collected && { [opts.output]: collected }),
+counts,
+stats: {
+beforeItems: before.itemCount,
+afterItems: after.itemCount,
+rows: rowCount,
+sortedRuns: store.runCount,
+spilledBytes: store.spilledBytes,
+},
+}
 }
 
 /**
- * Compare two JSONL manifest streams without holding either one in memory. Items are written
- * as sorted runs to `options.spill`, then merged.
- */
+* Compare two JSONL manifest streams without holding either one in memory. Items are written
+* as sorted runs to `options.spill`, then merged.
+*/
 async function compareJsonlStreams(before, after, options) {
-  const opts = parseOptions(options)
-  assertStreamInput(before)
-  assertStreamInput(after)
-  assertNotAborted(opts.signal)
+const opts = parseOptions(options)
+assertStreamInput(before)
+assertStreamInput(after)
+assertNotAborted(opts.signal)
 
-  let session
-  try {
-    session = await opts.spill.open()
-  } catch (error) {
-    throw storageError(error)
-  }
+let session
+try {
+session = await opts.spill.open()
+} catch (error) {
+throw storageError(error)
+}
 
-  let result
-  try {
-    result = await compareInSession(before, after, new RunStore(session), opts)
-  } catch (error) {
-    // Release an input that was never read. Reading already closes a stream on failure.
-    for (const input of [before, after]) if (typeof input.destroy === 'function') input.destroy()
-    try {
-      await session.close()
-    } catch {
-      // Report the original failure, not the cleanup that followed it.
-    }
-    throw error
-  }
-  // The result is final and may already have been delivered. Rejecting here would make callers
-  // retry a comparison that succeeded, so a failed cleanup is reported instead.
-  let storageReleased = true
-  try {
-    await session.close()
-  } catch {
-    storageReleased = false
-  }
-  return { ...result, storageReleased }
+let result
+try {
+result = await compareInSession(before, after, new RunStore(session), opts)
+} catch (error) {
+
+for (const input of [before, after]) if (typeof input.destroy === 'function') input.destroy()
+try {
+await session.close()
+} catch {
+
+}
+throw error
+}
+
+
+let storageReleased = true
+try {
+await session.close()
+} catch {
+storageReleased = false
+}
+return { ...result, storageReleased }
 }
 Object.assign(exports, { createMemorySpill, compareJsonlStreams })
 },
@@ -1747,618 +2011,618 @@ const DEFAULT_MAX_PAGES = 10000
 const DEFAULT_MAX_PARTITIONS = 10000
 
 const HEADER_KEYS = new Set([
-  'type',
-  'scope',
-  'bundle',
-  'version',
-  'revision',
-  'parentRevision',
-  'partitioned',
-  'expectedPages',
+'type',
+'scope',
+'bundle',
+'version',
+'revision',
+'parentRevision',
+'partitioned',
+'expectedPages',
 ])
 
 const PAGE_KEYS = new Set([
-  'type',
-  'revision',
-  'scope',
-  'bundle',
-  'version',
-  'pageIndex',
-  'itemCount',
-  'complete',
+'type',
+'revision',
+'scope',
+'bundle',
+'version',
+'pageIndex',
+'itemCount',
+'complete',
 ])
 
 const PARTITION_KEYS = new Set([
-  'type',
-  'revision',
-  'scope',
-  'bundle',
-  'version',
-  'id',
-  'complete',
-  'sealed',
+'type',
+'revision',
+'scope',
+'bundle',
+'version',
+'id',
+'complete',
+'sealed',
 ])
 
 const ITEM_KEYS = new Set([
-  'type',
-  'revision',
-  'scope',
-  'bundle',
-  'version',
-  'pageIndex',
-  'partition',
-  'id',
-  'label',
-  'content',
+'type',
+'revision',
+'scope',
+'bundle',
+'version',
+'pageIndex',
+'partition',
+'id',
+'label',
+'content',
 ])
 
 const END_KEYS = new Set([
-  'type',
-  'revision',
-  'scope',
-  'bundle',
-  'version',
-  'complete',
-  'totalPages',
-  'totalItems',
+'type',
+'revision',
+'scope',
+'bundle',
+'version',
+'complete',
+'totalPages',
+'totalItems',
 ])
 
 function isNonNegativeSafeInt(value) {
-  return Number.isSafeInteger(value) && value >= 0
+return Number.isSafeInteger(value) && value >= 0
 }
 
 function assertAllowedKeys(obj, allowedKeys, errorMessage) {
-  for (const key of Object.keys(obj)) {
-    if (!allowedKeys.has(key)) throw new Error(errorMessage)
-  }
+for (const key of Object.keys(obj)) {
+if (!allowedKeys.has(key)) throw new Error(errorMessage)
+}
 }
 
 function parseImportOptions(options) {
-  if (options === undefined) {
-    return {
-      maxRowBytes: DEFAULT_MAX_ROW_BYTES,
-      maxItems: DEFAULT_MAX_ITEMS,
-      maxPages: DEFAULT_MAX_PAGES,
-      maxPartitions: DEFAULT_MAX_PARTITIONS,
-      partitioned: undefined,
-    }
-  }
-  if (!isPlainObject(options)) throw new Error('invalid import options')
-  const allowed = new Set(['maxRowBytes', 'maxItems', 'maxPages', 'maxPartitions', 'partitioned'])
-  assertAllowedKeys(options, allowed, 'invalid import options')
+if (options === undefined) {
+return {
+maxRowBytes: DEFAULT_MAX_ROW_BYTES,
+maxItems: DEFAULT_MAX_ITEMS,
+maxPages: DEFAULT_MAX_PAGES,
+maxPartitions: DEFAULT_MAX_PARTITIONS,
+partitioned: undefined,
+}
+}
+if (!isPlainObject(options)) throw new Error('invalid import options')
+const allowed = new Set(['maxRowBytes', 'maxItems', 'maxPages', 'maxPartitions', 'partitioned'])
+assertAllowedKeys(options, allowed, 'invalid import options')
 
-  const maxRowBytes =
-    options.maxRowBytes === undefined ? DEFAULT_MAX_ROW_BYTES : options.maxRowBytes
-  const maxItems = options.maxItems === undefined ? DEFAULT_MAX_ITEMS : options.maxItems
-  const maxPages = options.maxPages === undefined ? DEFAULT_MAX_PAGES : options.maxPages
-  const maxPartitions =
-    options.maxPartitions === undefined ? DEFAULT_MAX_PARTITIONS : options.maxPartitions
-  const partitioned = options.partitioned
+const maxRowBytes =
+options.maxRowBytes === undefined ? DEFAULT_MAX_ROW_BYTES : options.maxRowBytes
+const maxItems = options.maxItems === undefined ? DEFAULT_MAX_ITEMS : options.maxItems
+const maxPages = options.maxPages === undefined ? DEFAULT_MAX_PAGES : options.maxPages
+const maxPartitions =
+options.maxPartitions === undefined ? DEFAULT_MAX_PARTITIONS : options.maxPartitions
+const partitioned = options.partitioned
 
-  if (!Number.isSafeInteger(maxRowBytes) || maxRowBytes <= 0) {
-    throw new Error('invalid import options')
-  }
-  if (!isNonNegativeSafeInt(maxItems)) {
-    throw new Error('invalid import options')
-  }
-  if (!Number.isSafeInteger(maxPages) || maxPages <= 0) {
-    throw new Error('invalid import options')
-  }
-  if (!isNonNegativeSafeInt(maxPartitions)) {
-    throw new Error('invalid import options')
-  }
-  if (partitioned !== undefined && typeof partitioned !== 'boolean') {
-    throw new Error('invalid import options')
-  }
-
-  return { maxRowBytes, maxItems, maxPages, maxPartitions, partitioned }
+if (!Number.isSafeInteger(maxRowBytes) || maxRowBytes <= 0) {
+throw new Error('invalid import options')
+}
+if (!isNonNegativeSafeInt(maxItems)) {
+throw new Error('invalid import options')
+}
+if (!Number.isSafeInteger(maxPages) || maxPages <= 0) {
+throw new Error('invalid import options')
+}
+if (!isNonNegativeSafeInt(maxPartitions)) {
+throw new Error('invalid import options')
+}
+if (partitioned !== undefined && typeof partitioned !== 'boolean') {
+throw new Error('invalid import options')
 }
 
-// Parses and validates one manifest stream. Subclasses may replace `storeItem` to keep items elsewhere.
+return { maxRowBytes, maxItems, maxPages, maxPartitions, partitioned }
+}
+
+
 class JsonlManifestAccumulator {
-  constructor(opts) {
-    this.maxRowBytes = opts.maxRowBytes
-    this.maxItems = opts.maxItems
-    this.maxPages = opts.maxPages
-    this.maxPartitions = opts.maxPartitions
-    this.expectedPartitioned = opts.partitioned
+constructor(opts) {
+this.maxRowBytes = opts.maxRowBytes
+this.maxItems = opts.maxItems
+this.maxPages = opts.maxPages
+this.maxPartitions = opts.maxPartitions
+this.expectedPartitioned = opts.partitioned
 
-    // ignoreBOM: true keeps UTF-8 BOM handling identical between byte and string inputs (both reject BOM)
-    this.decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-    this.pending = ''
-    this.pendingBytes = 0
-    this.pendingHighSurrogate = false
 
-    this.header = null
-    this.end = null
-    this.pages = new Map()
-    this.itemCountsByPage = new Map()
-    this.itemsWithoutPageIndex = 0
-    this.partitions = new Map()
-    this.items = new Map()
-    this.itemCount = 0
-  }
+this.decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+this.pending = ''
+this.pendingBytes = 0
+this.pendingHighSurrogate = false
 
-  appendSegment(text) {
-    if (text.length === 0) return
-    this.pendingBytes += utf8ByteLength(text)
-    // Each half was counted as 3 bytes. Together they take 4.
-    const first = text.charCodeAt(0)
-    if (this.pendingHighSurrogate && first >= 0xdc00 && first < 0xe000) {
-      this.pendingBytes -= 2
-    }
-    const last = text.charCodeAt(text.length - 1)
-    this.pendingHighSurrogate = last >= 0xd800 && last < 0xdc00
-    // Allow one extra byte for a possible trailing \r before \n.
-    if (this.pendingBytes > this.maxRowBytes + 1) throw new Error('row exceeds maxRowBytes')
-    this.pending += text
-  }
+this.header = null
+this.end = null
+this.pages = new Map()
+this.itemCountsByPage = new Map()
+this.itemsWithoutPageIndex = 0
+this.partitions = new Map()
+this.items = new Map()
+this.itemCount = 0
+}
 
-  pushChunk(chunk) {
-    let text
-    if (typeof chunk === 'string') {
-      let flushed
-      try {
-        flushed = this.decoder.decode()
-      } catch {
-        throw new Error('invalid utf-8 sequence')
-      }
-      text = flushed.length > 0 ? flushed + chunk : chunk
-    } else if (isUint8Array(chunk)) {
-      try {
-        text = this.decoder.decode(chunk, { stream: true })
-      } catch {
-        throw new Error('invalid utf-8 sequence')
-      }
-    } else {
-      throw new Error('invalid jsonl chunk')
-    }
+appendSegment(text) {
+if (text.length === 0) return
+this.pendingBytes += utf8ByteLength(text)
 
-    let start = 0
-    while (start < text.length) {
-      const nl = text.indexOf('\n', start)
-      if (nl === -1) return this.appendSegment(text.slice(start))
-      this.appendSegment(text.slice(start, nl))
-      this.processLine()
-      start = nl + 1
-    }
-  }
+const first = text.charCodeAt(0)
+if (this.pendingHighSurrogate && first >= 0xdc00 && first < 0xe000) {
+this.pendingBytes -= 2
+}
+const last = text.charCodeAt(text.length - 1)
+this.pendingHighSurrogate = last >= 0xd800 && last < 0xdc00
 
-  // Flush the last row and check every cross-row invariant.
-  validateEnd() {
-    let tail
-    try {
-      tail = this.decoder.decode()
-    } catch {
-      throw new Error('invalid utf-8 sequence')
-    }
-    this.appendSegment(tail)
-    if (this.pending.length > 0) this.processLine()
+if (this.pendingBytes > this.maxRowBytes + 1) throw new Error('row exceeds maxRowBytes')
+this.pending += text
+}
 
-    if (!this.header) throw new Error('missing manifest header')
-    if (!this.end) throw new Error('missing manifest end marker')
+pushChunk(chunk) {
+let text
+if (typeof chunk === 'string') {
+let flushed
+try {
+flushed = this.decoder.decode()
+} catch {
+throw new Error('invalid utf-8 sequence')
+}
+text = flushed.length > 0 ? flushed + chunk : chunk
+} else if (isUint8Array(chunk)) {
+try {
+text = this.decoder.decode(chunk, { stream: true })
+} catch {
+throw new Error('invalid utf-8 sequence')
+}
+} else {
+throw new Error('invalid jsonl chunk')
+}
 
-    if (this.end.complete && this.end.totalItems === undefined) {
-      throw new Error('missing totalItems on complete manifest')
-    }
-    if (this.end.totalItems !== undefined && this.end.totalItems !== this.itemCount) {
-      throw new Error('item count mismatch')
-    }
+let start = 0
+while (start < text.length) {
+const nl = text.indexOf('\n', start)
+if (nl === -1) return this.appendSegment(text.slice(start))
+this.appendSegment(text.slice(start, nl))
+this.processLine()
+start = nl + 1
+}
+}
 
-    const paginationActive =
-      this.header.expectedPages !== undefined ||
-      this.end.totalPages !== undefined ||
-      this.pages.size > 0 ||
-      this.itemCountsByPage.size > 0
 
-    if (paginationActive) {
-      if (this.itemsWithoutPageIndex > 0) {
-        throw new Error('missing item page index')
-      }
-      if (
-        this.header.expectedPages !== undefined &&
-        this.end.totalPages !== undefined &&
-        this.header.expectedPages !== this.end.totalPages
-      ) {
-        throw new Error('page count mismatch')
-      }
-      const declaredTotalPages =
-        this.end.totalPages !== undefined
-          ? this.end.totalPages
-          : this.header.expectedPages
-      if (declaredTotalPages === undefined) {
-        throw new Error('missing pagination termination count')
-      }
-      if (this.pages.size !== declaredTotalPages) {
-        throw new Error('incomplete pagination sequence')
-      }
-      for (let i = 0; i < declaredTotalPages; i += 1) {
-        const pageMeta = this.pages.get(i)
-        if (!pageMeta) {
-          throw new Error('incomplete pagination sequence')
-        }
-        if (this.end.complete && pageMeta.complete === false) {
-          throw new Error('inconsistent manifest completeness')
-        }
-        const observedCount = this.itemCountsByPage.get(i) ?? 0
-        if (observedCount !== pageMeta.itemCount) {
-          throw new Error('page item count mismatch')
-        }
-      }
-      for (const pageIdx of this.itemCountsByPage.keys()) {
-        if (!this.pages.has(pageIdx)) {
-          throw new Error('incomplete pagination sequence')
-        }
-      }
-    }
-  }
+validateEnd() {
+let tail
+try {
+tail = this.decoder.decode()
+} catch {
+throw new Error('invalid utf-8 sequence')
+}
+this.appendSegment(tail)
+if (this.pending.length > 0) this.processLine()
 
-  finish() {
-    this.validateEnd()
+if (!this.header) throw new Error('missing manifest header')
+if (!this.end) throw new Error('missing manifest end marker')
 
-    if (this.header.partitioned) {
-      const itemsByPartition = new Map()
-      for (const pid of this.partitions.keys()) {
-        itemsByPartition.set(pid, [])
-      }
-      for (const [id, entry] of this.items) {
-        const bucket = itemsByPartition.get(entry.partition)
-        if (!bucket) throw new Error('unknown item partition')
-        bucket.push({ id, label: entry.label, content: entry.content })
-      }
-      const partitionIds = [...this.partitions.keys()].sort(compareCodeUnits)
-      const partitions = partitionIds.map((pid) => {
-        const meta = this.partitions.get(pid)
-        const bucket = itemsByPartition.get(pid)
-        bucket.sort((a, b) => compareCodeUnits(a.id, b.id))
-        const partition = {
-          id: pid,
-          complete: meta.complete,
-          items: bucket,
-        }
-        if (meta.sealed) partition.sealed = true
-        return partition
-      })
-      return {
-        scope: this.header.scope,
-        bundle: this.header.bundle,
-        version: this.header.version,
-        revision: this.header.revision,
-        parentRevision: this.header.parentRevision,
-        complete: this.end.complete,
-        partitions,
-      }
-    }
+if (this.end.complete && this.end.totalItems === undefined) {
+throw new Error('missing totalItems on complete manifest')
+}
+if (this.end.totalItems !== undefined && this.end.totalItems !== this.itemCount) {
+throw new Error('item count mismatch')
+}
 
-    const sortedIds = [...this.items.keys()].sort(compareCodeUnits)
-    const items = sortedIds.map((id) => {
-      const entry = this.items.get(id)
-      return { id, label: entry.label, content: entry.content }
-    })
+const paginationActive =
+this.header.expectedPages !== undefined ||
+this.end.totalPages !== undefined ||
+this.pages.size > 0 ||
+this.itemCountsByPage.size > 0
 
-    return {
-      scope: this.header.scope,
-      bundle: this.header.bundle,
-      version: this.header.version,
-      revision: this.header.revision,
-      parentRevision: this.header.parentRevision,
-      complete: this.end.complete,
-      items,
-    }
-  }
+if (paginationActive) {
+if (this.itemsWithoutPageIndex > 0) {
+throw new Error('missing item page index')
+}
+if (
+this.header.expectedPages !== undefined &&
+this.end.totalPages !== undefined &&
+this.header.expectedPages !== this.end.totalPages
+) {
+throw new Error('page count mismatch')
+}
+const declaredTotalPages =
+this.end.totalPages !== undefined
+? this.end.totalPages
+: this.header.expectedPages
+if (declaredTotalPages === undefined) {
+throw new Error('missing pagination termination count')
+}
+if (this.pages.size !== declaredTotalPages) {
+throw new Error('incomplete pagination sequence')
+}
+for (let i = 0; i < declaredTotalPages; i += 1) {
+const pageMeta = this.pages.get(i)
+if (!pageMeta) {
+throw new Error('incomplete pagination sequence')
+}
+if (this.end.complete && pageMeta.complete === false) {
+throw new Error('inconsistent manifest completeness')
+}
+const observedCount = this.itemCountsByPage.get(i) ?? 0
+if (observedCount !== pageMeta.itemCount) {
+throw new Error('page item count mismatch')
+}
+}
+for (const pageIdx of this.itemCountsByPage.keys()) {
+if (!this.pages.has(pageIdx)) {
+throw new Error('incomplete pagination sequence')
+}
+}
+}
+}
 
-  processLine() {
-    let line = this.pending
-    let byteLength = this.pendingBytes
-    this.pending = ''
-    this.pendingBytes = 0
-    this.pendingHighSurrogate = false
-    if (line.endsWith('\r')) {
-      line = line.slice(0, -1)
-      byteLength -= 1
-    }
-    if (byteLength === 0) throw new Error('malformed jsonl row')
-    if (byteLength > this.maxRowBytes) throw new Error('row exceeds maxRowBytes')
+finish() {
+this.validateEnd()
 
-    let row
-    try {
-      row = JSON.parse(line)
-    } catch {
-      throw new Error('malformed jsonl row')
-    }
-    if (!isPlainObject(row) || typeof row.type !== 'string') {
-      throw new Error('malformed jsonl row')
-    }
+if (this.header.partitioned) {
+const itemsByPartition = new Map()
+for (const pid of this.partitions.keys()) {
+itemsByPartition.set(pid, [])
+}
+for (const [id, entry] of this.items) {
+const bucket = itemsByPartition.get(entry.partition)
+if (!bucket) throw new Error('unknown item partition')
+bucket.push({ id, label: entry.label, content: entry.content })
+}
+const partitionIds = [...this.partitions.keys()].sort(compareCodeUnits)
+const partitions = partitionIds.map((pid) => {
+const meta = this.partitions.get(pid)
+const bucket = itemsByPartition.get(pid)
+bucket.sort((a, b) => compareCodeUnits(a.id, b.id))
+const partition = {
+id: pid,
+complete: meta.complete,
+items: bucket,
+}
+if (meta.sealed) partition.sealed = true
+return partition
+})
+return {
+scope: this.header.scope,
+bundle: this.header.bundle,
+version: this.header.version,
+revision: this.header.revision,
+parentRevision: this.header.parentRevision,
+complete: this.end.complete,
+partitions,
+}
+}
 
-    if (this.end) {
-      throw new Error('trailing rows after manifest end')
-    }
+const sortedIds = [...this.items.keys()].sort(compareCodeUnits)
+const items = sortedIds.map((id) => {
+const entry = this.items.get(id)
+return { id, label: entry.label, content: entry.content }
+})
 
-    if (!this.header) {
-      if (row.type !== 'header') throw new Error('missing manifest header')
-      this.handleHeader(row)
-      return
-    }
+return {
+scope: this.header.scope,
+bundle: this.header.bundle,
+version: this.header.version,
+revision: this.header.revision,
+parentRevision: this.header.parentRevision,
+complete: this.end.complete,
+items,
+}
+}
 
-    switch (row.type) {
-      case 'header':
-        throw new Error('duplicate manifest header')
-      case 'page':
-        this.handlePage(row)
-        return
-      case 'partition':
-        this.handlePartition(row)
-        return
-      case 'item':
-        this.handleItem(row)
-        return
-      case 'end':
-        this.handleEnd(row)
-        return
-      default:
-        throw new Error('malformed jsonl row')
-    }
-  }
+processLine() {
+let line = this.pending
+let byteLength = this.pendingBytes
+this.pending = ''
+this.pendingBytes = 0
+this.pendingHighSurrogate = false
+if (line.endsWith('\r')) {
+line = line.slice(0, -1)
+byteLength -= 1
+}
+if (byteLength === 0) throw new Error('malformed jsonl row')
+if (byteLength > this.maxRowBytes) throw new Error('row exceeds maxRowBytes')
 
-  assertMatchesHeader(row) {
-    if (!isNonEmptyString(row.revision) || row.revision !== this.header.revision) {
-      throw new Error('mixed manifest revision')
-    }
-    if (row.scope !== undefined && row.scope !== this.header.scope) {
-      throw new Error('mixed manifest scope')
-    }
-    if (row.bundle !== undefined && row.bundle !== this.header.bundle) {
-      throw new Error('mixed manifest bundle')
-    }
-    if (row.version !== undefined && row.version !== this.header.version) {
-      throw new Error('mixed manifest version')
-    }
-  }
+let row
+try {
+row = JSON.parse(line)
+} catch {
+throw new Error('malformed jsonl row')
+}
+if (!isPlainObject(row) || typeof row.type !== 'string') {
+throw new Error('malformed jsonl row')
+}
 
-  handleHeader(row) {
-    assertAllowedKeys(row, HEADER_KEYS, 'invalid manifest header')
-    const {
-      scope,
-      bundle,
-      version,
-      revision,
-      parentRevision,
-      partitioned,
-      expectedPages,
-    } = row
+if (this.end) {
+throw new Error('trailing rows after manifest end')
+}
 
-    if (
-      !isNonEmptyString(scope) ||
-      !isNonEmptyString(bundle) ||
-      !isNonEmptyString(version) ||
-      !isNonEmptyString(revision)
-    ) {
-      throw new Error('invalid manifest header')
-    }
-    if (parentRevision !== null && !isNonEmptyString(parentRevision)) {
-      throw new Error('invalid revision lineage')
-    }
-    if (parentRevision === revision) {
-      throw new Error('invalid revision lineage')
-    }
-    if (partitioned !== undefined && typeof partitioned !== 'boolean') {
-      throw new Error('invalid manifest header')
-    }
-    const isPartitioned = partitioned === true
-    if (this.expectedPartitioned !== undefined && isPartitioned !== this.expectedPartitioned) {
-      throw new Error('unexpected manifest format')
-    }
-    if (expectedPages !== undefined) {
-      if (!isNonNegativeSafeInt(expectedPages) || expectedPages > this.maxPages) {
-        throw new Error('invalid pagination bounds')
-      }
-    }
+if (!this.header) {
+if (row.type !== 'header') throw new Error('missing manifest header')
+this.handleHeader(row)
+return
+}
 
-    this.header = {
-      scope,
-      bundle,
-      version,
-      revision,
-      parentRevision,
-      partitioned: isPartitioned,
-      expectedPages,
-    }
-  }
+switch (row.type) {
+case 'header':
+throw new Error('duplicate manifest header')
+case 'page':
+this.handlePage(row)
+return
+case 'partition':
+this.handlePartition(row)
+return
+case 'item':
+this.handleItem(row)
+return
+case 'end':
+this.handleEnd(row)
+return
+default:
+throw new Error('malformed jsonl row')
+}
+}
 
-  handlePage(row) {
-    assertAllowedKeys(row, PAGE_KEYS, 'invalid page row')
-    this.assertMatchesHeader(row)
+assertMatchesHeader(row) {
+if (!isNonEmptyString(row.revision) || row.revision !== this.header.revision) {
+throw new Error('mixed manifest revision')
+}
+if (row.scope !== undefined && row.scope !== this.header.scope) {
+throw new Error('mixed manifest scope')
+}
+if (row.bundle !== undefined && row.bundle !== this.header.bundle) {
+throw new Error('mixed manifest bundle')
+}
+if (row.version !== undefined && row.version !== this.header.version) {
+throw new Error('mixed manifest version')
+}
+}
 
-    const { pageIndex, itemCount, complete } = row
-    if (!isNonNegativeSafeInt(pageIndex) || pageIndex >= this.maxPages) {
-      throw new Error('invalid page index')
-    }
-    if (!isNonNegativeSafeInt(itemCount)) {
-      throw new Error('invalid page row')
-    }
-    if (complete !== undefined && typeof complete !== 'boolean') {
-      throw new Error('invalid page row')
-    }
-    if (this.pages.has(pageIndex)) {
-      throw new Error('duplicate page index')
-    }
+handleHeader(row) {
+assertAllowedKeys(row, HEADER_KEYS, 'invalid manifest header')
+const {
+scope,
+bundle,
+version,
+revision,
+parentRevision,
+partitioned,
+expectedPages,
+} = row
 
-    this.pages.set(pageIndex, {
-      itemCount,
-      complete: complete !== false,
-    })
-  }
+if (
+!isNonEmptyString(scope) ||
+!isNonEmptyString(bundle) ||
+!isNonEmptyString(version) ||
+!isNonEmptyString(revision)
+) {
+throw new Error('invalid manifest header')
+}
+if (parentRevision !== null && !isNonEmptyString(parentRevision)) {
+throw new Error('invalid revision lineage')
+}
+if (parentRevision === revision) {
+throw new Error('invalid revision lineage')
+}
+if (partitioned !== undefined && typeof partitioned !== 'boolean') {
+throw new Error('invalid manifest header')
+}
+const isPartitioned = partitioned === true
+if (this.expectedPartitioned !== undefined && isPartitioned !== this.expectedPartitioned) {
+throw new Error('unexpected manifest format')
+}
+if (expectedPages !== undefined) {
+if (!isNonNegativeSafeInt(expectedPages) || expectedPages > this.maxPages) {
+throw new Error('invalid pagination bounds')
+}
+}
 
-  handlePartition(row) {
-    if (!this.header.partitioned) {
-      throw new Error('unexpected partition row')
-    }
-    assertAllowedKeys(row, PARTITION_KEYS, 'invalid partition row')
-    this.assertMatchesHeader(row)
+this.header = {
+scope,
+bundle,
+version,
+revision,
+parentRevision,
+partitioned: isPartitioned,
+expectedPages,
+}
+}
 
-    const { id, complete, sealed } = row
-    if (
-      !isNonEmptyString(id) ||
-      typeof complete !== 'boolean' ||
-      (sealed !== undefined && typeof sealed !== 'boolean')
-    ) {
-      throw new Error('invalid partition row')
-    }
-    if (this.partitions.has(id)) {
-      throw new Error('duplicate partition id')
-    }
-    if (this.partitions.size >= this.maxPartitions) {
-      throw new Error('manifest exceeds maxPartitions')
-    }
+handlePage(row) {
+assertAllowedKeys(row, PAGE_KEYS, 'invalid page row')
+this.assertMatchesHeader(row)
 
-    this.partitions.set(id, {
-      complete,
-      sealed: sealed === true,
-    })
-  }
+const { pageIndex, itemCount, complete } = row
+if (!isNonNegativeSafeInt(pageIndex) || pageIndex >= this.maxPages) {
+throw new Error('invalid page index')
+}
+if (!isNonNegativeSafeInt(itemCount)) {
+throw new Error('invalid page row')
+}
+if (complete !== undefined && typeof complete !== 'boolean') {
+throw new Error('invalid page row')
+}
+if (this.pages.has(pageIndex)) {
+throw new Error('duplicate page index')
+}
 
-  handleItem(row) {
-    assertAllowedKeys(row, ITEM_KEYS, 'invalid item row')
-    this.assertMatchesHeader(row)
+this.pages.set(pageIndex, {
+itemCount,
+complete: complete !== false,
+})
+}
 
-    const { id, label, content, pageIndex, partition } = row
-    if (
-      !isNonEmptyString(id) ||
-      !isNonEmptyString(label) ||
-      !isNonEmptyString(content)
-    ) {
-      throw new Error('invalid item')
-    }
-    if (pageIndex !== undefined) {
-      if (!isNonNegativeSafeInt(pageIndex) || pageIndex >= this.maxPages) {
-        throw new Error('invalid page index')
-      }
-    }
+handlePartition(row) {
+if (!this.header.partitioned) {
+throw new Error('unexpected partition row')
+}
+assertAllowedKeys(row, PARTITION_KEYS, 'invalid partition row')
+this.assertMatchesHeader(row)
 
-    const isPartitioned = this.header.partitioned
-    if (isPartitioned) {
-      if (!isNonEmptyString(partition)) {
-        throw new Error('missing item partition')
-      }
-    } else if (partition !== undefined) {
-      throw new Error('unexpected item partition')
-    }
+const { id, complete, sealed } = row
+if (
+!isNonEmptyString(id) ||
+typeof complete !== 'boolean' ||
+(sealed !== undefined && typeof sealed !== 'boolean')
+) {
+throw new Error('invalid partition row')
+}
+if (this.partitions.has(id)) {
+throw new Error('duplicate partition id')
+}
+if (this.partitions.size >= this.maxPartitions) {
+throw new Error('manifest exceeds maxPartitions')
+}
 
-    this.storeItem(id, { label, content, partition: isPartitioned ? partition : undefined })
-    if (this.itemCount >= this.maxItems) {
-      throw new Error('manifest exceeds maxItems')
-    }
-    this.itemCount += 1
+this.partitions.set(id, {
+complete,
+sealed: sealed === true,
+})
+}
 
-    if (pageIndex !== undefined) {
-      this.itemCountsByPage.set(pageIndex, (this.itemCountsByPage.get(pageIndex) ?? 0) + 1)
-    } else {
-      this.itemsWithoutPageIndex += 1
-    }
-  }
+handleItem(row) {
+assertAllowedKeys(row, ITEM_KEYS, 'invalid item row')
+this.assertMatchesHeader(row)
 
-  storeItem(id, entry) {
-    if (this.items.has(id)) {
-      throw new Error('duplicate item id')
-    }
-    this.items.set(id, entry)
-  }
+const { id, label, content, pageIndex, partition } = row
+if (
+!isNonEmptyString(id) ||
+!isNonEmptyString(label) ||
+!isNonEmptyString(content)
+) {
+throw new Error('invalid item')
+}
+if (pageIndex !== undefined) {
+if (!isNonNegativeSafeInt(pageIndex) || pageIndex >= this.maxPages) {
+throw new Error('invalid page index')
+}
+}
 
-  handleEnd(row) {
-    assertAllowedKeys(row, END_KEYS, 'invalid end row')
-    this.assertMatchesHeader(row)
+const isPartitioned = this.header.partitioned
+if (isPartitioned) {
+if (!isNonEmptyString(partition)) {
+throw new Error('missing item partition')
+}
+} else if (partition !== undefined) {
+throw new Error('unexpected item partition')
+}
 
-    const { complete, totalPages, totalItems } = row
-    if (typeof complete !== 'boolean') {
-      throw new Error('invalid end row')
-    }
-    if (totalPages !== undefined) {
-      if (!isNonNegativeSafeInt(totalPages) || totalPages > this.maxPages) {
-        throw new Error('invalid pagination bounds')
-      }
-    }
-    if (totalItems !== undefined && !isNonNegativeSafeInt(totalItems)) {
-      throw new Error('invalid end row')
-    }
+this.storeItem(id, { label, content, partition: isPartitioned ? partition : undefined })
+if (this.itemCount >= this.maxItems) {
+throw new Error('manifest exceeds maxItems')
+}
+this.itemCount += 1
 
-    this.end = {
-      complete,
-      totalPages,
-      totalItems,
-    }
-  }
+if (pageIndex !== undefined) {
+this.itemCountsByPage.set(pageIndex, (this.itemCountsByPage.get(pageIndex) ?? 0) + 1)
+} else {
+this.itemsWithoutPageIndex += 1
+}
+}
+
+storeItem(id, entry) {
+if (this.items.has(id)) {
+throw new Error('duplicate item id')
+}
+this.items.set(id, entry)
+}
+
+handleEnd(row) {
+assertAllowedKeys(row, END_KEYS, 'invalid end row')
+this.assertMatchesHeader(row)
+
+const { complete, totalPages, totalItems } = row
+if (typeof complete !== 'boolean') {
+throw new Error('invalid end row')
+}
+if (totalPages !== undefined) {
+if (!isNonNegativeSafeInt(totalPages) || totalPages > this.maxPages) {
+throw new Error('invalid pagination bounds')
+}
+}
+if (totalItems !== undefined && !isNonNegativeSafeInt(totalItems)) {
+throw new Error('invalid end row')
+}
+
+this.end = {
+complete,
+totalPages,
+totalItems,
+}
+}
 }
 
 function importManifestJsonl(input, options) {
-  const opts = parseImportOptions(options)
-  const acc = new JsonlManifestAccumulator(opts)
+const opts = parseImportOptions(options)
+const acc = new JsonlManifestAccumulator(opts)
 
-  if (typeof input === 'string' || isUint8Array(input)) {
-    acc.pushChunk(input)
-  } else if (input !== null && typeof input === 'object' && Symbol.iterator in input) {
-    for (const chunk of input) {
-      acc.pushChunk(chunk)
-    }
-  } else {
-    throw new Error('invalid jsonl input')
-  }
-
-  return acc.finish()
+if (typeof input === 'string' || isUint8Array(input)) {
+acc.pushChunk(input)
+} else if (input !== null && typeof input === 'object' && Symbol.iterator in input) {
+for (const chunk of input) {
+acc.pushChunk(chunk)
+}
+} else {
+throw new Error('invalid jsonl input')
 }
 
-// Accepts an async or sync iterable of chunks, but not a bare string.
+return acc.finish()
+}
+
+
 function assertStreamInput(input) {
-  if (
-    input === null ||
-    typeof input !== 'object' ||
-    !(Symbol.asyncIterator in input || Symbol.iterator in input)
-  ) {
-    throw new Error('invalid jsonl input')
-  }
+if (
+input === null ||
+typeof input !== 'object' ||
+!(Symbol.asyncIterator in input || Symbol.iterator in input)
+) {
+throw new Error('invalid jsonl input')
+}
 }
 
 async function importManifestJsonlStream(input, options) {
-  const opts = parseImportOptions(options)
-  const acc = new JsonlManifestAccumulator(opts)
-  assertStreamInput(input)
-  for await (const chunk of input) {
-    acc.pushChunk(chunk)
-  }
-  return acc.finish()
+const opts = parseImportOptions(options)
+const acc = new JsonlManifestAccumulator(opts)
+assertStreamInput(input)
+for await (const chunk of input) {
+acc.pushChunk(chunk)
+}
+return acc.finish()
 }
 Object.assign(exports, { parseImportOptions, JsonlManifestAccumulator, importManifestJsonl, assertStreamInput, importManifestJsonlStream })
 },
 "src/bytes.js": (exports, load) => {
-// Byte helpers that work in Node and in browsers.
+
 
 const typedArrayTag = Object.getOwnPropertyDescriptor(
-  Object.getPrototypeOf(Uint8Array.prototype),
-  Symbol.toStringTag,
+Object.getPrototypeOf(Uint8Array.prototype),
+Symbol.toStringTag,
 ).get
 
-// Reads the internal typed-array slot, so it accepts arrays from other realms and cannot be spoofed.
+
 function isUint8Array(value) {
-  return typedArrayTag.call(value) === 'Uint8Array'
+return typedArrayTag.call(value) === 'Uint8Array'
 }
 
 function utf8ByteLength(text) {
-  if (typeof Buffer === 'function') return Buffer.byteLength(text, 'utf8')
-  let bytes = text.length
-  for (let i = 0; i < text.length; i += 1) {
-    const unit = text.charCodeAt(i)
-    if (unit < 0x80) continue
-    if (unit < 0x800) {
-      bytes += 1
-      continue
-    }
-    bytes += 2
-    // A valid surrogate pair is 2 UTF-16 units and 4 bytes; a lone surrogate encodes as 3 bytes.
-    if (unit >= 0xd800 && unit < 0xdc00) {
-      const next = text.charCodeAt(i + 1)
-      if (next >= 0xdc00 && next < 0xe000) i += 1
-    }
-  }
-  return bytes
+if (typeof Buffer === 'function') return Buffer.byteLength(text, 'utf8')
+let bytes = text.length
+for (let i = 0; i < text.length; i += 1) {
+const unit = text.charCodeAt(i)
+if (unit < 0x80) continue
+if (unit < 0x800) {
+bytes += 1
+continue
+}
+bytes += 2
+
+if (unit >= 0xd800 && unit < 0xdc00) {
+const next = text.charCodeAt(i + 1)
+if (next >= 0xdc00 && next < 0xe000) i += 1
+}
+}
+return bytes
 }
 Object.assign(exports, { isUint8Array, utf8ByteLength })
 },
@@ -2369,290 +2633,290 @@ const { compareCodeUnits, isNonEmptyString, isPlainObject, isRecordObject } = lo
 const DEFAULT_MAX_PAIRS_PER_GROUP = 100
 
 function normalizeLabel(label) {
-  return label.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+return label.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 }
 
 function bigrams(text) {
-  const counts = new Map()
-  const units = [...` ${text} `]
-  for (let i = 1; i < units.length; i += 1) {
-    const pair = units[i - 1] + units[i]
-    counts.set(pair, (counts.get(pair) ?? 0) + 1)
-  }
-  return counts
+const counts = new Map()
+const units = [...` ${text} `]
+for (let i = 1; i < units.length; i += 1) {
+const pair = units[i - 1] + units[i]
+counts.set(pair, (counts.get(pair) ?? 0) + 1)
+}
+return counts
 }
 
-// Dice coefficient over character pairs, rounded to 3 decimals. 1 means equal after normalizing.
+
 function labelSimilarity(a, b) {
-  const left = normalizeLabel(a)
-  const right = normalizeLabel(b)
-  if (left === right) return 1
-  const leftPairs = bigrams(left)
-  const rightPairs = bigrams(right)
-  let shared = 0
-  let total = 0
-  for (const [pair, count] of leftPairs) {
-    shared += Math.min(count, rightPairs.get(pair) ?? 0)
-    total += count
-  }
-  for (const count of rightPairs.values()) total += count
-  // Labels that differ never score a full 1.
-  return Math.min(0.999, Math.round((2000 * shared) / total) / 1000)
+const left = normalizeLabel(a)
+const right = normalizeLabel(b)
+if (left === right) return 1
+const leftPairs = bigrams(left)
+const rightPairs = bigrams(right)
+let shared = 0
+let total = 0
+for (const [pair, count] of leftPairs) {
+shared += Math.min(count, rightPairs.get(pair) ?? 0)
+total += count
+}
+for (const count of rightPairs.values()) total += count
+
+return Math.min(0.999, Math.round((2000 * shared) / total) / 1000)
 }
 
 function parseOptions(options = {}) {
-  if (!isPlainObject(options)) throw new Error('invalid options')
-  const { ids = 'stable', maxPairsPerGroup = DEFAULT_MAX_PAIRS_PER_GROUP, ...rest } = options
-  if (
-    Object.keys(rest).length > 0 ||
-    (ids !== 'stable' && ids !== 'local') ||
-    !Number.isSafeInteger(maxPairsPerGroup) ||
-    maxPairsPerGroup <= 0
-  ) {
-    throw new Error('invalid options')
-  }
-  return { ids, maxPairsPerGroup }
+if (!isPlainObject(options)) throw new Error('invalid options')
+const { ids = 'stable', maxPairsPerGroup = DEFAULT_MAX_PAIRS_PER_GROUP, ...rest } = options
+if (
+Object.keys(rest).length > 0 ||
+(ids !== 'stable' && ids !== 'local') ||
+!Number.isSafeInteger(maxPairsPerGroup) ||
+maxPairsPerGroup <= 0
+) {
+throw new Error('invalid options')
+}
+return { ids, maxPairsPerGroup }
 }
 
 function itemList(snapshot) {
-  const items = snapshot.partitioned ? snapshot.indexed.items : snapshot.items
-  return [...items]
-    .map(([id, { label, content, partition = null }]) => ({ id, label, content, partition }))
-    .sort((a, b) => compareCodeUnits(a.id, b.id))
+const items = snapshot.partitioned ? snapshot.indexed.items : snapshot.items
+return [...items]
+.map(([id, { label, content, partition = null }]) => ({ id, label, content, partition }))
+.sort((a, b) => compareCodeUnits(a.id, b.id))
 }
 
 function groupBy(items, keyOf) {
-  const map = new Map()
-  for (const item of items) {
-    const key = keyOf(item)
-    const list = map.get(key)
-    if (list) list.push(item)
-    else map.set(key, [item])
-  }
-  return map
+const map = new Map()
+for (const item of items) {
+const key = keyOf(item)
+const list = map.get(key)
+if (list) list.push(item)
+else map.set(key, [item])
+}
+return map
 }
 
 const isListingComplete = (snapshot) =>
-  snapshot.complete &&
-  (!snapshot.partitioned || [...snapshot.indexed.partitions.values()].every((part) => part.complete))
+snapshot.complete &&
+(!snapshot.partitioned || [...snapshot.indexed.partitions.values()].every((part) => part.complete))
 
-// The ID covers everything a person sees when deciding. If a later proposal shows different
-// versions or evidence for the same pair, an old decision no longer matches it.
+
+
 function candidateIdOf(proposal, { beforeId, afterId, before, after }, copies, complete) {
-  return JSON.stringify([
-    proposal.scope, proposal.bundle, proposal.fromVersion, proposal.toVersion,
-    beforeId, before.content, before.label, before.partition,
-    afterId, after.content, after.label, after.partition,
-    copies.before, copies.after, complete,
-  ])
+return JSON.stringify([
+proposal.scope, proposal.bundle, proposal.fromVersion, proposal.toVersion,
+beforeId, before.content, before.label, before.partition,
+afterId, after.content, after.label, after.partition,
+copies.before, copies.after, complete,
+])
 }
 
 const isAmbiguous = (copies) => copies.before > 1 || copies.after > 1
 
 function describe(proposal, left, right, sameContent, copies, complete) {
-  const similarity = labelSimilarity(left.label, right.label)
-  const samePartition = left.partition === right.partition
-  const kinds = []
-  if (!sameContent) kinds.push('replaced')
-  if (left.label !== right.label) kinds.push('renamed')
-  if (!samePartition) kinds.push('moved')
-  const ambiguous = isAmbiguous(copies)
-  const pair = {
-    beforeId: left.id,
-    afterId: right.id,
-    before: { content: left.content, label: left.label, partition: left.partition },
-    after: { content: right.content, label: right.label, partition: right.partition },
-  }
-  return {
-    candidateId: candidateIdOf(proposal, pair, copies, complete),
-    ...pair,
-    // What accepting this pair would mean. Empty when only the ID differs.
-    impliedReasons: kinds,
-    ambiguous,
-    signals: [
-      { signal: 'content', match: sameContent },
-      { signal: 'label', similarity },
-      { signal: 'partition', match: samePartition },
-      { signal: 'copies', of: sameContent ? 'content' : 'label', ...copies },
-      { signal: 'coverage', complete },
-    ],
-    strength: sameContent && !ambiguous && complete ? 'strong' : 'weak',
-    status: 'proposed',
-  }
+const similarity = labelSimilarity(left.label, right.label)
+const samePartition = left.partition === right.partition
+const kinds = []
+if (!sameContent) kinds.push('replaced')
+if (left.label !== right.label) kinds.push('renamed')
+if (!samePartition) kinds.push('moved')
+const ambiguous = isAmbiguous(copies)
+const pair = {
+beforeId: left.id,
+afterId: right.id,
+before: { content: left.content, label: left.label, partition: left.partition },
+after: { content: right.content, label: right.label, partition: right.partition },
+}
+return {
+candidateId: candidateIdOf(proposal, pair, copies, complete),
+...pair,
+
+impliedReasons: kinds,
+ambiguous,
+signals: [
+{ signal: 'content', match: sameContent },
+{ signal: 'label', similarity },
+{ signal: 'partition', match: samePartition },
+{ signal: 'copies', of: sameContent ? 'content' : 'label', ...copies },
+{ signal: 'coverage', complete },
+],
+strength: sameContent && !ambiguous && complete ? 'strong' : 'weak',
+status: 'proposed',
+}
 }
 
 /**
- * Suggest which removed and added items may be the same item under a new ID. Nothing is
- * merged: every suggestion needs a person's decision through `adjudicateCandidates`.
- */
+* Suggest which removed and added items may be the same item under a new ID. Nothing is
+* merged: every suggestion needs a person's decision through `adjudicateCandidates`.
+*/
 function proposeIdentityCandidates(before, after, options) {
-  const { ids, maxPairsPerGroup } = parseOptions(options)
-  const left = readSnapshot(before)
-  const right = readSnapshot(after)
-  if (
-    left.partitioned !== right.partitioned ||
-    left.scope !== right.scope ||
-    left.bundle !== right.bundle ||
-    left.version === right.version
-  ) {
-    throw new Error('incompatible manifests')
-  }
-
-  const subject = {
-    scope: left.scope,
-    bundle: left.bundle,
-    fromVersion: left.version,
-    toVersion: right.version,
-  }
-  const beforeItems = itemList(left)
-  const afterItems = itemList(right)
-  const complete = isListingComplete(left) && isListingComplete(right)
-  const beforeIds = new Set(beforeItems.map((item) => item.id))
-  const afterIds = new Set(afterItems.map((item) => item.id))
-  const isOpen = (item, otherIds) => ids === 'local' || !otherIds.has(item.id)
-
-  const candidates = []
-  const duplicateGroups = []
-  const proposedBefore = new Set()
-  const proposedAfter = new Set()
-
-  function proposeGroups(keyOf, sameContent) {
-    const beforeGroups = groupBy(beforeItems, keyOf)
-    const afterGroups = groupBy(afterItems, keyOf)
-    for (const [key, group] of [...beforeGroups].sort((a, b) => compareCodeUnits(a[0], b[0]))) {
-      // Copies count every item, including ones already matched by ID.
-      const others = afterGroups.get(key) ?? []
-      const copies = { before: group.length, after: others.length }
-      const open = group.filter((item) => isOpen(item, afterIds) && (sameContent || !proposedBefore.has(item.id)))
-      const openOthers = others.filter((item) => isOpen(item, beforeIds) && (sameContent || !proposedAfter.has(item.id)))
-      if (open.length === 0 || openOthers.length === 0) continue
-
-      const pairs = []
-      const total = open.length * openOthers.length
-      for (const l of open) {
-        for (const r of openOthers) {
-          if (pairs.length === maxPairsPerGroup) break
-          pairs.push(describe(subject, l, r, sameContent, copies, complete))
-        }
-      }
-      candidates.push(...pairs)
-      if (sameContent) {
-        open.forEach((item) => proposedBefore.add(item.id))
-        openOthers.forEach((item) => proposedAfter.add(item.id))
-      }
-      if (copies.before > 1 || copies.after > 1) {
-        duplicateGroups.push({
-          of: sameContent ? 'content' : 'label',
-          key,
-          beforeIds: group.map((item) => item.id),
-          afterIds: others.map((item) => item.id),
-          candidatesOmitted: total - pairs.length,
-        })
-      }
-    }
-  }
-
-  proposeGroups((item) => item.content, true)
-  // An edited file with a new ID keeps only its label, which is weak evidence.
-  proposeGroups((item) => item.label, false)
-
-  const labelScore = (candidate) => candidate.signals[1].similarity
-  candidates.sort(
-    (a, b) =>
-      compareCodeUnits(a.strength, b.strength) ||
-      labelScore(b) - labelScore(a) ||
-      compareCodeUnits(a.beforeId, b.beforeId) ||
-      compareCodeUnits(a.afterId, b.afterId),
-  )
-
-  const inCandidates = (field) => new Set(candidates.map((candidate) => candidate[field]))
-  const beforeProposed = inCandidates('beforeId')
-  const afterProposed = inCandidates('afterId')
-  return {
-    ...subject,
-    complete,
-    candidates,
-    duplicateGroups,
-    unmatched: {
-      beforeIds: beforeItems.filter((i) => isOpen(i, afterIds) && !beforeProposed.has(i.id)).map((i) => i.id),
-      afterIds: afterItems.filter((i) => isOpen(i, beforeIds) && !afterProposed.has(i.id)).map((i) => i.id),
-    },
-  }
+const { ids, maxPairsPerGroup } = parseOptions(options)
+const left = readSnapshot(before)
+const right = readSnapshot(after)
+if (
+left.partitioned !== right.partitioned ||
+left.scope !== right.scope ||
+left.bundle !== right.bundle ||
+left.version === right.version
+) {
+throw new Error('incompatible manifests')
 }
 
-// Recompute the ID, so a candidate whose facts were edited or mixed in from another proposal fails.
+const subject = {
+scope: left.scope,
+bundle: left.bundle,
+fromVersion: left.version,
+toVersion: right.version,
+}
+const beforeItems = itemList(left)
+const afterItems = itemList(right)
+const complete = isListingComplete(left) && isListingComplete(right)
+const beforeIds = new Set(beforeItems.map((item) => item.id))
+const afterIds = new Set(afterItems.map((item) => item.id))
+const isOpen = (item, otherIds) => ids === 'local' || !otherIds.has(item.id)
+
+const candidates = []
+const duplicateGroups = []
+const proposedBefore = new Set()
+const proposedAfter = new Set()
+
+function proposeGroups(keyOf, sameContent) {
+const beforeGroups = groupBy(beforeItems, keyOf)
+const afterGroups = groupBy(afterItems, keyOf)
+for (const [key, group] of [...beforeGroups].sort((a, b) => compareCodeUnits(a[0], b[0]))) {
+
+const others = afterGroups.get(key) ?? []
+const copies = { before: group.length, after: others.length }
+const open = group.filter((item) => isOpen(item, afterIds) && (sameContent || !proposedBefore.has(item.id)))
+const openOthers = others.filter((item) => isOpen(item, beforeIds) && (sameContent || !proposedAfter.has(item.id)))
+if (open.length === 0 || openOthers.length === 0) continue
+
+const pairs = []
+const total = open.length * openOthers.length
+for (const l of open) {
+for (const r of openOthers) {
+if (pairs.length === maxPairsPerGroup) break
+pairs.push(describe(subject, l, r, sameContent, copies, complete))
+}
+}
+candidates.push(...pairs)
+if (sameContent) {
+open.forEach((item) => proposedBefore.add(item.id))
+openOthers.forEach((item) => proposedAfter.add(item.id))
+}
+if (copies.before > 1 || copies.after > 1) {
+duplicateGroups.push({
+of: sameContent ? 'content' : 'label',
+key,
+beforeIds: group.map((item) => item.id),
+afterIds: others.map((item) => item.id),
+candidatesOmitted: total - pairs.length,
+})
+}
+}
+}
+
+proposeGroups((item) => item.content, true)
+
+proposeGroups((item) => item.label, false)
+
+const labelScore = (candidate) => candidate.signals[1].similarity
+candidates.sort(
+(a, b) =>
+compareCodeUnits(a.strength, b.strength) ||
+labelScore(b) - labelScore(a) ||
+compareCodeUnits(a.beforeId, b.beforeId) ||
+compareCodeUnits(a.afterId, b.afterId),
+)
+
+const inCandidates = (field) => new Set(candidates.map((candidate) => candidate[field]))
+const beforeProposed = inCandidates('beforeId')
+const afterProposed = inCandidates('afterId')
+return {
+...subject,
+complete,
+candidates,
+duplicateGroups,
+unmatched: {
+beforeIds: beforeItems.filter((i) => isOpen(i, afterIds) && !beforeProposed.has(i.id)).map((i) => i.id),
+afterIds: afterItems.filter((i) => isOpen(i, beforeIds) && !afterProposed.has(i.id)).map((i) => i.id),
+},
+}
+}
+
+
 function isIntactCandidate(proposal, candidate) {
-  if (!isRecordObject(candidate) || !Array.isArray(candidate.signals)) return false
-  const { beforeId, afterId, before, after, ambiguous, signals } = candidate
-  if (!isNonEmptyString(beforeId) || !isNonEmptyString(afterId)) return false
-  if (!isRecordObject(before) || !isRecordObject(after)) return false
-  const copies = signals.find((entry) => entry?.signal === 'copies')
-  const coverage = signals.find((entry) => entry?.signal === 'coverage')
-  return (
-    copies !== undefined &&
-    coverage !== undefined &&
-    ambiguous === isAmbiguous(copies) &&
-    candidate.candidateId === candidateIdOf(proposal, candidate, copies, coverage.complete)
-  )
+if (!isRecordObject(candidate) || !Array.isArray(candidate.signals)) return false
+const { beforeId, afterId, before, after, ambiguous, signals } = candidate
+if (!isNonEmptyString(beforeId) || !isNonEmptyString(afterId)) return false
+if (!isRecordObject(before) || !isRecordObject(after)) return false
+const copies = signals.find((entry) => entry?.signal === 'copies')
+const coverage = signals.find((entry) => entry?.signal === 'coverage')
+return (
+copies !== undefined &&
+coverage !== undefined &&
+ambiguous === isAmbiguous(copies) &&
+candidate.candidateId === candidateIdOf(proposal, candidate, copies, coverage.complete)
+)
 }
 
 /**
- * Apply a person's decisions to a proposal. Undecided candidates stay unresolved. One item
- * can be accepted into at most one pair, so accepting can never merge two items.
- */
+* Apply a person's decisions to a proposal. Undecided candidates stay unresolved. One item
+* can be accepted into at most one pair, so accepting can never merge two items.
+*/
 function adjudicateCandidates(proposal, decisions) {
-  if (!isRecordObject(proposal) || !Array.isArray(proposal.candidates) || !Array.isArray(decisions)) {
-    throw new Error('invalid adjudication')
-  }
-  const byId = new Map()
-  for (const candidate of proposal.candidates) {
-    if (!isIntactCandidate(proposal, candidate) || byId.has(candidate.candidateId)) {
-      throw new Error('invalid adjudication')
-    }
-    byId.set(candidate.candidateId, candidate)
-  }
+if (!isRecordObject(proposal) || !Array.isArray(proposal.candidates) || !Array.isArray(decisions)) {
+throw new Error('invalid adjudication')
+}
+const byId = new Map()
+for (const candidate of proposal.candidates) {
+if (!isIntactCandidate(proposal, candidate) || byId.has(candidate.candidateId)) {
+throw new Error('invalid adjudication')
+}
+byId.set(candidate.candidateId, candidate)
+}
 
-  const decided = new Map()
-  const usedBefore = new Set()
-  const usedAfter = new Set()
-  for (const entry of decisions) {
-    if (!isRecordObject(entry)) throw new Error('invalid decision')
-    const { candidateId, decision, decidedBy, acknowledgeAmbiguity } = entry
-    if ((decision !== 'accept' && decision !== 'reject') || !isNonEmptyString(decidedBy)) {
-      throw new Error('invalid decision')
-    }
-    const candidate = byId.get(candidateId)
-    if (!candidate) throw new Error('unknown candidate')
-    if (decided.has(candidateId)) throw new Error('conflicting decisions')
-    if (decision === 'accept') {
-      if (candidate.ambiguous && acknowledgeAmbiguity !== true) {
-        throw new Error('ambiguous candidate needs acknowledgement')
-      }
-      if (usedBefore.has(candidate.beforeId) || usedAfter.has(candidate.afterId)) {
-        throw new Error('conflicting decisions')
-      }
-      usedBefore.add(candidate.beforeId)
-      usedAfter.add(candidate.afterId)
-    }
-    decided.set(candidateId, { decision, decidedBy })
-  }
+const decided = new Map()
+const usedBefore = new Set()
+const usedAfter = new Set()
+for (const entry of decisions) {
+if (!isRecordObject(entry)) throw new Error('invalid decision')
+const { candidateId, decision, decidedBy, acknowledgeAmbiguity } = entry
+if ((decision !== 'accept' && decision !== 'reject') || !isNonEmptyString(decidedBy)) {
+throw new Error('invalid decision')
+}
+const candidate = byId.get(candidateId)
+if (!candidate) throw new Error('unknown candidate')
+if (decided.has(candidateId)) throw new Error('conflicting decisions')
+if (decision === 'accept') {
+if (candidate.ambiguous && acknowledgeAmbiguity !== true) {
+throw new Error('ambiguous candidate needs acknowledgement')
+}
+if (usedBefore.has(candidate.beforeId) || usedAfter.has(candidate.afterId)) {
+throw new Error('conflicting decisions')
+}
+usedBefore.add(candidate.beforeId)
+usedAfter.add(candidate.afterId)
+}
+decided.set(candidateId, { decision, decidedBy })
+}
 
-  const accepted = []
-  const rejected = []
-  const unresolved = []
-  for (const candidate of proposal.candidates) {
-    const { candidateId, beforeId, afterId, ambiguous } = candidate
-    const outcome = decided.get(candidateId)
-    if (outcome) {
-      const list = outcome.decision === 'accept' ? accepted : rejected
-      list.push({ candidateId, beforeId, afterId, ambiguous, decidedBy: outcome.decidedBy })
-    } else {
-      // An accepted pair rules out the other suggestions for the same items.
-      const ruledOut = usedBefore.has(beforeId) || usedAfter.has(afterId)
-      unresolved.push({ candidateId, beforeId, afterId, ambiguous, ruledOut })
-    }
-  }
-  return { accepted, rejected, unresolved }
+const accepted = []
+const rejected = []
+const unresolved = []
+for (const candidate of proposal.candidates) {
+const { candidateId, beforeId, afterId, ambiguous } = candidate
+const outcome = decided.get(candidateId)
+if (outcome) {
+const list = outcome.decision === 'accept' ? accepted : rejected
+list.push({ candidateId, beforeId, afterId, ambiguous, decidedBy: outcome.decidedBy })
+} else {
+
+const ruledOut = usedBefore.has(beforeId) || usedAfter.has(afterId)
+unresolved.push({ candidateId, beforeId, afterId, ambiguous, ruledOut })
+}
+}
+return { accepted, rejected, unresolved }
 }
 Object.assign(exports, { labelSimilarity, proposeIdentityCandidates, adjudicateCandidates })
 },
@@ -2660,378 +2924,378 @@ Object.assign(exports, { labelSimilarity, proposeIdentityCandidates, adjudicateC
 const { pairEditedPages } = load("src/edited-pages.js")
 const { isNonEmptyString, isPlainObject, isRecordObject } = load("src/validation.js")
 
-// Above this many candidate matches, pages that occur once are placed first, and repeated pages only between them.
+
 const MAX_MATCH_PAIRS = 2_000_000
 
 function parsePage(page, seen) {
-  if (!isRecordObject(page)) throw new Error('invalid page')
-  const { index, content, rotation = 0, width = null, height = null, text = null, extractor = null } = page
-  if (!Number.isSafeInteger(index) || index < 0) throw new Error('invalid page')
-  if (content !== null && !isNonEmptyString(content)) throw new Error('invalid page')
-  if (!Number.isSafeInteger(rotation) || rotation % 90 !== 0) throw new Error('invalid page')
-  for (const size of [width, height]) {
-    if (size !== null && !(Number.isFinite(size) && size > 0)) throw new Error('invalid page')
-  }
-  if (text !== null && typeof text !== 'string') throw new Error('invalid page')
-  if (extractor !== null && !isNonEmptyString(extractor)) throw new Error('invalid page')
-  if (seen.has(index)) throw new Error('duplicate page index')
-  seen.add(index)
-  return { index, content, rotation: ((rotation % 360) + 360) % 360, width, height, text, extractor }
+if (!isRecordObject(page)) throw new Error('invalid page')
+const { index, content, rotation = 0, width = null, height = null, text = null, extractor = null } = page
+if (!Number.isSafeInteger(index) || index < 0) throw new Error('invalid page')
+if (content !== null && !isNonEmptyString(content)) throw new Error('invalid page')
+if (!Number.isSafeInteger(rotation) || rotation % 90 !== 0) throw new Error('invalid page')
+for (const size of [width, height]) {
+if (size !== null && !(Number.isFinite(size) && size > 0)) throw new Error('invalid page')
+}
+if (text !== null && typeof text !== 'string') throw new Error('invalid page')
+if (extractor !== null && !isNonEmptyString(extractor)) throw new Error('invalid page')
+if (seen.has(index)) throw new Error('duplicate page index')
+seen.add(index)
+return { index, content, rotation: ((rotation % 360) + 360) % 360, width, height, text, extractor }
 }
 
 function parsePageSet(set) {
-  if (!isRecordObject(set)) throw new Error('invalid page set')
-  const { document, version, complete, pages } = set
-  if (
-    !isNonEmptyString(document) ||
-    !isNonEmptyString(version) ||
-    typeof complete !== 'boolean' ||
-    !Array.isArray(pages)
-  ) {
-    throw new Error('invalid page set')
-  }
-  const seen = new Set()
-  const parsed = pages.map((page) => parsePage(page, seen)).sort((a, b) => a.index - b.index)
-  // A complete set has every page from 0 to N-1.
-  if (complete && parsed.some((page, i) => page.index !== i)) throw new Error('invalid page set')
-  const readable = parsed.filter((page) => page.content !== null)
-  return {
-    document,
-    version,
-    readable,
-    unreadable: parsed.filter((page) => page.content === null).map((page) => page.index),
-    // Only a listing with every page readable can prove that a page is absent.
-    complete: complete && readable.length === parsed.length,
-    pageCount: complete ? parsed.length : null,
-  }
+if (!isRecordObject(set)) throw new Error('invalid page set')
+const { document, version, complete, pages } = set
+if (
+!isNonEmptyString(document) ||
+!isNonEmptyString(version) ||
+typeof complete !== 'boolean' ||
+!Array.isArray(pages)
+) {
+throw new Error('invalid page set')
+}
+const seen = new Set()
+const parsed = pages.map((page) => parsePage(page, seen)).sort((a, b) => a.index - b.index)
+
+if (complete && parsed.some((page, i) => page.index !== i)) throw new Error('invalid page set')
+const readable = parsed.filter((page) => page.content !== null)
+return {
+document,
+version,
+readable,
+unreadable: parsed.filter((page) => page.content === null).map((page) => page.index),
+
+complete: complete && readable.length === parsed.length,
+pageCount: complete ? parsed.length : null,
+}
 }
 
 function positionsByKey(keys) {
-  const map = new Map()
-  keys.forEach((key, position) => {
-    const list = map.get(key)
-    if (list) list.push(position)
-    else map.set(key, [position])
-  })
-  return map
+const map = new Map()
+keys.forEach((key, position) => {
+const list = map.get(key)
+if (list) list.push(position)
+else map.set(key, [position])
+})
+return map
 }
 
-// Longest common subsequence (Hunt-Szymanski). `options[i]` lists the after positions that before position i may take.
+
 function longestInOrder(options) {
-  const tails = []
-  options.forEach((candidates, i) => {
-    // Descending order keeps one before page from extending its own match.
-    for (let c = candidates.length - 1; c >= 0; c -= 1) {
-      const j = candidates[c]
-      let low = 0
-      let high = tails.length
-      while (low < high) {
-        const middle = (low + high) >> 1
-        if (tails[middle].j < j) low = middle + 1
-        else high = middle
-      }
-      if (tails[low]?.j !== j) tails[low] = { i, j, previous: tails[low - 1] ?? null }
-    }
-  })
-  const pairs = []
-  for (let node = tails.at(-1) ?? null; node; node = node.previous) pairs.push([node.i, node.j])
-  return pairs.reverse()
+const tails = []
+options.forEach((candidates, i) => {
+
+for (let c = candidates.length - 1; c >= 0; c -= 1) {
+const j = candidates[c]
+let low = 0
+let high = tails.length
+while (low < high) {
+const middle = (low + high) >> 1
+if (tails[middle].j < j) low = middle + 1
+else high = middle
+}
+if (tails[low]?.j !== j) tails[low] = { i, j, previous: tails[low - 1] ?? null }
+}
+})
+const pairs = []
+for (let node = tails.at(-1) ?? null; node; node = node.previous) pairs.push([node.i, node.j])
+return pairs.reverse()
 }
 
 const oneAt = (list, at) => (at < list.length ? [list[at]] : [])
 
-// Equal keys that keep their order on both sides, as [before, after] positions.
-function keysInOrder(before, after) {
-  const places = positionsByKey(after)
-  const options = before.map((key) => places.get(key) ?? [])
-  const count = (lists) => lists.reduce((sum, list) => sum + list.length, 0)
-  if (count(options) <= MAX_MATCH_PAIRS) return longestInOrder(options)
 
-  // Too many copies for a full search. Pages that occur once on each side fix the order first.
-  const copies = positionsByKey(before)
-  const anchors = longestInOrder(options.map((list, i) => (list.length === 1 && copies.get(before[i]).length === 1 ? list : [])))
-  const pairs = [...anchors]
-  const gaps = []
-  let [i, j] = [0, 0]
-  for (const [nextI, nextJ] of [...anchors, [before.length, after.length]]) {
-    let [endI, endJ] = [nextI, nextJ]
-    for (; i < endI && j < endJ && before[i] === after[j]; i += 1, j += 1) pairs.push([i, j])
-    for (; i < endI && j < endJ && before[endI - 1] === after[endJ - 1]; endI -= 1, endJ -= 1) pairs.push([endI - 1, endJ - 1])
-    const [startI, startJ] = [i, j]
-    const inside = positionsByKey(after.slice(startJ, endJ))
-    const lists = before.slice(startI, endI).map((key) => inside.get(key) ?? [])
-    if (count(lists) > 0) gaps.push({ startI, startJ, lists, size: count(lists), keys: before.slice(startI, endI) })
-    i = nextI + 1
-    j = nextJ + 1
-  }
-  // Small gaps are searched in full. In one that is too large, the first copy goes to the first copy, and so on.
-  let allowance = MAX_MATCH_PAIRS
-  for (const { startI, startJ, lists, size, keys } of gaps.sort((x, y) => x.size - y.size)) {
-    allowance -= size
-    const seen = new Map()
-    const nth = (key) => seen.set(key, (seen.get(key) ?? -1) + 1).get(key)
-    const found = longestInOrder(allowance >= 0 ? lists : lists.map((list, at) => oneAt(list, nth(keys[at]))))
-    for (const [x, y] of found) pairs.push([startI + x, startJ + y])
-  }
-  return pairs.sort((x, y) => x[0] - y[0])
+function keysInOrder(before, after) {
+const places = positionsByKey(after)
+const options = before.map((key) => places.get(key) ?? [])
+const count = (lists) => lists.reduce((sum, list) => sum + list.length, 0)
+if (count(options) <= MAX_MATCH_PAIRS) return longestInOrder(options)
+
+
+const copies = positionsByKey(before)
+const anchors = longestInOrder(options.map((list, i) => (list.length === 1 && copies.get(before[i]).length === 1 ? list : [])))
+const pairs = [...anchors]
+const gaps = []
+let [i, j] = [0, 0]
+for (const [nextI, nextJ] of [...anchors, [before.length, after.length]]) {
+let [endI, endJ] = [nextI, nextJ]
+for (; i < endI && j < endJ && before[i] === after[j]; i += 1, j += 1) pairs.push([i, j])
+for (; i < endI && j < endJ && before[endI - 1] === after[endJ - 1]; endI -= 1, endJ -= 1) pairs.push([endI - 1, endJ - 1])
+const [startI, startJ] = [i, j]
+const inside = positionsByKey(after.slice(startJ, endJ))
+const lists = before.slice(startI, endI).map((key) => inside.get(key) ?? [])
+if (count(lists) > 0) gaps.push({ startI, startJ, lists, size: count(lists), keys: before.slice(startI, endI) })
+i = nextI + 1
+j = nextJ + 1
+}
+
+let allowance = MAX_MATCH_PAIRS
+for (const { startI, startJ, lists, size, keys } of gaps.sort((x, y) => x.size - y.size)) {
+allowance -= size
+const seen = new Map()
+const nth = (key) => seen.set(key, (seen.get(key) ?? -1) + 1).get(key)
+const found = longestInOrder(allowance >= 0 ? lists : lists.map((list, at) => oneAt(list, nth(keys[at]))))
+for (const [x, y] of found) pairs.push([startI + x, startJ + y])
+}
+return pairs.sort((x, y) => x[0] - y[0])
 }
 
 function comparePair(left, right, ambiguous, out) {
-  const at = { beforeIndex: left.index, afterIndex: right.index }
-  if (left.rotation !== right.rotation) {
-    out.layoutChanges.push({
-      kind: 'rotated', ...at, ambiguous, beforeRotation: left.rotation, afterRotation: right.rotation,
-    })
-  }
-  const measured = [left.width, left.height, right.width, right.height].every((size) => size !== null)
-  if (measured && (left.width !== right.width || left.height !== right.height)) {
-    out.layoutChanges.push({
-      kind: 'resized', ...at, ambiguous,
-      beforeSize: { width: left.width, height: left.height },
-      afterSize: { width: right.width, height: right.height },
-    })
-  }
-  if (left.text !== right.text) {
-    const kind = left.text === null ? 'textRecovered' : right.text === null ? 'textLost' : 'textChanged'
-    out.extractionChanges.push({
-      kind, ...at, ambiguous, beforeExtractor: left.extractor, afterExtractor: right.extractor,
-    })
-  } else if (left.extractor !== right.extractor) {
-    out.extractionChanges.push({
-      kind: 'extractorChanged', ...at, ambiguous,
-      beforeExtractor: left.extractor, afterExtractor: right.extractor,
-    })
-  }
+const at = { beforeIndex: left.index, afterIndex: right.index }
+if (left.rotation !== right.rotation) {
+out.layoutChanges.push({
+kind: 'rotated', ...at, ambiguous, beforeRotation: left.rotation, afterRotation: right.rotation,
+})
+}
+const measured = [left.width, left.height, right.width, right.height].every((size) => size !== null)
+if (measured && (left.width !== right.width || left.height !== right.height)) {
+out.layoutChanges.push({
+kind: 'resized', ...at, ambiguous,
+beforeSize: { width: left.width, height: left.height },
+afterSize: { width: right.width, height: right.height },
+})
+}
+if (left.text !== right.text) {
+const kind = left.text === null ? 'textRecovered' : right.text === null ? 'textLost' : 'textChanged'
+out.extractionChanges.push({
+kind, ...at, ambiguous, beforeExtractor: left.extractor, afterExtractor: right.extractor,
+})
+} else if (left.extractor !== right.extractor) {
+out.extractionChanges.push({
+kind: 'extractorChanged', ...at, ambiguous,
+beforeExtractor: left.extractor, afterExtractor: right.extractor,
+})
+}
 }
 
 function parseOptions(options = {}) {
-  if (!isPlainObject(options)) throw new Error('invalid options')
-  const { matchEdited = false, ...rest } = options
-  if (Object.keys(rest).length > 0 || typeof matchEdited !== 'boolean') throw new Error('invalid options')
-  return { matchEdited }
+if (!isPlainObject(options)) throw new Error('invalid options')
+const { matchEdited = false, ...rest } = options
+if (Object.keys(rest).length > 0 || typeof matchEdited !== 'boolean') throw new Error('invalid options')
+return { matchEdited }
 }
 
 /**
- * Compare two versions of one PDF page by page. A page is matched by its content key, so
- * inserting a page does not make every later page look changed, and new OCR text for an
- * unchanged page is reported as an extraction change only. With `matchEdited`, pages that no key
- * matches are also paired by their words.
- */
+* Compare two versions of one PDF page by page. A page is matched by its content key, so
+* inserting a page does not make every later page look changed, and new OCR text for an
+* unchanged page is reported as an extraction change only. With `matchEdited`, pages that no key
+* matches are also paired by their words.
+*/
 function comparePdfPages(before, after, options) {
-  const { matchEdited } = parseOptions(options)
-  const left = parsePageSet(before)
-  const right = parsePageSet(after)
-  if (left.document !== right.document || left.version === right.version) {
-    throw new Error('incompatible manifests')
-  }
+const { matchEdited } = parseOptions(options)
+const left = parsePageSet(before)
+const right = parsePageSet(after)
+if (left.document !== right.document || left.version === right.version) {
+throw new Error('incompatible manifests')
+}
 
-  const a = left.readable
-  const b = right.readable
-  const aByContent = positionsByKey(a.map((page) => page.content))
-  const bByContent = positionsByKey(b.map((page) => page.content))
-  const complete = left.complete && right.complete
-  const repeated = (content) =>
-    (aByContent.get(content)?.length ?? 0) > 1 || (bByContent.get(content)?.length ?? 0) > 1
-  // Unread pages may hold more copies, so an identity is certain only when both sides are complete.
-  const isAmbiguous = (content) => !complete || repeated(content)
+const a = left.readable
+const b = right.readable
+const aByContent = positionsByKey(a.map((page) => page.content))
+const bByContent = positionsByKey(b.map((page) => page.content))
+const complete = left.complete && right.complete
+const repeated = (content) =>
+(aByContent.get(content)?.length ?? 0) > 1 || (bByContent.get(content)?.length ?? 0) > 1
 
-  const inOrder = keysInOrder(a.map((page) => page.content), b.map((page) => page.content))
-  const matched = new Map(inOrder)
-  const usedAfter = new Set(inOrder.map(([, j]) => j))
-  const movedFrom = new Set()
-  for (const [content, positions] of aByContent) {
-    const free = (bByContent.get(content) ?? []).filter((j) => !usedAfter.has(j))
-    let next = 0
-    for (const i of positions) {
-      if (matched.has(i) || next === free.length) continue
-      const j = free[next]
-      next += 1
-      matched.set(i, j)
-      usedAfter.add(j)
-      movedFrom.add(i)
-    }
-  }
+const isAmbiguous = (content) => !complete || repeated(content)
 
-  const out = { layoutChanges: [], contentChanges: [], extractionChanges: [] }
-  const alignment = []
-  for (const [i, j] of [...matched].sort((x, y) => x[0] - y[0])) {
-    const ambiguous = isAmbiguous(a[i].content)
-    alignment.push({ beforeIndex: a[i].index, afterIndex: b[j].index, ambiguous })
-    if (movedFrom.has(i)) {
-      out.layoutChanges.push({ kind: 'moved', beforeIndex: a[i].index, afterIndex: b[j].index, ambiguous })
-    }
-    comparePair(a[i], b[j], ambiguous, out)
-  }
+const inOrder = keysInOrder(a.map((page) => page.content), b.map((page) => page.content))
+const matched = new Map(inOrder)
+const usedAfter = new Set(inOrder.map(([, j]) => j))
+const movedFrom = new Set()
+for (const [content, positions] of aByContent) {
+const free = (bByContent.get(content) ?? []).filter((j) => !usedAfter.has(j))
+let next = 0
+for (const i of positions) {
+if (matched.has(i) || next === free.length) continue
+const j = free[next]
+next += 1
+matched.set(i, j)
+usedAfter.add(j)
+movedFrom.add(i)
+}
+}
 
-  const edited = matchEdited
-    ? pairEditedPages({ before: a, after: b, beforeCount: left.pageCount, afterCount: right.pageCount, matched, inOrder, complete, keysInOrder })
-    : { pairs: [], hasWords: () => false, hasCopy: () => false, fitsElsewhere: () => false }
-  const anchors = [...inOrder.map(([i, j]) => ({ i, j })), ...edited.pairs.filter((pair) => !pair.moved)].sort((x, y) => x.i - y.i)
-  // Pages that were paired by their words out of page order. They are in no gap.
-  const movedPairs = new Map(edited.pairs.filter((pair) => pair.moved).map((pair) => [pair.i, pair]))
-  const movedTo = new Set([...movedPairs.values()].map(({ j }) => j))
-  const addTextPair = ({ i, j, ambiguous, similarity, numberingOnly }) => out.contentChanges.push({
-    kind: 'replaced', beforeIndex: a[i].index, afterIndex: b[j].index, ambiguous, basis: 'similarText', similarity, numberingOnly,
-  })
+const out = { layoutChanges: [], contentChanges: [], extractionChanges: [] }
+const alignment = []
+for (const [i, j] of [...matched].sort((x, y) => x[0] - y[0])) {
+const ambiguous = isAmbiguous(a[i].content)
+alignment.push({ beforeIndex: a[i].index, afterIndex: b[j].index, ambiguous })
+if (movedFrom.has(i)) {
+out.layoutChanges.push({ kind: 'moved', beforeIndex: a[i].index, afterIndex: b[j].index, ambiguous })
+}
+comparePair(a[i], b[j], ambiguous, out)
+}
 
-  // Walk the gaps between pages that kept their order. Equal-sized gaps pair up as replacements.
-  let i = 0
-  let j = 0
-  let unsureStart = false
-  for (const anchor of [...anchors, { i: a.length, j: b.length }]) {
-    const removed = []
-    const inserted = []
-    const moved = []
-    for (; i < anchor.i; i += 1) {
-      if (movedPairs.has(i)) moved.push(movedPairs.get(i))
-      else if (!matched.has(i)) removed.push(i)
-    }
-    for (; j < anchor.j; j += 1) if (!usedAfter.has(j) && !movedTo.has(j)) inserted.push(j)
-    i = anchor.i + 1
-    j = anchor.j + 1
-    const unsure = unsureStart || Boolean(anchor.ambiguous)
-    unsureStart = Boolean(anchor.ambiguous)
-    const strays = removed.some((at) => edited.fitsElsewhere('before', at)) || inserted.some((at) => edited.fitsElsewhere('after', at))
+const edited = matchEdited
+? pairEditedPages({ before: a, after: b, beforeCount: left.pageCount, afterCount: right.pageCount, matched, inOrder, complete, keysInOrder })
+: { pairs: [], hasWords: () => false, hasCopy: () => false, fitsElsewhere: () => false }
+const anchors = [...inOrder.map(([i, j]) => ({ i, j })), ...edited.pairs.filter((pair) => !pair.moved)].sort((x, y) => x.i - y.i)
 
-    const replaceable =
-      complete &&
-      removed.length === inserted.length &&
-      !strays &&
-      [...removed.map((at) => a[at]), ...inserted.map((at) => b[at])].every((page) => !(aByContent.has(page.content) && bByContent.has(page.content)))
-    if (replaceable) {
-      removed.forEach((at, n) => {
-        out.contentChanges.push({
-          kind: 'replaced', beforeIndex: a[at].index, afterIndex: b[inserted[n]].index,
-          // Both pages have words, and too few in common to be paired by them.
-          ambiguous: unsure || (edited.hasWords('before', at) && edited.hasWords('after', inserted[n])),
-          basis: 'samePosition',
-        })
-      })
-    } else {
-      for (const at of removed) {
-        out.contentChanges.push({
-          kind: right.complete ? 'removed' : 'unknownAfter',
-          beforeIndex: a[at].index, afterIndex: null,
-          // An identical copy survived, so which copy was removed cannot be known. Or a page with its words stands elsewhere.
-          ambiguous: bByContent.has(a[at].content) || edited.hasCopy('before', at) || edited.fitsElsewhere('before', at),
-        })
-      }
-      for (const at of inserted) {
-        out.contentChanges.push({
-          kind: left.complete ? 'inserted' : 'unknownBefore',
-          beforeIndex: null, afterIndex: b[at].index,
-          ambiguous: aByContent.has(b[at].content) || edited.hasCopy('after', at) || edited.fitsElsewhere('after', at),
-        })
-      }
-    }
-    moved.forEach(addTextPair)
-    if (anchor.similarity !== undefined) addTextPair(anchor)
-  }
+const movedPairs = new Map(edited.pairs.filter((pair) => pair.moved).map((pair) => [pair.i, pair]))
+const movedTo = new Set([...movedPairs.values()].map(({ j }) => j))
+const addTextPair = ({ i, j, ambiguous, similarity, numberingOnly }) => out.contentChanges.push({
+kind: 'replaced', beforeIndex: a[i].index, afterIndex: b[j].index, ambiguous, basis: 'similarText', similarity, numberingOnly,
+})
 
-  return {
-    document: left.document,
-    fromVersion: left.version,
-    toVersion: right.version,
-    complete,
-    beforePageCount: left.pageCount,
-    afterPageCount: right.pageCount,
-    unreadablePages: { before: left.unreadable, after: right.unreadable },
-    ...out,
-    alignment,
-  }
+
+let i = 0
+let j = 0
+let unsureStart = false
+for (const anchor of [...anchors, { i: a.length, j: b.length }]) {
+const removed = []
+const inserted = []
+const moved = []
+for (; i < anchor.i; i += 1) {
+if (movedPairs.has(i)) moved.push(movedPairs.get(i))
+else if (!matched.has(i)) removed.push(i)
+}
+for (; j < anchor.j; j += 1) if (!usedAfter.has(j) && !movedTo.has(j)) inserted.push(j)
+i = anchor.i + 1
+j = anchor.j + 1
+const unsure = unsureStart || Boolean(anchor.ambiguous)
+unsureStart = Boolean(anchor.ambiguous)
+const strays = removed.some((at) => edited.fitsElsewhere('before', at)) || inserted.some((at) => edited.fitsElsewhere('after', at))
+
+const replaceable =
+complete &&
+removed.length === inserted.length &&
+!strays &&
+[...removed.map((at) => a[at]), ...inserted.map((at) => b[at])].every((page) => !(aByContent.has(page.content) && bByContent.has(page.content)))
+if (replaceable) {
+removed.forEach((at, n) => {
+out.contentChanges.push({
+kind: 'replaced', beforeIndex: a[at].index, afterIndex: b[inserted[n]].index,
+
+ambiguous: unsure || (edited.hasWords('before', at) && edited.hasWords('after', inserted[n])),
+basis: 'samePosition',
+})
+})
+} else {
+for (const at of removed) {
+out.contentChanges.push({
+kind: right.complete ? 'removed' : 'unknownAfter',
+beforeIndex: a[at].index, afterIndex: null,
+
+ambiguous: bByContent.has(a[at].content) || edited.hasCopy('before', at) || edited.fitsElsewhere('before', at),
+})
+}
+for (const at of inserted) {
+out.contentChanges.push({
+kind: left.complete ? 'inserted' : 'unknownBefore',
+beforeIndex: null, afterIndex: b[at].index,
+ambiguous: aByContent.has(b[at].content) || edited.hasCopy('after', at) || edited.fitsElsewhere('after', at),
+})
+}
+}
+moved.forEach(addTextPair)
+if (anchor.similarity !== undefined) addTextPair(anchor)
+}
+
+return {
+document: left.document,
+fromVersion: left.version,
+toVersion: right.version,
+complete,
+beforePageCount: left.pageCount,
+afterPageCount: right.pageCount,
+unreadablePages: { before: left.unreadable, after: right.unreadable },
+...out,
+alignment,
+}
 }
 Object.assign(exports, { comparePdfPages })
 },
 "src/edited-pages.js": (exports, load) => {
 const { readWords } = load("src/text.js")
 
-// Pairs pages by the words on them, for `comparePdfPages` with `matchEdited`. A pair is a proposal: it says which page
-// a page became, never that the two are the same.
 
-// Below this share of common words, two pages are not taken for two versions of one page.
+
+
+
 const MIN_SIMILARITY = 0.6
-// Steps of the search for pages with common words. Up to it, every pair with enough common words is found.
+
 const MAX_STEPS = 20_000_000
-// Above it, a page is only compared with this many pages, found by words that no more than this many pages hold.
+
 const RARE = 8
 
 const LINE_BREAK = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/
-// Whole numbers. An amount, a time and a section number such as 3.1 are not counted.
+
 const NUMBER = /\d+(?:[.,:'’]\d+)*/g
 const isWhole = (number) => /^\d{1,9}$/.test(number)
 const HAS_WORD = /[\p{L}\p{N}]/u
 
 /** One line: its text, a number for its frame, which is the text without its whole numbers, and those as printed. */
 function readLine(text, frameIds) {
-  const numbers = []
-  const frame = text.replaceAll('\0', '\0z').replace(NUMBER, (number) => {
-    if (!isWhole(number)) return number
-    numbers.push(number)
-    return '\0#'
-  })
-  if (!frameIds.has(frame)) frameIds.set(frame, frameIds.size)
-  return { text, frame: frameIds.get(frame), numbers }
+const numbers = []
+const frame = text.replaceAll('\0', '\0z').replace(NUMBER, (number) => {
+if (!isWhole(number)) return number
+numbers.push(number)
+return '\0#'
+})
+if (!frameIds.has(frame)) frameIds.set(frame, frameIds.size)
+return { text, frame: frameIds.get(frame), numbers }
 }
 
 /**
- * One line in a text that is compared: what it says, or a mark for its frame, for a line whose numbers may differ. In what
- * a line says, `z` follows each `\0`, so nothing reads like a mark.
- */
+* One line in a text that is compared: what it says, or a mark for its frame, for a line whose numbers may differ. In what
+* a line says, `z` follows each `\0`, so nothing reads like a mark.
+*/
 const markLine = ({ text, frame }, isFrame) => (isFrame ? `\0${frame};` : text.replaceAll('\0', '\0z'))
 
 const add = (map, key, by = 1) => map.set(key, (map.get(key) ?? 0) + by)
 
 /**
- * For each of these values, whether enough pages hold it as often as its own page does. `places` says on which page each
- * value stands, in page order.
- */
+* For each of these values, whether enough pages hold it as often as its own page does. `places` says on which page each
+* value stands, in page order.
+*/
 function runThrough(places, values, enough) {
-  const known = new Map()
-  const found = values.map((value, n) => {
-    if (!known.has(value)) known.set(value, { pages: [], last: null })
-    const entry = known.get(value)
-    if (entry.last?.place !== places[n]) entry.last = { place: places[n], times: 0, pages: entry.pages }
-    entry.last.times += 1
-    entry.pages[entry.last.times] = (entry.pages[entry.last.times] ?? 0) + 1
-    return entry.last
-  })
-  return found.map(({ times, pages }) => enough(pages[times]))
+const known = new Map()
+const found = values.map((value, n) => {
+if (!known.has(value)) known.set(value, { pages: [], last: null })
+const entry = known.get(value)
+if (entry.last?.place !== places[n]) entry.last = { place: places[n], times: 0, pages: entry.pages }
+entry.last.times += 1
+entry.pages[entry.last.times] = (entry.pages[entry.last.times] ?? 0) + 1
+return entry.last
+})
+return found.map(({ times, pages }) => enough(pages[times]))
 }
 
 /** What the pages of one version have in common: the lines that run through it, and those that count its pages. */
 function readSide(pages, pageCount, frameIds) {
-  const lines = pages.map(({ text }) => (text ?? '').split(LINE_BREAK).map((line) => line.trim().replace(/\s+/g, ' ')).filter(Boolean).map((line) => readLine(line, frameIds)))
-  const withText = lines.filter((list) => list.length > 0).length
+const lines = pages.map(({ text }) => (text ?? '').split(LINE_BREAK).map((line) => line.trim().replace(/\s+/g, ' ')).filter(Boolean).map((line) => readLine(line, frameIds)))
+const withText = lines.filter((list) => list.length > 0).length
 
-  // On how many pages each frame stands.
-  const frames = new Map()
-  for (const list of lines) for (const frame of new Set(list.map((line) => line.frame))) add(frames, frame)
-  const repeated = new Set([...frames].filter(([, count]) => count >= 2 && count * 2 >= withText).map(([frame]) => frame))
 
-  // A page number is as far from the place of its page on the other pages too, and a page count is equal on all of
-  // them. The nth number of its kind on a page counts only if enough pages have n of them: a cell of a table can be
-  // equal to the page number by chance. Each number of a frame is looked at alone, so memory stays small.
-  const enough = (count) => count >= 3 && count * 2 >= withText
-  const running = lines.map((list) => list.filter((line) => line.numbers.length > 0 && enough(frames.get(line.frame))))
-  const byFrame = Map.groupBy(running.flatMap((list, i) => list.map((line) => ({ line, place: pages[i].index }))), ({ line }) => line.frame)
-  const lastNumber = new Map()
-  for (const [frame, entries] of byFrame) {
-    const places = entries.map(({ place }) => place)
-    const slots = entries[0].line.numbers.map((_, slot) => {
-      const numbers = entries.map(({ line }) => Number(line.numbers[slot]))
-      const isPage = runThrough(places, numbers.map((number, n) => number - places[n]), enough)
-      numbers.forEach((number, n) => isPage[n] && lastNumber.set(frame, Math.max(number, lastNumber.get(frame) ?? 0)))
-      return { isPage, isEqual: runThrough(places, numbers, enough) }
-    })
-    entries.forEach(({ line }, n) => {
-      line.isPage = slots.map(({ isPage }) => isPage[n])
-      line.isEqual = slots.map(({ isEqual }) => isEqual[n])
-    })
-  }
-  // The lines that number the pages. Only such a line can also count them, and the count may leave out a cover.
-  const numbering = running.map((list) => list.filter((line) => line.isPage.includes(true)))
-  const isCount = (line, slot) => line.isEqual[slot] && [pageCount, lastNumber.get(line.frame)].includes(Number(line.numbers[slot]))
-  return { pages, pageCount, lines, repeated, numbering, isCount }
+const frames = new Map()
+for (const list of lines) for (const frame of new Set(list.map((line) => line.frame))) add(frames, frame)
+const repeated = new Set([...frames].filter(([, count]) => count >= 2 && count * 2 >= withText).map(([frame]) => frame))
+
+
+
+
+const enough = (count) => count >= 3 && count * 2 >= withText
+const running = lines.map((list) => list.filter((line) => line.numbers.length > 0 && enough(frames.get(line.frame))))
+const byFrame = Map.groupBy(running.flatMap((list, i) => list.map((line) => ({ line, place: pages[i].index }))), ({ line }) => line.frame)
+const lastNumber = new Map()
+for (const [frame, entries] of byFrame) {
+const places = entries.map(({ place }) => place)
+const slots = entries[0].line.numbers.map((_, slot) => {
+const numbers = entries.map(({ line }) => Number(line.numbers[slot]))
+const isPage = runThrough(places, numbers.map((number, n) => number - places[n]), enough)
+numbers.forEach((number, n) => isPage[n] && lastNumber.set(frame, Math.max(number, lastNumber.get(frame) ?? 0)))
+return { isPage, isEqual: runThrough(places, numbers, enough) }
+})
+entries.forEach(({ line }, n) => {
+line.isPage = slots.map(({ isPage }) => isPage[n])
+line.isEqual = slots.map(({ isEqual }) => isEqual[n])
+})
+}
+
+const numbering = running.map((list) => list.filter((line) => line.isPage.includes(true)))
+const isCount = (line, slot) => line.isEqual[slot] && [pageCount, lastNumber.get(line.frame)].includes(Number(line.numbers[slot]))
+return { pages, pageCount, lines, repeated, numbering, isCount }
 }
 
 /** Whether two numbers are written alike: 9 and 10, or 09 and 10, but not 09 and 9. */
@@ -3039,502 +3303,502 @@ const isWrittenAlike = (one, two) => one.length === two.length || ![one, two].so
 
 /** Whether only printed page numbers differ. On sides with a page that is missing or unread, that can't be proven. */
 function onlyNumbering(left, i, right, j) {
-  // Only a line that numbers the pages of both versions may differ. Everything else must be the same text around it: a
-  // heading can run through one version and just miss half of the pages of the other.
-  const known = new Set(right.numbering[j].map(({ frame }) => frame))
-  const frames = new Set(left.numbering[i].map(({ frame }) => frame).filter((frame) => known.has(frame)))
-  const [one, two] = [left.lines[i], right.lines[j]].map((list) => list.filter(({ frame }) => frames.has(frame)))
-  const around = (list) => list.map((line) => markLine(line, frames.has(line.frame))).join(' ')
-  if (one.length !== two.length || around(left.lines[i]) !== around(right.lines[j])) return false
-  const shift = right.pages[j].index - left.pages[i].index
-  let changed = 0
-  for (const [n, line] of one.entries()) {
-    const other = two[n]
-    if (line.frame !== other.frame) return false
-    for (const [slot, number] of line.numbers.entries()) {
-      if (other.numbers[slot] === number) continue
-      const by = other.numbers[slot] - number
-      const moved = by === shift && line.isPage[slot] && other.isPage[slot]
-      const counted = by === right.pageCount - left.pageCount && left.isCount(line, slot) && right.isCount(other, slot)
-      if (by === 0 || !(moved || counted) || !isWrittenAlike(number, other.numbers[slot])) return false
-      changed += 1
-    }
-  }
-  // With no change in the text, something else on the page changed.
-  return changed > 0
+
+
+const known = new Set(right.numbering[j].map(({ frame }) => frame))
+const frames = new Set(left.numbering[i].map(({ frame }) => frame).filter((frame) => known.has(frame)))
+const [one, two] = [left.lines[i], right.lines[j]].map((list) => list.filter(({ frame }) => frames.has(frame)))
+const around = (list) => list.map((line) => markLine(line, frames.has(line.frame))).join(' ')
+if (one.length !== two.length || around(left.lines[i]) !== around(right.lines[j])) return false
+const shift = right.pages[j].index - left.pages[i].index
+let changed = 0
+for (const [n, line] of one.entries()) {
+const other = two[n]
+if (line.frame !== other.frame) return false
+for (const [slot, number] of line.numbers.entries()) {
+if (other.numbers[slot] === number) continue
+const by = other.numbers[slot] - number
+const moved = by === shift && line.isPage[slot] && other.isPage[slot]
+const counted = by === right.pageCount - left.pageCount && left.isCount(line, slot) && right.isCount(other, slot)
+if (by === 0 || !(moved || counted) || !isWrittenAlike(number, other.numbers[slot])) return false
+changed += 1
+}
+}
+
+return changed > 0
 }
 
 /**
- * Whether two pages with the same words, but for the numbers in running lines, only got new page numbers. Unlike
- * `onlyNumbering` this proves nothing about those numbers, so it also helps with one or two pages.
- */
+* Whether two pages with the same words, but for the numbers in running lines, only got new page numbers. Unlike
+* `onlyNumbering` this proves nothing about those numbers, so it also helps with one or two pages.
+*/
 function followsPage(left, i, right, j, isRepeated) {
-  const [one, two] = [left.lines[i], right.lines[j]].map((list) => list.filter(isRepeated).flatMap((line) => line.numbers))
-  const steps = [right.pages[j].index - left.pages[i].index]
-  // An incomplete side has no page count.
-  if (left.pageCount !== null && right.pageCount !== null) steps.push(right.pageCount - left.pageCount)
-  return one.length === two.length && one.every((number, n) => number === two[n] || (steps.includes(two[n] - number) && isWrittenAlike(number, two[n])))
+const [one, two] = [left.lines[i], right.lines[j]].map((list) => list.filter(isRepeated).flatMap((line) => line.numbers))
+const steps = [right.pages[j].index - left.pages[i].index]
+
+if (left.pageCount !== null && right.pageCount !== null) steps.push(right.pageCount - left.pageCount)
+return one.length === two.length && one.every((number, n) => number === two[n] || (steps.includes(two[n] - number) && isWrittenAlike(number, two[n])))
 }
 
 /** How often each word stands in a text, as two lists in the order of their numbers. Large documents have millions. */
 function pack(words, total) {
-  const ids = Int32Array.from(words.keys()).sort()
-  return { ids, counts: ids.map((id) => words.get(id)), total }
+const ids = Int32Array.from(words.keys()).sort()
+return { ids, counts: ids.map((id) => words.get(id)), total }
 }
 
 /**
- * Numbers for words, and counts of them. Signs are not words. With `inPairs`, each two words that follow each other
- * count as well: unrelated pages share many plain words, but seldom in the same order.
- */
+* Numbers for words, and counts of them. Signs are not words. With `inPairs`, each two words that follow each other
+* count as well: unrelated pages share many plain words, but seldom in the same order.
+*/
 function wordCounter() {
-  const ids = new Map()
-  const pairs = new Map()
-  let next = 0
-  const idOf = (word) => {
-    let id = ids.get(word)
-    if (id === undefined) {
-      id = /[\p{L}\p{N}]/u.test(word) ? next++ : -1
-      ids.set(word, id)
-    }
-    return id
-  }
-  return (lines, inPairs) => {
-    const words = new Map()
-    let total = 0
-    let last = -1
-    for (const line of lines) {
-      line.words ??= readWords(line.text).values.map(idOf).filter((id) => id !== -1)
-      for (const id of line.words) {
-        add(words, id)
-        total += 1
-        if (inPairs && last !== -1) {
-          const key = last * 2 ** 26 + id
-          let pair = pairs.get(key)
-          if (pair === undefined) pairs.set(key, pair = next++)
-          add(words, pair)
-          total += 1
-        }
-        last = id
-      }
-    }
-    return pack(words, total)
-  }
+const ids = new Map()
+const pairs = new Map()
+let next = 0
+const idOf = (word) => {
+let id = ids.get(word)
+if (id === undefined) {
+id = /[\p{L}\p{N}]/u.test(word) ? next++ : -1
+ids.set(word, id)
+}
+return id
+}
+return (lines, inPairs) => {
+const words = new Map()
+let total = 0
+let last = -1
+for (const line of lines) {
+line.words ??= readWords(line.text).values.map(idOf).filter((id) => id !== -1)
+for (const id of line.words) {
+add(words, id)
+total += 1
+if (inPairs && last !== -1) {
+const key = last * 2 ** 26 + id
+let pair = pairs.get(key)
+if (pair === undefined) pairs.set(key, pair = next++)
+add(words, pair)
+total += 1
+}
+last = id
+}
+}
+return pack(words, total)
+}
 }
 
 function similarity(left, right) {
-  let common = 0
-  for (let i = 0, j = 0; i < left.ids.length && j < right.ids.length;) {
-    const by = left.ids[i] - right.ids[j]
-    if (by === 0) common += Math.min(left.counts[i], right.counts[j])
-    if (by <= 0) i += 1
-    if (by >= 0) j += 1
-  }
-  return (2 * common) / (left.total + right.total)
+let common = 0
+for (let i = 0, j = 0; i < left.ids.length && j < right.ids.length;) {
+const by = left.ids[i] - right.ids[j]
+if (by === 0) common += Math.min(left.counts[i], right.counts[j])
+if (by <= 0) i += 1
+if (by >= 0) j += 1
+}
+return (2 * common) / (left.total + right.total)
 }
 
 /** For each word of `wanted` pages of one side, the pages of the other side that hold it. */
 function indexWords(list, pages, others, wanted) {
-  const index = new Map()
-  for (const at of wanted) for (const word of others[at].ids) if (!index.has(word)) index.set(word, [])
-  for (const at of pages) for (const word of list[at].ids) index.get(word)?.push(at)
-  return index
+const index = new Map()
+for (const at of wanted) for (const word of others[at].ids) if (!index.has(word)) index.set(word, [])
+for (const at of pages) for (const word of list[at].ids) index.get(word)?.push(at)
+return index
 }
 
 /**
- * For each page in `from`, the pages of the other side that share enough words with it, as [page, similarity]. Null
- * if that takes too long. The plain words that most pages hold are followed last or not at all: pages with enough
- * words in common also share some of the rarest ones ("prefix filtering", Chaudhuri, Ganti and Kaushik, 2006).
- */
+* For each page in `from`, the pages of the other side that share enough words with it, as [page, similarity]. Null
+* if that takes too long. The plain words that most pages hold are followed last or not at all: pages with enough
+* words in common also share some of the rarest ones ("prefix filtering", Chaudhuri, Ganti and Kaushik, 2006).
+*/
 function similarPages(from, list, others, index, budget) {
-  const found = new Map()
-  for (const at of from) {
-    const page = list[at]
-    const spread = page.ids.map((word) => index.get(word).length)
-    // With a share of s, at least s / (2 - s) of the words are common ones. All but `few` of them may be the plainest.
-    const common = Math.ceil((MIN_SIMILARITY / (2 - MIN_SIMILARITY)) * page.total - 1e-9)
-    const few = Math.max(1, Math.floor(common / 4))
-    let left = page.total - common + few
-    const votes = new Map()
-    for (const n of [...page.ids.keys()].sort((x, y) => spread[x] - spread[y])) {
-      if (left <= 0) break
-      left -= page.counts[n]
-      budget.steps -= 1 + spread[n]
-      if (budget.steps < 0) return null
-      for (const other of index.get(page.ids[n])) add(votes, other, page.counts[n])
-    }
-    const candidates = [...votes].filter(([, shared]) => shared >= few)
-    budget.steps -= candidates.length * page.ids.length
-    if (budget.steps < 0) return null
-    found.set(at, candidates.map(([other]) => [other, similarity(page, others[other])]).filter(([, score]) => score >= MIN_SIMILARITY))
-  }
-  return found
+const found = new Map()
+for (const at of from) {
+const page = list[at]
+const spread = page.ids.map((word) => index.get(word).length)
+
+const common = Math.ceil((MIN_SIMILARITY / (2 - MIN_SIMILARITY)) * page.total - 1e-9)
+const few = Math.max(1, Math.floor(common / 4))
+let left = page.total - common + few
+const votes = new Map()
+for (const n of [...page.ids.keys()].sort((x, y) => spread[x] - spread[y])) {
+if (left <= 0) break
+left -= page.counts[n]
+budget.steps -= 1 + spread[n]
+if (budget.steps < 0) return null
+for (const other of index.get(page.ids[n])) add(votes, other, page.counts[n])
+}
+const candidates = [...votes].filter(([, shared]) => shared >= few)
+budget.steps -= candidates.length * page.ids.length
+if (budget.steps < 0) return null
+found.set(at, candidates.map(([other]) => [other, similarity(page, others[other])]).filter(([, score]) => score >= MIN_SIMILARITY))
+}
+return found
 }
 
 /** The same with a fixed number of steps for each page: only the few pages that share the most rare words with it. */
 function likelyPages(from, list, others, index) {
-  return new Map(from.map((at) => {
-    const votes = new Map()
-    for (const word of list[at].ids) if (index.get(word).length <= RARE) for (const other of index.get(word)) add(votes, other)
-    const likely = [...votes].sort((x, y) => y[1] - x[1] || x[0] - y[0]).slice(0, RARE)
-    return [at, likely.map(([other]) => [other, similarity(list[at], others[other])]).filter(([, score]) => score >= MIN_SIMILARITY)]
-  }))
+return new Map(from.map((at) => {
+const votes = new Map()
+for (const word of list[at].ids) if (index.get(word).length <= RARE) for (const other of index.get(word)) add(votes, other)
+const likely = [...votes].sort((x, y) => y[1] - x[1] || x[0] - y[0]).slice(0, RARE)
+return [at, likely.map(([other]) => [other, similarity(list[at], others[other])]).filter(([, score]) => score >= MIN_SIMILARITY)]
+}))
 }
 
-// A page fits clearly worse than the best one if at least twice as many of its words differ.
+
 const isAsGood = (score, best) => 1 - score <= 2 * (1 - best) + 1e-9
-// A pair is only sure if every other page also has a tenth of its words less in common.
+
 const isRival = (score, chosen) => isAsGood(score, chosen) || score > chosen - 0.1
 
 /** Pairs in page order with the highest sum of scores. `options` lists [i, j, score, ...] by rising i. */
 function bestInOrder(options, size) {
-  // Fenwick tree: the best list that ends before each after page. Whole numbers, so that sums are exact.
-  const tree = Array(size + 1).fill(null)
-  const best = (end) => {
-    let found = null
-    for (let n = end; n > 0; n -= n & -n) if (tree[n] && tree[n].sum > (found?.sum ?? 0)) found = tree[n]
-    return found
-  }
-  for (let from = 0, to = 0; from < options.length; from = to) {
-    while (to < options.length && options[to].i === options[from].i) to += 1
-    // Read all of them before writing, so that one before page is used once.
-    const nodes = options.slice(from, to).map((option) => {
-      const previous = best(option.j)
-      return { option, previous, sum: (previous?.sum ?? 0) + Math.round(option.score * 1e6) }
-    })
-    for (const node of nodes) for (let n = node.option.j + 1; n <= size; n += n & -n) if (!tree[n] || node.sum > tree[n].sum) tree[n] = node
-  }
-  const chosen = []
-  for (let node = best(size); node; node = node.previous) chosen.push(node.option)
-  return chosen.reverse()
+
+const tree = Array(size + 1).fill(null)
+const best = (end) => {
+let found = null
+for (let n = end; n > 0; n -= n & -n) if (tree[n] && tree[n].sum > (found?.sum ?? 0)) found = tree[n]
+return found
+}
+for (let from = 0, to = 0; from < options.length; from = to) {
+while (to < options.length && options[to].i === options[from].i) to += 1
+
+const nodes = options.slice(from, to).map((option) => {
+const previous = best(option.j)
+return { option, previous, sum: (previous?.sum ?? 0) + Math.round(option.score * 1e6) }
+})
+for (const node of nodes) for (let n = node.option.j + 1; n <= size; n += n & -n) if (!tree[n] || node.sum > tree[n].sum) tree[n] = node
+}
+const chosen = []
+for (let node = best(size); node; node = node.previous) chosen.push(node.option)
+return chosen.reverse()
 }
 
 /**
- * Pair the pages that no content key matches. `matched` and `inOrder` hold what the keys matched, as positions;
- * `keysInOrder` finds equal keys in the same order. Returns the pairs by rising position, and which pages without a
- * pair look like another open page. A pair that is not in page order has `moved`.
- */
+* Pair the pages that no content key matches. `matched` and `inOrder` hold what the keys matched, as positions;
+* `keysInOrder` finds equal keys in the same order. Returns the pairs by rising position, and which pages without a
+* pair look like another open page. A pair that is not in page order has `moved`.
+*/
 function pairEditedPages({ before, after, beforeCount, afterCount, matched, inOrder, complete, keysInOrder }) {
-  const frameIds = new Map()
-  const [left, right] = [readSide(before, beforeCount, frameIds), readSide(after, afterCount, frameIds)]
-  const sides = [left, right]
-  const taken = [new Set(matched.keys()), new Set(matched.values())]
-  const isRepeated = (line) => left.repeated.has(line.frame) || right.repeated.has(line.frame)
-  for (const side of sides) {
-    const textOf = (keep) => side.lines.map((list, i) => list.filter((line) => keep(line, i)).map((line) => line.text).join(' '))
-    const numbering = side.numbering.map((list) => new Set(list))
-    // Three texts of a page: without the lines that number it, without all running lines, and without only the numbers
-    // in those. Pages of which the first is equal differ in no more than their numbering.
-    side.rest = textOf((line, i) => !numbering[i].has(line))
-    side.body = textOf((line) => !isRepeated(line))
-    side.frame = side.lines.map((list) => list.map((line) => markLine(line, isRepeated(line))).join(' '))
-    // Nothing on such a page tells it from another one.
-    side.isBare = side.body.map((text) => !HAS_WORD.test(text))
-    // On how many pages each text stands.
-    side.copies = Object.fromEntries(['rest', 'body', 'frame'].map((field) => [field, new Map()]))
-    for (const [field, copies] of Object.entries(side.copies)) side.lines.forEach((list, i) => list.length > 0 && add(copies, side[field][i]))
-  }
-  const isUnique = (field, text) => sides.every((side) => side.copies[field].get(text) === 1)
-  const count = wordCounter()
-  const whole = sides.map((side) => {
-    const known = []
-    return (i) => (known[i] ??= count(side.lines[i], false))
-  })
-  const open = sides.map((side, s) => side.pages.flatMap((_, i) => (!taken[s].has(i) && side.lines[i].length > 0 && whole[s](i).total > 0 ? [i] : [])))
-  const pairs = []
-  // The pairs that later ones must keep order with.
-  const anchors = []
-  const keep = (i, j, { ambiguous = false, moved = false } = {}) => {
-    const score = similarity(whole[0](i), whole[1](j))
-    if (score === 0) return
-    taken[0].add(i)
-    taken[1].add(j)
-    if (!moved) anchors.push([i, j])
-    pairs.push({ i, j, moved, ambiguous: ambiguous || !complete, similarity: score, numberingOnly: complete && onlyNumbering(left, i, right, j) })
-  }
-  /** Open pages between two anchors, on both sides. */
-  const gaps = () => {
-    anchors.sort((x, y) => x[0] - y[0])
-    const lists = sides.map((side, s) => {
-      const parts = Array.from({ length: anchors.length + 1 }, () => [])
-      let n = 0
-      for (const i of open[s]) {
-        while (n < anchors.length && anchors[n][s] < i) n += 1
-        if (!taken[s].has(i)) parts[n].push(i)
-      }
-      return parts
-    })
-    return lists[0].map((list, n) => [list, lists[1][n]])
-  }
-  /** Pair the open pages in each gap that `isWanted` picks and that `keyOf` says are equal, in page order. No such pair is sure. */
-  const pairCopies = (isWanted, keyOf) => {
-    for (const gap of gaps()) {
-      const [one, two] = gap.map((list, s) => list.filter((i) => isWanted(sides[s], i)))
-      if (one.length === 0 || two.length === 0) continue
-      for (const [x, y] of keysInOrder(one.map((i) => keyOf(left, i)), two.map((j) => keyOf(right, j)))) keep(one[x], two[y], { ambiguous: true })
-    }
-  }
+const frameIds = new Map()
+const [left, right] = [readSide(before, beforeCount, frameIds), readSide(after, afterCount, frameIds)]
+const sides = [left, right]
+const taken = [new Set(matched.keys()), new Set(matched.values())]
+const isRepeated = (line) => left.repeated.has(line.frame) || right.repeated.has(line.frame)
+for (const side of sides) {
+const textOf = (keep) => side.lines.map((list, i) => list.filter((line) => keep(line, i)).map((line) => line.text).join(' '))
+const numbering = side.numbering.map((list) => new Set(list))
 
-  // Pages that stand on one page of each side only, and are equal: by their key, by all of their words but for page
-  // numbers, by all but the lines that number pages, or by all but the running lines.
-  const contents = [before, after].map((pages) => {
-    const copies = new Map()
-    for (const { content } of pages) add(copies, content)
-    return copies
-  })
-  const isOnly = (i) => contents.every((copies) => copies.get(before[i].content) === 1) && !(left.lines[i].length > 0 && left.isBare[i])
-  const equal = [...matched].filter(([i]) => isOnly(i)).map(([i, j]) => ({ i, j, score: 1, known: true }))
-  const held = [new Set(), new Set()]
-  for (const field of ['frame', 'rest', 'body']) {
-    const places = new Map(open[1].map((j) => [right[field][j], j]))
-    for (const i of open[0]) {
-      const j = places.get(left[field][i])
-      if (j === undefined || held[0].has(i) || held[1].has(j) || left.isBare[i] || !isUnique(field, left[field][i])) continue
-      const isSame = field === 'frame' && followsPage(left, i, right, j, isRepeated)
-      if (field === 'frame' && !isSame) continue
-      held[0].add(i)
-      held[1].add(j)
-      equal.push({ i, j, score: 1, isSame })
-    }
-  }
-  // Copies of one page wait. Which one became which is not known, so they must not keep other pages apart.
-  for (const [s, side] of sides.entries()) {
-    const isCopy = (i, field) => sides.every(({ copies }) => copies[field].has(side[field][i])) && !isUnique(field, side[field][i])
-    for (const i of open[s]) if (!side.isBare[i] && (isCopy(i, 'rest') || isCopy(i, 'body'))) held[s].add(i)
-  }
 
-  // The others are compared by the share of their words. Lines that run through the document are no evidence.
-  const words = sides.map((side) => {
-    const known = []
-    return (i) => (known[i] ??= count(side.lines[i].filter((line) => !isRepeated(line)), true))
-  })
-  let fits = [new Map(), new Map()]
-  /** Pages with enough words in common that are in one gap, as options for `bestInOrder`. */
-  const similarOptions = (isHeld) => {
-    const free = open.map((list, s) => list.filter((i) => !taken[s].has(i) && !sides[s].isBare[i] && !isHeld[s].has(i)))
-    if (free[0].length === 0 || free[1].length === 0) return []
-    const all = sides.map((side) => side.pages.map((_, i) => i))
-    const lists = all.map((list, s) => list.map((i) => words[s](i)))
-    const search = (find, targets, budget) => {
-      const indexes = lists.map((list, s) => indexWords(list, targets[s], lists[1 - s], free[1 - s]))
-      return [0, 1].map((s) => find(free[s], lists[s], lists[1 - s], indexes[1 - s], budget))
-    }
-    // Pages that are taken can't be paired, but they can make a pair unsure.
-    let rivals = search(similarPages, all, { steps: MAX_STEPS })
-    const searched = !rivals.includes(null)
-    if (!searched) rivals = search(likelyPages, free)
-    const isFree = free.map((list) => new Set(list))
-    fits = rivals.map((side, s) => new Map([...side].map(([i, found]) => [i, found.filter(([j]) => isFree[1 - s].has(j))])))
-    const best = fits.map((side) => new Map([...side].map(([i, found]) => [i, found.reduce((top, [, score]) => Math.max(top, score), 0)])))
-    const hasRival = (found, chosen, score) => found.some(([at, other]) => at !== chosen && isRival(other, score))
-    return gaps().flatMap(([one, two]) => {
-      const inGap = new Set(two)
-      return one.flatMap((i) => (fits[0].get(i) ?? []).filter(([j, score]) => inGap.has(j) && isAsGood(score, best[0].get(i)) && isAsGood(score, best[1].get(j))).map(([j, score]) => (
-        { i, j, score, ambiguous: !searched || hasRival(rivals[0].get(i), j, score) || hasRival(rivals[1].get(j), i, score) })))
-    })
-  }
-  const pairBest = (options) => {
-    for (const option of bestInOrder(options.sort((x, y) => x.i - y.i), after.length)) {
-      if (option.known) anchors.push([option.i, option.j])
-      else keep(option.i, option.j, option)
-    }
-  }
-  pairBest([...equal, ...similarOptions(held)])
-  // A page with words that stand on no other page can't be mistaken for one, so it is paired wherever it went, like a
-  // page with an equal key.
-  for (const { i, j, isSame } of equal) if (isSame && !taken[0].has(i)) keep(i, j, { moved: true })
-  if (open.some((list, s) => list.some((i) => held[s].has(i) && !taken[s].has(i)))) {
-    for (const field of ['rest', 'body']) pairCopies((side, i) => !side.isBare[i], (side, i) => side[field][i])
-    pairBest(similarOptions([new Set(), new Set()]))
-  }
-  // Last the pages with nothing but running lines, in the places that are left.
-  for (const keyOf of [(side, i) => side.rest[i], () => '']) pairCopies((side, i) => side.isBare[i], keyOf)
+side.rest = textOf((line, i) => !numbering[i].has(line))
+side.body = textOf((line) => !isRepeated(line))
+side.frame = side.lines.map((list) => list.map((line) => markLine(line, isRepeated(line))).join(' '))
 
-  pairs.sort((x, y) => x.i - y.i)
-  // A pair can also go past pages that a key matched. Then it is not in their order.
-  let next = 0
-  for (const pair of pairs) {
-    while (next < inOrder.length && inOrder[next][0] < pair.i) next += 1
-    if (inOrder[next - 1]?.[1] > pair.j || inOrder[next]?.[1] < pair.j) pair.moved = true
-  }
-  const sideOf = { before: 0, after: 1 }
-  const bareLeft = open.map((list, s) => new Set(list.filter((i) => !taken[s].has(i) && sides[s].isBare[i]).map((i) => sides[s].rest[i])))
-  return {
-    pairs,
-    hasWords: (side, at) => whole[sideOf[side]](at).total > 0,
-    /** Whether a page of the other side has the same words. Which page this one is, is then not known. */
-    hasCopy: (side, at) => {
-      const [one, two] = side === 'before' ? sides : [right, left]
-      return whole[sideOf[side]](at).total > 0 && (two.copies.rest.has(one.rest[at]) || (!one.isBare[at] && two.copies.body.has(one.body[at])))
-    },
-    /** Whether such a page, or a similar one, is not paired either. */
-    fitsElsewhere: (side, at) => {
-      const s = sideOf[side]
-      if (sides[s].isBare[at]) return whole[s](at).total > 0 && bareLeft[1 - s].has(sides[s].rest[at])
-      return (fits[s].get(at) ?? []).some(([other]) => !taken[1 - s].has(other))
-    },
-  }
+side.isBare = side.body.map((text) => !HAS_WORD.test(text))
+
+side.copies = Object.fromEntries(['rest', 'body', 'frame'].map((field) => [field, new Map()]))
+for (const [field, copies] of Object.entries(side.copies)) side.lines.forEach((list, i) => list.length > 0 && add(copies, side[field][i]))
+}
+const isUnique = (field, text) => sides.every((side) => side.copies[field].get(text) === 1)
+const count = wordCounter()
+const whole = sides.map((side) => {
+const known = []
+return (i) => (known[i] ??= count(side.lines[i], false))
+})
+const open = sides.map((side, s) => side.pages.flatMap((_, i) => (!taken[s].has(i) && side.lines[i].length > 0 && whole[s](i).total > 0 ? [i] : [])))
+const pairs = []
+
+const anchors = []
+const keep = (i, j, { ambiguous = false, moved = false } = {}) => {
+const score = similarity(whole[0](i), whole[1](j))
+if (score === 0) return
+taken[0].add(i)
+taken[1].add(j)
+if (!moved) anchors.push([i, j])
+pairs.push({ i, j, moved, ambiguous: ambiguous || !complete, similarity: score, numberingOnly: complete && onlyNumbering(left, i, right, j) })
+}
+/** Open pages between two anchors, on both sides. */
+const gaps = () => {
+anchors.sort((x, y) => x[0] - y[0])
+const lists = sides.map((side, s) => {
+const parts = Array.from({ length: anchors.length + 1 }, () => [])
+let n = 0
+for (const i of open[s]) {
+while (n < anchors.length && anchors[n][s] < i) n += 1
+if (!taken[s].has(i)) parts[n].push(i)
+}
+return parts
+})
+return lists[0].map((list, n) => [list, lists[1][n]])
+}
+/** Pair the open pages in each gap that `isWanted` picks and that `keyOf` says are equal, in page order. No such pair is sure. */
+const pairCopies = (isWanted, keyOf) => {
+for (const gap of gaps()) {
+const [one, two] = gap.map((list, s) => list.filter((i) => isWanted(sides[s], i)))
+if (one.length === 0 || two.length === 0) continue
+for (const [x, y] of keysInOrder(one.map((i) => keyOf(left, i)), two.map((j) => keyOf(right, j)))) keep(one[x], two[y], { ambiguous: true })
+}
+}
+
+
+
+const contents = [before, after].map((pages) => {
+const copies = new Map()
+for (const { content } of pages) add(copies, content)
+return copies
+})
+const isOnly = (i) => contents.every((copies) => copies.get(before[i].content) === 1) && !(left.lines[i].length > 0 && left.isBare[i])
+const equal = [...matched].filter(([i]) => isOnly(i)).map(([i, j]) => ({ i, j, score: 1, known: true }))
+const held = [new Set(), new Set()]
+for (const field of ['frame', 'rest', 'body']) {
+const places = new Map(open[1].map((j) => [right[field][j], j]))
+for (const i of open[0]) {
+const j = places.get(left[field][i])
+if (j === undefined || held[0].has(i) || held[1].has(j) || left.isBare[i] || !isUnique(field, left[field][i])) continue
+const isSame = field === 'frame' && followsPage(left, i, right, j, isRepeated)
+if (field === 'frame' && !isSame) continue
+held[0].add(i)
+held[1].add(j)
+equal.push({ i, j, score: 1, isSame })
+}
+}
+
+for (const [s, side] of sides.entries()) {
+const isCopy = (i, field) => sides.every(({ copies }) => copies[field].has(side[field][i])) && !isUnique(field, side[field][i])
+for (const i of open[s]) if (!side.isBare[i] && (isCopy(i, 'rest') || isCopy(i, 'body'))) held[s].add(i)
+}
+
+
+const words = sides.map((side) => {
+const known = []
+return (i) => (known[i] ??= count(side.lines[i].filter((line) => !isRepeated(line)), true))
+})
+let fits = [new Map(), new Map()]
+/** Pages with enough words in common that are in one gap, as options for `bestInOrder`. */
+const similarOptions = (isHeld) => {
+const free = open.map((list, s) => list.filter((i) => !taken[s].has(i) && !sides[s].isBare[i] && !isHeld[s].has(i)))
+if (free[0].length === 0 || free[1].length === 0) return []
+const all = sides.map((side) => side.pages.map((_, i) => i))
+const lists = all.map((list, s) => list.map((i) => words[s](i)))
+const search = (find, targets, budget) => {
+const indexes = lists.map((list, s) => indexWords(list, targets[s], lists[1 - s], free[1 - s]))
+return [0, 1].map((s) => find(free[s], lists[s], lists[1 - s], indexes[1 - s], budget))
+}
+
+let rivals = search(similarPages, all, { steps: MAX_STEPS })
+const searched = !rivals.includes(null)
+if (!searched) rivals = search(likelyPages, free)
+const isFree = free.map((list) => new Set(list))
+fits = rivals.map((side, s) => new Map([...side].map(([i, found]) => [i, found.filter(([j]) => isFree[1 - s].has(j))])))
+const best = fits.map((side) => new Map([...side].map(([i, found]) => [i, found.reduce((top, [, score]) => Math.max(top, score), 0)])))
+const hasRival = (found, chosen, score) => found.some(([at, other]) => at !== chosen && isRival(other, score))
+return gaps().flatMap(([one, two]) => {
+const inGap = new Set(two)
+return one.flatMap((i) => (fits[0].get(i) ?? []).filter(([j, score]) => inGap.has(j) && isAsGood(score, best[0].get(i)) && isAsGood(score, best[1].get(j))).map(([j, score]) => (
+{ i, j, score, ambiguous: !searched || hasRival(rivals[0].get(i), j, score) || hasRival(rivals[1].get(j), i, score) })))
+})
+}
+const pairBest = (options) => {
+for (const option of bestInOrder(options.sort((x, y) => x.i - y.i), after.length)) {
+if (option.known) anchors.push([option.i, option.j])
+else keep(option.i, option.j, option)
+}
+}
+pairBest([...equal, ...similarOptions(held)])
+
+
+for (const { i, j, isSame } of equal) if (isSame && !taken[0].has(i)) keep(i, j, { moved: true })
+if (open.some((list, s) => list.some((i) => held[s].has(i) && !taken[s].has(i)))) {
+for (const field of ['rest', 'body']) pairCopies((side, i) => !side.isBare[i], (side, i) => side[field][i])
+pairBest(similarOptions([new Set(), new Set()]))
+}
+
+for (const keyOf of [(side, i) => side.rest[i], () => '']) pairCopies((side, i) => side.isBare[i], keyOf)
+
+pairs.sort((x, y) => x.i - y.i)
+
+let next = 0
+for (const pair of pairs) {
+while (next < inOrder.length && inOrder[next][0] < pair.i) next += 1
+if (inOrder[next - 1]?.[1] > pair.j || inOrder[next]?.[1] < pair.j) pair.moved = true
+}
+const sideOf = { before: 0, after: 1 }
+const bareLeft = open.map((list, s) => new Set(list.filter((i) => !taken[s].has(i) && sides[s].isBare[i]).map((i) => sides[s].rest[i])))
+return {
+pairs,
+hasWords: (side, at) => whole[sideOf[side]](at).total > 0,
+/** Whether a page of the other side has the same words. Which page this one is, is then not known. */
+hasCopy: (side, at) => {
+const [one, two] = side === 'before' ? sides : [right, left]
+return whole[sideOf[side]](at).total > 0 && (two.copies.rest.has(one.rest[at]) || (!one.isBare[at] && two.copies.body.has(one.body[at])))
+},
+/** Whether such a page, or a similar one, is not paired either. */
+fitsElsewhere: (side, at) => {
+const s = sideOf[side]
+if (sides[s].isBare[at]) return whole[s](at).total > 0 && bareLeft[1 - s].has(sides[s].rest[at])
+return (fits[s].get(at) ?? []).some(([other]) => !taken[1 - s].has(other))
+},
+}
 }
 Object.assign(exports, { pairEditedPages })
 },
 "src/text.js": (exports, load) => {
 const { isPlainObject } = load("src/validation.js")
 
-// Which words changed between two texts. It needs no language data besides the character properties of the engine.
+
 
 const DEFAULT_MAX_EDITS = 2000
-// Rounds and compared words of one search. This bounds time and memory whatever `maxEdits` allows.
+
 const MAX_STEPS = 20_000_000
 
 const [SPACE, MARK, SINGLE, DIGIT, LETTER, OTHER] = [0, 1, 2, 3, 4, 5]
 const KINDS = [
-  [/^[\s\u0085]$/u, SPACE],
-  // Joiners and skin tones belong to the character before them, like an accent.
-  [/^[\p{M}\p{Emoji_Modifier}\u200c\u200d]$/u, MARK],
-  // Chinese and Japanese are written without spaces, so each character is a word of its own.
-  [/^[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}]$/u, SINGLE],
-  [/^\p{Nd}$/u, DIGIT],
-  [/^[\p{L}\p{N}]$/u, LETTER],
+[/^[\s\u0085]$/u, SPACE],
+
+[/^[\p{M}\p{Emoji_Modifier}\u200c\u200d]$/u, MARK],
+
+[/^[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}]$/u, SINGLE],
+[/^\p{Nd}$/u, DIGIT],
+[/^[\p{L}\p{N}]$/u, LETTER],
 ]
-// Between two digits these are part of the number: 1,240.50 and 10:30.
+
 const SEPARATORS = new Set(".,:'’٫٬．，：")
 
-// Kinds met before, because asking for them is slow. No text uses many of the million code points.
+
 const known = new Map()
 const MAX_KNOWN = 20_000
 function kindOf(char) {
-  let kind = known.get(char)
-  if (kind === undefined) {
-    kind = KINDS.find(([pattern]) => pattern.test(char))?.[1] ?? OTHER
-    if (known.size >= MAX_KNOWN) known.clear()
-    known.set(char, kind)
-  }
-  return kind
+let kind = known.get(char)
+if (kind === undefined) {
+kind = KINDS.find(([pattern]) => pattern.test(char))?.[1] ?? OTHER
+if (known.size >= MAX_KNOWN) known.clear()
+known.set(char, kind)
+}
+return kind
 }
 
 /** The words of a text, with the code point offsets where each one starts and ends. */
 function readWords(text) {
-  const [values, starts, ends] = [[], [], []]
-  // `at` counts code points, `unit` counts UTF-16 units.
-  let at = 0
-  let unit = 0
-  let begin = -1
-  // What the open word takes next: `grows` for letters and digits, `joins` for any character.
-  let grows = false
-  let digit = false
-  let joins = false
-  const close = () => {
-    if (begin === -1) return
-    values.push(text.slice(begin, unit))
-    ends.push(at)
-    begin = -1
-  }
-  for (const char of text) {
-    const kind = kindOf(char)
-    const after = unit + char.length
-    const inNumber = digit && SEPARATORS.has(char) && after < text.length && kindOf(String.fromCodePoint(text.codePointAt(after))) === DIGIT
-    if (kind === SPACE) {
-      close()
-    } else if (begin === -1 || !(kind === MARK || inNumber || (kind === OTHER ? joins : grows && kind !== SINGLE))) {
-      close()
-      begin = unit
-      starts.push(at)
-      grows = kind === LETTER || kind === DIGIT || kind === MARK
-    }
-    digit = kind === DIGIT
-    joins = char === '\u200d'
-    at += 1
-    unit = after
-  }
-  close()
-  return { values, starts, ends }
+const [values, starts, ends] = [[], [], []]
+
+let at = 0
+let unit = 0
+let begin = -1
+
+let grows = false
+let digit = false
+let joins = false
+const close = () => {
+if (begin === -1) return
+values.push(text.slice(begin, unit))
+ends.push(at)
+begin = -1
+}
+for (const char of text) {
+const kind = kindOf(char)
+const after = unit + char.length
+const inNumber = digit && SEPARATORS.has(char) && after < text.length && kindOf(String.fromCodePoint(text.codePointAt(after))) === DIGIT
+if (kind === SPACE) {
+close()
+} else if (begin === -1 || !(kind === MARK || inNumber || (kind === OTHER ? joins : grows && kind !== SINGLE))) {
+close()
+begin = unit
+starts.push(at)
+grows = kind === LETTER || kind === DIGIT || kind === MARK
+}
+digit = kind === DIGIT
+joins = char === '\u200d'
+at += 1
+unit = after
+}
+close()
+return { values, starts, ends }
 }
 
 /**
- * Longest common subsequence as runs `[a, b, length]` (Myers, "An O(ND) Difference Algorithm"), or null if it takes
- * more than `maxEdits` words or MAX_STEPS steps.
- */
+* Longest common subsequence as runs `[a, b, length]` (Myers, "An O(ND) Difference Algorithm"), or null if it takes
+* more than `maxEdits` words or MAX_STEPS steps.
+*/
 function commonRuns(a, b, maxEdits) {
-  const limit = Math.min(maxEdits, a.length + b.length, MAX_STEPS)
-  if (Math.abs(a.length - b.length) > limit) return null
-  // How far each diagonal got. Round d reaches the diagonals -d, -d + 2, ... d.
-  let reach = new Int32Array(8)
-  const rounds = []
-  let steps = 0
-  for (let d = 0; d <= limit; d += 1) {
-    const previous = reach
-    reach = new Int32Array(d + 1)
-    for (let n = 0; n <= d; n += 1) {
-      const k = 2 * n - d
-      let x = d === 0 ? 0 : n === 0 || (n < d && previous[n - 1] < previous[n]) ? previous[n] : previous[n - 1] + 1
-      const from = x
-      while (x < a.length && x - k < b.length && a[x] === b[x - k]) x += 1
-      steps += 1 + x - from
-      reach[n] = x
-      if (x >= a.length && x - k >= b.length) return traceBack(rounds, a.length, b.length)
-    }
-    if (steps > MAX_STEPS) return null
-    rounds.push(reach)
-  }
-  return null
+const limit = Math.min(maxEdits, a.length + b.length, MAX_STEPS)
+if (Math.abs(a.length - b.length) > limit) return null
+
+let reach = new Int32Array(8)
+const rounds = []
+let steps = 0
+for (let d = 0; d <= limit; d += 1) {
+const previous = reach
+reach = new Int32Array(d + 1)
+for (let n = 0; n <= d; n += 1) {
+const k = 2 * n - d
+let x = d === 0 ? 0 : n === 0 || (n < d && previous[n - 1] < previous[n]) ? previous[n] : previous[n - 1] + 1
+const from = x
+while (x < a.length && x - k < b.length && a[x] === b[x - k]) x += 1
+steps += 1 + x - from
+reach[n] = x
+if (x >= a.length && x - k >= b.length) return traceBack(rounds, a.length, b.length)
+}
+if (steps > MAX_STEPS) return null
+rounds.push(reach)
+}
+return null
 }
 
 function traceBack(rounds, endA, endB) {
-  const runs = []
-  let [x, y] = [endA, endB]
-  for (let d = rounds.length; d > 0; d -= 1) {
-    const previous = rounds[d - 1]
-    const n = (x - y + d) / 2
-    const down = n === 0 || (n < d && previous[n - 1] < previous[n])
-    const from = down ? previous[n] : previous[n - 1]
-    const start = down ? from : from + 1
-    if (x > start) runs.push([start, start - (x - y), x - start])
-    y = from - (x - y + (down ? 1 : -1))
-    x = from
-  }
-  if (x > 0) runs.push([0, 0, x])
-  return runs.reverse()
+const runs = []
+let [x, y] = [endA, endB]
+for (let d = rounds.length; d > 0; d -= 1) {
+const previous = rounds[d - 1]
+const n = (x - y + d) / 2
+const down = n === 0 || (n < d && previous[n - 1] < previous[n])
+const from = down ? previous[n] : previous[n - 1]
+const start = down ? from : from + 1
+if (x > start) runs.push([start, start - (x - y), x - start])
+y = from - (x - y + (down ? 1 : -1))
+x = from
+}
+if (x > 0) runs.push([0, 0, x])
+return runs.reverse()
 }
 
 function parseOptions(options = {}) {
-  if (!isPlainObject(options)) throw new Error('invalid options')
-  const { maxEdits = DEFAULT_MAX_EDITS, ...rest } = options
-  if (Object.keys(rest).length > 0 || !Number.isSafeInteger(maxEdits) || maxEdits < 0) throw new Error('invalid options')
-  return { maxEdits }
+if (!isPlainObject(options)) throw new Error('invalid options')
+const { maxEdits = DEFAULT_MAX_EDITS, ...rest } = options
+if (Object.keys(rest).length > 0 || !Number.isSafeInteger(maxEdits) || maxEdits < 0) throw new Error('invalid options')
+return { maxEdits }
 }
 
 /** Words `from` to `to` as code point offsets. No words are the place after the word before. */
 function rangeOf({ starts, ends }, from, to) {
-  if (from < to) return { start: starts[from], end: ends[to - 1] }
-  const place = from > 0 ? ends[from - 1] : 0
-  return { start: place, end: place }
+if (from < to) return { start: starts[from], end: ends[to - 1] }
+const place = from > 0 ? ends[from - 1] : 0
+return { start: place, end: place }
 }
 
 /** Compare two texts word by word. White space separates words and is not compared. */
 function compareText(before, after, options) {
-  // Half of a surrogate pair is not a character.
-  for (const text of [before, after]) if (typeof text !== 'string' || /\p{Surrogate}/u.test(text)) throw new Error('invalid text')
-  const { maxEdits } = parseOptions(options)
-  const [left, right] = [readWords(before), readWords(after)]
-  const ids = new Map()
-  const [a, b] = [left, right].map(({ values }) => Int32Array.from(values, (word) => {
-    if (!ids.has(word)) ids.set(word, ids.size)
-    return ids.get(word)
-  }))
 
-  let head = 0
-  while (head < a.length && head < b.length && a[head] === b[head]) head += 1
-  let [endA, endB] = [a.length, b.length]
-  while (endA > head && endB > head && a[endA - 1] === b[endB - 1]) [endA, endB] = [endA - 1, endB - 1]
+for (const text of [before, after]) if (typeof text !== 'string' || /\p{Surrogate}/u.test(text)) throw new Error('invalid text')
+const { maxEdits } = parseOptions(options)
+const [left, right] = [readWords(before), readWords(after)]
+const ids = new Map()
+const [a, b] = [left, right].map(({ values }) => Int32Array.from(values, (word) => {
+if (!ids.has(word)) ids.set(word, ids.size)
+return ids.get(word)
+}))
 
-  const runs = endA === head || endB === head ? [] : commonRuns(a.subarray(head, endA), b.subarray(head, endB), maxEdits)
-  const hunks = []
-  let [i, j] = [head, head]
-  for (const [x, y, length] of [...(runs ?? []).map(([x, y, length]) => [head + x, head + y, length]), [endA, endB, 0]]) {
-    if (i < x || j < y) hunks.push({ before: rangeOf(left, i, x), after: rangeOf(right, j, y) })
-    i = x + length
-    j = y + length
-  }
-  return { hunks, aligned: runs !== null }
+let head = 0
+while (head < a.length && head < b.length && a[head] === b[head]) head += 1
+let [endA, endB] = [a.length, b.length]
+while (endA > head && endB > head && a[endA - 1] === b[endB - 1]) [endA, endB] = [endA - 1, endB - 1]
+
+const runs = endA === head || endB === head ? [] : commonRuns(a.subarray(head, endA), b.subarray(head, endB), maxEdits)
+const hunks = []
+let [i, j] = [head, head]
+for (const [x, y, length] of [...(runs ?? []).map(([x, y, length]) => [head + x, head + y, length]), [endA, endB, 0]]) {
+if (i < x || j < y) hunks.push({ before: rangeOf(left, i, x), after: rangeOf(right, j, y) })
+i = x + length
+j = y + length
+}
+return { hunks, aligned: runs !== null }
 }
 Object.assign(exports, { readWords, compareText })
 },
@@ -3546,773 +3810,6848 @@ const { compareIndexedPartitions, indexPartitionedManifest, isPartitionSealedAcr
 const UNKNOWN_PARTITION = Symbol('unknown-partition')
 
 function validateChainLineage(snapshots) {
-  const seenRevisions = new Set()
-  let lineageStarted = false
+const seenRevisions = new Set()
+let lineageStarted = false
 
-  for (let i = 0; i < snapshots.length; i += 1) {
-    const snap = snapshots[i]
-    const hasRevision = snap.revision !== undefined
-    const hasParent = snap.parentRevision !== undefined
+for (let i = 0; i < snapshots.length; i += 1) {
+const snap = snapshots[i]
+const hasRevision = snap.revision !== undefined
+const hasParent = snap.parentRevision !== undefined
 
-    if (lineageStarted && (!hasRevision || !hasParent)) {
-      throw new Error('broken revision lineage')
-    }
+if (lineageStarted && (!hasRevision || !hasParent)) {
+throw new Error('broken revision lineage')
+}
 
-    if (hasRevision) {
-      if (!isNonEmptyString(snap.revision)) throw new Error('invalid revision lineage')
-      if (seenRevisions.has(snap.revision)) throw new Error('duplicate revision in chain')
-      seenRevisions.add(snap.revision)
-    }
+if (hasRevision) {
+if (!isNonEmptyString(snap.revision)) throw new Error('invalid revision lineage')
+if (seenRevisions.has(snap.revision)) throw new Error('duplicate revision in chain')
+seenRevisions.add(snap.revision)
+}
 
-    if (hasParent) {
-      if (snap.parentRevision !== null && !isNonEmptyString(snap.parentRevision)) {
-        throw new Error('invalid revision lineage')
-      }
-      if (hasRevision && snap.parentRevision === snap.revision) {
-        throw new Error('invalid revision lineage')
-      }
-      if (i > 0 && snapshots[i - 1].revision !== undefined) {
-        if (snap.parentRevision !== snapshots[i - 1].revision) {
-          throw new Error('broken revision lineage')
-        }
-      }
-    }
+if (hasParent) {
+if (snap.parentRevision !== null && !isNonEmptyString(snap.parentRevision)) {
+throw new Error('invalid revision lineage')
+}
+if (hasRevision && snap.parentRevision === snap.revision) {
+throw new Error('invalid revision lineage')
+}
+if (i > 0 && snapshots[i - 1].revision !== undefined) {
+if (snap.parentRevision !== snapshots[i - 1].revision) {
+throw new Error('broken revision lineage')
+}
+}
+}
 
-    if (hasRevision) {
-      lineageStarted = true
-    }
-  }
+if (hasRevision) {
+lineageStarted = true
+}
+}
 
-  // The first declared parent has no predecessor to match, but it must not be a later member of
-  // the chain. That would make the history a loop.
-  const positions = new Map(snapshots.map((snap, i) => [snap.revision, i]))
-  positions.delete(undefined)
-  snapshots.forEach(({ parentRevision }, i) => {
-    if (positions.has(parentRevision) && positions.get(parentRevision) !== i - 1) {
-      throw new Error('broken revision lineage')
-    }
-  })
+
+
+const positions = new Map(snapshots.map((snap, i) => [snap.revision, i]))
+positions.delete(undefined)
+snapshots.forEach(({ parentRevision }, i) => {
+if (positions.has(parentRevision) && positions.get(parentRevision) !== i - 1) {
+throw new Error('broken revision lineage')
+}
+})
 }
 
 function buildPartitionReachability(indexed, allowCrossPartitionMoves) {
-  const k = indexed.length
-  const allPartitionSet = new Set()
-  let anyListingIncomplete = false
+const k = indexed.length
+const allPartitionSet = new Set()
+let anyListingIncomplete = false
 
-  for (let j = 0; j < k; j += 1) {
-    if (!indexed[j].listingComplete) anyListingIncomplete = true
-    for (const pid of indexed[j].partitions.keys()) {
-      allPartitionSet.add(pid)
-    }
-  }
+for (let j = 0; j < k; j += 1) {
+if (!indexed[j].listingComplete) anyListingIncomplete = true
+for (const pid of indexed[j].partitions.keys()) {
+allPartitionSet.add(pid)
+}
+}
 
-  const allPartitions = [...allPartitionSet]
-  const universe = anyListingIncomplete ? [...allPartitions, UNKNOWN_PARTITION] : allPartitions
+const allPartitions = [...allPartitionSet]
+const universe = anyListingIncomplete ? [...allPartitions, UNKNOWN_PARTITION] : allPartitions
 
-  function isHiddenIn(pid, snapIdx) {
-    const snap = indexed[snapIdx]
-    if (pid === UNKNOWN_PARTITION) return !snap.listingComplete
-    const part = snap.partitions.get(pid)
-    if (part) return !part.complete
-    return !snap.listingComplete
-  }
+function isHiddenIn(pid, snapIdx) {
+const snap = indexed[snapIdx]
+if (pid === UNKNOWN_PARTITION) return !snap.listingComplete
+const part = snap.partitions.get(pid)
+if (part) return !part.complete
+return !snap.listingComplete
+}
 
-  function isSealedAcross(pid, idxA, idxB) {
-    if (pid === UNKNOWN_PARTITION) return false
-    return isPartitionSealedAcross(pid, indexed[idxA], indexed[idxB])
-  }
+function isSealedAcross(pid, idxA, idxB) {
+if (pid === UNKNOWN_PARTITION) return false
+return isPartitionSealedAcross(pid, indexed[idxA], indexed[idxB])
+}
 
-  // Hidden partitions per snapshot (empty array for complete snapshots)
-  const hiddenAt = new Array(k)
-  for (let j = 0; j < k; j += 1) {
-    const snap = indexed[j]
-    const list = []
-    if (snap.listingComplete) {
-      for (const [pid, part] of snap.partitions) {
-        if (!part.complete) list.push(pid)
-      }
-    } else {
-      for (const pid of allPartitions) {
-        if (isHiddenIn(pid, j)) list.push(pid)
-      }
-      list.push(UNKNOWN_PARTITION)
-    }
-    hiddenAt[j] = list
-  }
 
-  // Sealed partitions per adjacent transition t (between t and t + 1)
-  const sealedAtTransition = new Array(Math.max(0, k - 1))
-  for (let t = 0; t < k - 1; t += 1) {
-    const sealed = []
-    const seen = new Set()
-    for (const pid of indexed[t].partitions.keys()) {
-      seen.add(pid)
-      if (isSealedAcross(pid, t, t + 1)) sealed.push(pid)
-    }
-    for (const pid of indexed[t + 1].partitions.keys()) {
-      if (!seen.has(pid) && isSealedAcross(pid, t, t + 1)) sealed.push(pid)
-    }
-    sealedAtTransition[t] = sealed
-  }
+const hiddenAt = new Array(k)
+for (let j = 0; j < k; j += 1) {
+const snap = indexed[j]
+const list = []
+if (snap.listingComplete) {
+for (const [pid, part] of snap.partitions) {
+if (!part.complete) list.push(pid)
+}
+} else {
+for (const pid of allPartitions) {
+if (isHiddenIn(pid, j)) list.push(pid)
+}
+list.push(UNKNOWN_PARTITION)
+}
+hiddenAt[j] = list
+}
 
-  // Memoized symbolic unconstrained reachability tables (keyed by transition index t)
-  // At snapshot m > t (forward): x is in state[m] iff (state[m].allUnsealed && !isSealedAcross(x, m - 1, m)) || state[m].explicit.has(x)
-  const freeUnconstrainedForwardCache = new Array(Math.max(0, k - 1)).fill(null)
-  const freeUnconstrainedBackwardCache = new Array(Math.max(0, k - 1)).fill(null)
-  const freeUnconstrainedForwardHiddenCache = new Array(Math.max(0, k - 1)).fill(null)
-  const freeUnconstrainedBackwardHiddenCache = new Array(Math.max(0, k - 1)).fill(null)
 
-  function isInForwardState(state, x, m) {
-    return (state.allUnsealed && !isSealedAcross(x, m - 1, m)) || state.explicit.has(x)
-  }
+const sealedAtTransition = new Array(Math.max(0, k - 1))
+for (let t = 0; t < k - 1; t += 1) {
+const sealed = []
+const seen = new Set()
+for (const pid of indexed[t].partitions.keys()) {
+seen.add(pid)
+if (isSealedAcross(pid, t, t + 1)) sealed.push(pid)
+}
+for (const pid of indexed[t + 1].partitions.keys()) {
+if (!seen.has(pid) && isSealedAcross(pid, t, t + 1)) sealed.push(pid)
+}
+sealedAtTransition[t] = sealed
+}
 
-  function isInBackwardState(state, x, m) {
-    return (state.allUnsealed && !isSealedAcross(x, m, m + 1)) || state.explicit.has(x)
-  }
 
-  function getFreeUnconstrainedForward(t) {
-    if (freeUnconstrainedForwardCache[t] !== null) return freeUnconstrainedForwardCache[t]
-    const states = new Array(k)
-    states[t + 1] = { allUnsealed: true, explicit: new Set() }
 
-    for (let m = t + 1; m < k - 1; m += 1) {
-      const prevState = states[m]
-      let nextAllUnsealed = false
-      if (prevState.allUnsealed && anyListingIncomplete) {
-        // UNKNOWN_PARTITION is unsealed across every transition
-        nextAllUnsealed = true
-      } else {
-        for (const u of universe) {
-          if (isInForwardState(prevState, u, m) && !isSealedAcross(u, m, m + 1)) {
-            nextAllUnsealed = true
-            break
-          }
-        }
-      }
-      const nextExplicit = new Set()
-      for (const x of sealedAtTransition[m]) {
-        if (isInForwardState(prevState, x, m)) nextExplicit.add(x)
-      }
-      states[m + 1] = { allUnsealed: nextAllUnsealed, explicit: nextExplicit }
-    }
+const freeUnconstrainedForwardCache = new Array(Math.max(0, k - 1)).fill(null)
+const freeUnconstrainedBackwardCache = new Array(Math.max(0, k - 1)).fill(null)
+const freeUnconstrainedForwardHiddenCache = new Array(Math.max(0, k - 1)).fill(null)
+const freeUnconstrainedBackwardHiddenCache = new Array(Math.max(0, k - 1)).fill(null)
 
-    freeUnconstrainedForwardCache[t] = states
-    return states
-  }
+function isInForwardState(state, x, m) {
+return (state.allUnsealed && !isSealedAcross(x, m - 1, m)) || state.explicit.has(x)
+}
 
-  function getFreeUnconstrainedBackward(t) {
-    if (freeUnconstrainedBackwardCache[t] !== null) return freeUnconstrainedBackwardCache[t]
-    const states = new Array(k)
-    states[t] = { allUnsealed: true, explicit: new Set() }
+function isInBackwardState(state, x, m) {
+return (state.allUnsealed && !isSealedAcross(x, m, m + 1)) || state.explicit.has(x)
+}
 
-    for (let m = t; m > 0; m -= 1) {
-      const prevState = states[m]
-      let nextAllUnsealed = false
-      if (prevState.allUnsealed && anyListingIncomplete) {
-        nextAllUnsealed = true
-      } else {
-        for (const u of universe) {
-          if (isInBackwardState(prevState, u, m) && !isSealedAcross(u, m - 1, m)) {
-            nextAllUnsealed = true
-            break
-          }
-        }
-      }
-      const nextExplicit = new Set()
-      for (const x of sealedAtTransition[m - 1]) {
-        if (isInBackwardState(prevState, x, m)) nextExplicit.add(x)
-      }
-      states[m - 1] = { allUnsealed: nextAllUnsealed, explicit: nextExplicit }
-    }
+function getFreeUnconstrainedForward(t) {
+if (freeUnconstrainedForwardCache[t] !== null) return freeUnconstrainedForwardCache[t]
+const states = new Array(k)
+states[t + 1] = { allUnsealed: true, explicit: new Set() }
 
-    freeUnconstrainedBackwardCache[t] = states
-    return states
-  }
+for (let m = t + 1; m < k - 1; m += 1) {
+const prevState = states[m]
+let nextAllUnsealed = false
+if (prevState.allUnsealed && anyListingIncomplete) {
 
-  function getFreeUnconstrainedForwardHidden(t) {
-    if (freeUnconstrainedForwardHiddenCache[t] !== null) {
-      return freeUnconstrainedForwardHiddenCache[t]
-    }
-    const states = getFreeUnconstrainedForward(t)
-    const flags = new Uint8Array(k)
-    for (let m = t + 1; m < k; m += 1) {
-      const hidden = hiddenAt[m]
-      if (hidden.length === 0) continue
-      const st = states[m]
-      for (const h of hidden) {
-        if (isInForwardState(st, h, m)) {
-          flags[m] = 1
-          break
-        }
-      }
-    }
-    freeUnconstrainedForwardHiddenCache[t] = flags
-    return flags
-  }
+nextAllUnsealed = true
+} else {
+for (const u of universe) {
+if (isInForwardState(prevState, u, m) && !isSealedAcross(u, m, m + 1)) {
+nextAllUnsealed = true
+break
+}
+}
+}
+const nextExplicit = new Set()
+for (const x of sealedAtTransition[m]) {
+if (isInForwardState(prevState, x, m)) nextExplicit.add(x)
+}
+states[m + 1] = { allUnsealed: nextAllUnsealed, explicit: nextExplicit }
+}
 
-  function getFreeUnconstrainedBackwardHidden(t) {
-    if (freeUnconstrainedBackwardHiddenCache[t] !== null) {
-      return freeUnconstrainedBackwardHiddenCache[t]
-    }
-    const states = getFreeUnconstrainedBackward(t)
-    const flags = new Uint8Array(k)
-    for (let m = t; m >= 0; m -= 1) {
-      const hidden = hiddenAt[m]
-      if (hidden.length === 0) continue
-      const st = states[m]
-      for (const h of hidden) {
-        if (isInBackwardState(st, h, m)) {
-          flags[m] = 1
-          break
-        }
-      }
-    }
-    freeUnconstrainedBackwardHiddenCache[t] = flags
-    return flags
-  }
+freeUnconstrainedForwardCache[t] = states
+return states
+}
 
-  function findFirstForwardEscape(startIdx, startPart, endIdx) {
-    if (!allowCrossPartitionMoves) return -1
-    for (let j = startIdx; j < endIdx; j += 1) {
-      if (!isSealedAcross(startPart, j, j + 1)) return j
-    }
-    return -1
-  }
+function getFreeUnconstrainedBackward(t) {
+if (freeUnconstrainedBackwardCache[t] !== null) return freeUnconstrainedBackwardCache[t]
+const states = new Array(k)
+states[t] = { allUnsealed: true, explicit: new Set() }
 
-  function findFirstBackwardEscape(endIdx, endPart, startIdx) {
-    if (!allowCrossPartitionMoves) return -1
-    for (let j = endIdx - 1; j >= startIdx; j -= 1) {
-      if (!isSealedAcross(endPart, j, j + 1)) return j
-    }
-    return -1
-  }
+for (let m = t; m > 0; m -= 1) {
+const prevState = states[m]
+let nextAllUnsealed = false
+if (prevState.allUnsealed && anyListingIncomplete) {
+nextAllUnsealed = true
+} else {
+for (const u of universe) {
+if (isInBackwardState(prevState, u, m) && !isSealedAcross(u, m - 1, m)) {
+nextAllUnsealed = true
+break
+}
+}
+}
+const nextExplicit = new Set()
+for (const x of sealedAtTransition[m - 1]) {
+if (isInBackwardState(prevState, x, m)) nextExplicit.add(x)
+}
+states[m - 1] = { allUnsealed: nextAllUnsealed, explicit: nextExplicit }
+}
 
-  function canReachUnconstrained(idxA, partA, idxB, partB) {
-    if (partA === partB) return true
-    if (!allowCrossPartitionMoves) return false
-    const escapeT = findFirstForwardEscape(idxA, partA, idxB)
-    if (escapeT === -1) return false
-    const st = getFreeUnconstrainedForward(escapeT)[idxB]
-    return isInForwardState(st, partB, idxB)
-  }
+freeUnconstrainedBackwardCache[t] = states
+return states
+}
 
-  function hasUnconstrainedForwardHidden(startIdx, startPart, targetIdx) {
-    if (hiddenAt[targetIdx].length === 0) return false
-    if (isHiddenIn(startPart, targetIdx)) return true
-    const escapeT = findFirstForwardEscape(startIdx, startPart, targetIdx)
-    if (escapeT === -1) return false
-    return getFreeUnconstrainedForwardHidden(escapeT)[targetIdx] === 1
-  }
+function getFreeUnconstrainedForwardHidden(t) {
+if (freeUnconstrainedForwardHiddenCache[t] !== null) {
+return freeUnconstrainedForwardHiddenCache[t]
+}
+const states = getFreeUnconstrainedForward(t)
+const flags = new Uint8Array(k)
+for (let m = t + 1; m < k; m += 1) {
+const hidden = hiddenAt[m]
+if (hidden.length === 0) continue
+const st = states[m]
+for (const h of hidden) {
+if (isInForwardState(st, h, m)) {
+flags[m] = 1
+break
+}
+}
+}
+freeUnconstrainedForwardHiddenCache[t] = flags
+return flags
+}
 
-  function hasUnconstrainedBackwardHidden(endIdx, endPart, targetIdx) {
-    if (hiddenAt[targetIdx].length === 0) return false
-    if (isHiddenIn(endPart, targetIdx)) return true
-    const escapeT = findFirstBackwardEscape(endIdx, endPart, targetIdx)
-    if (escapeT === -1) return false
-    return getFreeUnconstrainedBackwardHidden(escapeT)[targetIdx] === 1
-  }
+function getFreeUnconstrainedBackwardHidden(t) {
+if (freeUnconstrainedBackwardHiddenCache[t] !== null) {
+return freeUnconstrainedBackwardHiddenCache[t]
+}
+const states = getFreeUnconstrainedBackward(t)
+const flags = new Uint8Array(k)
+for (let m = t; m >= 0; m -= 1) {
+const hidden = hiddenAt[m]
+if (hidden.length === 0) continue
+const st = states[m]
+for (const h of hidden) {
+if (isInBackwardState(st, h, m)) {
+flags[m] = 1
+break
+}
+}
+}
+freeUnconstrainedBackwardHiddenCache[t] = flags
+return flags
+}
 
-  function hasUnconstrainedBetweenHidden(idxA, partA, idxB, partB, targetIdx) {
-    const hidden = hiddenAt[targetIdx]
-    if (hidden.length === 0) return false
-    const fwdEscape = findFirstForwardEscape(idxA, partA, targetIdx)
-    const bwdEscape = findFirstBackwardEscape(idxB, partB, targetIdx)
-    const fwdState = fwdEscape !== -1 ? getFreeUnconstrainedForward(fwdEscape)[targetIdx] : null
-    const bwdState = bwdEscape !== -1 ? getFreeUnconstrainedBackward(bwdEscape)[targetIdx] : null
+function findFirstForwardEscape(startIdx, startPart, endIdx) {
+if (!allowCrossPartitionMoves) return -1
+for (let j = startIdx; j < endIdx; j += 1) {
+if (!isSealedAcross(startPart, j, j + 1)) return j
+}
+return -1
+}
 
-    for (const h of hidden) {
-      const reachFwd = h === partA || (fwdState !== null && isInForwardState(fwdState, h, targetIdx))
-      if (!reachFwd) continue
-      const reachBwd = h === partB || (bwdState !== null && isInBackwardState(bwdState, h, targetIdx))
-      if (reachBwd) return true
-    }
-    return false
-  }
+function findFirstBackwardEscape(endIdx, endPart, startIdx) {
+if (!allowCrossPartitionMoves) return -1
+for (let j = endIdx - 1; j >= startIdx; j -= 1) {
+if (!isSealedAcross(endPart, j, j + 1)) return j
+}
+return -1
+}
 
-  return {
-    canReachUnconstrained,
-    hasUnconstrainedForwardHidden,
-    hasUnconstrainedBackwardHidden,
-    hasUnconstrainedBetweenHidden,
-  }
+function canReachUnconstrained(idxA, partA, idxB, partB) {
+if (partA === partB) return true
+if (!allowCrossPartitionMoves) return false
+const escapeT = findFirstForwardEscape(idxA, partA, idxB)
+if (escapeT === -1) return false
+const st = getFreeUnconstrainedForward(escapeT)[idxB]
+return isInForwardState(st, partB, idxB)
+}
+
+function hasUnconstrainedForwardHidden(startIdx, startPart, targetIdx) {
+if (hiddenAt[targetIdx].length === 0) return false
+if (isHiddenIn(startPart, targetIdx)) return true
+const escapeT = findFirstForwardEscape(startIdx, startPart, targetIdx)
+if (escapeT === -1) return false
+return getFreeUnconstrainedForwardHidden(escapeT)[targetIdx] === 1
+}
+
+function hasUnconstrainedBackwardHidden(endIdx, endPart, targetIdx) {
+if (hiddenAt[targetIdx].length === 0) return false
+if (isHiddenIn(endPart, targetIdx)) return true
+const escapeT = findFirstBackwardEscape(endIdx, endPart, targetIdx)
+if (escapeT === -1) return false
+return getFreeUnconstrainedBackwardHidden(escapeT)[targetIdx] === 1
+}
+
+function hasUnconstrainedBetweenHidden(idxA, partA, idxB, partB, targetIdx) {
+const hidden = hiddenAt[targetIdx]
+if (hidden.length === 0) return false
+const fwdEscape = findFirstForwardEscape(idxA, partA, targetIdx)
+const bwdEscape = findFirstBackwardEscape(idxB, partB, targetIdx)
+const fwdState = fwdEscape !== -1 ? getFreeUnconstrainedForward(fwdEscape)[targetIdx] : null
+const bwdState = bwdEscape !== -1 ? getFreeUnconstrainedBackward(bwdEscape)[targetIdx] : null
+
+for (const h of hidden) {
+const reachFwd = h === partA || (fwdState !== null && isInForwardState(fwdState, h, targetIdx))
+if (!reachFwd) continue
+const reachBwd = h === partB || (bwdState !== null && isInBackwardState(bwdState, h, targetIdx))
+if (reachBwd) return true
+}
+return false
+}
+
+return {
+canReachUnconstrained,
+hasUnconstrainedForwardHidden,
+hasUnconstrainedBackwardHidden,
+hasUnconstrainedBetweenHidden,
+}
 }
 
 function emitObservedDiffEvents(events, prevSeen, currEntry, currVersion, partitioned) {
-  if (prevSeen.content !== currEntry.content) {
-    events.push({
-      kind: 'replaced',
-      version: currVersion,
-      fromVersion: prevSeen.version,
-    })
-  }
-  if (prevSeen.label !== currEntry.label) {
-    events.push({
-      kind: 'renamed',
-      version: currVersion,
-      fromVersion: prevSeen.version,
-    })
-  }
-  if (partitioned && prevSeen.partition !== currEntry.partition) {
-    events.push({
-      kind: 'moved',
-      version: currVersion,
-      fromVersion: prevSeen.version,
-      fromPartition: prevSeen.partition,
-      toPartition: currEntry.partition,
-    })
-  }
+if (prevSeen.content !== currEntry.content) {
+events.push({
+kind: 'replaced',
+version: currVersion,
+fromVersion: prevSeen.version,
+})
+}
+if (prevSeen.label !== currEntry.label) {
+events.push({
+kind: 'renamed',
+version: currVersion,
+fromVersion: prevSeen.version,
+})
+}
+if (partitioned && prevSeen.partition !== currEntry.partition) {
+events.push({
+kind: 'moved',
+version: currVersion,
+fromVersion: prevSeen.version,
+fromPartition: prevSeen.partition,
+toPartition: currEntry.partition,
+})
+}
 }
 
 function summarizeVersionChain(snapshots, options) {
-  if (!Array.isArray(snapshots) || snapshots.length < 2) {
-    throw new Error('invalid version chain')
-  }
+if (!Array.isArray(snapshots) || snapshots.length < 2) {
+throw new Error('invalid version chain')
+}
 
-  const opts = parseComparePartitionsOptions(options)
+const opts = parseComparePartitionsOptions(options)
 
-  const first = snapshots[0]
-  if (!isRecordObject(first)) throw new Error('invalid manifest')
-  const partitioned = hasPartitionedShape(first)
+const first = snapshots[0]
+if (!isRecordObject(first)) throw new Error('invalid manifest')
+const partitioned = hasPartitionedShape(first)
 
-  const seenVersions = new Set()
-  const indexed = []
-  let chainScope = null
-  let chainBundle = null
-  let chainComplete = true
+const seenVersions = new Set()
+const indexed = []
+let chainScope = null
+let chainBundle = null
+let chainComplete = true
 
-  for (const snap of snapshots) {
-    if (!isRecordObject(snap)) throw new Error('invalid manifest')
-    const snapPartitioned = hasPartitionedShape(snap)
-    if (snapPartitioned !== partitioned) {
-      throw new Error('incompatible manifests')
-    }
+for (const snap of snapshots) {
+if (!isRecordObject(snap)) throw new Error('invalid manifest')
+const snapPartitioned = hasPartitionedShape(snap)
+if (snapPartitioned !== partitioned) {
+throw new Error('incompatible manifests')
+}
 
-    if (partitioned) {
-      const idx = indexPartitionedManifest(snap)
-      if (chainScope === null) {
-        chainScope = idx.scope
-        chainBundle = idx.bundle
-      } else if (idx.scope !== chainScope || idx.bundle !== chainBundle) {
-        throw new Error('incompatible manifests')
-      }
-      if (seenVersions.has(idx.version)) {
-        throw new Error('duplicate version in chain')
-      }
-      seenVersions.add(idx.version)
+if (partitioned) {
+const idx = indexPartitionedManifest(snap)
+if (chainScope === null) {
+chainScope = idx.scope
+chainBundle = idx.bundle
+} else if (idx.scope !== chainScope || idx.bundle !== chainBundle) {
+throw new Error('incompatible manifests')
+}
+if (seenVersions.has(idx.version)) {
+throw new Error('duplicate version in chain')
+}
+seenVersions.add(idx.version)
 
-      if (!idx.listingComplete) chainComplete = false
-      for (const part of idx.partitions.values()) {
-        if (!part.complete) chainComplete = false
-      }
-      indexed.push(idx)
-    } else {
-      const map = indexFlatManifest(snap)
-      if (chainScope === null) {
-        chainScope = snap.scope
-        chainBundle = snap.bundle
-      } else if (snap.scope !== chainScope || snap.bundle !== chainBundle) {
-        throw new Error('incompatible manifests')
-      }
-      if (seenVersions.has(snap.version)) {
-        throw new Error('duplicate version in chain')
-      }
-      seenVersions.add(snap.version)
-      if (!snap.complete) chainComplete = false
-      indexed.push({
-        scope: snap.scope,
-        bundle: snap.bundle,
-        version: snap.version,
-        complete: snap.complete,
-        items: map,
-      })
-    }
-  }
+if (!idx.listingComplete) chainComplete = false
+for (const part of idx.partitions.values()) {
+if (!part.complete) chainComplete = false
+}
+indexed.push(idx)
+} else {
+const map = indexFlatManifest(snap)
+if (chainScope === null) {
+chainScope = snap.scope
+chainBundle = snap.bundle
+} else if (snap.scope !== chainScope || snap.bundle !== chainBundle) {
+throw new Error('incompatible manifests')
+}
+if (seenVersions.has(snap.version)) {
+throw new Error('duplicate version in chain')
+}
+seenVersions.add(snap.version)
+if (!snap.complete) chainComplete = false
+indexed.push({
+scope: snap.scope,
+bundle: snap.bundle,
+version: snap.version,
+complete: snap.complete,
+items: map,
+})
+}
+}
 
-  validateChainLineage(snapshots)
+validateChainLineage(snapshots)
 
-  const steps = []
-  for (let i = 0; i < indexed.length - 1; i += 1) {
-    const left = indexed[i]
-    const right = indexed[i + 1]
-    const diff = partitioned
-      ? compareIndexedPartitions(left, right, opts)
-      : compareIndexedFlat(left, left.items, right, right.items)
-    if (!diff.complete) chainComplete = false
-    steps.push({
-      fromVersion: left.version,
-      toVersion: right.version,
-      complete: diff.complete,
-      changes: diff.changes,
-    })
-  }
+const steps = []
+for (let i = 0; i < indexed.length - 1; i += 1) {
+const left = indexed[i]
+const right = indexed[i + 1]
+const diff = partitioned
+? compareIndexedPartitions(left, right, opts)
+: compareIndexedFlat(left, left.items, right, right.items)
+if (!diff.complete) chainComplete = false
+steps.push({
+fromVersion: left.version,
+toVersion: right.version,
+complete: diff.complete,
+changes: diff.changes,
+})
+}
 
-  const reach = partitioned
-    ? buildPartitionReachability(indexed, opts.allowCrossPartitionMoves)
-    : null
+const reach = partitioned
+? buildPartitionReachability(indexed, opts.allowCrossPartitionMoves)
+: null
 
-  const allItemIds = new Set()
-  for (const snap of indexed) {
-    for (const id of snap.items.keys()) {
-      allItemIds.add(id)
-    }
-  }
-  const sortedIds = [...allItemIds].sort(compareCodeUnits)
+const allItemIds = new Set()
+for (const snap of indexed) {
+for (const id of snap.items.keys()) {
+allItemIds.add(id)
+}
+}
+const sortedIds = [...allItemIds].sort(compareCodeUnits)
 
-  const itemTimelines = []
-  const k = indexed.length
+const itemTimelines = []
+const k = indexed.length
 
-  for (const id of sortedIds) {
-    // Locate all snapshot indices where this item was observed
-    const seenIndices = []
-    for (let i = 0; i < k; i += 1) {
-      if (indexed[i].items.has(id)) seenIndices.push(i)
-    }
+for (const id of sortedIds) {
 
-    const firstSeenIndex = seenIndices[0]
-    const lastSeenIndex = seenIndices[seenIndices.length - 1]
+const seenIndices = []
+for (let i = 0; i < k; i += 1) {
+if (indexed[i].items.has(id)) seenIndices.push(i)
+}
 
-    // Determine observation state at every snapshot
-    let observations
-    if (!partitioned) {
-      observations = new Array(k)
-      for (let i = 0; i < k; i += 1) {
-        const snap = indexed[i]
-        if (snap.items.has(id)) {
-          observations[i] = { version: snap.version, state: 'present' }
-        } else {
-          observations[i] = {
-            version: snap.version,
-            state: snap.complete ? 'absent' : 'unknown',
-          }
-        }
-      }
-    } else {
-      // Validate cross-chain partition boundary invariants across every adjacent transition path
-      if (seenIndices.length > 1) {
-        for (let s = 0; s < seenIndices.length - 1; s += 1) {
-          const idxA = seenIndices[s]
-          const idxB = seenIndices[s + 1]
-          const partA = indexed[idxA].items.get(id).partition
-          const partB = indexed[idxB].items.get(id).partition
-          if (!reach.canReachUnconstrained(idxA, partA, idxB, partB)) {
-            throw new Error('partition boundary violation')
-          }
-        }
-      }
+const firstSeenIndex = seenIndices[0]
+const lastSeenIndex = seenIndices[seenIndices.length - 1]
 
-      const isUnknown = new Uint8Array(k)
 
-      // 1. Before first sighting (backward adjacent-transition reachability)
-      if (firstSeenIndex > 0) {
-        const firstPart = indexed[firstSeenIndex].items.get(id).partition
-        for (let j = firstSeenIndex - 1; j >= 0; j -= 1) {
-          if (reach.hasUnconstrainedBackwardHidden(firstSeenIndex, firstPart, j)) {
-            isUnknown[j] = 1
-          }
-        }
-      }
+let observations
+if (!partitioned) {
+observations = new Array(k)
+for (let i = 0; i < k; i += 1) {
+const snap = indexed[i]
+if (snap.items.has(id)) {
+observations[i] = { version: snap.version, state: 'present' }
+} else {
+observations[i] = {
+version: snap.version,
+state: snap.complete ? 'absent' : 'unknown',
+}
+}
+}
+} else {
 
-      // 2. After last sighting (forward adjacent-transition reachability)
-      if (lastSeenIndex < k - 1) {
-        const lastPart = indexed[lastSeenIndex].items.get(id).partition
-        for (let j = lastSeenIndex + 1; j < k; j += 1) {
-          if (reach.hasUnconstrainedForwardHidden(lastSeenIndex, lastPart, j)) {
-            isUnknown[j] = 1
-          }
-        }
-      }
+if (seenIndices.length > 1) {
+for (let s = 0; s < seenIndices.length - 1; s += 1) {
+const idxA = seenIndices[s]
+const idxB = seenIndices[s + 1]
+const partA = indexed[idxA].items.get(id).partition
+const partB = indexed[idxB].items.get(id).partition
+if (!reach.canReachUnconstrained(idxA, partA, idxB, partB)) {
+throw new Error('partition boundary violation')
+}
+}
+}
 
-      // 3. Between consecutive sightings (must be reachable forward from idxA and backward from idxB)
-      for (let s = 0; s < seenIndices.length - 1; s += 1) {
-        const idxA = seenIndices[s]
-        const idxB = seenIndices[s + 1]
-        if (idxB <= idxA + 1) continue
-        const partA = indexed[idxA].items.get(id).partition
-        const partB = indexed[idxB].items.get(id).partition
-        for (let j = idxA + 1; j < idxB; j += 1) {
-          if (reach.hasUnconstrainedBetweenHidden(idxA, partA, idxB, partB, j)) {
-            isUnknown[j] = 1
-          }
-        }
-      }
+const isUnknown = new Uint8Array(k)
 
-      observations = new Array(k)
-      for (let i = 0; i < k; i += 1) {
-        const snap = indexed[i]
-        const entry = snap.items.get(id)
-        if (entry) {
-          observations[i] = {
-            version: snap.version,
-            state: 'present',
-            partition: entry.partition,
-          }
-        } else {
-          observations[i] = {
-            version: snap.version,
-            state: isUnknown[i] ? 'unknown' : 'absent',
-          }
-        }
-      }
-    }
 
-    // Walk observations to emit timeline events without inventing deletions
-    const events = []
-    const unknownVersions = []
-    let observedRemovalCount = 0
-    let reappearanceCount = 0
-    let accessRecoveryCount = 0
-    let continuousPresence = true
+if (firstSeenIndex > 0) {
+const firstPart = indexed[firstSeenIndex].items.get(id).partition
+for (let j = firstSeenIndex - 1; j >= 0; j -= 1) {
+if (reach.hasUnconstrainedBackwardHidden(firstSeenIndex, firstPart, j)) {
+isUnknown[j] = 1
+}
+}
+}
 
-    // State machine:
-    // 'initialAbsent' | 'initialUnknown' | 'present' | 'unknownAfterPresence' | 'removed' | 'unknownAfterRemoval'
-    let state
-    let lastSeen = null
-    let lastAbsentVersion = null
 
-    for (let i = 0; i < k; i += 1) {
-      const obs = observations[i]
-      const snap = indexed[i]
-      const prevVersion = i > 0 ? indexed[i - 1].version : null
+if (lastSeenIndex < k - 1) {
+const lastPart = indexed[lastSeenIndex].items.get(id).partition
+for (let j = lastSeenIndex + 1; j < k; j += 1) {
+if (reach.hasUnconstrainedForwardHidden(lastSeenIndex, lastPart, j)) {
+isUnknown[j] = 1
+}
+}
+}
 
-      if (obs.state === 'unknown') {
-        unknownVersions.push(snap.version)
-      }
 
-      if (i === 0) {
-        if (obs.state === 'present') {
-          const entry = snap.items.get(id)
-          lastSeen = {
-            version: snap.version,
-            label: entry.label,
-            content: entry.content,
-            partition: entry.partition,
-          }
-          state = 'present'
-        } else if (obs.state === 'absent') {
-          state = 'initialAbsent'
-          lastAbsentVersion = snap.version
-        } else {
-          state = 'initialUnknown'
-        }
-        continue
-      }
+for (let s = 0; s < seenIndices.length - 1; s += 1) {
+const idxA = seenIndices[s]
+const idxB = seenIndices[s + 1]
+if (idxB <= idxA + 1) continue
+const partA = indexed[idxA].items.get(id).partition
+const partB = indexed[idxB].items.get(id).partition
+for (let j = idxA + 1; j < idxB; j += 1) {
+if (reach.hasUnconstrainedBetweenHidden(idxA, partA, idxB, partB, j)) {
+isUnknown[j] = 1
+}
+}
+}
 
-      if (obs.state === 'present') {
-        const entry = snap.items.get(id)
-        if (state === 'initialAbsent') {
-          const addedEvent = {
-            kind: 'added',
-            version: snap.version,
-            fromVersion: prevVersion,
-          }
-          if (lastAbsentVersion !== null && lastAbsentVersion !== prevVersion) {
-            addedEvent.lastAbsentVersion = lastAbsentVersion
-          }
-          events.push(addedEvent)
-        } else if (state === 'initialUnknown') {
-          events.push({
-            kind: 'unknownBefore',
-            version: snap.version,
-            fromVersion: prevVersion,
-          })
-        } else if (state === 'present') {
-          emitObservedDiffEvents(events, lastSeen, entry, snap.version, partitioned)
-        } else if (state === 'unknownAfterPresence') {
-          accessRecoveryCount += 1
-          events.push({
-            kind: 'accessRecovered',
-            version: snap.version,
-            fromVersion: prevVersion,
-            lastSeenVersion: lastSeen.version,
-          })
-          emitObservedDiffEvents(events, lastSeen, entry, snap.version, partitioned)
-        } else if (state === 'removed' || state === 'unknownAfterRemoval') {
-          reappearanceCount += 1
-          events.push({
-            kind: 'reappeared',
-            version: snap.version,
-            fromVersion: prevVersion,
-            lastSeenVersion: lastSeen.version,
-          })
-          emitObservedDiffEvents(events, lastSeen, entry, snap.version, partitioned)
-        }
+observations = new Array(k)
+for (let i = 0; i < k; i += 1) {
+const snap = indexed[i]
+const entry = snap.items.get(id)
+if (entry) {
+observations[i] = {
+version: snap.version,
+state: 'present',
+partition: entry.partition,
+}
+} else {
+observations[i] = {
+version: snap.version,
+state: isUnknown[i] ? 'unknown' : 'absent',
+}
+}
+}
+}
 
-        lastSeen = {
-          version: snap.version,
-          label: entry.label,
-          content: entry.content,
-          partition: entry.partition,
-        }
-        state = 'present'
-        continue
-      }
 
-      if (obs.state === 'absent') {
-        if (state === 'present') {
-          observedRemovalCount += 1
-          continuousPresence = false
-          events.push({
-            kind: 'removed',
-            version: snap.version,
-            fromVersion: prevVersion,
-          })
-          state = 'removed'
-        } else if (state === 'unknownAfterPresence') {
-          observedRemovalCount += 1
-          continuousPresence = false
-          events.push({
-            kind: 'removed',
-            version: snap.version,
-            fromVersion: prevVersion,
-            lastSeenVersion: lastSeen.version,
-          })
-          state = 'removed'
-        } else if (state === 'unknownAfterRemoval') {
-          state = 'removed'
-        } else if (state === 'initialUnknown' || state === 'initialAbsent') {
-          // Confirmed absent before ever being seen: later appearance is a known addition
-          state = 'initialAbsent'
-          lastAbsentVersion = snap.version
-        }
-        continue
-      }
+const events = []
+const unknownVersions = []
+let observedRemovalCount = 0
+let reappearanceCount = 0
+let accessRecoveryCount = 0
+let continuousPresence = true
 
-      // obs.state === 'unknown'
-      if (state === 'present' || state === 'unknownAfterPresence') {
-        events.push({
-          kind: 'unknownAfter',
-          version: snap.version,
-          fromVersion: prevVersion,
-        })
-        state = 'unknownAfterPresence'
-      } else if (state === 'removed' || state === 'unknownAfterRemoval') {
-        state = 'unknownAfterRemoval'
-      } else if (state === 'initialAbsent') {
-        // Was proven absent at an earlier snapshot, now unseen at an incomplete snapshot.
-        // If it appears later, it was still added after the proven absence (tracked via lastAbsentVersion).
-      }
-      // 'initialUnknown' stays 'initialUnknown'
-    }
 
-    const finalObs = observations[k - 1]
-    const finalStatus =
-      finalObs.state === 'present'
-        ? 'present'
-        : finalObs.state === 'absent'
-          ? 'removed'
-          : 'unknown'
 
-    itemTimelines.push({
-      id,
-      firstSeenVersion: indexed[firstSeenIndex].version,
-      lastSeenVersion: indexed[lastSeenIndex].version,
-      finalStatus,
-      continuousPresence,
-      observedRemovalCount,
-      reappearanceCount,
-      accessRecoveryCount,
-      unknownVersions,
-      observations,
-      events,
-    })
-  }
+let state
+let lastSeen = null
+let lastAbsentVersion = null
 
-  return {
-    scope: chainScope,
-    bundle: chainBundle,
-    versions: indexed.map((snap) => snap.version),
-    complete: chainComplete,
-    steps,
-    items: itemTimelines,
-  }
+for (let i = 0; i < k; i += 1) {
+const obs = observations[i]
+const snap = indexed[i]
+const prevVersion = i > 0 ? indexed[i - 1].version : null
+
+if (obs.state === 'unknown') {
+unknownVersions.push(snap.version)
+}
+
+if (i === 0) {
+if (obs.state === 'present') {
+const entry = snap.items.get(id)
+lastSeen = {
+version: snap.version,
+label: entry.label,
+content: entry.content,
+partition: entry.partition,
+}
+state = 'present'
+} else if (obs.state === 'absent') {
+state = 'initialAbsent'
+lastAbsentVersion = snap.version
+} else {
+state = 'initialUnknown'
+}
+continue
+}
+
+if (obs.state === 'present') {
+const entry = snap.items.get(id)
+if (state === 'initialAbsent') {
+const addedEvent = {
+kind: 'added',
+version: snap.version,
+fromVersion: prevVersion,
+}
+if (lastAbsentVersion !== null && lastAbsentVersion !== prevVersion) {
+addedEvent.lastAbsentVersion = lastAbsentVersion
+}
+events.push(addedEvent)
+} else if (state === 'initialUnknown') {
+events.push({
+kind: 'unknownBefore',
+version: snap.version,
+fromVersion: prevVersion,
+})
+} else if (state === 'present') {
+emitObservedDiffEvents(events, lastSeen, entry, snap.version, partitioned)
+} else if (state === 'unknownAfterPresence') {
+accessRecoveryCount += 1
+events.push({
+kind: 'accessRecovered',
+version: snap.version,
+fromVersion: prevVersion,
+lastSeenVersion: lastSeen.version,
+})
+emitObservedDiffEvents(events, lastSeen, entry, snap.version, partitioned)
+} else if (state === 'removed' || state === 'unknownAfterRemoval') {
+reappearanceCount += 1
+events.push({
+kind: 'reappeared',
+version: snap.version,
+fromVersion: prevVersion,
+lastSeenVersion: lastSeen.version,
+})
+emitObservedDiffEvents(events, lastSeen, entry, snap.version, partitioned)
+}
+
+lastSeen = {
+version: snap.version,
+label: entry.label,
+content: entry.content,
+partition: entry.partition,
+}
+state = 'present'
+continue
+}
+
+if (obs.state === 'absent') {
+if (state === 'present') {
+observedRemovalCount += 1
+continuousPresence = false
+events.push({
+kind: 'removed',
+version: snap.version,
+fromVersion: prevVersion,
+})
+state = 'removed'
+} else if (state === 'unknownAfterPresence') {
+observedRemovalCount += 1
+continuousPresence = false
+events.push({
+kind: 'removed',
+version: snap.version,
+fromVersion: prevVersion,
+lastSeenVersion: lastSeen.version,
+})
+state = 'removed'
+} else if (state === 'unknownAfterRemoval') {
+state = 'removed'
+} else if (state === 'initialUnknown' || state === 'initialAbsent') {
+
+state = 'initialAbsent'
+lastAbsentVersion = snap.version
+}
+continue
+}
+
+
+if (state === 'present' || state === 'unknownAfterPresence') {
+events.push({
+kind: 'unknownAfter',
+version: snap.version,
+fromVersion: prevVersion,
+})
+state = 'unknownAfterPresence'
+} else if (state === 'removed' || state === 'unknownAfterRemoval') {
+state = 'unknownAfterRemoval'
+} else if (state === 'initialAbsent') {
+
+
+}
+
+}
+
+const finalObs = observations[k - 1]
+const finalStatus =
+finalObs.state === 'present'
+? 'present'
+: finalObs.state === 'absent'
+? 'removed'
+: 'unknown'
+
+itemTimelines.push({
+id,
+firstSeenVersion: indexed[firstSeenIndex].version,
+lastSeenVersion: indexed[lastSeenIndex].version,
+finalStatus,
+continuousPresence,
+observedRemovalCount,
+reappearanceCount,
+accessRecoveryCount,
+unknownVersions,
+observations,
+events,
+})
+}
+
+return {
+scope: chainScope,
+bundle: chainBundle,
+versions: indexed.map((snap) => snap.version),
+complete: chainComplete,
+steps,
+items: itemTimelines,
+}
 }
 Object.assign(exports, { summarizeVersionChain })
 },
+"src/bundle/engine.js": (exports, load) => {
+const { Buffer } = load("demo/shims/buffer.js")
+const { compare, comparePdfPages } = load("index.js")
+const { sha256 } = load("src/adapters/common.js")
+const { extractDocument, extractPdf, isPasswordProtected } = load("src/adapters/read.js")
+const { compareCodeUnits, isNonEmptyString, isPlainObject } = load("src/validation.js")
+const { compareXlsxCells, movedPages, proposeBundleReorganization } = load("src/bundle/features.js")
+const { changedSentences, indexNumbering, stripNumberingPair } = load("src/bundle/sentences.js")
+const { bundleError, parseLimits } = load("src/bundle/source.js")
+
+const invalid = () => new Error('invalid options')
+const extension = (path) => /\.([^./]+)$/.exec(path)?.[1].toLowerCase() ?? ''
+const directory = (path) => path.slice(0, path.lastIndexOf('/') + 1)
+const officeOrPdf = (ext) => ['pdf', 'docx', 'xlsx'].includes(ext)
+const textExtension = (ext) => /^(?:txt|md|csv|tsv|json|jsonl|yaml|yml|xml|html|log)$/.test(ext)
+const byPath = (a, b) => compareCodeUnits(a.beforePath ?? a.afterPath, b.beforePath ?? b.afterPath)
+const large = (err) => err?.message?.startsWith('document exceeds ')
+const reportLists = ['changed', 'added', 'removed', 'renamed', 'unread', 'unchanged']
+
+function parseIds(ids) {
+if (!isPlainObject(ids)) throw invalid()
+const map = new Map(Object.entries(ids))
+if (new Set(map.values()).size !== map.size) throw invalid()
+for (const [path, id] of map) if (!path || !isNonEmptyString(id)) throw invalid()
+return map
+}
+
+function parseBundleOptions(options = {}) {
+if (!isPlainObject(options)) throw invalid()
+const { ids = { before: {}, after: {} }, includeUnchanged = false, suggest = true, maxTextChanges = 1000,
+pdfText = 'builtin', limits, signal, onProgress, ...rest } = options
+if (Object.keys(rest).length || typeof includeUnchanged !== 'boolean' || typeof suggest !== 'boolean'
+|| !Number.isSafeInteger(maxTextChanges) || maxTextChanges < 0
+|| (!['builtin', 'none'].includes(pdfText) && typeof pdfText !== 'function')
+|| (signal !== undefined && !(signal instanceof AbortSignal))
+|| (onProgress !== undefined && typeof onProgress !== 'function')
+|| !isPlainObject(ids) || Object.keys(ids).some((k) => k !== 'before' && k !== 'after')) throw invalid()
+const before = parseIds(ids.before)
+const after = parseIds(ids.after)
+signal?.throwIfAborted()
+return { before, after, includeUnchanged, suggest, maxTextChanges, pdfText, limits: parseLimits(limits), signal, onProgress }
+}
+
+
+
+function commonRoot(entries) {
+const name = entries[0]?.path.split('/')[0]
+return name && entries.every(({ path }) => path.startsWith(`${name}/`)) ? name : null
+}
+const relative = (path, root) => root ? path.slice(root.length + 1) : path
+function bestRoots(left, right) {
+const a = commonRoot(left)
+const b = commonRoot(right)
+let best = -1
+let roots
+for (const [x, y] of [[null, null], [a, null], [null, b], [a, b]]) {
+const paths = new Set(left.map((entry) => relative(entry.path, x)))
+const count = right.reduce((n, entry) => n + Number(paths.has(relative(entry.path, y))), 0)
+if (count > best) {
+best = count
+roots = [x, y]
+}
+}
+return roots
+}
+
+function prepare(source, root, ids, limits) {
+const { name, kind, entries, unlisted, skipped } = source
+const info = { name, kind, files: entries.length, complete: !unlisted.length, root, skipped: [...skipped].sort(compareCodeUnits) }
+const files = new Map()
+let total = 0
+for (const entry of entries) {
+const path = relative(entry.path, root)
+total += entry.size
+if (total > limits.maxTotalBytes || entry.path.split('/').length - 1 > limits.maxDepth) throw bundleError('LIMIT_EXCEEDED')
+if (files.has(path)) throw bundleError('DUPLICATE_PATH')
+const problem = entry.problem ?? (entry.size > limits.maxFileBytes ? 'tooLarge' : null)
+const id = ids.get(entry.path) ?? ids.get(path)
+const ext = extension(path)
+const format = officeOrPdf(ext) ? ext : textExtension(ext) ? 'text' : 'other'
+files.set(path, { path, entry, ext, id, problem, format, key: null, paired: false, text: null })
+}
+return { info, files }
+}
+
+
+
+async function readBytes(file) {
+if (file.problem) return null
+try {
+const bytes = await file.entry.read()
+if (bytes.length !== file.entry.size) throw bundleError('damaged')
+const key = sha256(bytes)
+if (file.key !== null && key !== file.key) throw bundleError('damaged')
+file.key = key
+return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+} catch (error) {
+file.problem = ['symlink', 'tooLarge', 'encrypted', 'unsupportedCompression', 'notPermitted'].includes(error?.code)
+? error.code : 'damaged'
+return null
+}
+}
+
+function decodedText(bytes) {
+const encoding = bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be'
+: bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : 'utf-8'
+try {
+const text = new TextDecoder(encoding, { fatal: true }).decode(bytes)
+if (!/[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f]/.test(text)) return text
+} catch { /* Not a text encoding we know. */ }
+return null
+}
+
+async function readPdf(bytes, options, pdfText) {
+const doc = extractPdf(bytes, { ...options, fontKeys: 'glyphs', pdfText: 'builtin' })
+if (doc.unsupportedContent.some((u) => u.kind === 'encrypted')) return { format: 'pdf', problem: 'encrypted' }
+const { pages, complete } = doc.pageSet
+if (!complete || pages.some((p) => p.content === null)) return { format: 'pdf', problem: 'damaged' }
+const statuses = doc.textStatus.pages
+if (typeof pdfText === 'function') {
+
+
+try {
+const supplied = await pdfText(Buffer.from(bytes))
+if (!Array.isArray(supplied) || supplied.length !== pages.length) throw invalid()
+pages.forEach((page, i) => {
+const value = supplied[i]
+if (value !== null && (typeof value !== 'string' || !value.isWellFormed())) throw invalid()
+if (value?.trim()) {
+statuses[i] = 'text'
+page.text = value
+page.extractor = pdfText.extractorName ?? 'custom'
+} else if (statuses[i] === 'text') {
+statuses[i] = 'undecoded'
+page.text = null
+page.extractor = null
+}
+})
+} catch { return { format: 'pdf', problem: 'extractorFailed' } }
+}
+if (pdfText === 'none' || !statuses.includes('text')) {
+if (statuses.includes('image')) return { format: 'pdf', problem: 'scanned' }
+if (statuses.some((s) => s !== 'blank')) return { format: 'pdf', problem: 'textNotDecoded' }
+}
+const unreadPages = pages.filter((p) => p.text === null).map((p) => p.index + 1)
+return { format: 'pdf', doc, unreadPages, text: pages.map((p) => p.text ?? '').join('\n') }
+}
+
+async function identify(file, bytes, version, opts) {
+const options = { scope: 'bundle', bundle: 'file', version, limits: opts.limits.document }
+if (isPasswordProtected(bytes)) return { problem: 'encrypted' }
+const zip = bytes.length >= 4 && bytes.readUInt32LE(0) === 0x04034b50
+const pdf = !zip && bytes.subarray(0, 1024).includes('%PDF-')
+try {
+if (pdf) return await readPdf(bytes, options, opts.pdfText)
+if (zip) {
+const doc = extractDocument(bytes, options)
+const format = doc.provenance.format
+if (!doc.complete) return { format, problem: 'damaged' }
+return { format, doc, text: doc.paragraphs?.map((p) => p.text).join('\n') ?? null }
+}
+const text = decodedText(bytes)
+return text === null ? { format: 'other' } : { format: 'text', text }
+} catch (error) {
+if (large(error)) return { problem: 'tooLarge' }
+if (zip && !officeOrPdf(file.ext) && (error.message === 'unsupported document format' || !bytes.includes('[Content_Types].xml'))) {
+return { format: 'other' }
+}
+return { format: pdf ? 'pdf' : file.format, problem: 'damaged' }
+}
+}
+
+function assign(file, result) {
+const expected = file.format
+Object.assign(file, result)
+if (file.problem) return
+if (officeOrPdf(file.ext) && file.ext !== file.format) {
+file.format = file.ext
+file.problem = 'damaged'
+file.text = null
+file.doc = null
+} else if (file.format === 'other' && textExtension(file.ext)) {
+file.format = expected
+file.problem = 'unknownEncoding'
+}
+}
+
+async function readFile(file, version, opts, sameAs) {
+if (file.problem) return
+const bytes = sameAs ? null : await readBytes(file)
+if (file.problem) return
+const result = sameAs ?? await identify(file, bytes, version, opts)
+assign(file, result)
+return result
+}
+
+function details(coverage = 'content') {
+return { textChanges: [], textChangesOmitted: 0, aligned: true, coverage }
+}
+
+function addText(out, a, b, lines, opts, beforeAt, afterAt, cancelMoves = false) {
+if (a === b) return false
+const limit = opts.maxTextChanges - out.textChanges.length
+const diff = changedSentences(a, b, { lines, limit, cancelMoves })
+out.aligned &&= diff.aligned
+out.textChangesOmitted += diff.textChangesOmitted
+for (const row of diff.textChanges) {
+if (row.beforeAt && beforeAt) row.beforeAt = beforeAt(row.beforeAt.line)
+if (row.afterAt && afterAt) row.afterAt = afterAt(row.afterAt.line)
+out.textChanges.push(row)
+}
+return diff.textChanges.length + diff.textChangesOmitted > 0
+}
+
+function pagesNotRead(a, b) {
+if (a.unreadPages?.length || b.unreadPages?.length) return { unreadPages: { before: a.unreadPages, after: b.unreadPages } }
+return {}
+}
+
+function pdfDiff(a, b, opts) {
+const left = a.doc.pageSet
+const right = b.doc.pageSet
+const { layoutChanges, contentChanges } = comparePdfPages(left, right, { matchEdited: true, ...movedPages })
+if (!layoutChanges.length && !contentChanges.length) return null
+const out = { ...details(), pages: [], ...pagesNotRead(a, b) }
+const leftNum = left.complete && right.complete ? indexNumbering(left) : null
+const rightNum = leftNum ? indexNumbering(right) : null
+for (const row of [...layoutChanges, ...contentChanges]) {
+const { beforeIndex: i, afterIndex: j, ambiguous } = row
+const beforePage = i === null ? null : i + 1
+const afterPage = j === null ? null : j + 1
+let kind = row.kind
+if (kind === 'replaced') {
+const rawX = left.pages[i].text
+const rawY = right.pages[j].text
+if (row.numberingOnly) {
+kind = 'renumbered'
+} else if (rawX !== null && rawY !== null) {
+const [x, y] = leftNum ? stripNumberingPair(leftNum, i, rightNum, j, rawX, rawY) : [rawX, rawY]
+kind = addText(out, x, y, 'soft', opts, () => ({ page: beforePage }), () => ({ page: afterPage }), true)
+? 'edited' : 'otherContent'
+} else {
+kind = 'otherContent'
+}
+} else if (kind.startsWith('unknown')) kind = 'unknown'
+out.pages.push({ kind, beforePage, afterPage, moved: kind === 'moved' || Boolean(row.moved), ambiguous })
+}
+return out
+}
+
+function wordPart(paragraphs = []) {
+const positions = []
+for (const { index, text } of paragraphs) {
+positions.push(index + 1)
+for (const _ of text.matchAll(/\r\n?|\n/g)) positions.push(index + 1)
+}
+return { text: paragraphs.map((p) => p.text).join('\n'), positions }
+}
+
+const volatile = new Set(['part:docProps/core.xml', 'part:docProps/app.xml', 'part:[Content_Types].xml'])
+async function officeDiff(a, b, opts) {
+const changes = compare(a.doc, b.doc).changes.filter((c) => !volatile.has(c.id))
+if (!changes.length) return null
+const out = details()
+const other = new Set(changes.filter((c) => c.id.startsWith('part:')).map((c) => c.id.slice(5)))
+if (a.format === 'docx') {
+const left = Map.groupBy(a.doc.paragraphs, (p) => p.part)
+const right = Map.groupBy(b.doc.paragraphs, (p) => p.part)
+for (const part of [...other].sort(compareCodeUnits)) {
+const x = wordPart(left.get(part))
+const y = wordPart(right.get(part))
+const at = (side) => (line) => ({ part, paragraph: side.positions[line - 1] })
+if (addText(out, x.text, y.text, 'hard', opts, at(x), at(y))) other.delete(part)
+}
+} else {
+const touched = new Set()
+if (compareXlsxCells) {
+const left = await readBytes(a)
+const right = await readBytes(b)
+if (!left || !right) return null
+const { cells, rows, sheets, changesOmitted } = await compareXlsxCells(left, right, {
+limits: opts.limits.document, signal: opts.signal,
+})
+Object.assign(out, { cells, rows, sheets, cellChangesOmitted: changesOmitted })
+for (const list of [cells, rows, sheets]) for (const row of list) touched.add(row.sheetId)
+if (sheets.some((s) => s.kind === 'notAligned')) out.aligned = false
+}
+const parts = new Map([...a.doc.sheets, ...b.doc.sheets].map((s) => [s.sheetId, s.part]))
+for (const { id } of changes) {
+if (id.startsWith('sheet:') && !touched.has(id.slice(6))) other.add(parts.get(id.slice(6)))
+}
+}
+if (other.size) out.otherParts = [...other].sort(compareCodeUnits)
+return out
+}
+
+async function compareContent(a, b, opts) {
+if (a.key === b.key) return null
+if (a.format !== b.format || a.format === 'other') return details('bytes')
+if (a.format === 'pdf') return pdfDiff(a, b, opts)
+if (a.format !== 'text') return officeDiff(a, b, opts)
+const out = details()
+const soft = [a.ext, b.ext].every((ext) => ['md', 'txt', ''].includes(ext))
+const strict = [a.ext, b.ext].some((ext) => ['py', 'yaml', 'yml', 'csv', 'tsv'].includes(ext))
+const changed = addText(out, a.text, b.text, soft ? 'soft' : 'hard', opts)
+return changed || (strict && a.text !== b.text) ? out : null
+}
+
+function base(a, b, basis) {
+return { beforePath: a?.path ?? null, afterPath: b?.path ?? null, format: b?.format ?? a.format,
+identity: { basis, inferred: basis !== 'id' } }
+}
+
+function unread(report, a, b, basis) {
+const side = a?.problem ? (b?.problem ? 'both' : 'before') : 'after'
+const sameBytes = a?.key && b?.key ? a.key === b.key : null
+report.unread.push({ ...base(a, b, basis), reason: a?.problem ?? b.problem, side, sameBytes })
+}
+
+async function classify(report, a, b, basis, opts, candidate) {
+if (a.problem || b.problem) return unread(report, a, b, basis)
+let diff
+try {
+diff = await compareContent(a, b, opts)
+} catch (error) {
+opts.signal?.throwIfAborted()
+
+a.problem = b.problem = large(error) ? 'tooLarge' : 'damaged'
+}
+if (a.problem || b.problem) return unread(report, a, b, basis)
+const entry = base(a, b, basis)
+if (a.path !== b.path) {
+report.renamed.push({ ...entry, moved: directory(a.path) !== directory(b.path), contentChanged: Boolean(diff),
+similarity: candidate?.similarity ?? (a.key === b.key ? 1 : 0), ambiguous: candidate?.ambiguous ?? false,
+ambiguity: candidate?.ambiguity ?? null, candidateId: candidate?.candidateId ?? null,
+requiresConfirmation: entry.identity.inferred, details: diff })
+} else if (diff) {
+report.changed.push({ ...entry, details: diff })
+a.changed = b.changed = true
+} else {
+report.unchangedCount++
+report.unchanged?.push({ ...entry, sameBytes: a.key === b.key, ...pagesNotRead(a, b) })
+}
+}
+
+
+
+function proposals(left, right, exact) {
+function side({ info, files }) {
+const documents = []
+for (const file of files.values()) {
+if (file.id || !file.key || file.problem || (!exact && file.paired && !file.changed)) continue
+documents.push({ path: file.path, content: file.key, text: exact ? null : file.text })
+}
+return { complete: info.complete, documents }
+}
+return proposeBundleReorganization(side(left), side(right)).candidates
+}
+
+function pairFiles(left, right) {
+const pairs = []
+function pair(a, b, basis, candidate) {
+if (!a || !b || a.paired || b.paired) return
+a.paired = b.paired = true
+pairs.push({ a, b, basis, candidate })
+}
+const byId = new Map()
+for (const file of right.files.values()) if (file.id) byId.set(file.id, file)
+for (const file of left.files.values()) {
+const match = right.files.get(file.path)
+if (file.id) pair(file, byId.get(file.id), 'id')
+else if (!match?.id) pair(file, match, 'path')
+}
+for (const candidate of proposals(left, right, true)) {
+const a = left.files.get(candidate.before[0])
+const b = right.files.get(candidate.after[0])
+if (a.key === b.key) pair(a, b, 'sameBytes', candidate)
+}
+return pairs
+}
+
+async function suggest(report, left, right, opts) {
+for (const candidate of proposals(left, right, false)) {
+opts.signal?.throwIfAborted()
+const before = candidate.before.map((path) => left.files.get(path))
+const after = candidate.after.map((path) => right.files.get(path))
+if (candidate.kind === 'split' || candidate.kind === 'merged') {
+report.suggestions.push(candidate)
+for (const file of [...before, ...after]) file.suggestion = candidate
+} else {
+const [a] = before
+const [b] = after
+if (a.paired || b.paired) continue
+a.paired = b.paired = true
+await classify(report, a, b, 'similarText', opts, candidate)
+}
+}
+}
+
+function single(report, file, before) {
+const [a, b] = before ? [file, null] : [null, file]
+const basis = file.id ? 'id' : 'none'
+if (file.problem) return unread(report, a, b, basis)
+const entry = base(a, b, basis)
+const absent = before ? 'after' : 'before'
+if (!report[absent].complete) {
+report.unread.push({ ...entry, side: absent, reason: 'folderNotListed', sameBytes: null })
+} else {
+report[before ? 'removed' : 'added'].push({ ...entry, ambiguous: file.suggestion?.ambiguous ?? false,
+suggestedBy: file.suggestion?.candidateId ?? null })
+}
+}
+
+async function compareSources(before, after, opts) {
+const { limits, signal, onProgress } = opts
+signal?.throwIfAborted()
+for (const source of [before, after]) {
+if (!Array.isArray(source?.entries) || !Array.isArray(source.unlisted) || !Array.isArray(source.skipped)) {
+throw new Error('invalid bundle source')
+}
+if (source.entries.length > limits.maxEntries) throw bundleError('LIMIT_EXCEEDED')
+}
+const [x, y] = bestRoots(before.entries, after.entries)
+const left = prepare(before, x, opts.before, limits)
+const right = prepare(after, y, opts.after, limits)
+const report = {
+schema: 'open-document-bundle-diff/bundle-report@1', before: left.info, after: right.info,
+complete: left.info.complete && right.info.complete, changed: [], added: [], removed: [], renamed: [], unread: [],
+unchangedCount: 0, ...(opts.includeUnchanged && { unchanged: [] }), suggestions: [],
+}
+const total = left.info.files + right.info.files
+let done = 0
+async function progress() {
+await onProgress?.(done, total)
+signal?.throwIfAborted()
+}
+await progress()
+for (const side of [left, right]) {
+for (const file of side.files.values()) {
+await readBytes(file)
+if (typeof window !== 'undefined') await new Promise((resolve) => setTimeout(resolve, 0))
+signal?.throwIfAborted()
+}
+}
+
+
+
+let remaining = opts.suggest ? 50_000_000 : -1
+function release(file) {
+if (!file.paired && !file.id || file.changed && !file.id) remaining -= file.text?.length ?? 0
+if (file.paired || file.id || remaining < 0 || file.problem) file.doc = null
+if ((file.paired && !file.changed) || file.id || remaining < 0 || file.problem) file.text = null
+}
+async function load(file, version, sameAs) {
+const result = await readFile(file, version, opts, sameAs)
+done++
+await progress()
+return result
+}
+for (const { a, b, basis, candidate } of pairFiles(left, right)) {
+const result = await load(a, 'before')
+await load(b, 'after', a.key !== null && a.key === b.key ? result : undefined)
+await classify(report, a, b, basis, opts, candidate)
+release(a)
+release(b)
+}
+for (const [side, version] of [[left, 'before'], [right, 'after']]) {
+for (const file of side.files.values()) {
+if (file.paired) continue
+await load(file, version)
+release(file)
+}
+}
+if (remaining >= 0) await suggest(report, left, right, opts)
+for (const side of [left, right]) {
+for (const file of side.files.values()) if (!file.paired) single(report, file, side === left)
+}
+signal?.throwIfAborted()
+for (const key of reportLists) report[key]?.sort(byPath)
+report.complete &&= report.unread.length === 0
+return report
+}
+
+async function compareBundles(before, after, options) {
+return compareSources(before, after, parseBundleOptions(options))
+}
+Object.assign(exports, { parseBundleOptions, compareSources, compareBundles })
+},
+"demo/shims/buffer.js": (exports, load) => {
+
+const encoder = new TextEncoder()
+const utf8 = new TextDecoder('utf-8', { ignoreBOM: true })
+const hex = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'))
+
+const normalizeEncoding = (encoding) => {
+const name = String(encoding).toLowerCase()
+if (name === 'utf8' || name === 'utf-8') return 'utf8'
+if (name === 'latin1' || name === 'binary') return 'latin1'
+if (name === 'utf16le' || name === 'utf-16le' || name === 'ucs2' || name === 'ucs-2') return 'utf16le'
+if (name === 'hex') return 'hex'
+throw new Error('unsupported encoding')
+}
+
+class Buffer extends Uint8Array {
+static isBuffer(value) { return value instanceof Buffer }
+static alloc(size) { return new Buffer(size) }
+static allocUnsafe(size) { return new Buffer(size) }
+
+static byteLength(value, encoding = 'utf8') {
+if (typeof value !== 'string') return value.byteLength
+const kind = normalizeEncoding(encoding)
+if (kind === 'utf8') return encoder.encode(value).byteLength
+if (kind === 'latin1') return value.length
+if (kind === 'utf16le') return value.length * 2
+return value.length >> 1
+}
+
+static from(value, encoding = 'utf8', length) {
+if (typeof value !== 'string') return new Buffer(value, typeof encoding === 'number' ? encoding : 0, length)
+const kind = normalizeEncoding(encoding)
+if (kind === 'utf8') {
+const bytes = encoder.encode(value)
+return new Buffer(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+}
+if (kind === 'hex') {
+const out = new Buffer(value.length >> 1)
+for (let i = 0; i < out.length; i++) {
+const pair = value.slice(i * 2, i * 2 + 2)
+if (!/^[\da-f]{2}$/i.test(pair)) return out.subarray(0, i)
+out[i] = parseInt(pair, 16)
+}
+return out
+}
+const width = kind === 'utf16le' ? 2 : 1
+const out = new Buffer(width * value.length)
+for (let i = 0; i < value.length; i++) {
+out[width * i] = value.charCodeAt(i)
+if (width === 2) out[2 * i + 1] = value.charCodeAt(i) >>> 8
+}
+return out
+}
+
+static concat(parts) {
+const out = new Buffer(parts.reduce((n, part) => n + part.length, 0))
+let start = 0
+for (const part of parts) {
+out.set(part, start)
+start += part.length
+}
+return out
+}
+
+toString(encoding = 'utf8', start = 0, end = this.length) {
+const kind = normalizeEncoding(encoding)
+const bytes = this.subarray(Math.max(0, start), Math.max(0, end))
+if (kind === 'utf8') return utf8.decode(bytes)
+if (kind === 'hex') {
+let text = ''
+for (let i = 0; i < bytes.length; i += 8192) {
+text += Array.from(bytes.subarray(i, i + 8192), (byte) => hex[byte]).join('')
+}
+return text
+}
+
+let units = bytes
+if (kind === 'utf16le') {
+units = new Uint16Array(bytes.length >> 1)
+for (let i = 0; i < units.length; i++) units[i] = bytes[2 * i] | (bytes[2 * i + 1] << 8)
+}
+let text = ''
+for (let i = 0; i < units.length; i += 8192) text += String.fromCharCode(...units.subarray(i, i + 8192))
+return text
+}
+
+copy(target, targetStart = 0, sourceStart = 0, sourceEnd = this.length) {
+const start = Math.max(0, sourceStart)
+const end = Math.min(this.length, Math.max(start, sourceEnd))
+const count = Math.max(0, Math.min(end - start, target.length - targetStart))
+if (count > 0) target.set(this.subarray(start, start + count), targetStart)
+return count
+}
+
+equals(other) { return this.length === other.length && this.every((byte, i) => byte === other[i]) }
+
+indexOf(value, byteOffset = 0, encoding = 'utf8') {
+if (typeof byteOffset === 'string') { encoding = byteOffset; byteOffset = 0 }
+if (typeof value === 'number') return super.indexOf(value & 255, byteOffset)
+const data = typeof value === 'string' ? Buffer.from(value, encoding) : value
+let from = byteOffset < 0 ? Math.max(0, this.length + byteOffset) : byteOffset
+if (!data.length) return Math.min(from, this.length)
+for (let i = super.indexOf(data[0], from); i !== -1 && i + data.length <= this.length; i = super.indexOf(data[0], i + 1)) {
+if (data.every((byte, j) => byte === this[i + j])) return i
+}
+return -1
+}
+
+includes(value, byteOffset = 0, encoding = 'utf8') {
+return this.indexOf(value, byteOffset, encoding) !== -1
+}
+
+get view() { return new DataView(this.buffer, this.byteOffset, this.byteLength) }
+readInt8(at) { return this.view.getInt8(at) }
+readUInt8(at) { return this.view.getUint8(at) }
+readInt16BE(at) { return this.view.getInt16(at) }
+readInt16LE(at) { return this.view.getInt16(at, true) }
+readInt32BE(at) { return this.view.getInt32(at) }
+readInt32LE(at) { return this.view.getInt32(at, true) }
+readUInt16BE(at) { return this.view.getUint16(at) }
+readUInt16LE(at) { return this.view.getUint16(at, true) }
+readUInt32BE(at) { return this.view.getUint32(at) }
+readUInt32LE(at) { return this.view.getUint32(at, true) }
+writeUInt16BE(value, at) { this.view.setUint16(at, value); return at + 2 }
+writeUInt16LE(value, at) { this.view.setUint16(at, value, true); return at + 2 }
+writeUInt32BE(value, at) { this.view.setUint32(at, value); return at + 4 }
+writeUInt32LE(value, at) { this.view.setUint32(at, value, true); return at + 4 }
+
+readUIntBE(at, width) {
+if (width < 1 || width > 6) throw new RangeError('invalid byte count')
+const view = this.view
+let value = 0
+for (let i = 0; i < width; i++) value = value * 256 + view.getUint8(at + i)
+return value
+}
+}
+Object.assign(exports, { Buffer })
+},
+"src/adapters/common.js": (exports, load) => {
+const { Buffer } = load("demo/shims/buffer.js")
+const { createHash } = load("demo/shims/crypto.js")
+const { isUint8Array } = load("src/bytes.js")
+const { compareCodeUnits, isNonEmptyString, isPlainObject } = load("src/validation.js")
+
+
+const PARSER = 'open-document-bundle-diff/adapters'
+const PARSER_VERSION = '0.5.0'
+
+const DEFAULT_LIMITS = {
+maxBytes: 64 * 1024 * 1024,
+maxUncompressedBytes: 256 * 1024 * 1024,
+maxCompressionRatio: 200,
+maxEntries: 10_000,
+maxPages: 10_000,
+maxSheets: 1_000,
+maxCells: 1_000_000,
+maxObjects: 500_000,
+}
+
+const OPTION_KEYS = ['scope', 'bundle', 'version', 'revision', 'parentRevision', 'extractedAt', 'limits']
+
+/** `more` names the options that only one adapter has. */
+function parseOptions(options, more = []) {
+if (!isPlainObject(options)) throw new Error('invalid options')
+for (const key of Object.keys(options)) if (![...OPTION_KEYS, ...more].includes(key)) throw new Error('invalid options')
+const { scope, bundle, version, revision, parentRevision, extractedAt = null, limits, fontKeys = 'bytes', pdfText } = options
+if (!isNonEmptyString(scope) || !isNonEmptyString(bundle) || !isNonEmptyString(version)) {
+throw new Error('invalid options')
+}
+if (revision !== undefined && !isNonEmptyString(revision)) throw new Error('invalid options')
+if (parentRevision !== undefined && parentRevision !== null && !isNonEmptyString(parentRevision)) {
+throw new Error('invalid options')
+}
+if (extractedAt !== null && !isNonEmptyString(extractedAt)) throw new Error('invalid options')
+if (fontKeys !== 'bytes' && fontKeys !== 'glyphs') throw new Error('invalid options')
+if (pdfText !== undefined && pdfText !== 'builtin' && typeof pdfText !== 'function') throw new Error('invalid options')
+if (typeof pdfText === 'function' && pdfText.extractorName != null && !isNonEmptyString(pdfText.extractorName)) {
+throw new Error('invalid options')
+}
+return {
+identity: {
+scope,
+bundle,
+version,
+...(revision !== undefined && { revision }),
+...(parentRevision !== undefined && { parentRevision }),
+},
+extractedAt,
+fontKeys,
+pdfText,
+limits: parseAdapterLimits(limits),
+}
+}
+
+function parseAdapterLimits(limits = {}) {
+if (!isPlainObject(limits)) throw new Error('invalid options')
+for (const [key, value] of Object.entries(limits)) {
+if (!Object.hasOwn(DEFAULT_LIMITS, key) || !Number.isSafeInteger(value) || value <= 0) {
+throw new Error('invalid options')
+}
+}
+return { ...DEFAULT_LIMITS, ...limits }
+}
+
+function readInput(input, limits) {
+if (!isUint8Array(input)) throw new Error('invalid document input')
+if (input.byteLength > limits.maxBytes) throw new Error('document exceeds maxBytes')
+
+return Buffer.from(input)
+}
+
+const sha256 = (data) => createHash('sha256').update(data).digest('hex')
+
+/** Counts decompressed bytes across the whole document. */
+class ByteBudget {
+constructor({ maxUncompressedBytes }) {
+this.remaining = maxUncompressedBytes
+}
+
+spend(bytes) {
+this.remaining -= bytes
+if (this.remaining < 0) throw new Error('document exceeds maxUncompressedBytes')
+}
+}
+
+
+
+
+const COVERAGE = {
+formula: 'content',
+trackedChange: 'content',
+externalLink: 'address',
+activeX: 'bytes',
+chart: 'bytes',
+embeddedFile: 'bytes',
+embeddedObject: 'bytes',
+image: 'bytes',
+javascript: 'bytes',
+launchAction: 'bytes',
+macro: 'bytes',
+richMedia: 'bytes',
+signature: 'bytes',
+streamFilter: 'bytes',
+textNotExtracted: 'bytes',
+xfa: 'bytes',
+damagedStream: 'none',
+damagedStructure: 'none',
+encrypted: 'none',
+externalStream: 'none',
+missingPart: 'none',
+}
+
+/** Collects content that was found but not interpreted. */
+class UnsupportedContent {
+constructor() {
+this.entries = new Map()
+}
+
+add(kind, location, count = 1) {
+if (count === 0) return
+const key = JSON.stringify([kind, location])
+const entry = this.entries.get(key) ?? { kind, location, count: 0, coverage: COVERAGE[kind] }
+entry.count += count
+this.entries.set(key, entry)
+}
+
+/** False when something was not read at all, so a missing item proves nothing. */
+get complete() {
+return [...this.entries.values()].every((entry) => entry.coverage !== 'none')
+}
+
+/** Every entry only adds doubt: no outcome says that a file was understood. PDF text is always best effort. */
+outcome(format, anythingRead) {
+if (!this.complete && !anythingRead) return 'unsupported'
+return format !== 'pdf' && [...this.entries.values()].every((entry) => entry.coverage === 'content') ? 'full' : 'partial'
+}
+
+list() {
+return [...this.entries.values()].sort(
+(a, b) => compareCodeUnits(a.kind, b.kind) || compareCodeUnits(a.location, b.location),
+)
+}
+}
+
+function buildManifest({ bytes, format, opts, items, unsupported, anythingRead = true, ...extra }) {
+return {
+...opts.identity,
+complete: unsupported.complete,
+items: items.sort((a, b) => compareCodeUnits(a.id, b.id)),
+provenance: {
+format,
+parser: PARSER,
+parserVersion: PARSER_VERSION,
+byteLength: bytes.length,
+sha256: sha256(bytes),
+extractedAt: opts.extractedAt,
+},
+outcome: unsupported.outcome(format, anythingRead),
+unsupportedContent: unsupported.list(),
+...extra,
+}
+}
+Object.assign(exports, { PARSER, PARSER_VERSION, parseOptions, parseAdapterLimits, readInput, sha256, ByteBudget, UnsupportedContent, buildManifest })
+},
+"demo/shims/crypto.js": (exports, load) => {
+const { Buffer } = load("demo/shims/buffer.js")
+
+
+
+const K = [
+0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]
+const rotate = (x, n) => (x >>> n) | (x << (32 - n))
+
+function createHash(algorithm) {
+if (algorithm !== 'sha256') throw new Error('unsupported hash')
+const state = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19])
+const w = new Uint32Array(64)
+const tail = new Uint8Array(64)
+const view = new DataView(tail.buffer)
+let size = 0
+
+function block(data, start) {
+for (let i = 0; i < 16; i++) w[i] = data.getUint32(start + i * 4)
+for (let i = 16; i < 64; i++) {
+const x = w[i - 15], y = w[i - 2]
+const s0 = rotate(x, 7) ^ rotate(x, 18) ^ (x >>> 3)
+const s1 = rotate(y, 17) ^ rotate(y, 19) ^ (y >>> 10)
+w[i] = w[i - 16] + s0 + w[i - 7] + s1
+}
+let [a, b, c, d, e, f, g, h] = state
+for (let i = 0; i < 64; i++) {
+const sum1 = rotate(e, 6) ^ rotate(e, 11) ^ rotate(e, 25)
+const sum0 = rotate(a, 2) ^ rotate(a, 13) ^ rotate(a, 22)
+const t1 = h + sum1 + ((e & f) ^ (~e & g)) + K[i] + w[i]
+const t2 = sum0 + ((a & b) ^ (a & c) ^ (b & c))
+h = g; g = f; f = e; e = (d + t1) >>> 0
+d = c; c = b; b = a; a = (t1 + t2) >>> 0
+}
+state[0] += a; state[1] += b; state[2] += c; state[3] += d
+state[4] += e; state[5] += f; state[6] += g; state[7] += h
+}
+
+return {
+update(input, encoding = 'utf8') {
+if (size < 0) throw new Error('hash already finalized')
+const bytes = typeof input === 'string' ? Buffer.from(input, encoding) : input
+const used = size % 64
+size += bytes.length
+let at = 0
+if (used) {
+at = Math.min(64 - used, bytes.length)
+tail.set(bytes.subarray(0, at), used)
+if (at + used < 64) return this
+block(view, 0)
+}
+const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
+for (; at + 64 <= bytes.length; at += 64) block(data, at)
+tail.set(bytes.subarray(at))
+return this
+},
+digest(encoding = 'buffer') {
+if (size < 0) throw new Error('hash already finalized')
+const used = size % 64
+tail[used] = 0x80
+tail.fill(0, used + 1)
+if (used >= 56) {
+block(view, 0)
+tail.fill(0)
+}
+view.setUint32(56, Math.floor(size / 0x20000000))
+view.setUint32(60, size * 8)
+block(view, 0)
+size = -1
+const out = Buffer.alloc(32)
+const result = out.view
+for (let i = 0; i < 8; i++) result.setUint32(4 * i, state[i])
+return encoding === 'buffer' ? out : out.toString(encoding)
+},
+}
+}
+
+function hash(algorithm, data, encoding = 'hex') {
+const out = typeof encoding === 'string' ? encoding : encoding?.outputEncoding ?? 'hex'
+return createHash(algorithm).update(data).digest(out)
+}
+Object.assign(exports, { createHash, hash })
+},
+"src/adapters/read.js": (exports, load) => {
+const { Buffer } = load("demo/shims/buffer.js")
+const { UnsupportedContent, buildManifest, parseOptions, readInput } = load("src/adapters/common.js")
+const { detectOfficeFormat, readDocx, readXlsx } = load("src/adapters/ooxml.js")
+const { readPdf } = load("src/adapters/pdf.js")
+
+const CFB_SIGNATURE = Buffer.from('d0cf11e0a1b11ae1', 'hex')
+const ENCRYPTED_STREAM = Buffer.from('EncryptedPackage', 'utf16le')
+
+const isZip = (bytes) => bytes.length >= 4 && bytes.readUInt32LE(0) === 0x04034b50
+const isPasswordProtected = (bytes) =>
+bytes.subarray(0, 8).equals(CFB_SIGNATURE) && bytes.includes(ENCRYPTED_STREAM)
+
+function readOffice(input, options, format, read) {
+const opts = parseOptions(options)
+const bytes = readInput(input, opts.limits)
+if (isPasswordProtected(bytes)) return encryptedManifest(bytes, opts, format)
+return read(bytes, opts)
+}
+
+
+function encryptedManifest(bytes, opts, format) {
+const unsupported = new UnsupportedContent()
+unsupported.add('encrypted', 'document')
+return buildManifest({ bytes, format, opts, items: [], unsupported, anythingRead: false })
+}
+
+function extractPdf(input, options) {
+const opts = parseOptions(options, ['fontKeys', 'pdfText'])
+return readPdf(readInput(input, opts.limits), opts)
+}
+
+function extractDocx(input, options) {
+return readOffice(input, options, 'docx', (bytes, opts) => {
+if (detectOfficeFormat(bytes, opts.limits) !== 'docx') throw new Error('unexpected document format')
+return readDocx(bytes, opts)
+})
+}
+
+function extractXlsx(input, options) {
+return readOffice(input, options, 'xlsx', (bytes, opts) => {
+if (detectOfficeFormat(bytes, opts.limits) !== 'xlsx') throw new Error('unexpected document format')
+return readXlsx(bytes, opts)
+})
+}
+
+/** Pick the adapter from the file's own bytes. File names and extensions are not consulted. */
+function extractDocument(input, options) {
+const opts = parseOptions(options, ['pdfText'])
+const bytes = readInput(input, opts.limits)
+if (isPasswordProtected(bytes)) return encryptedManifest(bytes, opts, 'office-encrypted')
+
+if (!isZip(bytes)) {
+if (!bytes.subarray(0, 1024).includes('%PDF-')) throw new Error('unsupported document format')
+return readPdf(bytes, opts)
+}
+return detectOfficeFormat(bytes, opts.limits) === 'docx' ? readDocx(bytes, opts) : readXlsx(bytes, opts)
+}
+Object.assign(exports, { isPasswordProtected, extractPdf, extractDocx, extractXlsx, extractDocument })
+},
+"src/adapters/ooxml.js": (exports, load) => {
+const { createHash } = load("demo/shims/crypto.js")
+const { ByteBudget, UnsupportedContent, buildManifest, sha256 } = load("src/adapters/common.js")
+const { decodeXml, localName, skimXml, skipElements, xmlEvents } = load("src/adapters/xml.js")
+const { openZip } = load("src/adapters/zip.js")
+
+const invalid = () => new Error('invalid office document')
+
+
+const VOLATILE_ELEMENTS = new Set(['proofErr', 'lastRenderedPageBreak', 'rsids', 'selection'])
+const VOLATILE_ATTRIBUTE = /^(?:rsid\w*|paraId|textId|uid|tabSelected|topLeftCell)$/
+
+const UNSUPPORTED_BY_TYPE = [
+[/\/vbaProject$/i, 'macro'],
+[/\/xlMacrosheet$/i, 'macro'],
+[/\/(?:oleObject|package|aFChunk)$/i, 'embeddedObject'],
+[/\/(?:control|activeXControlBinary)$/i, 'activeX'],
+[/\/(?:chart|chartsheet|chartEx)$/i, 'chart'],
+[/\/digital-signature\//i, 'signature'],
+[/\/(?:connections|queryTable)$/i, 'externalLink'],
+[/\/(?:diagramData|pivotTable|pivotCacheDefinition|pivotCacheRecords)$/i, 'textNotExtracted'],
+[/\/(?:audio|media|video)$/i, 'richMedia'],
+[/\/image$/i, 'image'],
+]
+const UNSUPPORTED_BY_NAME = [
+[/(?:^|\/)vbaProject\.bin$/i, 'macro'],
+[/(?:^|\/)embeddings\//i, 'embeddedObject'],
+[/(?:^|\/)activeX\//i, 'activeX'],
+[/(?:^|\/)charts\/chart[^/]*\.xml$/i, 'chart'],
+[/^_xmlsignatures\//i, 'signature'],
+[/(?:^|\/)externalLinks\/[^/]+\.xml$/i, 'externalLink'],
+]
+
+const MEDIA_PART = /(?:^|\/)media\/./i
+const RELATIONSHIP_PART = /(^|\/)_rels\/([^/]*)\.rels$/i
+
+const ID_NAMESPACE = /xmlns:([^\s=:]+)\s*=\s*["']http:\/\/(?:schemas\.openxmlformats\.org\/officeDocument\/2006|purl\.oclc\.org\/ooxml\/officeDocument)\/relationships["']/g
+
+const attributeOf = (attributes, wanted) => {
+for (const [name, value] of attributes) if (localName(name) === wanted) return value
+return undefined
+}
+
+function resolveTarget(source, target) {
+const segments = target.startsWith('/') ? [] : source.split('/').slice(0, -1)
+for (const segment of target.split('/')) {
+if (segment === '' || segment === '.') continue
+if (segment === '..') {
+if (segments.length === 0) throw invalid()
+segments.pop()
+} else {
+segments.push(segment)
+}
+}
+return segments.join('/')
+}
+
+function decodeName(name) {
+try {
+return decodeURIComponent(name)
+} catch {
+return name
+}
+}
+
+const partKey = (name) => decodeName(name).toLowerCase()
+
+class OfficePackage {
+constructor(bytes, limits) {
+this.entries = openZip(bytes, limits, new ByteBudget(limits))
+this.contents = new Map()
+if (!this.find('[Content_Types].xml')) throw invalid()
+}
+
+matches(target) {
+this.names ??= Map.groupBy(this.entries.keys(), partKey)
+return this.names.get(partKey(target)) ?? []
+}
+
+
+find(target) {
+if (this.entries.has(target)) return target
+const names = this.matches(target)
+if (names.length > 1) throw invalid()
+return names[0]
+}
+
+read(name) {
+if (!this.contents.has(name)) {
+const entry = this.entries.get(name)
+if (!entry) throw invalid()
+this.contents.set(name, entry.read())
+}
+return this.contents.get(name)
+}
+
+events(name) {
+return xmlEvents(decodeXml(this.read(name)))
+}
+
+relationshipPart(source) {
+const slash = source.lastIndexOf('/') + 1
+const name = `${source.slice(0, slash)}_rels/${source.slice(slash)}.rels`
+return { name, part: this.find(name) }
+}
+
+/** The parts that the package says it holds, besides those that relationships lead to. */
+declaredParts() {
+const names = []
+for (const event of this.events(this.find('[Content_Types].xml'))) {
+const name = event.type === 'open' && localName(event.name) === 'Override' ? event.attributes.get('PartName') : undefined
+if (name) names.push(name.replace(/^\//, ''))
+}
+return names
+}
+
+/** Whether a part refers to a relationship that no part describes. */
+hasOpenLink(source) {
+if (!/\.xml$/i.test(source)) return false
+const text = skimXml(this.read(source))
+const prefixes = [...text.matchAll(ID_NAMESPACE)].map((match) => match[1])
+if (prefixes.length === 0) return false
+const known = this.relationships(source)
+const isOpen = (name, id) => id !== '' && prefixes.includes(name.split(':')[0]) && name.includes(':') && !known.has(id)
+
+if (![...text.matchAll(/\s([^\s=<>"':]+:[^\s=<>"':]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].some(([, name, one, two]) => isOpen(name, one ?? two))) return false
+for (const event of this.events(source)) if (event.type === 'open' && [...event.attributes].some(([name, id]) => isOpen(name, id))) return true
+return false
+}
+
+relationships(source) {
+const { part: name } = this.relationshipPart(source)
+const list = new Map()
+if (!name) return list
+for (const event of this.events(name)) {
+if (event.type !== 'open' || localName(event.name) !== 'Relationship') continue
+const { attributes } = event
+const id = attributes.get('Id')
+const type = attributes.get('Type')
+const target = attributes.get('Target')
+if (!id || !type || target === undefined || list.has(id)) throw invalid()
+const external = attributes.get('TargetMode') === 'External'
+const path = target.split('#')[0]
+list.set(id, { type, external, target: external || path === '' ? null : resolveTarget(source, path) })
+}
+return list
+}
+
+mainPart() {
+const main = [...this.relationships('').values()].filter((rel) => /\/officeDocument$/.test(rel.type))
+const part = main.length === 1 && main[0].target !== null ? this.find(main[0].target) : undefined
+if (!part) throw invalid()
+return part
+}
+}
+
+function reportUnsupported(pkg, unsupported) {
+const kindByPart = new Map()
+const lost = new Set()
+for (const name of pkg.entries.keys()) {
+const kind = UNSUPPORTED_BY_NAME.find(([pattern]) => pattern.test(name))?.[1]
+if (kind) kindByPart.set(name, kind)
+if (!RELATIONSHIP_PART.test(name)) continue
+
+const source = name.replace(RELATIONSHIP_PART, '$1$2')
+for (const { type, external, target } of pkg.relationships(source).values()) {
+
+if (external) unsupported.add('externalLink', name)
+const typed = UNSUPPORTED_BY_TYPE.find(([pattern]) => pattern.test(type))?.[1]
+if (external || target === null) continue
+
+const part = pkg.find(target)
+if (part === undefined) {
+unsupported.add('missingPart', target)
+lost.add(partKey(target))
+} else if (typed && !kindByPart.has(part)) kindByPart.set(part, typed)
+}
+}
+for (const name of pkg.declaredParts()) {
+if (pkg.matches(name).length > 0 || lost.has(partKey(name))) continue
+unsupported.add('missingPart', decodeName(name))
+lost.add(partKey(name))
+}
+for (const source of pkg.entries.keys()) {
+
+const { name, part } = pkg.hasOpenLink(source) ? pkg.relationshipPart(source) : {}
+if (name && !lost.has(partKey(name))) unsupported.add('missingPart', part ?? name)
+}
+for (const name of pkg.entries.keys()) if (MEDIA_PART.test(name) && !kindByPart.has(name)) kindByPart.set(name, 'image')
+for (const [name, kind] of kindByPart) unsupported.add(kind, name)
+}
+
+function* stableEvents(events) {
+for (const event of skipElements(events, VOLATILE_ELEMENTS)) {
+if (event.type !== 'open') {
+yield event.type === 'text' ? event.text : 0
+continue
+}
+const kept = [...event.attributes].filter(([name]) => !VOLATILE_ATTRIBUTE.test(localName(name)))
+yield [event.name, ...kept.sort((a, b) => (a[0] < b[0] ? -1 : 1))]
+}
+}
+
+function hashEvents(events) {
+const hash = createHash('sha256')
+let text = ''
+for (const event of events) {
+text += `${JSON.stringify(event)}\n`
+if (text.length > 65536) {
+hash.update(text)
+text = ''
+}
+}
+return hash.update(text).digest('hex')
+}
+
+const partItem = (name, content) => ({ id: `part:${name}`, label: name, content: `sha256:${content}` })
+
+
+
+const WORD_TEXT_PART = /^word\/(?:document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$/i
+const WORD_TEXT_TYPE = /\/(?:header|footer|footnotes|endnotes|comments)$/i
+
+const NOT_TEXT = new Set(['Fallback', 'tabs', 'pPrChange'])
+
+const CHARACTERS = new Map([['tab', '\t'], ['ptab', '\t'], ['br', '\n'], ['cr', '\n'], ['noBreakHyphen', '-']])
+
+const SKIPPED_TEXT = /^(?:oMath|sym|pgNum|(?:day|month|year)(?:Short|Long))$/
+
+function wordPrefix(attributes) {
+for (const [name, value] of attributes) {
+if (/\/wordprocessingml\//.test(value) && /^xmlns(?::|$)/.test(name)) {
+return name === 'xmlns' ? '' : `${name.slice(6)}:`
+}
+}
+throw invalid()
+}
+
+function readParagraphs(pkg, part, unsupported) {
+const paragraphs = []
+const open = []
+let prefix = null
+let trackedChanges = 0
+let skippedText = 0
+let inText = false
+
+let gone = 0
+for (const event of skipElements(pkg.events(part), NOT_TEXT)) {
+if (event.type === 'text') {
+if (inText && open.length > 0 && gone === 0) open.at(-1).text += event.text
+continue
+}
+if (prefix === null) prefix = wordPrefix(event.attributes)
+const opening = event.type === 'open'
+if (opening && SKIPPED_TEXT.test(localName(event.name))) skippedText += 1
+if (!event.name.startsWith(prefix)) continue
+const name = event.name.slice(prefix.length)
+if (name === 'p') {
+if (opening) {
+const paragraph = {
+part,
+index: paragraphs.length,
+paragraphId: attributeOf(event.attributes, 'paraId') ?? null,
+style: null,
+text: '',
+}
+paragraphs.push(paragraph)
+open.push(paragraph)
+} else {
+open.pop()
+}
+} else if (name === 't') {
+inText = opening
+} else if (name === 'moveFrom' || name === 'del') {
+gone += opening ? 1 : -1
+if (opening) trackedChanges += 1
+} else if (opening) {
+if (name === 'ins' || name === 'moveTo') trackedChanges += 1
+const current = open.at(-1)
+if (current && name === 'pStyle') current.style = attributeOf(event.attributes, 'val') ?? null
+if (current && gone === 0) current.text += CHARACTERS.get(name) ?? ''
+}
+}
+unsupported.add('trackedChange', part, trackedChanges)
+unsupported.add('textNotExtracted', part, skippedText)
+return paragraphs
+}
+
+function readDocx(bytes, opts) {
+const pkg = new OfficePackage(bytes, opts.limits)
+const main = pkg.mainPart()
+const unsupported = new UnsupportedContent()
+reportUnsupported(pkg, unsupported)
+
+
+const textParts = new Set([main])
+for (const { type, target } of pkg.relationships(main).values()) {
+if (target !== null && WORD_TEXT_TYPE.test(type)) textParts.add(pkg.find(target))
+}
+const items = []
+const paragraphs = []
+for (const name of pkg.entries.keys()) {
+const isWordXml = /^word\/[^/]+\.xml$/i.test(name) || textParts.has(name)
+items.push(partItem(name, isWordXml ? hashEvents(stableEvents(pkg.events(name))) : sha256(pkg.read(name))))
+if (textParts.has(name) || WORD_TEXT_PART.test(name)) paragraphs.push(...readParagraphs(pkg, name, unsupported))
+}
+return buildManifest({ bytes, format: 'docx', opts, items, unsupported, paragraphs })
+}
+
+
+
+function readSharedStrings(pkg, name) {
+const strings = []
+let current = null
+let depth = 0
+for (const event of xmlEvents(decodeXml(pkg.read(name)))) {
+if (event.type === 'open') {
+if (!current && localName(event.name) === 'si') current = []
+if (current) depth += 1
+}
+
+if (current && event.type === 'open') current.push([event.name, ...event.attributes])
+if (current && event.type === 'text') current.push(event.text)
+if (current && event.type === 'close') {
+depth -= 1
+if (depth === 0) {
+
+strings.push(sha256(JSON.stringify(current)))
+current = null
+}
+}
+}
+return strings
+}
+
+function readSheet(pkg, part, strings, budget) {
+const counts = { cellCount: 0, formulaCount: 0 }
+let sharedCell = false
+let inValue = false
+
+function* resolved() {
+for (const event of pkg.events(part)) {
+const name = event.type === 'text' ? null : localName(event.name)
+if (event.type === 'open') {
+if (name === 'c') {
+counts.cellCount += 1
+budget.cells -= 1
+if (budget.cells < 0) throw new Error('document exceeds maxCells')
+sharedCell = event.attributes.get('t') === 's'
+} else if (name === 'f') {
+counts.formulaCount += 1
+}
+inValue = name === 'v'
+} else if (event.type === 'close') {
+inValue = false
+} else if (sharedCell && inValue) {
+
+const index = Number(event.text)
+if (!/^\d+$/.test(event.text) || index >= strings.length) throw invalid()
+yield { type: 'text', text: strings[index] }
+continue
+}
+yield event
+}
+}
+const content = hashEvents(stableEvents(resolved()))
+return { content, ...counts }
+}
+
+function readXlsx(bytes, opts) {
+const { limits } = opts
+const pkg = new OfficePackage(bytes, limits)
+const workbook = pkg.mainPart()
+const unsupported = new UnsupportedContent()
+reportUnsupported(pkg, unsupported)
+
+const relationships = pkg.relationships(workbook)
+const partOf = ({ target }) => {
+const part = target === null ? undefined : pkg.find(target)
+if (!part) throw invalid()
+return part
+}
+const ofType = (suffix) => [...relationships.values()].find((rel) => !rel.external && rel.type.endsWith(suffix))
+const [stringsLink, chainLink] = [ofType('/sharedStrings'), ofType('/calcChain')]
+const stringsPart = stringsLink && partOf(stringsLink)
+const strings = stringsPart ? readSharedStrings(pkg, stringsPart) : []
+
+const sheets = []
+const items = []
+const covered = new Set([stringsPart, chainLink?.target && pkg.find(chainLink.target)])
+const budget = { cells: limits.maxCells }
+for (const event of pkg.events(workbook)) {
+if (event.type !== 'open' || localName(event.name) !== 'sheet') continue
+if (sheets.length === limits.maxSheets) throw new Error('document exceeds maxSheets')
+const name = event.attributes.get('name')
+const sheetId = event.attributes.get('sheetId')
+const state = event.attributes.get('state') ?? 'visible'
+const relationship = relationships.get(attributeOf(event.attributes, 'id'))
+if (!name?.trim() || !sheetId || !relationship || relationship.external) throw invalid()
+const part = partOf(relationship)
+if (sheets.some((sheet) => sheet.sheetId === sheetId) || covered.has(part)) throw invalid()
+covered.add(part)
+const { content, cellCount, formulaCount } = readSheet(pkg, part, strings, budget)
+
+unsupported.add('formula', part, formulaCount)
+sheets.push({ sheetId, name, state, part, cellCount, formulaCount })
+items.push({ id: `sheet:${sheetId}`, label: name, content: `sha256:${content}` })
+}
+for (const name of pkg.entries.keys()) {
+if (!covered.has(name)) items.push(partItem(name, sha256(pkg.read(name))))
+}
+return buildManifest({ bytes, format: 'xlsx', opts, items, unsupported, sheets })
+}
+
+/** Which Office format a ZIP holds, judged by the root element of its main part. */
+function detectOfficeFormat(bytes, limits) {
+const pkg = new OfficePackage(bytes, limits)
+const [root] = pkg.events(pkg.mainPart())
+if (root && localName(root.name) === 'document') return 'docx'
+if (root && localName(root.name) === 'workbook') return 'xlsx'
+throw new Error('unsupported document format')
+}
+Object.assign(exports, { readDocx, readXlsx, detectOfficeFormat })
+},
+"src/adapters/xml.js": (exports, load) => {
+
+
+
+const MAX_DEPTH = 256
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+
+const invalid = () => new Error('invalid xml')
+
+const encodingOf = (bytes) =>
+bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8'
+
+/** The text of a part to look for markup in, quickly and without a check. Letters outside ASCII may come out wrong. */
+function skimXml(bytes) {
+const encoding = encodingOf(bytes)
+return encoding === 'utf-8' ? bytes.toString('latin1') : new TextDecoder(encoding).decode(bytes)
+}
+
+function decodeXml(bytes) {
+try {
+return new TextDecoder(encodingOf(bytes), { fatal: true }).decode(bytes)
+} catch {
+throw invalid()
+}
+}
+
+function decodeText(text) {
+if (!text.includes('&')) return text
+return text.replace(/&([^;&]{0,12});?/g, (match, name) => {
+if (!match.endsWith(';')) throw invalid()
+if (Object.hasOwn(ENTITIES, name)) return ENTITIES[name]
+const digits = /^#(?:x([0-9a-fA-F]{1,6})|([0-9]{1,7}))$/.exec(name)
+if (!digits) throw invalid()
+const code = digits[1] ? parseInt(digits[1], 16) : Number(digits[2])
+if (code === 0 || code > 0x10ffff || (code >= 0xd800 && code < 0xe000)) throw invalid()
+return String.fromCodePoint(code)
+})
+}
+
+const NAME = /[^\s/>=<"'&]+/y
+const ATTRIBUTE = /\s+([^\s/>=<"'&]+)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/y
+const TAG_END = /\s*(\/?)>/y
+
+function matchAt(pattern, text, at) {
+pattern.lastIndex = at
+return pattern.exec(text)
+}
+
+/** Yields `{ type: 'open', name, attributes }`, `{ type: 'close', name }` and `{ type: 'text', text }`. */
+function* xmlEvents(text) {
+const stack = []
+let at = 0
+let rootSeen = false
+while (at < text.length) {
+if (text[at] !== '<') {
+const next = text.indexOf('<', at)
+const end = next === -1 ? text.length : next
+const raw = text.slice(at, end)
+at = end
+if (stack.length > 0) yield { type: 'text', text: decodeText(raw) }
+else if (raw.trim()) throw invalid()
+continue
+}
+if (text.startsWith('<!--', at)) {
+const end = text.indexOf('-->', at + 4)
+if (end === -1) throw invalid()
+at = end + 3
+continue
+}
+if (text.startsWith('<![CDATA[', at)) {
+const end = text.indexOf(']]>', at)
+if (end === -1 || stack.length === 0) throw invalid()
+yield { type: 'text', text: text.slice(at + 9, end) }
+at = end + 3
+continue
+}
+if (text[at + 1] === '?') {
+const end = text.indexOf('?>', at)
+if (end === -1) throw invalid()
+at = end + 2
+continue
+}
+if (text[at + 1] === '!') throw new Error('unsupported xml declaration')
+if (text[at + 1] === '/') {
+const name = matchAt(NAME, text, at + 2)?.[0]
+const end = matchAt(TAG_END, text, at + 2 + (name?.length ?? 0))
+if (!name || !end || end[1] || stack.pop() !== name) throw invalid()
+at = TAG_END.lastIndex
+yield { type: 'close', name }
+continue
+}
+
+const name = matchAt(NAME, text, at + 1)?.[0]
+if (!name || (stack.length === 0 && rootSeen)) throw invalid()
+rootSeen = true
+at += 1 + name.length
+const attributes = new Map()
+for (let attribute; (attribute = matchAt(ATTRIBUTE, text, at)); at = ATTRIBUTE.lastIndex) {
+if (attributes.has(attribute[1])) throw invalid()
+attributes.set(attribute[1], decodeText(attribute[2] ?? attribute[3]))
+}
+const end = matchAt(TAG_END, text, at)
+if (!end) throw invalid()
+at = TAG_END.lastIndex
+yield { type: 'open', name, attributes }
+if (end[1]) {
+yield { type: 'close', name }
+} else {
+stack.push(name)
+if (stack.length > MAX_DEPTH) throw new Error('document exceeds nesting limit')
+}
+}
+if (stack.length > 0 || !rootSeen) throw invalid()
+}
+
+const localName = (name) => name.slice(name.indexOf(':') + 1)
+
+/** Drops every subtree whose local element name is in `names`. */
+function* skipElements(events, names) {
+let depth = 0
+for (const event of events) {
+if (depth > 0) {
+if (event.type === 'open') depth += 1
+else if (event.type === 'close') depth -= 1
+continue
+}
+if (event.type === 'open' && names.has(localName(event.name))) {
+depth = 1
+continue
+}
+yield event
+}
+}
+Object.assign(exports, { skimXml, decodeXml, xmlEvents, localName, skipElements })
+},
+"src/adapters/zip.js": (exports, load) => {
+const { crc32, inflateRawSync } = load("demo/shims/zlib.js")
+
+const EOCD_SIGNATURE = 0x06054b50
+const CENTRAL_SIGNATURE = 0x02014b50
+const LOCAL_SIGNATURE = 0x04034b50
+
+const RATIO_FLOOR_BYTES = 1024 * 1024
+
+const invalid = () => new Error('invalid zip archive')
+
+function findEndRecord(bytes) {
+const lowest = Math.max(0, bytes.length - 22 - 0xffff)
+for (let at = bytes.length - 22; at >= lowest; at -= 1) {
+
+if (bytes.readUInt32LE(at) === EOCD_SIGNATURE && at + 22 + bytes.readUInt16LE(at + 20) === bytes.length) {
+return at
+}
+}
+throw invalid()
+}
+
+function assertSafeName(name) {
+const parts = name.split('/')
+if (!name || name.startsWith('/') || name.includes('\\') || name.includes('\0') || parts.includes('..')) {
+throw invalid()
+}
+}
+
+/** Reads the central directory. Entries are decompressed only when `read` is called. */
+function openZip(bytes, limits, budget) {
+if (bytes.length < 22) throw invalid()
+const end = findEndRecord(bytes)
+const total = bytes.readUInt16LE(end + 10)
+const directorySize = bytes.readUInt32LE(end + 12)
+const directoryStart = bytes.readUInt32LE(end + 16)
+if (total === 0xffff || directoryStart === 0xffffffff) throw new Error('unsupported zip64 archive')
+if (bytes.readUInt16LE(end + 4) !== 0 || bytes.readUInt16LE(end + 8) !== total) throw invalid()
+if (directoryStart + directorySize !== end) throw invalid()
+if (total > limits.maxEntries) throw new Error('document exceeds maxEntries')
+
+const entries = new Map()
+const seenNames = new Set()
+const ranges = []
+let declaredBytes = 0
+let at = directoryStart
+for (let i = 0; i < total; i += 1) {
+if (at + 46 > end || bytes.readUInt32LE(at) !== CENTRAL_SIGNATURE) throw invalid()
+const flags = bytes.readUInt16LE(at + 8)
+const method = bytes.readUInt16LE(at + 10)
+const crc = bytes.readUInt32LE(at + 16)
+const compressedSize = bytes.readUInt32LE(at + 20)
+const size = bytes.readUInt32LE(at + 24)
+const nameLength = bytes.readUInt16LE(at + 28)
+const localStart = bytes.readUInt32LE(at + 42)
+const nameBytes = bytes.subarray(at + 46, at + 46 + nameLength)
+at += 46 + nameLength + bytes.readUInt16LE(at + 30) + bytes.readUInt16LE(at + 32)
+if (at > end) throw invalid()
+
+const name = nameBytes.toString('utf8')
+assertSafeName(name)
+
+if (seenNames.has(name.toLowerCase())) throw invalid()
+seenNames.add(name.toLowerCase())
+if (flags & 1) throw new Error('unsupported encrypted archive entry')
+if (method !== 0 && method !== 8) throw new Error('unsupported compression method')
+if (method === 0 && size !== compressedSize) throw invalid()
+if (size > RATIO_FLOOR_BYTES && size / Math.max(1, compressedSize) > limits.maxCompressionRatio) {
+throw new Error('document exceeds maxCompressionRatio')
+}
+declaredBytes += size
+if (declaredBytes > limits.maxUncompressedBytes) throw new Error('document exceeds maxUncompressedBytes')
+
+if (localStart + 30 > directoryStart || bytes.readUInt32LE(localStart) !== LOCAL_SIGNATURE) throw invalid()
+const localNameLength = bytes.readUInt16LE(localStart + 26)
+const dataStart = localStart + 30 + localNameLength + bytes.readUInt16LE(localStart + 28)
+const dataEnd = dataStart + compressedSize
+if (dataEnd > directoryStart) throw invalid()
+if (!bytes.subarray(localStart + 30, localStart + 30 + localNameLength).equals(nameBytes)) throw invalid()
+ranges.push([localStart, dataEnd])
+
+if (name.endsWith('/')) continue
+entries.set(name, {
+name,
+read() {
+const data = bytes.subarray(dataStart, dataEnd)
+budget.spend(size)
+let content = data
+if (method === 8) {
+try {
+content = inflateRawSync(data, { maxOutputLength: Math.max(1, size) })
+} catch {
+throw invalid()
+}
+}
+if (content.length !== size || crc32(content) !== crc) throw invalid()
+return content
+},
+})
+}
+if (at !== end) throw invalid()
+
+
+ranges.sort((a, b) => a[0] - b[0])
+for (let i = 1; i < ranges.length; i += 1) if (ranges[i][0] < ranges[i - 1][1]) throw invalid()
+return entries
+}
+Object.assign(exports, { openZip })
+},
+"demo/shims/zlib.js": (exports, load) => {
+const { Buffer } = load("demo/shims/buffer.js")
+
+
+const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
+for (let i = 0; i < 8; i++) value = (value >>> 1) ^ (value & 1 ? 0xedb88320 : 0)
+return value
+})
+
+function crc32(data, previous = 0) {
+let crc = ~previous
+const bytes = typeof data === 'string' ? Buffer.from(data) : data
+for (let i = 0; i < bytes.length; i++) crc = (crc >>> 8) ^ crcTable[(crc ^ bytes[i]) & 255]
+return ~crc >>> 0
+}
+
+function fail(code = 'Z_DATA_ERROR') {
+throw Object.assign(new Error('invalid compressed data'), { code })
+}
+
+
+
+function tree(lengths, alphabet = false) {
+const count = new Uint16Array(16)
+for (const n of lengths) if (n) count[n]++
+const first = new Uint16Array(16)
+const index = new Uint16Array(16)
+const symbols = new Uint16Array(lengths.length)
+for (let n = 1; n <= 15; n++) {
+first[n] = (first[n - 1] + count[n - 1]) * 2
+if (first[n] + count[n] > (1 << n)) fail()
+index[n] = index[n - 1] + count[n - 1]
+}
+
+if (first[15] + count[15] < 32768 && (alphabet || index[15] + count[15] > count[1])) fail()
+const cursor = index.slice()
+lengths.forEach((n, symbol) => { if (n) symbols[cursor[n]++] = symbol })
+return (read) => {
+let code = 0
+for (let n = 1; n <= 15; n++) {
+code = code * 2 + read(1)
+const offset = code - first[n]
+if (offset >= 0 && offset < count[n]) return symbols[index[n] + offset]
+}
+fail()
+}
+}
+
+const fixed = [
+tree(Array.from({ length: 288 }, (_, i) => i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8)),
+tree(Array(32).fill(5)),
+]
+const codeOrder = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
+const lengths = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258]
+const distances = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577]
+
+function dynamic(read) {
+const literals = 257 + read(5), offsets = 1 + read(5), codes = 4 + read(4)
+if (literals > 286 || offsets > 30) fail()
+const widths = new Uint8Array(19)
+for (let i = 0; i < codes; i++) widths[codeOrder[i]] = read(3)
+const next = tree(widths, true)
+const sizes = []
+while (sizes.length < literals + offsets) {
+const n = next(read)
+if (n < 16) sizes.push(n)
+else {
+if (n === 16 && !sizes.length) fail()
+const repeat = n === 16 ? 3 + read(2) : n === 17 ? 3 + read(3) : 11 + read(7)
+for (let i = 0; i < repeat; i++) sizes.push(n === 16 ? sizes.at(-1) : 0)
+}
+}
+if (sizes.length !== literals + offsets || !sizes[256]) fail()
+return [tree(sizes.slice(0, literals)), tree(sizes.slice(literals))]
+}
+
+
+
+function inflate(bytes, { maxOutputLength = Number.MAX_SAFE_INTEGER } = {}, wrapped) {
+if (!Number.isSafeInteger(maxOutputLength) || maxOutputLength < 1) fail('ERR_OUT_OF_RANGE')
+let out = Buffer.alloc(Math.min(8192, maxOutputLength))
+let used = 0, at = 0, bits = 0, available = 0
+function reserve(n) {
+if (used + n > maxOutputLength) fail('ERR_BUFFER_TOO_LARGE')
+if (used + n <= out.length) return
+const larger = Buffer.alloc(Math.min(maxOutputLength, Math.max(out.length * 2, used + n)))
+larger.set(out)
+out = larger
+}
+function read(n) {
+while (available < n) {
+if (at === bytes.length) fail('Z_BUF_ERROR')
+bits |= bytes[at++] << available
+available += 8
+}
+const value = bits & ((1 << n) - 1)
+bits >>>= n
+available -= n
+return value
+}
+if (wrapped) {
+const cmf = read(8), flags = read(8)
+if ((cmf & 15) !== 8 || cmf > 127 || (flags & 32) || (256 * cmf + flags) % 31) fail()
+}
+let last
+do {
+last = read(1)
+const kind = read(2)
+if (kind === 3) fail()
+if (kind === 0) {
+read(available)
+const size = read(16)
+if ((size ^ read(16)) !== 65535 || at + size > bytes.length) fail()
+reserve(size)
+out.set(bytes.subarray(at, at + size), used)
+at += size
+used += size
+continue
+}
+const [literal, distance] = kind === 1 ? fixed : dynamic(read)
+while (true) {
+const symbol = literal(read)
+if (symbol === 256) break
+if (symbol < 256) {
+reserve(1)
+out[used++] = symbol
+continue
+}
+const index = symbol - 257
+if (index > 28) fail()
+const length = lengths[index] + read(index === 28 ? 0 : Math.max(0, (index >> 2) - 1))
+const code = distance(read)
+if (code > 29) fail()
+const back = distances[code] + read(Math.max(0, (code >> 1) - 1))
+if (back > used) fail()
+reserve(length)
+
+for (let i = 0; i < length; i++, used++) out[used] = out[used - back]
+}
+} while (!last)
+if (wrapped) {
+
+let a = 1, b = 0
+for (let i = 0; i < used; i++) {
+a = (a + out[i]) % 65521
+b = (b + a) % 65521
+}
+read(available)
+if (b !== 256 * read(8) + read(8) || a !== 256 * read(8) + read(8)) fail()
+}
+return out.subarray(0, used)
+}
+
+const inflateRawSync = (bytes, options) => inflate(bytes, options, false)
+const inflateSync = (bytes, options) => inflate(bytes, options, true)
+Object.assign(exports, { crc32, inflateRawSync, inflateSync })
+},
+"src/adapters/pdf.js": (exports, load) => {
+const { Buffer } = load("demo/shims/buffer.js")
+const { inflateSync } = load("demo/shims/zlib.js")
+const { ByteBudget, UnsupportedContent, buildManifest, sha256 } = load("src/adapters/common.js")
+const { GlyphKeys } = load("src/adapters/pdf-glyphs.js")
+const { readPageText } = load("src/adapters/pdf-text.js")
+
+
+
+
+
+const MAX_DEPTH = 100
+
+
+const MAX_REREAD = 4
+
+
+const UNDECODED = 1
+const DAMAGED = 2
+const MISSING = 4
+const EXTERNAL = 8
+const MALFORMED = 16
+
+class Name {
+constructor(value) {
+this.value = value
+}
+}
+/** A whole number written with a decimal point, such as 66.0. Quartz refuses it where a code or a size must stand. */
+class Real {
+constructor(value) {
+this.value = value
+}
+}
+class Ref {
+constructor(number) {
+this.number = number
+}
+}
+class Stream {
+constructor(dict, raw) {
+this.dict = dict
+this.raw = raw
+
+this.doubtful = false
+}
+}
+class Text {
+constructor(value) {
+this.value = value
+}
+}
+
+
+const UNREAD = [[DAMAGED, 'damagedStream'], [MISSING, 'missingPart'], [EXTERNAL, 'externalStream'], [MALFORMED, 'damagedStructure']]
+
+const STREAM_TROUBLE = new Map([
+['damaged', DAMAGED], ['invalid', DAMAGED], ['predictor', DAMAGED], ['missing', MISSING], ['external', EXTERNAL],
+])
+
+const KNOWN_FILTERS = ['ASCIIHexDecode', 'AHx', 'ASCII85Decode', 'A85', 'LZWDecode', 'LZW', 'RunLengthDecode', 'RL', 'CCITTFaxDecode', 'CCF', 'JBIG2Decode', 'DCTDecode', 'DCT', 'JPXDecode', 'Crypt']
+
+const LIKE_ENCODED = new RegExp(`^(?:decoded |(?:${KNOWN_FILTERS.join('|')}) | [0-9a-f]{64} [0-9a-f]{64}$)`, 'gm')
+
+const STREAM_END = /[\s\0]{0,4}endstream/y
+
+const MAX_LOOP_ROUNDS = 32
+
+const invalid = () => new Error('invalid pdf structure')
+
+const isExternal = (dict) => (dict.get('F') ?? null) !== null
+
+
+const isList = (dict) => !['Type', 'Subtype', 'FT', 'S'].some((key) => dict.get(key) instanceof Name) && !(dict.get('T') instanceof Text)
+const asList = (value) => (Array.isArray(value) ? value : value === null ? [] : [value])
+const numberOf = (value) => (value instanceof Real ? value.value : value)
+const isSpace = (code) => code === 32 || (code >= 9 && code <= 13) || code === 0
+const isDelimiter = (char) => '()<>[]{}/%'.includes(char)
+
+class Parser {
+constructor(source, at = 0) {
+this.source = source
+this.at = at
+}
+
+skipSpace() {
+const { source } = this
+for (; this.at < source.length; this.at += 1) {
+if (source[this.at] === '%') {
+while (this.at < source.length && source[this.at] !== '\n' && source[this.at] !== '\r') this.at += 1
+} else if (!isSpace(source.charCodeAt(this.at))) {
+return
+}
+}
+}
+
+token() {
+const start = this.at
+const { source } = this
+while (this.at < source.length && !isSpace(source.charCodeAt(this.at)) && !isDelimiter(source[this.at])) {
+this.at += 1
+}
+return source.slice(start, this.at)
+}
+
+value(depth = 0) {
+if (depth > MAX_DEPTH) throw new Error('document exceeds nesting limit')
+this.skipSpace()
+const { source } = this
+const char = source[this.at]
+if (char === undefined) throw invalid()
+if (char === '/') {
+this.at += 1
+return new Name(
+this.token().replace(/#([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))),
+)
+}
+if (char === '(') return this.literalString()
+if (char === '[') {
+this.at += 1
+const list = []
+for (;;) {
+this.skipSpace()
+if (source[this.at] === ']') {
+this.at += 1
+return list
+}
+list.push(this.value(depth + 1))
+}
+}
+if (char === '<' && source[this.at + 1] === '<') {
+this.at += 2
+const dict = new Map()
+for (;;) {
+this.skipSpace()
+if (source.startsWith('>>', this.at)) {
+this.at += 2
+return dict
+}
+const key = this.value(depth + 1)
+if (!(key instanceof Name)) throw invalid()
+dict.set(key.value, this.value(depth + 1))
+}
+}
+if (char === '<') {
+const end = source.indexOf('>', this.at)
+if (end === -1) {
+this.at = source.length
+throw invalid()
+}
+const hex = source.slice(this.at + 1, end).replace(/[\s\0]/g, '')
+if (/[^0-9a-fA-F]/.test(hex)) throw invalid()
+this.at = end + 1
+return new Text(Buffer.from(hex.length % 2 ? `${hex}0` : hex, 'hex').toString('latin1'))
+}
+
+const token = this.token()
+if (token === 'true') return true
+if (token === 'false') return false
+if (token === 'null') return null
+if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(token)) throw invalid()
+if (/^\d+$/.test(token)) {
+const reference = /[\s\0]{1,20}\d{1,5}[\s\0]{1,20}R(?![^\s\0()<>[\]{}/%])/y
+reference.lastIndex = this.at
+if (reference.test(source)) {
+this.at = reference.lastIndex
+return new Ref(Number(token))
+}
+}
+const number = Number(token)
+return token.includes('.') && Number.isInteger(number) ? new Real(number) : number
+}
+
+literalString() {
+const { source } = this
+const escapes = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f' }
+let out = ''
+let depth = 1
+this.at += 1
+for (; this.at < source.length; this.at += 1) {
+let char = source[this.at]
+if (char === '\\') {
+this.at += 1
+char = source[this.at]
+const octal = /[0-7]{1,3}/y
+octal.lastIndex = this.at
+const digits = octal.exec(source)?.[0]
+if (digits) {
+out += String.fromCharCode(parseInt(digits, 8) & 0xff)
+this.at += digits.length - 1
+} else if (char === '\r' || char === '\n') {
+if (char === '\r' && source[this.at + 1] === '\n') this.at += 1
+} else {
+out += escapes[char] ?? char
+}
+continue
+}
+if (char === '(') depth += 1
+if (char === ')') depth -= 1
+if (depth === 0) {
+this.at += 1
+return new Text(out)
+}
+out += char
+}
+throw invalid()
+}
+}
+
+/** The part of a box that is on the sheet (ISO 32000-1, 14.11.2.1). The box itself if they don't meet. */
+function cutTo(sheet, box) {
+const shown = box.map((edge, i) => (i < 2 ? Math.max : Math.min)(edge, sheet[i]))
+return shown[0] < shown[2] && shown[1] < shown[3] ? { shown, apart: false } : { shown: box, apart: true }
+}
+
+/**
+* What part of its content a page shows, when `width` and `height` don't say it: a box that does not start at 0 0, or
+* a unit that makes a small part look like a large one. Other pages keep the keys they had before this was looked at.
+*/
+function placeOf({ shown, apart }, sheet, unit) {
+const place = unit === 1 ? [] : [`unit ${unit}`]
+
+if (apart) place.push(`box ${[...shown, ...sheet].join(' ')}`)
+else if (shown && (shown[0] !== 0 || shown[1] !== 0)) place.push(`box ${shown.join(' ')}`)
+return place
+}
+
+/** The lengths one object number stood for that may fit a stream: the last one, and the ones next to it in the file. */
+function lengthsNear(known, start) {
+let low = 0
+for (let high = known.length; low < high;) {
+const middle = (low + high) >> 1
+if (known[middle].at < start) low = middle + 1
+else high = middle
+}
+return [known.at(-1), known[low], known[low - 1]].filter(Boolean).map(({ value }) => value)
+}
+
+/**
+* Whether the text between two objects holds the end of a stream without its beginning. A comment counts too: after
+* a stream that was cut short, a `%` may be part of its data.
+*/
+function hasEndLeftOver(text, opened) {
+
+const begin = opened ? text.search(/(?<!end)stream[\r\n]/) : -1
+const own = begin === -1 ? -1 : text.indexOf('endstream', begin)
+return text.includes('endstream', own === -1 ? 0 : own + 'endstream'.length)
+}
+
+/** Where a stream of this length ends, or null if the length is not a length or does not lead to `endstream`. */
+function streamEnd(source, start, length) {
+
+if (!Number.isSafeInteger(length) || length < 0 || start + length > source.length) return null
+STREAM_END.lastIndex = start + length
+return STREAM_END.test(source) ? STREAM_END.lastIndex : null
+}
+
+/** Undo the differences a tool stored instead of samples (ISO 32000-1, 7.4.4.4). Null if a setting or a row does not fit. */
+function undoPredictor(data, param) {
+
+const [predictor, colors, bits, columns] = [['Predictor', 1], ['Colors', 1], ['BitsPerComponent', 8], ['Columns', 1]].map(([key, usual]) => param(key) ?? usual)
+if (![predictor, colors, columns].every((value) => Number.isSafeInteger(value) && value > 0) || ![1, 2, 4, 8, 16].includes(bits)) return null
+if (predictor === 1) return data
+if (predictor !== 2 && (predictor < 10 || predictor > 15)) return null
+const rowBytes = Math.ceil((columns * colors * bits) / 8)
+if (predictor === 2) return data.length % rowBytes === 0 ? addSamples(data, rowBytes, columns * colors, colors, bits) : null
+const pixelBytes = Math.max(1, Math.floor((colors * bits) / 8))
+if (data.length % (rowBytes + 1) !== 0) return null
+const rows = data.length / (rowBytes + 1)
+const out = Buffer.alloc(rows * rowBytes)
+for (let row = 0; row < rows; row += 1) {
+const filter = data[row * (rowBytes + 1)]
+if (filter > 4) return null
+for (let i = 0; i < rowBytes; i += 1) {
+const at = row * rowBytes + i
+const left = i >= pixelBytes ? out[at - pixelBytes] : 0
+const up = row > 0 ? out[at - rowBytes] : 0
+const corner = row > 0 && i >= pixelBytes ? out[at - rowBytes - pixelBytes] : 0
+let predicted = 0
+if (filter === 1) predicted = left
+else if (filter === 2) predicted = up
+else if (filter === 3) predicted = (left + up) >> 1
+else if (filter === 4) {
+const estimate = left + up - corner
+const [dl, du, dc] = [left, up, corner].map((v) => Math.abs(estimate - v))
+predicted = dl <= du && dl <= dc ? left : du <= dc ? up : corner
+}
+out[at] = data[row * (rowBytes + 1) + 1 + i] + predicted
+}
+}
+return out
+}
+
+/** Predictor 2, from TIFF: each sample is stored as the difference to the same color of the pixel before it. */
+function addSamples(data, rowBytes, samples, colors, bits) {
+const out = Buffer.from(data)
+const perByte = 8 / bits
+const mask = 2 ** bits - 1
+for (let row = 0; row < out.length; row += rowBytes) {
+if (bits === 8) {
+for (let at = row + colors; at < row + rowBytes; at += 1) out[at] += out[at - colors]
+continue
+}
+if (bits === 16) {
+for (let at = row + 2 * colors; at < row + rowBytes; at += 2) out.writeUInt16BE((out.readUInt16BE(at) + out.readUInt16BE(at - 2 * colors)) & mask, at)
+continue
+}
+for (let i = colors; i < samples; i += 1) {
+const [at, from] = [i, i - colors].map((sample) => ({ byte: row + Math.floor(sample / perByte), shift: 8 - bits * ((sample % perByte) + 1) }))
+const sample = (out[at.byte] >> at.shift) + (out[from.byte] >> from.shift)
+out[at.byte] = (out[at.byte] & ~(mask << at.shift)) | ((sample & mask) << at.shift)
+}
+}
+return out
+}
+
+class PdfDocument {
+constructor(bytes, { limits, fontKeys, pdfText }) {
+this.pageText = pdfText ? [] : null
+this.bytes = bytes
+this.limits = limits
+this.budget = new ByteBudget(limits)
+this.objects = new Map()
+
+this.definitions = []
+this.trailer = new Map()
+this.damaged = false
+
+this.definedIn = new Map()
+this.revision = 0
+
+this.cuts = []
+
+this.lengths = new Map()
+
+this.trouble = 0
+this.nodes = new Map()
+this.open = []
+this.low = 0
+this.streams = new Map()
+this.inspected = new Map()
+
+this.plain = new WeakMap()
+this.references = 0
+this.parseAllowance = MAX_REREAD * bytes.length + 1024
+this.readObjects(bytes.toString('latin1'))
+
+this.glyphs = fontKeys === 'glyphs' ? new GlyphKeys(this, { Name, Stream, Parser }) : null
+}
+
+spendParsing(characters) {
+this.parseAllowance -= Math.max(0, characters)
+if (this.parseAllowance < 0) throw new Error('document exceeds parsing limit')
+}
+
+define(number, value) {
+if (this.definitions.length >= this.limits.maxObjects) throw new Error('document exceeds maxObjects')
+
+
+if (this.definedIn.get(number) === this.revision) this.damaged = true
+this.definedIn.set(number, this.revision)
+this.definitions.push(value)
+if (Number.isSafeInteger(numberOf(value))) this.lengths.set(number, (this.lengths.get(number) ?? new Set()).add(numberOf(value)))
+this.objects.set(number, value)
+}
+
+readObjects(source) {
+
+const integers = new Map()
+for (const match of source.matchAll(/(\d{1,10})[\s\0]{1,20}\d{1,5}[\s\0]{1,20}obj[\s\0]{0,20}(\d{1,10})[\s\0]{0,20}endobj/g)) {
+const known = integers.get(Number(match[1])) ?? []
+if (known.length === 0) integers.set(Number(match[1]), known)
+known.push({ at: match.index, value: Number(match[2]) })
+}
+
+
+const strict = /%PDF-\d\.\d|%%EOF|%[^\r\n]*|(?<!\d)(\d{1,10})[\s\0]{1,20}\d{1,5}[\s\0]{1,20}obj(?![a-zA-Z])|(?<![a-zA-Z])(trailer|obj)(?![a-zA-Z])/g
+
+const loose = new RegExp(strict.source.slice(strict.source.indexOf('(?<!')), 'g')
+let at = 0
+let checked = 0
+
+let doubted = 0
+
+let opened = false
+for (;;) {
+const marker = this.damaged ? loose : strict
+marker.lastIndex = at
+const match = marker.exec(source)
+
+
+if (match?.[0][0] !== '%' && hasEndLeftOver(source.slice(checked, match?.index), opened)) {
+this.damaged = true
+for (; doubted < this.cuts.length; doubted += 1) this.cuts[doubted].stream.doubtful = true
+}
+if (!match) break
+at = marker.lastIndex
+if (match[0][0] === '%') {
+
+if (/\d[\s\0]+\d+[\s\0]*obj(?![a-zA-Z])/.test(match[0])) this.damaged = true
+continue
+}
+const before = source.slice(checked, match.index)
+checked = at
+opened = true
+if (match[2] === 'obj') {
+
+if (/\d[\s\0]+\d+[\s\0]*$/.test(before.replace(/%[^\r\n]*/g, ' '))) this.damaged = true
+continue
+}
+
+const parser = new Parser(source, at)
+let value
+try {
+value = parser.value()
+if (match[2] === 'trailer' && !(value instanceof Map)) throw invalid()
+if (match[1] !== undefined && value instanceof Map) value = this.readStream(parser, value, integers, Number(match[1]))
+} catch (error) {
+if (error.message !== 'invalid pdf structure') throw error
+this.damaged = true
+this.spendParsing(parser.at - at)
+continue
+}
+this.spendParsing(parser.at - at)
+at = parser.at
+checked = at
+opened = false
+if (match[2] === 'trailer') {
+this.mergeTrailer(value)
+this.revision += 1
+continue
+}
+
+if (!/(?:^|[\s\0]|endobj|endstream)$/.test(source.slice(Math.max(0, match.index - 9), match.index))) this.damaged = true
+parser.skipSpace()
+if (!source.startsWith('endobj', parser.at)) this.damaged = true
+this.define(Number(match[1]), value)
+if (value instanceof Stream) {
+const type = value.dict.get('Type')
+if (type instanceof Name && type.value === 'XRef') {
+this.mergeTrailer(value.dict)
+this.revision += 1
+}
+if (type instanceof Name && type.value === 'ObjStm') this.readObjectStream(value)
+}
+}
+this.checkLengths(source)
+}
+
+doubt(stream) {
+this.damaged = true
+if (stream) stream.doubtful = true
+}
+
+/**
+* A stream without a length that fits was cut at the first `endstream`, which may be part of its data. A
+* length can be stored after the stream or in an object stream, so this waits until every object is read.
+*/
+checkLengths(source) {
+for (const { number, stream, start, close } of this.cuts) {
+const declared = numberOf(stream.dict.get('Length'))
+let lengths = new Set([declared])
+if (declared instanceof Ref) {
+
+lengths = this.objects.get(number) === stream ? new Set([numberOf(this.objects.get(declared.number))]) : this.lengths.get(declared.number)
+}
+
+const longest = close - 'endstream'.length - start
+const length = [0, 1, 2, 3, 4].map((spaces) => longest - spaces).find((fit) => lengths?.has(fit) && streamEnd(source, start, fit) === close)
+if (length === undefined) this.doubt(stream)
+else stream.raw = this.bytes.subarray(start, start + length)
+}
+this.cuts = []
+}
+
+mergeTrailer(dict) {
+for (const key of ['Root', 'Encrypt']) if (dict.has(key)) this.trailer.set(key, dict.get(key))
+}
+
+readStream(parser, dict, integers, number) {
+const { source } = parser
+const afterDict = parser.at
+parser.skipSpace()
+const opening = /stream(\r\n|\n|\r)/y
+opening.lastIndex = parser.at
+if (!opening.test(source)) {
+parser.at = afterDict
+return dict
+}
+const start = opening.lastIndex
+const declared = numberOf(dict.get('Length'))
+const lengths = declared instanceof Ref ? lengthsNear(integers.get(declared.number) ?? [], start) : [declared]
+const length = lengths.find((value) => streamEnd(source, start, value) !== null)
+let end = start + length
+let close = length === undefined ? null : streamEnd(source, start, length)
+if (close === null) {
+end = source.indexOf('endstream', start)
+if (end === -1) {
+parser.at = source.length
+throw invalid()
+}
+close = end + 'endstream'.length
+if (source[end - 1] === '\n') end -= 1
+if (source[end - 1] === '\r') end -= 1
+end = Math.max(start, end)
+}
+parser.at = close
+const stream = new Stream(dict, this.bytes.subarray(start, end))
+this.cuts.push({ number, stream, start, close })
+return stream
+}
+
+readObjectStream(stream) {
+const { data } = this.decode(stream)
+const count = this.resolve(stream.dict.get('N'))
+const first = this.resolve(stream.dict.get('First'))
+if (!data || !Number.isSafeInteger(count) || !Number.isSafeInteger(first) || first < 0 || first > data.length) {
+this.damaged = true
+return
+}
+this.parseAllowance += MAX_REREAD * data.length
+const source = data.toString('latin1')
+const header = source.slice(0, first).split(/[\s\0]+/).filter(Boolean)
+
+if (header.length !== count * 2 || !header.every((digits) => /^\d{1,10}$/.test(digits))) {
+this.damaged = true
+return
+}
+for (let i = 0; i < count; i += 1) {
+const [number, offset] = [Number(header[2 * i]), Number(header[2 * i + 1])]
+if (number === 0 || first + offset >= source.length) {
+this.damaged = true
+continue
+}
+const parser = new Parser(source, first + offset)
+try {
+this.define(number, parser.value())
+} catch (error) {
+if (error.message !== 'invalid pdf structure') throw error
+this.damaged = true
+}
+this.spendParsing(parser.at - first - offset)
+}
+}
+
+resolve(value) {
+return numberOf(this.follow(value))
+}
+
+/** Like `resolve`, but a whole number with a decimal point stays a `Real`. */
+follow(value) {
+for (let hops = 0; value instanceof Ref; hops += 1) {
+if (hops > 10) throw invalid()
+if (!this.objects.has(value.number)) this.trouble |= MISSING
+value = this.objects.get(value.number) ?? null
+}
+return value ?? null
+}
+
+
+
+decode(stream, textFilter) {
+if (isExternal(stream.dict)) return { data: null, filter: 'external' }
+const outer = this.trouble
+this.trouble = 0
+const result = this.applyFilters(stream, textFilter)
+const missing = this.trouble & MISSING
+this.trouble = outer
+if (missing) return { data: null, filter: 'missing' }
+
+if (stream.doubtful && (!result.data || result.data === stream.raw)) return { data: null, filter: 'damaged' }
+return result
+}
+
+applyFilters(stream, textFilter) {
+const filters = asList(this.resolve(stream.dict.get('Filter')))
+const params = asList(this.resolve(stream.dict.get('DecodeParms')))
+let data = stream.raw
+const odd = []
+for (const [i, rawFilter] of filters.entries()) {
+const filter = this.resolve(rawFilter)
+if (!(filter instanceof Name)) return { data: null, filter: 'invalid' }
+const flate = filter.value === 'FlateDecode' || filter.value === 'Fl'
+if (!flate && !textFilter) return { data: null, filter: filter.value }
+const allowed = Math.max(1024 * 1024, data.length * this.limits.maxCompressionRatio)
+const cap = Math.min(allowed, Math.max(1, this.budget.remaining))
+const param = this.resolve(params[i])
+try {
+data = flate ? inflateSync(data, { maxOutputLength: cap }) : textFilter(filter.value, data, cap, param)
+if (!data) return { data: null, filter: filter.value }
+} catch (error) {
+if (error.code === 'ERR_BUFFER_TOO_LARGE') {
+throw new Error(`document exceeds ${cap === allowed ? 'maxCompressionRatio' : 'maxUncompressedBytes'}`)
+}
+return { data: null, filter: 'damaged' }
+}
+this.budget.spend(data.length)
+if (param !== null && !(param instanceof Map)) return { data: null, filter: 'invalid' }
+if (param) {
+data = undoPredictor(data, (key) => {
+const value = this.follow(param.get(key))
+if (value instanceof Real) odd.push(`${i} ${key}`)
+return numberOf(value)
+})
+}
+if (!data) return { data: null, filter: 'predictor' }
+}
+return { data, filter: null, odd: odd.join(' ') }
+}
+
+/** Hash a value and report what below it could not be read. Pages often inherit one resources dictionary. */
+inspect(value) {
+if (!this.inspected.has(value)) {
+const outer = this.trouble
+this.trouble = 0
+const digest = this.hash(value, 0, (number, depth) => this.link(number, depth))
+this.inspected.set(value, { digest, trouble: this.trouble })
+this.trouble = outer
+}
+return this.inspected.get(value)
+}
+
+/**
+* The digest of an object. Objects that refer to each other are found with Tarjan's algorithm and get
+* their digests together: one taken halfway round a loop would leave out what the rest of it holds.
+*/
+link(number, depth) {
+const node = this.nodes.get(number) ?? this.visit(number, depth)
+if (node.digest === null) {
+node.looped = true
+this.low = Math.min(this.low, node.low)
+return 'cycle'
+}
+this.trouble |= node.trouble
+return node.digest
+}
+
+visit(number, depth) {
+const order = this.nodes.size
+const node = { number, value: this.objects.get(number) ?? null, low: order, digest: null, trouble: 0, looped: false }
+this.nodes.set(number, node)
+this.open.push(node)
+const outer = [this.low, this.trouble]
+this.low = order
+this.trouble = this.objects.has(number) ? 0 : MISSING
+const digest = this.hash(node.value, depth + 1, (next, at) => this.link(next, at))
+node.low = this.low
+node.trouble = this.trouble
+if (node.low === order) {
+const members = this.open.splice(this.open.lastIndexOf(node))
+if (members.length === 1 && !node.looped) node.digest = digest
+else this.closeLoop(members)
+}
+;[this.low, this.trouble] = outer
+return node
+}
+
+/**
+* Every object of a loop reaches all the others, so its digest covers the whole loop. Objects are told
+* apart by what they hold and refer to, one step further in each round, until no round finds a new
+* difference. Object numbers are left out, because they change when a file is saved again.
+*/
+closeLoop(members) {
+let names = new Map(members.map(({ number }) => [number, 'cycle']))
+for (let round = 1, kinds = 1; ; round += 1) {
+const numbered = round > MAX_LOOP_ROUNDS
+const name = (number) => (numbered && names.has(number) ? `object ${number}` : names.get(number) ?? this.nodes.get(number).digest)
+
+const from = (owner) => (number) => (number === owner && members.length > 1 ? 'self' : name(number))
+names = new Map(members.map(({ number, value }) => [number, `${numbered ? `${number} ` : ''}${this.hash(value, 0, from(number))}`]))
+const found = new Set(names.values()).size
+if (numbered || found === kinds) break
+kinds = found
+}
+const all = sha256([...names.values()].sort().join(' '))
+const trouble = members.reduce((bits, node) => bits | node.trouble, 0)
+for (const node of members) Object.assign(node, { digest: sha256(`loop ${names.get(node.number)} ${all}`), trouble })
+}
+
+/**
+* Hash a value by meaning. Object numbers change when a file is saved again, so `link` gives the
+* digest of what a reference points to.
+*/
+hash(value, depth, link) {
+if (depth > MAX_DEPTH) throw new Error('document exceeds nesting limit')
+if (value instanceof Ref) {
+this.references += 1
+return link(value.number, depth)
+}
+if (this.plain.has(value)) return this.plain.get(value)
+const before = this.references
+const keep = (digest) => {
+if (this.references === before) this.plain.set(value, digest)
+return digest
+}
+if (value instanceof Stream) {
+let known = this.streams.get(value)
+if (!known) {
+const { data, filter, odd } = this.decode(value)
+known = { trouble: data ? 0 : STREAM_TROUBLE.get(filter) ?? UNDECODED, encoding: data ? ['Length', 'Filter', 'DecodeParms'] : ['Length'], data: `${filter} ${sha256(data ?? value.raw)}${data && this.glyphs ? odd : ''}` }
+this.streams.set(value, known)
+}
+this.trouble |= known.trouble
+const dict = new Map([...value.dict].filter(([key]) => !known.encoding.includes(key)))
+return sha256(`stream ${this.hash(dict, depth + 1, link)} ${known.data}`)
+}
+if (value instanceof Map) {
+const type = this.resolve(value.get('Type'))
+if (type instanceof Name && (type.value === 'Page' || type.value === 'Pages')) return 'page'
+const view = this.isLayer(value, type) ? ` ${this.viewOf(value)}`.trimEnd() : ''
+const keys = [...value.keys()].filter((key) => isList(value) || !['Parent', 'P', 'StructParent', 'StructParents'].includes(key))
+const parts = keys.sort().map((key) => [key, this.hash(value.get(key), depth + 1, link)])
+return keep(sha256(`dict ${JSON.stringify(parts)}${view}`))
+}
+if (Array.isArray(value)) {
+return keep(sha256(`array ${JSON.stringify(value.map((entry) => this.hash(entry, depth + 1, link)))}`))
+}
+if (value instanceof Name) return `/${value.value}`
+if (value instanceof Text) return sha256(`text ${value.value}`)
+if (value instanceof Real) return this.glyphs === null ? String(value.value) : `${value.value}.0`
+return String(value)
+}
+
+/** Whether a dictionary is a layer (an optional content group). Some files leave out its type, and only list it. */
+isLayer(dict, type) {
+if (type instanceof Name && type.value === 'OCG') return true
+this.layers ??= this.readLayers()
+
+return this.layers.known.has(dict) || (this.layers.trouble !== 0 && type === null && this.resolve(dict.get('Name')) instanceof Text)
+}
+
+/** What the document says about a layer besides that it is shown, which is the usual case. */
+viewOf(layer) {
+this.layers ??= this.readLayers()
+this.trouble |= this.layers.trouble
+return this.layers.view(layer)
+}
+
+/**
+* The layers of a file, and the view it opens with (ISO 32000-1, 8.11.4). Both are stored in the catalog, far from the
+* pages they change. Only names and lists are read here: a layer that is hashed asks for this result.
+*/
+readLayers() {
+const outer = this.trouble
+this.trouble = 0
+const dictOf = (value) => {
+if (value !== null && !(value instanceof Map)) this.trouble |= MALFORMED
+return value instanceof Map ? value : new Map()
+}
+const listOf = (value) => {
+if (value !== null && !Array.isArray(value)) this.trouble |= MALFORMED
+return Array.isArray(value) ? value.map((entry) => this.resolve(entry)) : []
+}
+const nameOf = (value) => {
+const name = this.resolve(value ?? null)
+if (name !== null && !(name instanceof Name)) this.trouble |= MALFORMED
+return name instanceof Name ? name : null
+}
+const properties = this.resolve(dictOf(this.resolve(this.trailer.get('Root'))).get('OCProperties'))
+const settings = this.resolve(dictOf(properties).get('D'))
+if (properties !== null && settings === null && this.trouble === 0) this.trouble = MALFORMED
+const get = (key) => this.resolve(dictOf(settings).get(key))
+const base = get('BaseState')
+if (base !== null && !(base instanceof Name)) this.trouble |= MALFORMED
+const [on, off] = ['ON', 'OFF'].map((key) => new Set(listOf(get(key))))
+const events = listOf(get('AS')).map(dictOf).map((entry) => {
+const [event, categories, layers] = [nameOf(entry.get('Event')), this.resolve(entry.get('Category')), listOf(this.resolve(entry.get('OCGs')))]
+return { layers, when: this.inspect([event, categories === null ? null : listOf(categories).map(nameOf)]).digest }
+})
+const intents = asList(get('Intent')).map(nameOf)
+const intent = intents.length === 0 || intents.some((entry) => ['View', 'All'].includes(entry?.value)) ? [] : [`intent ${this.inspect(intents).digest}`]
+const usual = base === null || base.value === 'ON' ? [] : [`base ${base.value}`]
+const all = this.resolve(dictOf(properties).get('OCGs'))
+if (all !== null && !Array.isArray(all)) this.trouble |= MALFORMED
+const { trouble } = this
+
+const known = new Set([...asList(all).map((entry) => this.resolve(entry)), ...on, ...off, ...events.flatMap(({ layers }) => layers)])
+this.trouble = outer
+return {
+trouble,
+known,
+view: (layer) => [
+...(off.has(layer) ? ['base OFF'] : on.has(layer) ? [] : usual), ...intent,
+...events.filter((event) => event.layers.includes(layer)).map((event) => `on ${event.when}`),
+].join(' '),
+}
+}
+
+readPages(unsupported) {
+const pages = []
+const seen = new Set()
+let complete = !this.damaged
+
+const visit = (node, inherited, depth) => {
+if (depth > MAX_DEPTH) throw new Error('document exceeds nesting limit')
+const dict = this.resolve(node)
+if (!(node instanceof Ref) || seen.has(node.number) || !(dict instanceof Map)) {
+complete = false
+return
+}
+seen.add(node.number)
+const own = { ...inherited }
+for (const key of ['Resources', 'MediaBox', 'CropBox', 'Rotate']) {
+if (dict.has(key)) own[key] = dict.get(key)
+}
+const kids = this.resolve(dict.get('Kids'))
+const type = this.resolve(dict.get('Type'))
+if (!Array.isArray(kids)) {
+
+if (dict.has('Kids') || dict.has('Count') || (type instanceof Name && type.value === 'Pages')) {
+complete = false
+return
+}
+if (pages.length === this.limits.maxPages) throw new Error('document exceeds maxPages')
+pages.push(this.readPage(dict, own, pages.length, unsupported))
+return
+}
+const start = pages.length
+for (const kid of kids) visit(kid, own, depth + 1)
+const count = this.resolve(dict.get('Count'))
+if (count !== pages.length - start) complete = false
+}
+
+const root = this.resolve(this.trailer.get('Root'))
+if (!(root instanceof Map) || !root.has('Pages')) return { pages, complete: false }
+visit(root.get('Pages'), {}, 0)
+return { pages, complete }
+}
+
+readPage(dict, inherited, index, unsupported) {
+const location = `page ${index + 1}`
+const contents = dict.get('Contents') ?? null
+const resolved = this.resolve(contents)
+
+const streams = Array.isArray(resolved) ? resolved.map((s) => this.resolve(s)) : contents === null ? [] : [resolved]
+this.trouble = 0
+let isDecoded = true
+const oddSettings = []
+const parts = streams.map((stream) => {
+if (!(stream instanceof Stream)) {
+this.trouble |= stream === null ? MISSING : DAMAGED
+return ''
+}
+const { data, filter, odd } = this.decode(stream)
+if (data) {
+if (odd && this.glyphs) oddSettings.push(odd)
+return data.toString('latin1').replace(LIKE_ENCODED, 'decoded $&')
+}
+if (STREAM_TROUBLE.has(filter)) this.trouble |= STREAM_TROUBLE.get(filter)
+else unsupported.add('streamFilter', location)
+isDecoded = false
+return this.encoded(stream, filter, streams.length === 1)
+})
+const { place, ...layout } = this.readLayout(dict, inherited)
+const resources = this.inspect(inherited.Resources ?? null)
+const annotations = this.inspect(dict.get('Annots') ?? null)
+const below = resources.trouble | annotations.trouble
+if (below & UNDECODED) unsupported.add('streamFilter', `${location} resources`)
+const unread = UNREAD.filter(([bit]) => (this.trouble | below) & bit)
+for (const [, kind] of unread) unsupported.add(kind, location)
+const facts = [sha256(Buffer.from(parts.join('\n'), 'latin1')), resources.digest, annotations.digest, ...place, ...oddSettings]
+const page = {
+index,
+content: unread.length > 0 ? null : this.glyphs?.page({
+parts: isDecoded && oddSettings.length === 0 ? parts : null, resources: inherited.Resources, annotations: dict.get('Annots'), group: dict.get('Group'), place, bytes: facts,
+}) ?? `sha256:${sha256(facts.join(' '))}`,
+...layout,
+text: null,
+extractor: null,
+}
+
+if (this.pageText) this.pageText.push(page.content === null ? { status: 'unread', text: null } :
+readPageText(this, { Name, Text, Parser, Stream }, { streams, resources: inherited.Resources }))
+return page
+}
+
+
+encoded(stream, filter, alone) {
+const [filters, params] = ['Filter', 'DecodeParms'].map((key) => asList(this.resolve(stream.dict.get(key))))
+const { digest, trouble } = this.inspect([filters, params])
+const names = filters.map((entry) => this.resolve(entry)).map((entry) => (entry instanceof Name ? entry.value : null))
+const plain = params.every((entry) => this.resolve(entry) === null)
+this.trouble |= trouble
+
+
+if (alone && plain && KNOWN_FILTERS.includes(filter) && (names.length === 1 ? names[0] !== 'ASCII85Decode' : names.join(' ') === 'ASCII85Decode FlateDecode')) return `${filter} ${stream.raw.toString('latin1')}`
+return ` ${digest} ${sha256(stream.raw)}`
+}
+
+
+readLayout(dict, inherited) {
+const outer = this.trouble
+this.trouble = 0
+const [crop, media] = [inherited.CropBox, inherited.MediaBox].map((entry) => this.resolve(entry))
+const box = crop ?? media
+
+const [given, sheet] = [box, media].map((entry) => {
+const corners = Array.isArray(entry) ? entry.map((value) => this.resolve(value)) : []
+if (corners.length !== 4 || !corners.every(Number.isFinite)) return null
+return [0, 1].map((side) => Math.min(corners[side], corners[side + 2])).concat([2, 3].map((side) => Math.max(corners[side], corners[side - 2])))
+})
+const unit = this.resolve(dict.get('UserUnit')) ?? 1
+const rotation = this.resolve(inherited.Rotate) ?? 0
+const cut = given && sheet ? cutTo(sheet, given) : { shown: given, apart: false }
+const { shown } = cut
+
+const isSize = (value) => Number.isFinite(value) && value > 0
+const [width, height] = [0, 1].map((side) => (shown && isSize(unit) ? (shown[side + 2] - shown[side]) * unit : null))
+const turned = Number.isSafeInteger(rotation) && rotation % 90 === 0
+if (this.trouble === 0 && (!turned || !isSize(unit) || (media !== null && !sheet) || (box !== null && !(isSize(width) && isSize(height))))) this.trouble = MALFORMED
+this.trouble |= outer
+return {
+place: this.trouble === 0 ? placeOf(cut, sheet, unit) : [],
+rotation: turned ? ((rotation % 360) + 360) % 360 : 0,
+width: isSize(width) ? width : null,
+height: isSize(height) ? height : null,
+}
+}
+
+reportUnsupported(unsupported) {
+const actionKinds = {
+JavaScript: 'javascript',
+Launch: 'launchAction',
+URI: 'externalLink',
+GoToR: 'externalLink',
+SubmitForm: 'externalLink',
+ImportData: 'externalLink',
+}
+const typeKinds = { EmbeddedFile: 'embeddedFile', Filespec: 'embeddedFile', Sig: 'signature' }
+const mediaTypes = new Set(['RichMedia', '3D', 'Movie', 'Sound', 'Screen'])
+const nameOf = (value) => (value instanceof Name ? value.value : null)
+const visit = (value) => {
+if (value instanceof Stream) {
+if (value.dict.has('FFilter') || isExternal(value.dict)) unsupported.add('externalLink', 'document')
+visit(value.dict)
+} else if (Array.isArray(value)) {
+value.forEach(visit)
+} else if (value instanceof Map) {
+const kinds = new Set([
+Object.hasOwn(actionKinds, nameOf(value.get('S')) ?? '') ? actionKinds[nameOf(value.get('S'))] : null,
+Object.hasOwn(typeKinds, nameOf(value.get('Type')) ?? '') ? typeKinds[nameOf(value.get('Type'))] : null,
+value.has('JS') ? 'javascript' : null,
+value.has('XFA') ? 'xfa' : null,
+value.has('EF') ? 'embeddedFile' : null,
+mediaTypes.has(nameOf(value.get('Subtype'))) ? 'richMedia' : null,
+])
+kinds.delete(null)
+for (const kind of kinds) unsupported.add(kind, 'document')
+for (const entry of value.values()) visit(entry)
+}
+}
+this.definitions.forEach(visit)
+}
+}
+
+function addText(pdf, pages, extractor) {
+const builtin = extractor === 'builtin'
+const name = builtin ? 'open-document-bundle-diff/pdf-text' : extractor.extractorName ?? 'custom'
+const supplied = builtin || pdf.trailer.has('Encrypt') ? null : extractor(Buffer.from(pdf.bytes))
+if (!builtin && !pdf.trailer.has('Encrypt') && (!Array.isArray(supplied) || supplied.length !== pages.length)) {
+throw new Error('invalid pdf text')
+}
+const statuses = pages.map((page, i) => {
+let { status, text } = pdf.pageText[i]
+if (supplied) {
+const value = supplied[i]
+if (value !== null && typeof value !== 'string') throw new Error('invalid pdf text')
+if (value?.trim() && page.content !== null) {
+status = 'text'
+text = value
+} else if (status === 'text') {
+status = 'undecoded'
+text = null
+}
+}
+page.text = text
+page.extractor = text === null ? null : name
+return status
+})
+return { extractor: name, pages: statuses }
+}
+
+function readPdf(bytes, opts) {
+if (!bytes.subarray(0, 1024).includes('%PDF-')) throw invalid()
+const pdf = new PdfDocument(bytes, opts)
+const unsupported = new UnsupportedContent()
+const items = [{ id: 'pdf:file', label: 'Whole file', content: `sha256:${sha256(bytes)}` }]
+let result = { pages: [], complete: false }
+
+if (pdf.trailer.has('Encrypt')) {
+unsupported.add('encrypted', 'document')
+} else {
+pdf.reportUnsupported(unsupported)
+result = pdf.readPages(unsupported)
+if (!result.complete) unsupported.add('damagedStructure', 'document')
+}
+const textStatus = opts.pdfText && addText(pdf, result.pages, opts.pdfText)
+unsupported.add('textNotExtracted', 'document', result.pages.filter((page) => page.text === null).length)
+if (unsupported.complete) {
+const layout = result.pages.map(({ content, rotation, width, height }) => [content, rotation, width, height])
+items.push({ id: 'pdf:pages', label: 'Pages', content: `${pdf.glyphs ? 'glyphs:' : ''}sha256:${sha256(JSON.stringify(layout))}` })
+}
+return buildManifest({
+bytes, format: 'pdf', opts, items, unsupported,
+...(pdf.glyphs && { fontKeys: pdf.glyphs.summary() }),
+...(textStatus && { textStatus }),
+anythingRead: result.pages.some((page) => page.content !== null),
+pageSet: {
+document: JSON.stringify([opts.identity.scope, opts.identity.bundle]),
+version: opts.identity.version,
+complete: result.complete,
+pages: result.pages,
+},
+})
+}
+Object.assign(exports, { readPdf })
+},
+"src/adapters/pdf-glyphs.js": (exports, load) => {
+const { Buffer } = load("demo/shims/buffer.js")
+const { digest, fail, glyphName, readCidCff, readCidWidths, readToUnicode, readTrueType } = load("src/adapters/pdf-fonts.js")
+
+
+
+
+
+
+const MAX_WORK = 50_000_000
+
+const MAX_CONTENT = 8_000_000
+const MAX_NESTING = 12
+
+const MAX_GLYPH_MAP = 2 * 65536
+
+const need = (condition) => condition || fail()
+const TOKEN = /([\0\t\n\f\r ]+|%[^\r\n]*)|([+-]?(?:\d+\.?\d*|\.\d+))(?![^\0\t\n\f\r ()<>[\]/%])|(\/[^\0\t\n\f\r ()<>[\]{}/%]*)|(<<|>>|[[\]])|<([0-9A-Fa-f\0\t\n\f\r ]*)>|(\()|([A-Za-z'"][A-Za-z0-9*]*)(?![^\0\t\n\f\r ()<>[\]/%])/y
+
+const PLAIN = new Set('b B b* B* BMC BX c cm d d0 d1 EMC EX f F f* G g h i j J K k l M m MP n re RG rg ri s S SC sc T* Tc Td TD TL Tm Tr Ts Tw Tz v w W W* y'.split(' '))
+const NAMED = new Map([['gs', 'ExtGState'], ['Do', 'XObject'], ['sh', 'Shading'], ['cs', 'ColorSpace'], ['CS', 'ColorSpace'], ['scn', 'Pattern'], ['SCN', 'Pattern'], ['BDC', 'Properties'], ['DP', 'Properties']])
+const DEVICE_COLORS = ['/DeviceGray', '/DeviceRGB', '/DeviceCMYK', '/Pattern']
+
+const READ_BY_NAME = ['Font', 'ProcSet', ...NAMED.values()]
+
+
+const UNSURE = {
+WinAnsiEncoding: [0x7f, 0x81, 0x8d, 0x8f, 0x90, 0x9d, 0xa0, 0xad],
+MacRomanEncoding: [0x7f, 0xad, 0xb0, 0xb2, 0xb3, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xbd, 0xc3, 0xc5, 0xc6, 0xca, 0xd7, 0xdb, 0xf0],
+}
+
+const isStandard = (code) => code >= 32 && code < 127 && code !== 39 && code !== 96
+const DECODERS = { WinAnsiEncoding: 'windows-1252', MacRomanEncoding: 'macintosh' }
+
+class GlyphKeys {
+/** `types` are the classes of `pdf.js` that stand for PDF values, and its parser. */
+constructor(pdf, types) {
+this.pdf = pdf
+this.types = types
+this.work = MAX_WORK
+this.spend = (amount) => {
+this.work -= amount
+need(this.work >= 0)
+}
+
+this.results = new Map()
+this.depth = 0
+this.fonts = new Map()
+this.pagesByBytes = 0
+}
+
+summary() {
+return { kind: 'glyphs', fonts: this.fonts.size, fontsByBytes: [...this.fonts.values()].filter((byBytes) => byBytes).length, pagesByBytes: this.pagesByBytes }
+}
+
+/**
+* The key of a page that was read. `parts` is its decoded content, or null, and `bytes` what the page is compared by
+* if any of it is not understood.
+*/
+page({ parts, resources, annotations, group, place, bytes }) {
+let facts
+try {
+need(parts !== null)
+facts = ['glyphs', this.draw(parts, this.resolve(resources)).digest, this.annotations(annotations)]
+} catch {
+
+this.pagesByBytes += 1
+facts = ['bytes', ...bytes]
+}
+return `glyphs:sha256:${digest(1, ...facts, this.hash(group), place)}`
+}
+
+resolve(value) {
+return this.pdf.resolve(value ?? null)
+}
+
+/** A number that must be whole, and be written like that. */
+whole(value) {
+const number = this.pdf.follow(value ?? null)
+return Number.isSafeInteger(number) ? number : fail()
+}
+
+hash(value) {
+return this.pdf.inspect(value ?? null).digest
+}
+
+isName(value, ...names) {
+return value instanceof this.types.Name && names.includes(value.value)
+}
+
+dict(value) {
+const found = this.resolve(value)
+return found instanceof Map ? found : fail()
+}
+
+without(dict, ...keys) {
+return this.hash(new Map([...dict].filter(([key]) => !keys.includes(key))))
+}
+
+numbers(value) {
+const list = this.resolve(value)
+return Array.isArray(list) ? list.map((entry) => this.resolve(entry)) : fail()
+}
+
+/** The decoded data of a stream that was decoded before, so it stays within the limits of the file. */
+data(stream) {
+need(stream instanceof this.types.Stream)
+return this.once(stream, 'data', () => {
+const { budget, limits } = this.pdf
+const { remaining } = budget
+budget.remaining = limits.maxUncompressedBytes
+try {
+const { data, odd } = this.pdf.decode(stream)
+need(!odd)
+return data ?? fail()
+} finally {
+budget.remaining = remaining
+}
+})
+}
+
+/** Read an object once. One that is needed to read itself, or that failed before, is not readable. */
+once(object, use, read) {
+const known = this.results.get(object) ?? new Map()
+this.results.set(object, known)
+if (!known.has(use)) {
+known.set(use, null)
+this.depth += 1
+try {
+need(this.depth <= MAX_NESTING)
+known.set(use, read())
+} finally {
+this.depth -= 1
+}
+}
+return known.get(use) ?? fail()
+}
+
+/** What a list of operators draws. `first` is its first operator, for the glyphs of a Type 3 font. */
+draw(parts, resources, isGlyph = false) {
+need(resources === null || resources instanceof Map)
+const source = parts.join('\n')
+need(source.length <= MAX_CONTENT)
+this.spend(source.length)
+
+const ends = []
+for (const [i, part] of parts.slice(0, -1).entries()) {
+need(/[\0\t\n\f\r ]$/.test(part) || /^[\0\t\n\f\r ]/.test(parts[i + 1]) || part === '' || parts[i + 1] === '')
+ends.push((ends.at(-1) ?? -1) + 1 + part.length)
+}
+let passed = 0
+const out = [this.defaults(resources)]
+let operands = []
+let first = null
+let font = null
+let inText = false
+const saved = []
+for (let at = 0; at < source.length;) {
+TOKEN.lastIndex = at
+const match = TOKEN.exec(source) ?? fail()
+at = TOKEN.lastIndex
+const [, space, number, name, mark, hex, open, operator] = match
+while (ends[passed] < match.index) passed += 1
+if (space) {
+need(space[0] !== '%' || !(ends[passed] <= at))
+continue
+}
+if (number || name || mark) {
+operands.push(match[0])
+continue
+}
+if (hex !== undefined || open) {
+const parser = new this.types.Parser(source, match.index)
+operands.push({ text: parser.value().value, plain: Boolean(hex) || !source.slice(match.index, parser.at).includes('\r') })
+at = parser.at
+need(!(ends[passed] < at))
+continue
+}
+first ??= { operator, operands }
+need((operator === 'd0' || operator === 'd1') === (isGlyph && first.operands === operands))
+if (operator === 'Tf') {
+need(operands.length === 2 && operands[0][0] === '/' && Number.isFinite(Number(operands[1])))
+font = this.font(this.named(resources, 'Font', operands[0]) ?? fail())
+out.push(`{${font.frame}}`, operands[1])
+} else if (['Tj', 'TJ', "'", '"'].includes(operator)) {
+
+need(font !== null)
+checkText(operator, operands)
+for (const part of operands) out.push(part.text === undefined ? part : font.show(part.plain ? part.text : fail()))
+} else {
+if (operator === 'q') saved.push(font)
+else if (operator === 'Q') font = saved.length > 0 ? saved.pop() : fail()
+else if (operator === 'BT' || operator === 'ET') inText = inText === (operator === 'ET') ? !inText : fail()
+else if (!NAMED.has(operator)) need(PLAIN.has(operator))
+need(!inText || (operator !== 'q' && operator !== 'Q'))
+const target = NAMED.has(operator) ? this.target(operator, operands, resources) : null
+out.push(...operands.map((part, i) => (target?.at === i ? target.digest : part.text === undefined ? part : `(${Buffer.from(part.text, 'latin1').toString('hex')})`)))
+}
+out.push(operator)
+operands = []
+}
+need(operands.length === 0 && !inText)
+return { digest: digest(out.join(' ')), first }
+}
+
+/** Resources that count without being named: the color spaces that stand for device colors, and unknown lists. */
+defaults(resources) {
+if (resources === null) return ''
+const colors = this.resolve(resources.get('ColorSpace'))
+const usual = colors instanceof Map ? [...colors].filter(([key]) => key.startsWith('Default')) : []
+return `${this.hash(new Map(usual))} ${this.without(resources, ...READ_BY_NAME)}`
+}
+
+named(resources, list, name) {
+const entries = this.resolve(resources?.get(list))
+const key = name.slice(1).replace(/#([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+return entries instanceof Map ? this.resolve(entries.get(key)) : null
+}
+
+/** What the operand of an operator names, and which operand that is. */
+target(operator, operands, resources) {
+const at = operands.length - 1
+const name = operands[at]
+if (typeof name !== 'string' || name[0] !== '/') return ['scn', 'SCN', 'BDC', 'DP'].includes(operator) ? null : fail()
+
+if (operator === 'scn' || operator === 'SCN') need(operands.slice(0, -1).every((part) => Number.isFinite(Number(part))))
+else need(operator === 'BDC' || operator === 'DP' ? at === 1 && operands[0][0] === '/' : at === 0)
+const list = NAMED.get(operator)
+const found = this.named(resources, list, name)
+const usual = list === 'ColorSpace' && DEVICE_COLORS.includes(name) ? name : ''
+need(found !== null || usual)
+return { at, digest: `{${usual} ${found === null ? '' : this.resource(list, found)}}` }
+}
+
+resource(list, value) {
+const { Stream } = this.types
+if (list === 'XObject') {
+need(value instanceof Stream)
+const type = this.resolve(value.dict.get('Subtype'))
+return this.isName(type, 'Image') ? this.hash(value) : this.isName(type, 'Form') ? this.form(value) : fail()
+}
+if (list === 'Pattern' && value instanceof Stream) return this.form(value)
+if (list === 'ExtGState') return this.state(this.dict(value))
+return this.hash(value)
+}
+
+/** A form, a pattern that repeats, or the look of an annotation. */
+form(stream) {
+need(stream instanceof this.types.Stream)
+return this.once(stream, 'form', () => {
+const { digest: drawn } = this.draw([this.data(stream).toString('latin1')], this.resolve(stream.dict.get('Resources')))
+return digest('form', drawn, this.without(stream.dict, 'Length', 'Filter', 'DecodeParms', 'Resources'))
+})
+}
+
+state(dict) {
+need(!dict.has('Font'))
+const mask = this.resolve(dict.get('SMask'))
+if (!(mask instanceof Map)) return this.hash(dict)
+return digest('state', this.without(dict, 'SMask'), this.without(mask, 'G'), this.form(this.resolve(mask.get('G'))))
+}
+
+annotations(value) {
+const list = this.resolve(value)
+if (!Array.isArray(list)) return this.hash(list)
+return digest(list.map((entry) => {
+const annotation = this.dict(entry)
+const looks = this.resolve(annotation.get('AP'))
+if (!(looks instanceof Map)) return this.hash(annotation)
+const drawn = [...looks.keys()].sort().map((key) => {
+const look = this.resolve(looks.get(key))
+return [key, look instanceof Map ? [...look.keys()].sort().map((state) => [state, this.form(this.resolve(look.get(state)))]) : this.form(look)]
+})
+return [this.without(annotation, 'AP'), drawn]
+}))
+}
+
+/**
+* A font: `frame` is what counts for all of its characters, and `show` gives what a string draws. A font without a
+* program in the file, or one that is not understood, is compared as a whole, and its strings by their codes.
+*/
+font(dict) {
+need(dict instanceof Map)
+const type = this.resolve(dict.get('Subtype'))
+try {
+const font = this.once(dict, 'font', () => {
+if (this.isName(type, 'Type0')) return this.compositeFont(dict)
+if (this.isName(type, 'TrueType')) return this.simpleFont(dict)
+return this.isName(type, 'Type3') ? this.drawnFont(dict) : fail()
+})
+this.fonts.set(dict, false)
+return font
+} catch {
+this.fonts.set(dict, true)
+
+need(!this.isName(type, 'Type3'))
+return { frame: `bytes ${this.hash(dict)}`, show: (text) => `(${Buffer.from(text, 'latin1').toString('hex')})` }
+}
+}
+
+/** A font whose strings are read in codes of `size` bytes. `glyph` gives everything that counts for one code. */
+reader(size, frame, dict, glyph) {
+const unicode = this.resolve(dict.get('ToUnicode'))
+const textOf = unicode === null ? () => null : this.once(unicode, `unicode ${size}`, () => readToUnicode(this.data(unicode).toString('latin1'), size, this.spend))
+const known = new Map()
+const show = (text) => {
+need(text.length % size === 0)
+this.spend(text.length)
+let out = ''
+for (let at = 0; at < text.length; at += size) {
+const code = size === 1 ? text.charCodeAt(at) : text.charCodeAt(at) * 256 + text.charCodeAt(at + 1)
+
+if (!known.has(code)) known.set(code, digest(glyph(code), textOf(code) ?? code, size === 1 && code === 32))
+out += known.get(code)
+}
+return `{${out}}`
+}
+return { frame: digest(frame, unicode !== null), show }
+}
+
+/** The font program, and the facts of its descriptor that count for every glyph. */
+program(font, key) {
+const descriptor = this.dict(font.get('FontDescriptor'))
+const kinds = ['FontFile', 'FontFile2', 'FontFile3'].filter((entry) => descriptor.has(entry))
+need(kinds.length === 1 && kinds[0] === key)
+return { descriptor, stream: this.resolve(descriptor.get(key)), facts: this.descriptor(descriptor) }
+}
+
+
+descriptor(dict) {
+return [this.plainName(dict.get('FontName')), this.without(dict, 'FontFile', 'FontFile2', 'FontFile3', 'FontName', 'CIDSet', 'CharSet')]
+}
+
+plainName(value) {
+const name = this.resolve(value)
+return name instanceof this.types.Name ? name.value.replace(/^[A-Z]{6}\+/, '') : fail()
+}
+
+compositeFont(dict) {
+need(this.isName(this.resolve(dict.get('Encoding')), 'Identity-H'))
+const descendants = this.numbers(dict.get('DescendantFonts'))
+need(descendants.length === 1)
+const inner = this.dict(descendants[0])
+const type = this.resolve(inner.get('Subtype'))
+const isTrueType = this.isName(type, 'CIDFontType2')
+need(isTrueType || this.isName(type, 'CIDFontType0'))
+const { stream, facts } = this.program(inner, isTrueType ? 'FontFile2' : 'FontFile3')
+const list = (this.resolve(inner.get('W')) ?? []).map((entry) => this.pdf.follow(entry))
+const widthOf = readCidWidths(list, this.resolve(inner.get('DW')) ?? 1000, (width) => this.resolve(width), this.spend)
+let read
+let glyphOf = (cid) => cid
+if (isTrueType) {
+read = this.trueType(stream)
+const map = this.resolve(inner.get('CIDToGIDMap'))
+if (map instanceof this.types.Stream) {
+
+need(this.data(map).length <= MAX_GLYPH_MAP)
+glyphOf = (cid) => this.data(map).readUInt16BE(2 * cid)
+} else need(map === null || this.isName(map, 'Identity'))
+} else {
+need(stream instanceof this.types.Stream && this.isName(this.resolve(stream.dict.get('Subtype')), 'CIDFontType0C'))
+read = this.once(stream, 'cff', () => readCidCff(this.data(stream), this.spend))
+}
+const frame = [
+'composite', read.frame, facts, this.baseName(dict), this.plainName(inner.get('BaseFont')),
+this.without(dict, 'BaseFont', 'DescendantFonts', 'ToUnicode'), this.without(inner, 'BaseFont', 'FontDescriptor', 'W', 'DW', 'CIDToGIDMap'),
+]
+return this.reader(2, frame, dict, (cid) => [read.glyph(glyphOf(cid)), widthOf(cid)])
+}
+
+baseName(dict) {
+return this.plainName(dict.get('BaseFont'))
+}
+
+trueType(stream) {
+need(stream instanceof this.types.Stream)
+return this.once(stream, 'truetype', () => readTrueType(this.data(stream), this.spend))
+}
+
+/**
+* A TrueType font with codes of one byte. Viewers choose a glyph in different ways, so the glyphs that every one of
+* these ways finds count together. A way that finds nothing makes the page fall back: what comes next differs too much.
+*/
+simpleFont(dict) {
+const { descriptor, stream, facts } = this.program(dict, 'FontFile2')
+const read = this.trueType(stream)
+const maps = this.once(stream, 'cmap', () => read.cmap())
+need(maps.every(({ kind }) => ['1 0', '3 0', '3 1'].includes(kind)))
+const encoding = this.resolve(dict.get('Encoding'))
+const flags = this.resolve(descriptor.get('Flags'))
+need(Number.isSafeInteger(flags))
+const isSymbolic = (flags & 36) !== 32
+let characters = null
+if (encoding !== null) {
+need(this.isName(encoding, 'WinAnsiEncoding', 'MacRomanEncoding'))
+const all = Uint8Array.from({ length: 256 }, (_, code) => code)
+const [own, mac] = [DECODERS[encoding.value], 'macintosh'].map((label) => [...new TextDecoder(label).decode(all)])
+need(own.length === 256 && mac.length === 256)
+characters = own.map((char, code) => {
+if (code < 32 || UNSURE[encoding.value].includes(code)) return null
+const inMac = mac.indexOf(char)
+return { unicode: char.codePointAt(0), mac: inMac === -1 || UNSURE.MacRomanEncoding.includes(inMac) ? null : inMac, name: glyphName(char, inMac) }
+})
+} else need((flags & 36) === 4)
+const widthOf = this.widths(dict)
+const glyph = (code) => {
+const character = characters === null ? null : characters[code] ?? fail()
+const found = maps.map(({ kind, find }) => {
+const direct = [code, ...(kind === '3 0' ? [0xf000 + code] : [])].map(find)
+const byCharacter = character === null ? [] : [find(kind === '1 0' ? character.mac ?? fail() : character.unicode)]
+if (isSymbolic || kind === '3 0') need(direct.some((id) => id > 0))
+else need(byCharacter[0] > 0)
+if (character !== null && kind !== '3 0') need(byCharacter[0] > 0)
+if (character === null && kind === '3 1') need(isStandard(code))
+return [...direct, ...byCharacter].map((id) => (id === 0 ? null : read.glyph(id)))
+})
+
+if (character !== null && read.named !== null) found.push(read.glyph(read.named(character.name) || fail()))
+return [found, widthOf(code), character?.unicode ?? null]
+}
+const frame = ['simple', read.frame, facts, this.baseName(dict), maps.map(({ kind, format }) => [kind, format]), this.without(dict, 'BaseFont', 'FontDescriptor', 'ToUnicode', 'FirstChar', 'LastChar', 'Widths')]
+return this.reader(1, frame, dict, glyph)
+}
+
+/**
+* The widths of a font with codes of one byte. Only those of the characters on a page count, so the whole table is
+* checked here: Quartz takes other widths for all of them when it refuses the first or the last code.
+*/
+widths(dict) {
+const [first, last] = ['FirstChar', 'LastChar'].map((key) => this.whole(dict.get(key)))
+const widths = this.numbers(dict.get('Widths'))
+need(first >= 0 && first <= last && last <= 255 && widths.length === last - first + 1 && widths.every(Number.isFinite))
+return (code) => widths[code - first] ?? fail()
+}
+
+/** A Type 3 font, whose glyphs are drawn by operators. */
+drawnFont(dict) {
+const procedures = this.dict(dict.get('CharProcs'))
+const encoding = this.dict(dict.get('Encoding'))
+need(!encoding.has('BaseEncoding'))
+const names = new Map()
+let next = null
+for (const entry of (this.resolve(encoding.get('Differences')) ?? fail()).map((value) => this.pdf.follow(value))) {
+if (Number.isSafeInteger(entry)) next = entry
+else {
+need(next !== null && entry instanceof this.types.Name && !names.has(next))
+names.set(next, entry.value)
+next += 1
+}
+}
+this.spend(names.size)
+const widthOf = this.widths(dict)
+const matrix = this.numbers(dict.get('FontMatrix'))
+const corners = this.numbers(dict.get('FontBBox'))
+need(matrix.length === 6 && corners.length === 4 && [...matrix, ...corners].every(Number.isFinite))
+const box = straight(corners)
+need(box[0] < box[2] && box[1] < box[3])
+const resources = this.resolve(dict.get('Resources'))
+
+const drawn = new Map([...procedures].map(([name, value]) => {
+const { digest: look, first } = this.draw([this.data(this.resolve(value)).toString('latin1')], resources, true)
+const sizes = (first ?? fail()).operands.map(Number)
+need(sizes.length === (first.operator === 'd1' ? 6 : 2) && sizes.every(Number.isFinite))
+if (first.operator === 'd0') return [name, [look, box]]
+const own = straight(sizes.slice(2))
+need(own[0] === own[2] || own[1] === own[3] || (own[0] >= box[0] && own[1] >= box[1] && own[2] <= box[2] && own[3] <= box[3]))
+return [name, [look]]
+}))
+const about = dict.has('FontDescriptor') ? this.descriptor(this.dict(dict.get('FontDescriptor'))) : null
+const frame = ['drawn', matrix, about, this.without(dict, 'FontMatrix', 'FontBBox', 'FontDescriptor', 'ToUnicode', 'FirstChar', 'LastChar', 'Widths', 'Encoding', 'CharProcs', 'Resources')]
+return this.reader(1, frame, dict, (code) => {
+const name = names.get(code) ?? fail()
+return [name, drawn.get(name) ?? fail(), widthOf(code)]
+})
+}
+}
+
+const straight = ([a, b, c, d]) => [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)]
+
+/** The operands of the operators that show text (ISO 32000-1, table 109). */
+function checkText(operator, operands) {
+const isText = (part) => part?.text !== undefined
+const isNumber = (part) => !isText(part) && Number.isFinite(Number(part))
+if (operator === 'TJ') need(operands[0] === '[' && operands.length >= 2 && operands.at(-1) === ']' && operands.slice(1, -1).every((part) => isText(part) || isNumber(part)))
+else if (operator === '"') need(operands.length === 3 && isNumber(operands[0]) && isNumber(operands[1]) && isText(operands[2]))
+else need(operands.length === 1 && isText(operands[0]))
+}
+Object.assign(exports, { GlyphKeys })
+},
+"src/adapters/pdf-fonts.js": (exports, load) => {
+const { Buffer } = load("demo/shims/buffer.js")
+const { sha256 } = load("src/adapters/common.js")
+
+// Reads the parts of an embedded font that decide how one character looks. Every reader here is strict: it throws on
+// anything that is missing, damaged, repeated or unknown, and the caller then compares the whole font by its bytes.
+// Every glyph is checked, also the ones no page draws, because one bad glyph can make a viewer refuse the whole font.
+
+const MAX_COMPONENT_DEPTH = 8
+const MAX_SUBR_DEPTH = 10
+const MAX_STACK = 48
+// Numbers and operators of one glyph, after its subroutines are put in their places. Large glyphs have a few thousand.
+const MAX_GLYPH_PARTS = 50_000
+
+/** Something that is not understood completely. */
+function fail() {
+  throw new Error('font not readable')
+}
+const need = (condition) => condition || fail()
+/** Up to three zeros may follow what was read. Anything else is data that is not understood. */
+const checkEnd = (data, end) => need(end <= data.length && data.length - end < 4 && data.subarray(end).every((byte) => byte === 0))
+const digest = (...facts) => sha256(JSON.stringify(facts))
+
+/** A lookup in ranges that must not overlap. `ranges` holds [first, last, value]. */
+function rangeLookup(ranges) {
+  ranges.sort((a, b) => a[0] - b[0])
+  ranges.forEach(([first, last], i) => need(first <= last && (i === 0 || first > ranges[i - 1][1])))
+  return (code) => {
+    let low = 0
+    for (let high = ranges.length; low < high;) {
+      const middle = (low + high) >> 1
+      if (ranges[middle][1] < code) low = middle + 1
+      else high = middle
+    }
+    return low < ranges.length && ranges[low][0] <= code ? ranges[low] : null
+  }
+}
+
+/** The widths of a CID font (ISO 32000-1, 9.7.4.3). `list` holds codes, widths and lists of widths, and `read` gives the number of a width. */
+function readCidWidths(list, usual, read, spend) {
+  need(Number.isFinite(usual))
+  const ranges = []
+  spend(list.length)
+  for (let at = 0; at < list.length;) {
+    const [first, next, width] = list.slice(at, at + 3)
+    need(Number.isSafeInteger(first))
+    if (Array.isArray(next)) {
+      spend(next.length)
+      const widths = next.map(read)
+      need(widths.every(Number.isFinite))
+      if (widths.length > 0) ranges.push([first, first + widths.length - 1, widths])
+      at += 2
+    } else {
+      need(Number.isSafeInteger(next) && Number.isFinite(read(width)))
+      ranges.push([first, next, read(width)])
+      at += 3
+    }
+  }
+  const find = rangeLookup(ranges)
+  return (cid) => {
+    const found = find(cid)
+    return found === null ? usual : Array.isArray(found[2]) ? found[2][cid - found[0]] : found[2]
+  }
+}
+
+const CMAP_TOKEN = /%[^\r\n]*|\((?:[^()\\]|\\.)*\)|<<|>>|<([0-9A-Fa-f\s]*)>|\[|\]|\/?[^\s<>[\](){}/%]+|\s+/gy
+
+/** What each code stands for, from a ToUnicode CMap whose codes have `size` bytes. */
+function readToUnicode(source, size, spend) {
+  spend(source.length)
+  const tokens = []
+  let end = 0
+  for (const match of source.matchAll(CMAP_TOKEN)) {
+    end = match.index + match[0].length
+    if (/^[%\s]/.test(match[0])) continue
+    tokens.push(match[1] === undefined ? match[0] : { hex: match[1].replace(/\s/g, '').toLowerCase() })
+  }
+  need(end === source.length)
+  const ranges = []
+  let at = 0
+  const code = () => {
+    const { hex } = tokens[at++] ?? {}
+    need(hex?.length === size * 2)
+    return parseInt(hex, 16)
+  }
+  const text = (token) => (token?.hex && token.hex.length % 2 === 0 ? token.hex : fail())
+  while (at < tokens.length) {
+    const token = tokens[at++]
+    if (token === 'begincodespacerange') {
+      // Viewers don't agree on a code outside of this range, so it must hold all of them.
+      need(code() === 0 && code() === 256 ** size - 1 && tokens[at] === 'endcodespacerange')
+    } else if (token === 'beginbfchar') {
+      while (tokens[at] !== 'endbfchar') {
+        const from = code()
+        ranges.push([from, from, [text(tokens[at++])]])
+      }
+    } else if (token === 'beginbfrange') {
+      while (tokens[at] !== 'endbfrange') {
+        const [first, last] = [code(), code()]
+        if (tokens[at] !== '[') {
+          ranges.push([first, last, text(tokens[at++])])
+          continue
+        }
+        const list = []
+        for (at += 1; tokens[at] !== ']'; at += 1) list.push(text(tokens[at]))
+        need(list.length === last - first + 1)
+        ranges.push([first, last, list])
+        at += 1
+      }
+    } else {
+      // Codes that come from another map, or that stand for glyphs.
+      need(token !== 'usecmap' && !/^begin(?:cid|notdef)/.test(token))
+    }
+  }
+  const find = rangeLookup(ranges)
+  return (value) => {
+    const found = find(value)
+    if (found === null) return null
+    const [first, , to] = found
+    if (Array.isArray(to)) return to[value - first]
+    // Only the last byte counts up. Viewers don't agree on what comes after 255.
+    const last = parseInt(to.slice(-2), 16) + value - first
+    return last <= 255 ? `${to.slice(0, -2)}${last.toString(16).padStart(2, '0')}` : `${to}+${value - first}`
+  }
+}
+
+// What differs between two subsets of one font without a change to any glyph: checksums, counts, how places are
+// stored, and which characters are there. The rest of each table counts for the whole font.
+const SUBSET_FIELDS = {
+  head: [[8, 12], [50, 52]], hhea: [[34, 36]], vhea: [[34, 36]], maxp: [[4, 14], [28, 32]], 'OS/2': [[2, 4], [42, 58], [64, 68]],
+}
+// These hold one entry for each glyph or character. What matters in them is read apart, and the rest must be whole:
+// Quartz draws no text at all with a font that has a table it refuses, also when no glyph needs that table.
+const GLYPH_TABLES = ['glyf', 'loca', 'hmtx', 'vmtx', 'hdmx', 'LTSH', 'cmap', 'post', 'Zapf']
+
+// The glyph names that a font can give by number (OpenType, table `post`, version 2). After the first three they follow
+// the codes of the Mac character set, without 0x7f, up to 0xff.
+const MAC_NAMES = `
+.notdef .null nonmarkingreturn space exclam quotedbl numbersign dollar percent ampersand quotesingle parenleft
+parenright asterisk plus comma hyphen period slash zero one two three four five six seven eight nine colon semicolon
+less equal greater question at A B C D E F G H I J K L M N O P Q R S T U V W X Y Z bracketleft backslash bracketright
+asciicircum underscore grave a b c d e f g h i j k l m n o p q r s t u v w x y z braceleft bar braceright asciitilde
+Adieresis Aring Ccedilla Eacute Ntilde Odieresis Udieresis aacute agrave acircumflex adieresis atilde aring ccedilla
+eacute egrave ecircumflex edieresis iacute igrave icircumflex idieresis ntilde oacute ograve ocircumflex odieresis
+otilde uacute ugrave ucircumflex udieresis dagger degree cent sterling section bullet paragraph germandbls registered
+copyright trademark acute dieresis notequal AE Oslash infinity plusminus lessequal greaterequal yen mu partialdiff
+summation product pi integral ordfeminine ordmasculine Omega ae oslash questiondown exclamdown logicalnot radical
+florin approxequal Delta guillemotleft guillemotright ellipsis nonbreakingspace Agrave Atilde Otilde OE oe endash
+emdash quotedblleft quotedblright quoteleft quoteright divide lozenge ydieresis Ydieresis fraction currency
+guilsinglleft guilsinglright fi fl daggerdbl periodcentered quotesinglbase quotedblbase perthousand Acircumflex
+Ecircumflex Aacute Edieresis Egrave Iacute Icircumflex Idieresis Igrave Oacute Ocircumflex apple Ograve Uacute
+Ucircumflex Ugrave dotlessi circumflex tilde macron breve dotaccent ring cedilla hungarumlaut ogonek caron Lslash
+lslash Scaron scaron Zcaron zcaron brokenbar Eth eth Yacute yacute Thorn thorn minus multiply onesuperior twosuperior
+threesuperior onehalf onequarter threequarters franc Gbreve gbreve Idotaccent Scedilla scedilla Cacute cacute Ccaron
+ccaron dcroat
+`.trim().split(/\s/)
+const OTHER_NAMES = new Map([...'€ŠšŽž¤¦²³¹¼½¾Ð×ÝÞðýþ'].map((char, i) => [char, 'Euro Scaron scaron Zcaron zcaron currency brokenbar twosuperior threesuperior onesuperior onequarter onehalf threequarters Eth multiply Yacute Thorn eth yacute thorn'.split(' ')[i]]))
+
+/** The name of a character in WinAnsiEncoding or MacRomanEncoding. `mac` is its code in the Mac character set. */
+const glyphName = (char, mac) => OTHER_NAMES.get(char) ?? MAC_NAMES[mac < 0x7f ? mac - 29 : mac - 30]
+
+/** A TrueType font program. `named` gives the glyph with a name, or 0, and is null in a font without names. `glyph` gives a digest of the outline, hints and metrics, and `cmap` the character maps. */
+function readTrueType(data, spend) {
+  need([0x00010000, 0x74727565].includes(data.readUInt32BE(0)))
+  const tables = new Map()
+  const places = []
+  const sums = []
+  for (let i = 0; i < data.readUInt16BE(4); i += 1) {
+    const entry = 12 + 16 * i
+    const tag = data.toString('latin1', entry, entry + 4)
+    const [offset, length] = [data.readUInt32BE(entry + 8), data.readUInt32BE(entry + 12)]
+    need(!tables.has(tag) && offset + length <= data.length)
+    tables.set(tag, data.subarray(offset, offset + length))
+    places.push([offset, offset + length])
+    // Quartz and pdfkit write wrong checksums, so a wrong one is allowed, but it is not the same font as with a right one.
+    sums.push([tag, isSumRight(tag, tables.get(tag), data.readUInt32BE(entry + 4))])
+  }
+  places.sort((a, b) => a[0] - b[0])
+  // Quartz leaves gaps between tables, but only with zeros in them.
+  ;[...places, [data.length]].forEach(([start], i) => {
+    const end = i === 0 ? 12 + 16 * tables.size : places[i - 1][1]
+    need(start >= end && data.subarray(end, start).every((byte) => byte === 0))
+  })
+  const [head, hhea, maxp, loca, glyf, hmtx] = ['head', 'hhea', 'maxp', 'loca', 'glyf', 'hmtx'].map((tag) => tables.get(tag) ?? fail())
+  need(!tables.has('CFF ') && !tables.has('CFF2'))
+  need(head.length === 54 && hhea.length === 36 && maxp.length === 32 && maxp.readUInt32BE(0) === 0x00010000)
+  need(head.readUInt32BE(0) === 0x00010000 && head.readUInt32BE(12) === 0x5f0f3cf5)
+
+  const count = maxp.readUInt16BE(4)
+  const long = head.readUInt16BE(50)
+  need(count > 0 && count < 0xffff && long <= 1 && loca.length === (count + 1) * (long ? 4 : 2))
+  spend(count)
+  const starts = Array.from({ length: count + 1 }, (_, i) => (long ? loca.readUInt32BE(4 * i) : 2 * loca.readUInt16BE(2 * i)))
+  starts.forEach((start, i) => need(start <= glyf.length && (i === 0 || start >= starts[i - 1])))
+  need(starts[0] === 0)
+  checkEnd(glyf, starts[count])
+  const outline = (id) => glyf.subarray(starts[id], starts[id + 1])
+
+  const metrics = [readMetrics(hmtx, hhea, count)]
+  if (tables.has('vmtx')) metrics.push(readMetrics(tables.get('vmtx'), tables.get('vhea') ?? fail(), count))
+  if (tables.has('hdmx')) metrics.push(readDeviceWidths(tables.get('hdmx'), count, spend))
+  if (tables.has('LTSH')) {
+    const limits = tables.get('LTSH')
+    need(limits.readUInt16BE(2) === count)
+    checkEnd(limits, 4 + count)
+    metrics.push((id) => limits[4 + id])
+  }
+
+  const maps = tables.has('cmap') ? readCmap(tables.get('cmap'), count, spend) : null
+  const post = tables.has('post') ? readNames(tables.get('post'), count, spend) : null
+  if (tables.has('Zapf')) checkZapf(tables.get('Zapf'), count)
+
+  // Glyphs that are made of others, with the places where they name them.
+  const parts = new Map()
+  const sizes = []
+  spend(glyf.length)
+  for (let id = 0; id < count; id += 1) {
+    const found = checkOutline(outline(id), count)
+    if (found.parts) parts.set(id, found.parts)
+    // A viewer may take its memory from these numbers of the font, so they must be large enough.
+    need(found.points <= maxp.readUInt16BE(6) && found.contours <= maxp.readUInt16BE(8) && (found.parts?.length ?? 0) <= maxp.readUInt16BE(28))
+    sizes.push(found)
+  }
+  const depths = new Map()
+  const depthOf = (id, level) => {
+    need(level <= MAX_COMPONENT_DEPTH)
+    if (!parts.has(id)) return 0
+    if (!depths.has(id)) {
+      depths.set(id, 1 + Math.max(...parts.get(id).map((part) => depthOf(part.id, level + 1))))
+      for (const key of ['points', 'contours']) sizes[id][key] = parts.get(id).reduce((sum, part) => sum + sizes[part.id][key], 0)
+      need(sizes[id].points <= maxp.readUInt16BE(10) && sizes[id].contours <= maxp.readUInt16BE(12) && depths.get(id) <= maxp.readUInt16BE(30))
+    }
+    need(level + depths.get(id) <= MAX_COMPONENT_DEPTH)
+    return depths.get(id)
+  }
+  for (const id of parts.keys()) depthOf(id, 0)
+
+  const known = new Map()
+  const glyph = (id) => {
+    need(id < count)
+    if (!known.has(id)) {
+      const whole = outline(id)
+      const { end } = sizes[id]
+      // Up to three zeros fill the place up to the next outline, and how many depends on how places are stored.
+      const isFilled = whole.length - end < 4 && whole.subarray(end).every((byte) => byte === 0)
+      const bytes = Buffer.from(isFilled ? whole.subarray(0, end) : whole)
+      const inside = parts.get(id) ?? []
+      for (const { at } of inside) bytes.writeUInt16BE(0, at)
+      known.set(id, digest(sha256(bytes), metrics.map((read) => read(id)), inside.map((part) => glyph(part.id))))
+    }
+    return known.get(id)
+  }
+
+  const frame = [...tables].filter(([tag]) => !GLYPH_TABLES.includes(tag)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([tag, table]) => {
+    const kept = Buffer.from(table)
+    if (tag === 'OS/2') need(table.length >= 78 && table.readUInt16BE(64) <= table.readUInt16BE(66))
+    for (const [from, to] of SUBSET_FIELDS[tag] ?? []) kept.fill(0, from, to)
+    return [tag, sha256(kept)]
+  })
+  const rows = tables.has('hdmx') ? metrics.at(tables.has('LTSH') ? -2 : -1).sizes : null
+  return { frame: digest('truetype', data.toString('hex', 0, 12), sums.sort(), post?.facts ?? null, maps?.map(({ kind, format }) => [kind, format]) ?? null, frame, rows, tables.has('vmtx'), tables.has('LTSH')), glyph, named: post?.named ?? null, cmap: () => maps ?? fail() }
+}
+
+function isSumRight(tag, table, expected) {
+  let sum = 0
+  for (let at = 0; at < table.length; at += 4) {
+    // The head table has a checksum of the whole file inside, which counts as 0 here.
+    if (tag === 'head' && at === 8) continue
+    sum = (sum + (at + 4 <= table.length ? table.readUInt32BE(at) : table.readUIntBE(at, table.length - at) * 256 ** (4 - table.length + at))) >>> 0
+  }
+  return sum === expected
+}
+
+/** The names of the glyphs. `facts` is what counts for the whole font, without the memory a printer needs. */
+function readNames(table, count, spend) {
+  const version = table.readUInt32BE(0)
+  const facts = table.toString('hex', 0, 16)
+  if (version === 0x00030000) {
+    need(table.length === 32)
+    return { facts, named: null }
+  }
+  need(version === 0x00020000 && table.readUInt16BE(32) === count && table.length >= 34 + 2 * count)
+  spend(table.length)
+  const numbers = Array.from({ length: count }, (_, id) => table.readUInt16BE(34 + 2 * id))
+  const names = [...MAC_NAMES]
+  const total = numbers.reduce((most, number) => Math.max(most, number + 1), 0)
+  let at = 34 + 2 * count
+  while (names.length < total) {
+    const end = at + 1 + (table[at] ?? fail())
+    names.push(table.toString('latin1', at + 1, end))
+    at = end
+  }
+  checkEnd(table, at)
+  const ids = new Map()
+  // Viewers take the first or the last of two glyphs with one name, so such a name finds nothing.
+  numbers.forEach((number, id) => ids.set(names[number], ids.has(names[number]) ? 0 : id))
+  return { facts, named: (name) => ids.get(name) ?? 0 }
+}
+
+/** Apple's table about the use of each glyph. No viewer needs it to draw, so only its places are checked. */
+function checkZapf(table, count) {
+  need([0x00010000, 0x00020000].includes(table.readUInt32BE(0)) && table.readUInt32BE(4) <= table.length && table.length >= 8 + 4 * count)
+  for (let id = 0; id < count; id += 1) {
+    const place = table.readUInt32BE(8 + 4 * id)
+    need(place === 0xffffffff || (place >= 8 + 4 * count && place < table.length))
+  }
+}
+
+/** The width and the side bearing of each glyph. The last glyphs may share one width. */
+function readMetrics(table, header, count) {
+  const full = header.readUInt16BE(34)
+  need(full >= 1 && full <= count)
+  checkEnd(table, full * 4 + (count - full) * 2)
+  return (id) => (id < full ? [table.readUInt16BE(4 * id), table.readInt16BE(4 * id + 2)] : [table.readUInt16BE(4 * full - 4), table.readInt16BE(4 * full + 2 * (id - full))])
+}
+
+function readDeviceWidths(table, count, spend) {
+  const [records, size] = [table.readUInt16BE(2), table.readUInt32BE(4)]
+  need(table.readUInt16BE(0) === 0 && records <= 256 && size >= count + 2 && size < count + 6)
+  checkEnd(table, 8 + records * size)
+  const rows = Array.from({ length: records }, (_, i) => 8 + i * size)
+  const read = (id) => {
+    spend(records)
+    return rows.map((row) => table[row + 2 + id])
+  }
+  read.sizes = rows.map((row) => table[row])
+  return read
+}
+
+/** Check one glyph of a `glyf` table. Gives its size, and the glyphs it is made of when it has no outline of its own. */
+function checkOutline(bytes, count) {
+  if (bytes.length === 0) return { points: 0, contours: 0, end: 0 }
+  const contours = bytes.readInt16BE(0)
+  need(bytes.readInt16BE(2) <= bytes.readInt16BE(6) && bytes.readInt16BE(4) <= bytes.readInt16BE(8))
+  let at = 10
+  if (contours < 0) {
+    need(contours === -1)
+    const parts = []
+    let flags
+    do {
+      flags = bytes.readUInt16BE(at)
+      const id = bytes.readUInt16BE(at + 2)
+      need(id < count && parts.length < 256)
+      parts.push({ id, at: at + 2 })
+      at += 4 + (flags & 0x0001 ? 4 : 2) + (flags & 0x0008 ? 2 : flags & 0x0040 ? 4 : flags & 0x0080 ? 8 : 0)
+    } while (flags & 0x0020)
+    if (flags & 0x0100) at += 2 + bytes.readUInt16BE(at)
+    need(at <= bytes.length)
+    return { points: 0, contours: 0, end: at, parts }
+  }
+  need(contours > 0)
+  let points = 0
+  for (let i = 0; i < contours; i += 1, at += 2) {
+    const next = bytes.readUInt16BE(at) + 1
+    need(next > points)
+    points = next
+  }
+  at += 2 + bytes.readUInt16BE(at)
+  let coordinates = 0
+  for (let read = 0; read < points;) {
+    const flag = bytes[at++]
+    need(flag !== undefined && !(flag & 0x80))
+    const repeat = flag & 8 ? bytes[at++] : 0
+    read += 1 + repeat
+    need(read <= points)
+    coordinates += (1 + repeat) * ((flag & 2 ? 1 : flag & 16 ? 0 : 2) + (flag & 4 ? 1 : flag & 32 ? 0 : 2))
+  }
+  need(at + coordinates <= bytes.length)
+  return { points, contours, end: at + coordinates }
+}
+
+/** The character maps of a font, in file order: `kind` names the map, and `find` gives a glyph number or 0. */
+function readCmap(table, count, spend) {
+  need(table.readUInt16BE(0) === 0)
+  const ends = []
+  const maps = Array.from({ length: table.readUInt16BE(2) }, (_, i) => {
+    const entry = 4 + 8 * i
+    const map = table.subarray(table.readUInt32BE(entry + 4))
+    const format = map.readUInt16BE(0)
+    const read = { 0: readByteMap, 4: readSegmentMap, 6: readTrimmedMap, 12: readGroupMap }[format] ?? fail()
+    const length = format === 12 ? map.readUInt32BE(4) : map.readUInt16BE(2)
+    // A language other than 0 is only for old Macs.
+    need(length <= map.length && length % 2 === 0 && (format === 12 ? map.readUInt32BE(8) : map.readUInt16BE(4)) === 0)
+    ends.push(table.readUInt32BE(entry + 4) + length)
+    const find = read(map.subarray(0, length), spend, count)
+    return {
+      kind: `${table.readUInt16BE(entry)} ${table.readUInt16BE(entry + 2)}`, format,
+      find: (code) => {
+        const id = find(code)
+        return id < count ? id : fail()
+      },
+    }
+  })
+  need(maps.length > 0 && new Set(maps.map(({ kind }) => kind)).size === maps.length)
+  checkEnd(table, Math.max(...ends))
+  return maps
+}
+
+function readByteMap(map, spend, count) {
+  need(map.length === 262 && map.subarray(6).every((id) => id < count))
+  return (code) => (code < 256 ? map[6 + code] : 0)
+}
+
+function readTrimmedMap(map, spend, count) {
+  const [first, size] = [map.readUInt16BE(6), map.readUInt16BE(8)]
+  need(first + size <= 65536)
+  checkEnd(map, 10 + 2 * size)
+  spend(size)
+  for (let i = 0; i < size; i += 1) need(map.readUInt16BE(10 + 2 * i) < count)
+  return (code) => (code >= first && code < first + size ? map.readUInt16BE(10 + 2 * (code - first)) : 0)
+}
+
+function readGroupMap(map, spend, count) {
+  const size = map.readUInt32BE(12)
+  need(map.length === 16 + 12 * size)
+  spend(size)
+  const find = rangeLookup(Array.from({ length: size }, (_, i) => {
+    const [first, last, id] = [0, 4, 8].map((at) => map.readUInt32BE(16 + 12 * i + at))
+    need(last <= 0x10ffff && id + last - first < count)
+    return [first, last, id]
+  }))
+  return (code) => {
+    const found = find(code)
+    return found === null ? 0 : found[2] + code - found[0]
+  }
+}
+
+function readSegmentMap(map, spend, count) {
+  const size = map.readUInt16BE(6)
+  need(size > 0 && size % 2 === 0 && map.length >= 16 + 4 * size && map.readUInt16BE(14 + size) === 0)
+  // Fields for a search by halves, which follow from the size.
+  const power = Math.floor(Math.log2(size / 2))
+  need(map.readUInt16BE(8) === 2 * 2 ** power && map.readUInt16BE(10) === power && map.readUInt16BE(12) === size - 2 * 2 ** power)
+  spend(size)
+  const ranges = Array.from({ length: size / 2 }, (_, i) => [map.readUInt16BE(16 + size + 2 * i), map.readUInt16BE(14 + 2 * i), i])
+  ranges.forEach(([first, last], i) => need(first <= last && (i === 0 || first > ranges[i - 1][1])))
+  need(ranges.at(-1)[1] === 0xffff)
+  const find = rangeLookup(ranges)
+  const glyphOf = (code) => {
+    const found = find(code)
+    if (found === null || code === 0xffff) return 0
+    const [first, , i] = found
+    const delta = map.readUInt16BE(16 + 2 * size + 2 * i)
+    const place = 16 + 3 * size + 2 * i
+    const offset = map.readUInt16BE(place)
+    if (offset === 0) return (code + delta) & 0xffff
+    const id = map.readUInt16BE(place + offset + 2 * (code - first))
+    return id === 0 ? 0 : (id + delta) & 0xffff
+  }
+  spend(ranges.reduce((sum, [first, last]) => sum + last - first + 1, 0))
+  for (const [first, last] of ranges) for (let code = first; code <= last; code += 1) need(glyphOf(code) < count)
+  return glyphOf
+}
+
+// Operators of a CFF dictionary, with 1200 added to the ones of two bytes.
+const CFF_NAMES = [0, 1, 2, 3, 4, 13, 14, 1200, 1221, 1222, 1223, 1230, 1231, 1232, 1233, 1234, 1235, 1238]
+const CFF_KEPT = [5, 1201, 1202, 1203, 1204, 1205, 1206, 1207, 1208]
+const PRIVATE_KEPT = [6, 7, 8, 9, 10, 11, 20, 21, 1209, 1210, 1211, 1212, 1213, 1214, 1217, 1218, 1219]
+
+/** A CFF font program whose glyphs are chosen by CID (Adobe technical note 5176). */
+function readCidCff(data, spend) {
+  need(data[0] === 1 && data[2] >= 4)
+  const names = readIndex(data, data[2], spend)
+  const tops = readIndex(data, names.end, spend)
+  const strings = readIndex(data, tops.end, spend)
+  const shared = readIndex(data, strings.end, spend)
+  need(names.count === 1 && tops.count === 1)
+  const top = readDict(tops.at(0), [...CFF_NAMES, ...CFF_KEPT, 15, 17, 1236, 1237])
+  need(top.has(1230) && (top.get(1206)?.numbers[0] ?? 2) === 2)
+  const [cidCount] = top.get(1234)?.numbers ?? [8720]
+  const offset = (dict, key) => {
+    const [value] = dict.get(key)?.numbers ?? fail()
+    return Number.isSafeInteger(value) && value > 0 && value < data.length ? value : fail()
+  }
+  const kept = (dict, keys) => keys.filter((key) => dict.has(key)).map((key) => [key, dict.get(key).raw])
+
+  // The names say nothing about a glyph, but a viewer can refuse a font for them. The tag of a subset is made up.
+  const texts = [names.at(0).toString('latin1').replace(/^[A-Z]{6}\+/, ''), ...Array.from({ length: strings.count }, (_, i) => strings.at(i).toString('latin1'))]
+  const glyphs = readIndex(data, offset(top, 17), spend)
+  need(glyphs.count > 0)
+  const byCid = readCharset(data, offset(top, 15), glyphs.count)
+  const groupOf = readGroups(data, offset(top, 1237), glyphs.count)
+  const list = readIndex(data, offset(top, 1236), spend)
+  need(list.count > 0 && list.count <= 256)
+  const groups = Array.from({ length: list.count }, (_, i) => {
+    const dict = readDict(list.at(i), [...CFF_NAMES, ...CFF_KEPT, 18])
+    const [size, start] = dict.get(18)?.numbers ?? fail()
+    need([size, start].every((value) => Number.isSafeInteger(value) && value >= 0) && start + size <= data.length)
+    const settings = readDict(data.subarray(start, start + size), [...PRIVATE_KEPT, 19])
+    const own = settings.has(19) ? readIndex(data, start + offset(settings, 19), spend) : null
+    return { own, facts: digest(kept(dict, [...CFF_NAMES, ...CFF_KEPT]), kept(settings, PRIVATE_KEPT)) }
+  })
+  const read = (id) => {
+    const group = groups[groupOf(id)] ?? fail()
+    return digest(sha256(flatten(glyphs.at(id), group.own, shared, spend)), group.facts)
+  }
+  for (let id = 0; id < glyphs.count; id += 1) read(id)
+  return { frame: digest('cff', data.toString('hex', 0, 4), texts, kept(top, [...CFF_NAMES, ...CFF_KEPT])), glyph: (cid) => read(cid < cidCount ? byCid.get(cid) ?? fail() : fail()) }
+}
+
+function readIndex(data, start, spend) {
+  const count = data.readUInt16BE(start)
+  if (count === 0) return { count, end: start + 2, at: fail }
+  const size = data[start + 2]
+  need(size >= 1 && size <= 4)
+  spend(count)
+  const base = start + 2 + (count + 1) * size
+  const place = (i) => base + data.readUIntBE(start + 3 + i * size, size)
+  need(place(0) === base + 1)
+  for (let i = 0; i < count; i += 1) need(place(i) <= place(i + 1))
+  need(place(count) <= data.length)
+  return { count, end: place(count), at: (i) => (i >= 0 && i < count ? data.subarray(place(i), place(i + 1)) : fail()) }
+}
+
+function readDict(data, allowed) {
+  const dict = new Map()
+  let numbers = []
+  let from = 0
+  for (let at = 0; at < data.length;) {
+    const byte = data[at++]
+    if (byte <= 21) {
+      const key = byte === 12 ? 1200 + data[at++] : byte
+      need(allowed.includes(key) && !dict.has(key))
+      dict.set(key, { numbers, raw: data.toString('hex', from, at) })
+      numbers = []
+      from = at
+    } else if (byte === 28) {
+      numbers.push(data.readInt16BE(at))
+      at += 2
+    } else if (byte === 29) {
+      numbers.push(data.readInt32BE(at))
+      at += 4
+    } else if (byte === 30) {
+      // A number with a decimal point ends with a half byte of 15.
+      while (at < data.length && (data[at] & 15) !== 15 && data[at] >> 4 !== 15) at += 1
+      need(at < data.length)
+      at += 1
+      numbers.push(NaN)
+    } else {
+      need(byte >= 32 && byte <= 254)
+      numbers.push(byte <= 246 ? byte - 139 : byte <= 250 ? (byte - 247) * 256 + data[at++] + 108 : -(byte - 251) * 256 - data[at++] - 108)
+    }
+  }
+  need(numbers.length === 0)
+  return dict
+}
+
+/** Which glyph each CID has. */
+function readCharset(data, start, count) {
+  const format = data[start]
+  need(format <= 2)
+  const byCid = new Map([[0, 0]])
+  for (let id = 1, at = start + 1; id < count;) {
+    const first = data.readUInt16BE(at)
+    const more = format === 0 ? 0 : format === 1 ? data[at + 2] : data.readUInt16BE(at + 2)
+    at += 2 + format
+    need(id + more < count)
+    for (let i = 0; i <= more; i += 1, id += 1) {
+      need(!byCid.has(first + i))
+      byCid.set(first + i, id)
+    }
+  }
+  return byCid
+}
+
+/** Which group of settings each glyph uses. */
+function readGroups(data, start, count) {
+  if (data[start] === 0) return (id) => data[start + 1 + id]
+  need(data[start] === 3)
+  const size = data.readUInt16BE(start + 1)
+  const at = (i) => data.readUInt16BE(start + 3 + 3 * i)
+  need(size > 0 && at(0) === 0 && at(size) === count)
+  return ((find) => (id) => data[start + 5 + 3 * find(id)[2]])(rangeLookup(Array.from({ length: size }, (_, i) => [at(i), at(i + 1) - 1, i])))
+}
+
+/**
+ * The operators of one glyph (Adobe technical note 5177) with every subroutine put in its place, so that numbers of
+ * subroutines don't count and their content does.
+ */
+function flatten(program, own, shared, spend) {
+  const out = []
+  let stack = 0
+  let stems = 0
+  // The last number, when nothing came after it. A call takes the number of its subroutine from there.
+  let last = null
+  let ended = false
+  const call = (index, depth) => {
+    need(last !== null && index !== null && depth < MAX_SUBR_DEPTH)
+    const bias = index.count < 1240 ? 107 : index.count < 33900 ? 1131 : 32768
+    const code = index.at(last.value + bias)
+    out.pop()
+    stack -= 1
+    last = null
+    run(code, depth + 1)
+  }
+  const run = (code, depth) => {
+    spend(code.length + 1)
+    for (let at = 0; at < code.length;) {
+      need(!ended && out.length < MAX_GLYPH_PARTS)
+      const from = at
+      const byte = code[at++]
+      if (byte >= 32 || byte === 28) {
+        const size = byte === 28 ? 2 : byte < 247 ? 0 : byte < 255 ? 1 : 4
+        at += size
+        need(at <= code.length && stack < MAX_STACK)
+        const value = byte === 28 ? code.readInt16BE(from + 1) : byte < 247 ? byte - 139 : byte < 251 ? (byte - 247) * 256 + code[from + 1] + 108 : byte < 255 ? -(byte - 251) * 256 - code[from + 1] - 108 : NaN
+        stack += 1
+        last = { value }
+        out.push(code.subarray(from, at))
+        continue
+      }
+      if (byte === 10 || byte === 29) {
+        call(byte === 10 ? own : shared, depth)
+        continue
+      }
+      if (byte === 11) {
+        need(depth > 0 && at === code.length)
+        return
+      }
+      last = null
+      if ([1, 3, 18, 23, 19, 20].includes(byte)) stems += stack >> 1
+      if (byte === 19 || byte === 20) at += Math.ceil(stems / 8)
+      else if (byte === 12) need(code[at] >= 34 && code[at++] <= 37)
+      else if (byte === 14) {
+        // Four numbers more would add an accent from another glyph.
+        need(stack <= 1)
+        ended = true
+      } else need([1, 3, 4, 5, 6, 7, 8, 18, 21, 22, 23, 24, 25, 26, 27, 30, 31].includes(byte))
+      need(at <= code.length)
+      stack = 0
+      out.push(code.subarray(from, at))
+    }
+    // Every subroutine must end with `return` or with the end of the glyph.
+    need(ended)
+  }
+  run(program, 0)
+  return Buffer.concat(out)
+}
+Object.assign(exports, { fail, digest, readCidWidths, readToUnicode, glyphName, readTrueType, readCidCff })
+},
+"src/adapters/pdf-text.js": (exports, load) => {
+const { Buffer } = load("demo/shims/buffer.js")
+const { readToUnicode } = load("src/adapters/pdf-fonts.js")
+const { baseEncoding, cmapDecoder, glyphNameToUnicode, standardFontWidths } = load("src/adapters/pdf-encodings.js")
+
+
+
+
+const MAX_CONTENT = 8_000_000
+const MAX_WORK = 50_000_000
+const MAX_FORM_DEPTH = 12
+const MAX_GSTATE_DEPTH = 256
+const unread = { status: 'unread', text: null }
+const undecoded = { status: 'undecoded', text: null }
+const PAINT_PATH = new Set(['S', 's', 'f', 'F', 'f*', 'B', 'B*', 'b', 'b*'])
+const CMAP_TOKEN = /%[^\r\n]*|\((?:[^()\\]|\\.)*\)|<<|>>|<([0-9A-Fa-f\s]*)>|\[|\]|\/?[^\s<>[\](){}/%]+|\s+/gy
+const INLINE_EI = /(?:^|[\0\t\n\f\r ])EI(?=[\0\t\n\f\r ()<>[\]{}/%]|$)/g
+const UTF16BE = new TextDecoder('utf-16be', { fatal: true })
+
+const isSpace = (c) => c === 32 || (c >= 9 && c <= 13) || c === 0
+const isDelim = (c) => c === 40 || c === 41 || c === 60 || c === 62 || c === 91 || c === 93 || c === 123 || c === 125 || c === 47 || c === 37
+
+function mul(m1, m2) {
+return [
+m1[0] * m2[0] + m1[1] * m2[2],
+m1[0] * m2[1] + m1[1] * m2[3],
+m1[2] * m2[0] + m1[3] * m2[2],
+m1[2] * m2[1] + m1[3] * m2[3],
+m1[4] * m2[0] + m1[5] * m2[2] + m2[4],
+m1[4] * m2[1] + m1[5] * m2[3] + m2[5],
+]
+}
+
+
+function lzw(data, put, early) {
+if (early !== 0 && early !== 1) return false
+const prefix = new Uint16Array(4096)
+const suffix = new Uint8Array(4096)
+const stack = new Uint8Array(4096)
+let next = 258
+let width = 9
+let previous = -1
+for (let bit = 0; bit + width <= data.length * 8;) {
+const at = bit >> 3
+const bits = (data[at] << 16) | ((data[at + 1] ?? 0) << 8) | (data[at + 2] ?? 0)
+const code = (bits >> (24 - width - (bit & 7))) & ((1 << width) - 1)
+bit += width
+if (code === 257) return true
+if (code === 256) {
+next = 258
+width = 9
+previous = -1
+continue
+}
+if (code > next || (code === next && previous < 0)) return false
+let first = code === next ? previous : code
+let count = 0
+while (first >= 258) {
+stack[count++] = suffix[first]
+first = prefix[first]
+}
+put(first)
+while (count > 0) put(stack[--count])
+if (code === next) put(first)
+if (previous >= 0 && next < 4096) {
+prefix[next] = previous
+suffix[next++] = first
+if (width < 12 && next + early === 1 << width) width += 1
+}
+previous = code
+}
+return false
+}
+
+function runLength(data, put) {
+for (let at = 0; at < data.length;) {
+const code = data[at++]
+if (code === 128) return true
+if (code < 128) {
+if (at + code >= data.length) return false
+for (let i = 0; i <= code; i += 1) put(data[at++])
+} else {
+if (at >= data.length) return false
+for (let i = code; i < 257; i += 1) put(data[at])
+at += 1
+}
+}
+return false
+}
+
+function ascii85(data, put) {
+let value = 0
+let count = 0
+for (let at = 0; at < data.length; at += 1) {
+const c = data[at]
+if (!c || c === 32 || (c >= 9 && c <= 13)) continue
+if (c === 122 && !count) {
+for (let i = 0; i < 4; i += 1) put(0)
+} else if (c === 126 && data[at + 1] === 62) {
+if (count === 1) return false
+for (let i = count; i < 5; i += 1) value = value * 85 + 84
+if (count && value > 0xffffffff) return false
+for (let i = 1; i < count; i += 1) put(value >>> (32 - 8 * i))
+return true
+} else {
+if (c < 33 || c > 117) return false
+value = value * 85 + c - 33
+if (++count === 5) {
+if (value > 0xffffffff) return false
+for (let shift = 24; shift >= 0; shift -= 8) put(value >>> shift)
+value = count = 0
+}
+}
+}
+return false
+}
+
+function decodeFilter(name, data, cap, early) {
+let out = Buffer.alloc(Math.min(4096, cap))
+let size = 0
+function put(byte) {
+if (size >= cap) throw Object.assign(new Error(), { code: 'ERR_BUFFER_TOO_LARGE' })
+if (size >= out.length) {
+const larger = Buffer.alloc(Math.min(cap, out.length * 2))
+larger.set(out)
+out = larger
+}
+out[size++] = byte
+}
+if (name === 'ASCIIHexDecode' || name === 'AHx') {
+const cleaned = data.toString('latin1').replace(/[\0\t\n\f\r ]/g, '')
+const end = cleaned.indexOf('>')
+const hex = end === -1 ? cleaned : cleaned.slice(0, end)
+if (end === -1 || !/^[\da-f]*$/i.test(hex)) return null
+const byteLen = Math.ceil(hex.length / 2)
+if (byteLen > cap) throw Object.assign(new Error(), { code: 'ERR_BUFFER_TOO_LARGE' })
+return Buffer.from(hex.length % 2 ? `${hex}0` : hex, 'hex')
+}
+const ok = name === 'ASCII85Decode' || name === 'A85' ? ascii85(data, put)
+: name === 'RunLengthDecode' || name === 'RL' ? runLength(data, put)
+: (name === 'LZWDecode' || name === 'LZW') && lzw(data, put, early)
+return ok ? out.subarray(0, size) : null
+}
+
+function hexToUtf16(hex) {
+if (!hex || hex.length % 2 !== 0) return null
+if (hex.length === 2) {
+const v = parseInt(hex, 16)
+return v === 0 ? '' : String.fromCharCode(v)
+}
+if (hex.length % 4 !== 0) return null
+try {
+return UTF16BE.decode(Buffer.from(hex, 'hex')).replace(/\0/g, '')
+} catch {
+return null
+}
+}
+
+function incrementHex(hex, delta) {
+if (delta === 0) return hex
+if (hex.length === 2) {
+const v = parseInt(hex, 16) + delta
+return v <= 0xff ? v.toString(16).padStart(2, '0') : null
+}
+const width = hex.length >= 4 ? 4 : 2
+const head = hex.slice(0, -width)
+const tail = parseInt(hex.slice(-width), 16) + delta
+if (tail > 0xffff) return null
+return head + tail.toString(16).padStart(width, '0')
+}
+
+function parseTolerantToUnicode(source, spend) {
+const tokens = []
+CMAP_TOKEN.lastIndex = 0
+for (let at = 0; at < source.length;) {
+CMAP_TOKEN.lastIndex = at
+const match = CMAP_TOKEN.exec(source)
+if (!match) {
+at += 1
+continue
+}
+at = CMAP_TOKEN.lastIndex
+if (/^[%\s]/.test(match[0])) continue
+tokens.push(match[1] === undefined ? match[0] : { hex: match[1].replace(/\s/g, '').toLowerCase() })
+}
+spend(tokens.length)
+const codespaces = []
+const exact = new Map()
+const ranges = new Map()
+let spaceCode = null
+const putExact = (len, code, text) => {
+if (text === null) return
+if (spaceCode === null && text === ' ') spaceCode = code
+let map = exact.get(len)
+if (!map) {
+map = new Map()
+exact.set(len, map)
+}
+map.set(code, text)
+}
+const hexBytes = (hex) => {
+const bytes = new Uint8Array(hex.length / 2)
+for (let i = 0; i < bytes.length; i += 1) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16)
+return bytes
+}
+let at = 0
+while (at < tokens.length) {
+const token = tokens[at++]
+if (token === 'begincodespacerange') {
+while (at < tokens.length && tokens[at] !== 'endcodespacerange') {
+const low = tokens[at++]?.hex
+const high = tokens[at++]?.hex
+if (low && high && low.length === high.length && low.length >= 2 && low.length <= 8 && low.length % 2 === 0) {
+codespaces.push({ len: low.length / 2, low: hexBytes(low), high: hexBytes(high) })
+}
+}
+if (tokens[at] === 'endcodespacerange') at += 1
+} else if (token === 'beginbfchar') {
+while (at < tokens.length && tokens[at] !== 'endbfchar') {
+const src = tokens[at++]?.hex
+const dst = tokens[at++]?.hex
+if (src && dst && src.length >= 2 && src.length <= 8 && src.length % 2 === 0) {
+putExact(src.length / 2, parseInt(src, 16), hexToUtf16(dst))
+}
+}
+if (tokens[at] === 'endbfchar') at += 1
+} else if (token === 'beginbfrange') {
+while (at < tokens.length && tokens[at] !== 'endbfrange') {
+const firstHex = tokens[at++]?.hex
+const lastHex = tokens[at++]?.hex
+if (!firstHex || !lastHex || firstHex.length !== lastHex.length || firstHex.length % 2 !== 0) break
+const len = firstHex.length / 2
+const first = parseInt(firstHex, 16)
+const last = parseInt(lastHex, 16)
+if (tokens[at] === '[') {
+at += 1
+let cur = first
+while (at < tokens.length && tokens[at] !== ']') {
+const dst = tokens[at++]?.hex
+if (dst && cur <= last) putExact(len, cur, hexToUtf16(dst))
+cur += 1
+}
+if (tokens[at] === ']') at += 1
+} else {
+const dst = tokens[at++]?.hex
+if (dst && first <= last) {
+if (spaceCode === null && (dst === '0020' || dst === '20')) spaceCode = first
+let list = ranges.get(len)
+if (!list) {
+list = []
+ranges.set(len, list)
+}
+list.push([first, last, dst])
+}
+}
+}
+if (tokens[at] === 'endbfrange') at += 1
+}
+}
+codespaces.sort((a, b) => a.len - b.len)
+return {
+codespaces,
+spaceCode,
+lookup(code, len) {
+const hit = exact.get(len)?.get(code)
+if (hit !== undefined) return hit
+const list = ranges.get(len)
+if (!list) return null
+for (let i = list.length - 1; i >= 0; i -= 1) {
+const [first, last, dst] = list[i]
+if (code >= first && code <= last) {
+const next = incrementHex(dst, code - first)
+return next ? hexToUtf16(next) : null
+}
+}
+return null
+},
+}
+}
+
+function parseToUnicode(source, defaultSize, spend) {
+let strict = null
+try {
+strict = readToUnicode(source, defaultSize, spend)
+} catch (error) {
+if (error.message !== 'font not readable') throw error
+return parseTolerantToUnicode(source, spend)
+}
+const low = new Uint8Array(defaultSize)
+const high = new Uint8Array(defaultSize).fill(0xff)
+let spaceCode = null
+for (let c = 0; c <= 255; c += 1) {
+if (strict(c) === '0020') { spaceCode = c; break }
+}
+return {
+codespaces: [{ len: defaultSize, low, high }],
+spaceCode,
+lookup(code, len) {
+if (len !== defaultSize) return null
+const hex = strict(code)
+if (hex === null) return null
+if (!hex.includes('+')) return hexToUtf16(hex)
+const [base, delta] = hex.split('+')
+const next = incrementHex(base, Number(delta))
+return next ? hexToUtf16(next) : null
+},
+}
+}
+
+function readTolerantCidWidths(pdf, list, defaultWidth, spend) {
+const ranges = []
+if (Array.isArray(list)) {
+spend(list.length)
+for (let at = 0; at < list.length;) {
+const first = pdf.resolve(list[at])
+const next = pdf.resolve(list[at + 1])
+if (!Number.isSafeInteger(first)) { at += 1; continue }
+if (Array.isArray(next)) {
+spend(next.length)
+const widths = next.map((w) => pdf.resolve(w))
+if (widths.length > 0) ranges.push([first, first + widths.length - 1, widths])
+at += 2
+} else {
+const width = pdf.resolve(list[at + 2])
+if (Number.isSafeInteger(next) && Number.isFinite(width) && first <= next) {
+ranges.push([first, next, width])
+}
+at += 3
+}
+}
+}
+ranges.sort((a, b) => a[0] - b[0])
+return (cid) => {
+let low = 0
+for (let high = ranges.length; low < high;) {
+const mid = (low + high) >> 1
+if (ranges[mid][1] < cid) low = mid + 1
+else high = mid
+}
+if (low < ranges.length && ranges[low][0] <= cid && cid <= ranges[low][1]) {
+const entry = ranges[low][2]
+const w = Array.isArray(entry) ? entry[cid - ranges[low][0]] : entry
+if (Number.isFinite(w)) return w
+}
+return defaultWidth
+}
+}
+
+function buildFont(dict, ctx) {
+const { pdf, types, spend, data } = ctx
+const nameOf = (v) => (v instanceof types.Name ? v.value : null)
+const subtype = nameOf(pdf.resolve(dict.get('Subtype')))
+const baseFont = nameOf(pdf.resolve(dict.get('BaseFont')))
+const isType0 = subtype === 'Type0'
+const isType3 = subtype === 'Type3'
+
+let scale = 0.001
+if (isType3) {
+const fm = pdf.resolve(dict.get('FontMatrix'))
+if (Array.isArray(fm) && fm.length >= 1) {
+const a = pdf.resolve(fm[0])
+if (Number.isFinite(a) && Math.abs(a) > 0) scale = Math.abs(a)
+}
+}
+
+let toUnicode = null
+const toUniObj = pdf.resolve(dict.get('ToUnicode'))
+if (toUniObj instanceof types.Stream) {
+const bytes = data(toUniObj)
+if (bytes && bytes.length <= MAX_CONTENT) {
+toUnicode = parseToUnicode(bytes.toString('latin1'), isType0 ? 2 : 1, spend)
+}
+}
+
+let simpleTable = null
+let cmap = null
+const enc = pdf.resolve(dict.get('Encoding'))
+if (isType0) {
+cmap = cmapDecoder(nameOf(enc))
+} else {
+let baseName = null
+let diffs = null
+if (enc instanceof types.Name) {
+baseName = enc.value
+} else if (enc instanceof Map) {
+baseName = nameOf(pdf.resolve(enc.get('BaseEncoding')))
+diffs = pdf.resolve(enc.get('Differences'))
+}
+if (!baseName && !isType3) baseName = 'StandardEncoding'
+const base = baseName ? baseEncoding(baseName) : null
+simpleTable = base ? base.slice() : new Array(256).fill(null)
+if (Array.isArray(diffs)) {
+spend(diffs.length)
+let code = -1
+for (const raw of diffs) {
+const entry = pdf.resolve(raw)
+if (Number.isSafeInteger(entry) && entry >= 0 && entry <= 255) {
+code = entry
+} else if (entry instanceof types.Name && code >= 0 && code <= 255) {
+simpleTable[code] = glyphNameToUnicode(entry.value)
+code += 1
+}
+}
+}
+}
+
+let widthOf
+let dw = 500
+if (isType0) {
+const descendants = pdf.resolve(dict.get('DescendantFonts'))
+const inner = Array.isArray(descendants) ? pdf.resolve(descendants[0]) : null
+const dwRaw = inner instanceof Map ? pdf.resolve(inner.get('DW')) : null
+dw = Number.isFinite(dwRaw) ? dwRaw : 1000
+const wList = inner instanceof Map ? pdf.resolve(inner.get('W')) : null
+widthOf = readTolerantCidWidths(pdf, wList, dw, spend)
+} else {
+const descriptor = pdf.resolve(dict.get('FontDescriptor'))
+const missingRaw = descriptor instanceof Map ? pdf.resolve(descriptor.get('MissingWidth')) : null
+const stdWidths = standardFontWidths(baseFont)
+const fallback = (code) => {
+if (stdWidths) return stdWidths(code)
+if (Number.isFinite(missingRaw) && missingRaw > 0) return missingRaw
+return code === 32 ? 278 : 500
+}
+const first = pdf.resolve(dict.get('FirstChar'))
+const widthsRaw = pdf.resolve(dict.get('Widths'))
+if (Number.isSafeInteger(first) && Array.isArray(widthsRaw)) {
+spend(widthsRaw.length)
+const table = widthsRaw.map((w) => pdf.resolve(w))
+widthOf = (code) => {
+const idx = code - first
+if (idx >= 0 && idx < table.length && Number.isFinite(table[idx])) return table[idx]
+return fallback(code)
+}
+} else {
+widthOf = fallback
+}
+}
+
+let rawSpaceW = 0
+if (toUnicode?.spaceCode !== null && toUnicode?.spaceCode !== undefined) {
+rawSpaceW = widthOf(toUnicode.spaceCode) * scale
+} else if (!isType0) {
+const idx = simpleTable.indexOf(' ')
+rawSpaceW = widthOf(idx !== -1 ? idx : 32) * scale
+} else {
+const w32 = widthOf(32)
+if (w32 > 0 && w32 !== dw) rawSpaceW = w32 * scale
+}
+const spaceEm = rawSpaceW > 0 ? Math.min(0.5, Math.max(0.18, rawSpaceW)) : 0.28
+
+return {
+isType0,
+scale,
+spaceEm,
+widthOf,
+glyphs(raw) {
+spend(raw.length)
+if (toUnicode) {
+return glyphsWithCMap(raw, toUnicode, isType0 ? 2 : 1, simpleTable, cmap, widthOf)
+}
+if (isType0) {
+if (cmap?.kind === 'utf16') return glyphsUtf16(raw, widthOf)
+if (cmap?.kind === 'cjk') return glyphsCjk(raw, cmap, widthOf)
+const out = []
+for (let i = 0; i < raw.length; i += 2) {
+const len = i + 1 < raw.length ? 2 : 1
+const code = len === 2 ? (raw.charCodeAt(i) << 8) | raw.charCodeAt(i + 1) : raw.charCodeAt(i)
+out.push({ code, len, text: '\uFFFD', width: widthOf(code), undecoded: 1, total: 1 })
+}
+return out
+}
+const out = []
+for (let i = 0; i < raw.length; i += 1) {
+const code = raw.charCodeAt(i)
+const ch = simpleTable[code]
+out.push({
+code,
+len: 1,
+text: ch === null ? '\uFFFD' : ch.normalize('NFKC'),
+width: widthOf(code),
+undecoded: ch === null ? 1 : 0,
+total: 1,
+})
+}
+return out
+},
+}
+}
+
+function matchCodespace(raw, at, codespaces) {
+for (const cs of codespaces) {
+if (at + cs.len > raw.length) continue
+let ok = true
+for (let k = 0; k < cs.len; k += 1) {
+const b = raw.charCodeAt(at + k)
+if (b < cs.low[k] || b > cs.high[k]) { ok = false; break }
+}
+if (ok) return cs.len
+}
+return 0
+}
+
+function glyphsWithCMap(raw, toUnicode, defaultSize, simpleTable, cmap, widthOf) {
+const out = []
+for (let at = 0; at < raw.length;) {
+let len = toUnicode.codespaces.length > 0 ? matchCodespace(raw, at, toUnicode.codespaces) : 0
+if (len === 0) len = Math.min(defaultSize, raw.length - at)
+let code = 0
+for (let k = 0; k < len; k += 1) code = (code << 8) | raw.charCodeAt(at + k)
+let ch = toUnicode.lookup(code, len)
+if (ch === null && simpleTable && len === 1) ch = simpleTable[code]
+if (ch === null && cmap) {
+const decoded = cmap.decode(Buffer.from(raw.slice(at, at + len), 'latin1'))
+if (decoded && !decoded.includes('\uFFFD')) ch = decoded
+}
+out.push({
+code,
+len,
+text: ch === null ? '\uFFFD' : (ch ? ch.normalize('NFKC') : ''),
+width: widthOf(code),
+undecoded: ch === null ? 1 : 0,
+total: 1,
+})
+at += len
+}
+return out
+}
+
+function glyphsUtf16(raw, widthOf) {
+const out = []
+for (let i = 0; i < raw.length;) {
+if (i + 1 >= raw.length) {
+const code = raw.charCodeAt(i)
+out.push({ code, len: 1, text: '\uFFFD', width: widthOf(code), undecoded: 1, total: 1 })
+break
+}
+const unit = (raw.charCodeAt(i) << 8) | raw.charCodeAt(i + 1)
+i += 2
+if (unit >= 0xd800 && unit <= 0xdbff) {
+if (i + 1 < raw.length) {
+const low = (raw.charCodeAt(i) << 8) | raw.charCodeAt(i + 1)
+if (low >= 0xdc00 && low <= 0xdfff) {
+i += 2
+out.push({
+code: unit,
+len: 4,
+text: String.fromCharCode(unit, low).normalize('NFKC'),
+width: widthOf(unit) + widthOf(low),
+undecoded: 0,
+total: 1,
+})
+continue
+}
+}
+out.push({ code: unit, len: 2, text: '\uFFFD', width: widthOf(unit), undecoded: 1, total: 1 })
+} else if (unit >= 0xdc00 && unit <= 0xdfff) {
+out.push({ code: unit, len: 2, text: '\uFFFD', width: widthOf(unit), undecoded: 1, total: 1 })
+} else {
+const ch = unit === 0 ? '' : String.fromCharCode(unit).normalize('NFKC')
+out.push({ code: unit, len: 2, text: ch, width: widthOf(unit), undecoded: 0, total: 1 })
+}
+}
+return out
+}
+
+function glyphsCjk(raw, cmap, widthOf) {
+const bytes = Buffer.from(raw, 'latin1')
+const text = cmap.decode(bytes).normalize('NFKC')
+let width = 0
+let count = 0
+for (let i = 0; i < bytes.length;) {
+const b = bytes[i]
+const single = b < 0x80 || (cmap.encoding === 'shift_jis' && b >= 0xa1 && b <= 0xdf)
+if (single || i + 1 >= bytes.length) {
+width += widthOf(b)
+i += 1
+} else {
+width += widthOf((b << 8) | bytes[i + 1])
+i += 2
+}
+count += 1
+}
+let undecodedCount = 0
+for (const ch of text) if (ch === '\uFFFD') undecodedCount += 1
+return [{ code: 0, len: 2, text, width, undecoded: undecodedCount, total: Math.max(count, 1), charCount: count }]
+}
+
+function readContentToken(source, at, types) {
+while (at < source.length) {
+const c = source.charCodeAt(at)
+if (isSpace(c)) { at += 1; continue }
+if (c === 37) {
+while (at < source.length && source.charCodeAt(at) !== 10 && source.charCodeAt(at) !== 13) at += 1
+continue
+}
+break
+}
+if (at >= source.length) return null
+const c = source.charCodeAt(at)
+if (c === 40) {
+const parser = new types.Parser(source, at)
+const text = parser.literalString()
+return { kind: 'str', value: text.value, next: parser.at }
+}
+if (c === 60) {
+if (source.charCodeAt(at + 1) === 60) return { kind: 'dictStart', value: '<<', next: at + 2 }
+const end = source.indexOf('>', at + 1)
+if (end === -1) return null
+const hex = source.slice(at + 1, end).replace(/[\0\t\n\f\r ]/g, '')
+if (/[^0-9a-fA-F]/.test(hex)) return null
+const padded = hex.length % 2 ? `${hex}0` : hex
+return { kind: 'str', value: Buffer.from(padded, 'hex').toString('latin1'), next: end + 1 }
+}
+if (c === 62 && source.charCodeAt(at + 1) === 62) return { kind: 'dictEnd', value: '>>', next: at + 2 }
+if (c === 91) return { kind: 'arrStart', value: '[', next: at + 1 }
+if (c === 93) return { kind: 'arrEnd', value: ']', next: at + 1 }
+if (c === 47) {
+let end = at + 1
+while (end < source.length && !isSpace(source.charCodeAt(end)) && !isDelim(source.charCodeAt(end))) end += 1
+const decoded = source.slice(at + 1, end).replace(/#([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+return { kind: 'name', value: decoded, next: end }
+}
+let end = at
+while (end < source.length && !isSpace(source.charCodeAt(end)) && !isDelim(source.charCodeAt(end))) end += 1
+if (end === at) return { kind: 'other', value: source[at], next: at + 1 }
+const word = source.slice(at, end)
+if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(word)) return { kind: 'num', value: Number(word), next: end }
+return { kind: 'op', value: word, next: end }
+}
+
+function readOperandOrOp(source, at, types, depth = 0) {
+if (depth > 32) return null
+const tok = readContentToken(source, at, types)
+if (!tok) return null
+if (tok.kind === 'arrStart') {
+const items = []
+let pos = tok.next
+while (pos < source.length) {
+const item = readOperandOrOp(source, pos, types, depth + 1)
+if (!item) return null
+pos = item.next
+if (item.kind === 'arrEnd') return { kind: 'arr', value: items, next: pos }
+items.push(item)
+}
+return null
+}
+if (tok.kind === 'dictStart') {
+let pos = tok.next
+while (pos < source.length) {
+const item = readOperandOrOp(source, pos, types, depth + 1)
+if (!item) return null
+pos = item.next
+if (item.kind === 'dictEnd') return { kind: 'dict', value: null, next: pos }
+}
+return null
+}
+return tok
+}
+
+function skipInlineImage(source, at, types) {
+let pos = at
+while (pos < source.length) {
+const tok = readContentToken(source, pos, types)
+if (!tok) return source.length
+pos = tok.next
+if (tok.kind === 'op' && tok.value === 'ID') {
+if (source.charCodeAt(pos) === 13 && source.charCodeAt(pos + 1) === 10) pos += 2
+else if (pos < source.length) pos += 1
+INLINE_EI.lastIndex = pos
+const match = INLINE_EI.exec(source)
+return match ? INLINE_EI.lastIndex : source.length
+}
+}
+return source.length
+}
+
+function draw(source, rootResources, ctx) {
+const { pdf, types, spend, data, fonts } = ctx
+const state = {
+hasImage: false,
+hasDrawing: false,
+formUnread: false,
+formOverLimit: false,
+sawTextOp: false,
+totalCodes: 0,
+undecodedCodes: 0,
+out: '',
+prev: null,
+formStack: new Set(),
+}
+
+const makeGs = () => ({
+ctm: [1, 0, 0, 1, 0, 0],
+font: null,
+fontSize: 0,
+tc: 0,
+tw: 0,
+th: 1,
+tl: 0,
+rise: 0,
+})
+
+const resolveResource = (resources, listName, key) => {
+if (!(resources instanceof Map)) return null
+const table = pdf.resolve(resources.get(listName))
+return table instanceof Map ? pdf.resolve(table.get(key)) : null
+}
+
+const getFont = (dict) => {
+if (!(dict instanceof Map)) return null
+let font = fonts.get(dict)
+if (!font) {
+font = buildFont(dict, ctx)
+fonts.set(dict, font)
+}
+return font
+}
+
+function appendGlyph(glyph, gs, tm) {
+const trm = mul([gs.fontSize * gs.th, 0, 0, gs.fontSize, 0, gs.rise], mul(tm, gs.ctm))
+const sx = Math.hypot(trm[0], trm[1])
+const sy = Math.hypot(trm[2], trm[3])
+const em = Math.max(sx, sy)
+const chars = glyph.charCount ?? 1
+const spaceAdd = !gs.font.isType0 && glyph.len === 1 && glyph.code === 32 ? gs.tw : 0
+const tx = (glyph.width * gs.font.scale * gs.fontSize + chars * gs.tc + spaceAdd) * gs.th
+const nextTm = mul([1, 0, 0, 1, tx, 0], tm)
+
+if (glyph.text.length === 0) return nextTm
+
+if (sx > 0 && sy > 0 && state.prev) {
+const ux = trm[0] / sx
+const uy = trm[1] / sx
+const dx = trm[4] - state.prev.x
+const dy = trm[5] - state.prev.y
+const along = dx * state.prev.ux + dy * state.prev.uy
+const across = -dx * state.prev.uy + dy * state.prev.ux
+const refEm = Math.max(1e-3, Math.min(state.prev.em, em))
+const sameDir = ux * state.prev.ux + uy * state.prev.uy > 0.9
+if (!sameDir || Math.abs(across) > 0.5 * refEm || along < -0.5 * refEm) {
+state.out = state.out.replace(/[ \t]+$/, '')
+if (state.out.length > 0 && !state.out.endsWith('\n')) state.out += '\n'
+} else if (along > Math.max(0.18, 0.6 * state.prev.spaceEm) * refEm) {
+if (state.out.length > 0 && !/\s$/.test(state.out) && !/^\s/.test(glyph.text)) {
+state.out += ' '
+}
+}
+}
+
+const piece = glyph.text.replace(/[ \t]+/g, ' ')
+if (/^\s+$/.test(piece)) {
+if (state.out.length > 0 && !/\s$/.test(state.out)) state.out += ' '
+} else if (piece.startsWith(' ') && (state.out.length === 0 || /\s$/.test(state.out))) {
+state.out += piece.slice(1)
+} else {
+state.out += piece
+}
+
+if (sx > 0 && sy > 0) {
+const endM = mul([gs.fontSize * gs.th, 0, 0, gs.fontSize, 0, gs.rise], mul(nextTm, gs.ctm))
+state.prev = {
+x: endM[4],
+y: endM[5],
+ux: trm[0] / sx,
+uy: trm[1] / sx,
+em,
+spaceEm: gs.font.spaceEm,
+}
+}
+return nextTm
+}
+
+function runStream(src, resources, gs, depth) {
+spend(Math.max(src.length, 1))
+const stack = []
+let tm = [1, 0, 0, 1, 0, 0]
+let tlm = [1, 0, 0, 1, 0, 0]
+let operands = []
+
+const showRaw = (raw) => {
+if (raw.length === 0) return
+state.sawTextOp = true
+if (!gs.font) {
+state.totalCodes += raw.length
+state.undecodedCodes += raw.length
+return
+}
+for (const glyph of gs.font.glyphs(raw)) {
+state.totalCodes += glyph.total
+state.undecodedCodes += glyph.undecoded
+tm = appendGlyph(glyph, gs, tm)
+}
+}
+
+for (let at = 0; at < src.length;) {
+const tok = readOperandOrOp(src, at, types)
+if (!tok) break
+at = tok.next
+if (tok.kind !== 'op') {
+operands.push(tok)
+continue
+}
+const op = tok.value
+if (op === 'q') {
+if (stack.length < MAX_GSTATE_DEPTH) stack.push({ ...gs, ctm: gs.ctm.slice() })
+} else if (op === 'Q') {
+if (stack.length > 0) gs = stack.pop()
+} else if (op === 'cm' && operands.length >= 6) {
+const nums = operands.slice(-6).map((o) => o.value)
+if (nums.every(Number.isFinite)) gs.ctm = mul(nums, gs.ctm)
+} else if (op === 'BT') {
+tm = [1, 0, 0, 1, 0, 0]
+tlm = [1, 0, 0, 1, 0, 0]
+} else if (op === 'Tf' && operands.length >= 2) {
+const name = operands[operands.length - 2]
+const size = operands[operands.length - 1]
+if (name.kind === 'name' && Number.isFinite(size.value)) {
+gs.font = getFont(resolveResource(resources, 'Font', name.value))
+gs.fontSize = size.value
+}
+} else if (op === 'Tc' && operands.length >= 1) {
+const v = operands.at(-1).value
+if (Number.isFinite(v)) gs.tc = v
+} else if (op === 'Tw' && operands.length >= 1) {
+const v = operands.at(-1).value
+if (Number.isFinite(v)) gs.tw = v
+} else if (op === 'Tz' && operands.length >= 1) {
+const v = operands.at(-1).value
+if (Number.isFinite(v)) gs.th = v / 100
+} else if (op === 'TL' && operands.length >= 1) {
+const v = operands.at(-1).value
+if (Number.isFinite(v)) gs.tl = v
+} else if (op === 'Ts' && operands.length >= 1) {
+const v = operands.at(-1).value
+if (Number.isFinite(v)) gs.rise = v
+} else if (op === 'Td' && operands.length >= 2) {
+const tx = operands[operands.length - 2].value
+const ty = operands[operands.length - 1].value
+if (Number.isFinite(tx) && Number.isFinite(ty)) {
+tlm = mul([1, 0, 0, 1, tx, ty], tlm)
+tm = tlm.slice()
+}
+} else if (op === 'TD' && operands.length >= 2) {
+const tx = operands[operands.length - 2].value
+const ty = operands[operands.length - 1].value
+if (Number.isFinite(tx) && Number.isFinite(ty)) {
+gs.tl = -ty
+tlm = mul([1, 0, 0, 1, tx, ty], tlm)
+tm = tlm.slice()
+}
+} else if (op === 'Tm' && operands.length >= 6) {
+const nums = operands.slice(-6).map((o) => o.value)
+if (nums.every(Number.isFinite)) {
+tm = nums
+tlm = nums.slice()
+}
+} else if (op === 'T*') {
+tlm = mul([1, 0, 0, 1, 0, -gs.tl], tlm)
+tm = tlm.slice()
+} else if (op === 'Tj' && operands.length >= 1) {
+const str = operands.at(-1)
+if (str.kind === 'str') showRaw(str.value)
+} else if (op === "'" && operands.length >= 1) {
+tlm = mul([1, 0, 0, 1, 0, -gs.tl], tlm)
+tm = tlm.slice()
+const str = operands.at(-1)
+if (str.kind === 'str') showRaw(str.value)
+} else if (op === '"' && operands.length >= 3) {
+const aw = operands[operands.length - 3].value
+const ac = operands[operands.length - 2].value
+const str = operands.at(-1)
+if (Number.isFinite(aw)) gs.tw = aw
+if (Number.isFinite(ac)) gs.tc = ac
+tlm = mul([1, 0, 0, 1, 0, -gs.tl], tlm)
+tm = tlm.slice()
+if (str.kind === 'str') showRaw(str.value)
+} else if (op === 'TJ' && operands.length >= 1) {
+const arr = operands.at(-1)
+if (arr.kind === 'arr') {
+for (const item of arr.value) {
+if (item.kind === 'str') {
+showRaw(item.value)
+} else if (item.kind === 'num' && Number.isFinite(item.value)) {
+const adj = (-item.value / 1000) * gs.fontSize * gs.th
+tm = mul([1, 0, 0, 1, adj, 0], tm)
+}
+}
+}
+} else if (op === 'Do' && operands.length >= 1) {
+const name = operands.at(-1)
+if (name.kind === 'name') {
+const xobj = resolveResource(resources, 'XObject', name.value)
+if (xobj instanceof types.Stream) {
+const sub = pdf.resolve(xobj.dict.get('Subtype'))
+if (sub instanceof types.Name && sub.value === 'Image') {
+state.hasImage = true
+} else if (sub instanceof types.Name && sub.value === 'Form' && depth < MAX_FORM_DEPTH && !state.formStack.has(xobj)) {
+const bytes = data(xobj)
+if (!bytes) {
+state.formUnread = true
+} else if (bytes.length > MAX_CONTENT) {
+state.formOverLimit = true
+} else {
+state.formStack.add(xobj)
+const childGs = { ...gs, ctm: gs.ctm.slice() }
+const matrix = pdf.resolve(xobj.dict.get('Matrix'))
+if (Array.isArray(matrix) && matrix.length === 6) {
+const nums = matrix.map((v) => pdf.resolve(v))
+if (nums.every(Number.isFinite)) childGs.ctm = mul(nums, childGs.ctm)
+}
+const formRes = pdf.resolve(xobj.dict.get('Resources')) ?? resources
+runStream(bytes.toString('latin1'), formRes, childGs, depth + 1)
+state.formStack.delete(xobj)
+}
+}
+}
+}
+} else if (op === 'BI') {
+state.hasImage = true
+at = skipInlineImage(src, at, types)
+} else if (op === 'sh' || PAINT_PATH.has(op)) {
+state.hasDrawing = true
+}
+operands = []
+}
+}
+
+runStream(source, rootResources, makeGs(), 0)
+const text = state.out.replace(/[ \t]+$/gm, '').trim()
+if (state.sawTextOp && state.totalCodes > 0) {
+if (state.undecodedCodes === state.totalCodes || state.undecodedCodes * 50 > state.totalCodes) {
+return undecoded
+}
+if (text.length > 0 && text.replace(/\uFFFD/g, '').trim().length > 0) {
+return { status: 'text', text }
+}
+if (state.undecodedCodes > 0) return undecoded
+}
+if (state.hasImage) return { status: 'image', text: null }
+if (state.hasDrawing) return { status: 'drawing', text: null }
+if (state.formUnread) return unread
+if (state.formOverLimit) return undecoded
+return { status: 'blank', text: '' }
+}
+
+function readPageText(pdf, types, { streams, resources }) {
+const { trouble, budget } = pdf
+const { remaining } = budget
+const state = pdf.textState ??= { work: MAX_WORK, fonts: new Map() }
+const spend = (units) => {
+state.work -= units
+if (state.work < 0) throw new Error('text limit')
+}
+function data(stream) {
+
+
+budget.remaining = pdf.limits.maxUncompressedBytes
+spend(stream.raw.length)
+return pdf.decode(stream, (name, bytes, cap, param) => {
+const early = param instanceof Map ? pdf.resolve(param.get('EarlyChange')) ?? 1 : 1
+return decodeFilter(name, bytes, cap, early)
+}).data
+}
+try {
+const parts = []
+let size = 0
+for (const stream of streams) {
+const bytes = data(stream)
+if (!bytes) return unread
+size += bytes.length
+if (size > MAX_CONTENT) return undecoded
+parts.push(bytes.toString('latin1'))
+}
+return draw(parts.join('\n'), pdf.resolve(resources), { pdf, types, spend, data, fonts: state.fonts })
+} catch (error) {
+if (error.message.startsWith('document exceeds ')) throw error
+return undecoded
+} finally {
+pdf.trouble = trouble
+budget.remaining = remaining
+}
+}
+Object.assign(exports, { readPageText })
+},
+"src/adapters/pdf-encodings.js": (exports, load) => {
+
+
+
+const MAC_TAIL_NAMES = (
+'space exclam quotedbl numbersign dollar percent ampersand quotesingle parenleft ' +
+'parenright asterisk plus comma hyphen period slash zero one two three four five six seven eight nine colon semicolon ' +
+'less equal greater question at A B C D E F G H I J K L M N O P Q R S T U V W X Y Z bracketleft backslash bracketright ' +
+'asciicircum underscore grave a b c d e f g h i j k l m n o p q r s t u v w x y z braceleft bar braceright asciitilde ' +
+'Adieresis Aring Ccedilla Eacute Ntilde Odieresis Udieresis aacute agrave acircumflex adieresis atilde aring ccedilla ' +
+'eacute egrave ecircumflex edieresis iacute igrave icircumflex idieresis ntilde oacute ograve ocircumflex odieresis ' +
+'otilde uacute ugrave ucircumflex udieresis dagger degree cent sterling section bullet paragraph germandbls registered ' +
+'copyright trademark acute dieresis notequal AE Oslash infinity plusminus lessequal greaterequal yen mu partialdiff ' +
+'summation product pi integral ordfeminine ordmasculine Omega ae oslash questiondown exclamdown logicalnot radical ' +
+'florin approxequal Delta guillemotleft guillemotright ellipsis nonbreakingspace Agrave Atilde Otilde OE oe endash ' +
+'emdash quotedblleft quotedblright quoteleft quoteright divide lozenge ydieresis Ydieresis fraction currency ' +
+'guilsinglleft guilsinglright fi fl daggerdbl periodcentered quotesinglbase quotedblbase perthousand Acircumflex ' +
+'Ecircumflex Aacute Edieresis Egrave Iacute Icircumflex Idieresis Igrave Oacute Ocircumflex apple Ograve Uacute ' +
+'Ucircumflex Ugrave dotlessi circumflex tilde macron breve dotaccent ring cedilla hungarumlaut ogonek caron'
+).split(' ')
+
+const EXTRA_GLYPH_PAIRS = [
+['Lslash', '\u0141'], ['lslash', '\u0142'], ['Scaron', '\u0160'], ['scaron', '\u0161'],
+['Zcaron', '\u017d'], ['zcaron', '\u017e'], ['brokenbar', '\u00a6'], ['Eth', '\u00d0'],
+['eth', '\u00f0'], ['Yacute', '\u00dd'], ['yacute', '\u00fd'], ['Thorn', '\u00de'],
+['thorn', '\u00fe'], ['minus', '\u2212'], ['multiply', '\u00d7'], ['onesuperior', '\u00b9'],
+['twosuperior', '\u00b2'], ['threesuperior', '\u00b3'], ['onehalf', '\u00bd'],
+['onequarter', '\u00bc'], ['threequarters', '\u00be'], ['franc', '\u20a3'],
+['Gbreve', '\u011e'], ['gbreve', '\u011f'], ['Idotaccent', '\u0130'],
+['Scedilla', '\u015e'], ['scedilla', '\u015f'], ['Cacute', '\u0106'], ['cacute', '\u0107'],
+['Ccaron', '\u010c'], ['ccaron', '\u010d'], ['dcroat', '\u0111'], ['Dcroat', '\u0110'],
+['Euro', '\u20ac'], ['currency', '\u00a4'], ['nbspace', '\u00a0'], ['nonbreakingspace', '\u00a0'],
+['sfthyphen', '\u00ad'], ['softhyphen', '\u00ad'], ['hyphentwo', '-'], ['figuredash', '\u2012'],
+['horizontalbar', '\u2015'], ['middot', '\u00b7'], ['dotlessj', '\u0237'], ['longs', '\u017f'],
+['ff', 'ff'], ['fi', 'fi'], ['fl', 'fl'], ['ffi', 'ffi'], ['ffl', 'ffl'],
+['st', 'st'], ['ct', 'ct'], ['IJ', '\u0132'], ['ij', '\u0133'],
+['Amacron', '\u0100'], ['amacron', '\u0101'], ['Abreve', '\u0102'], ['abreve', '\u0103'],
+['Aogonek', '\u0104'], ['aogonek', '\u0105'], ['Dcaron', '\u010e'], ['dcaron', '\u010f'],
+['Emacron', '\u0112'], ['emacron', '\u0113'], ['Ebreve', '\u0114'], ['ebreve', '\u0115'],
+['Edotaccent', '\u0116'], ['edotaccent', '\u0117'], ['Eogonek', '\u0118'], ['eogonek', '\u0119'],
+['Ecaron', '\u011a'], ['ecaron', '\u011b'], ['Imacron', '\u012a'], ['imacron', '\u012b'],
+['Iogonek', '\u012e'], ['iogonek', '\u012f'], ['Lacute', '\u0139'], ['lacute', '\u013a'],
+['Lcaron', '\u013d'], ['lcaron', '\u013e'], ['Nacute', '\u0143'], ['nacute', '\u0144'],
+['Ncaron', '\u0147'], ['ncaron', '\u0148'], ['Omacron', '\u014c'], ['omacron', '\u014d'],
+['Ohungarumlaut', '\u0150'], ['ohungarumlaut', '\u0151'], ['Racute', '\u0154'], ['racute', '\u0155'],
+['Rcaron', '\u0158'], ['rcaron', '\u0159'], ['Sacute', '\u015a'], ['sacute', '\u015b'],
+['Scommaaccent', '\u0218'], ['scommaaccent', '\u0219'], ['Tcaron', '\u0164'], ['tcaron', '\u0165'],
+['Tcommaaccent', '\u021a'], ['tcommaaccent', '\u021b'], ['Umacron', '\u016a'], ['umacron', '\u016b'],
+['Uring', '\u016e'], ['uring', '\u016f'], ['Uhungarumlaut', '\u0170'], ['uhungarumlaut', '\u0171'],
+['Uogonek', '\u0172'], ['uogonek', '\u0173'], ['Zacute', '\u0179'], ['zacute', '\u017a'],
+['Zdotaccent', '\u017b'], ['zdotaccent', '\u017c'],
+['Alpha', '\u0391'], ['Beta', '\u0392'], ['Gamma', '\u0393'], ['Delta', '\u0394'],
+['Epsilon', '\u0395'], ['Zeta', '\u0396'], ['Eta', '\u0397'], ['Theta', '\u0398'],
+['Iota', '\u0399'], ['Kappa', '\u039a'], ['Lambda', '\u039b'], ['Mu', '\u039c'],
+['Nu', '\u039d'], ['Xi', '\u039e'], ['Omicron', '\u039f'], ['Pi', '\u03a0'],
+['Rho', '\u03a1'], ['Sigma', '\u03a3'], ['Tau', '\u03a4'], ['Upsilon', '\u03a5'],
+['Phi', '\u03a6'], ['Chi', '\u03a7'], ['Psi', '\u03a8'], ['Omega', '\u03a9'],
+['alpha', '\u03b1'], ['beta', '\u03b2'], ['gamma', '\u03b3'], ['delta', '\u03b4'],
+['epsilon', '\u03b5'], ['zeta', '\u03b6'], ['eta', '\u03b7'], ['theta', '\u03b8'],
+['iota', '\u03b9'], ['kappa', '\u03ba'], ['lambda', '\u03bb'], ['mu', '\u03bc'],
+['nu', '\u03bd'], ['xi', '\u03be'], ['omicron', '\u03bf'], ['pi', '\u03c0'],
+['rho', '\u03c1'], ['sigma1', '\u03c2'], ['sigma', '\u03c3'], ['tau', '\u03c4'],
+['upsilon', '\u03c5'], ['phi', '\u03c6'], ['chi', '\u03c7'], ['psi', '\u03c8'],
+['omega', '\u03c9'], ['theta1', '\u03d1'], ['phi1', '\u03d5'], ['omega1', '\u03d6'],
+['arrowleft', '\u2190'], ['arrowup', '\u2191'], ['arrowright', '\u2192'], ['arrowdown', '\u2193'],
+['arrowboth', '\u2194'], ['arrowdblleft', '\u21d0'], ['arrowdblright', '\u21d2'],
+['arrowdblboth', '\u21d4'], ['element', '\u2208'], ['notelement', '\u2209'],
+['equivalence', '\u2261'], ['similar', '\u223c'], ['congruent', '\u2245'],
+['proportional', '\u221d'], ['emptyset', '\u2205'], ['intersection', '\u2229'],
+['union', '\u222a'], ['logicaland', '\u2227'], ['logicalor', '\u2228'],
+['universal', '\u2200'], ['existential', '\u2203'], ['therefore', '\u2234'],
+['perpendicular', '\u22a5'], ['angle', '\u2220'], ['minute', '\u2032'], ['second', '\u2033'],
+['dotmath', '\u22c5'], ['bulletoperator', '\u2219'], ['asteriskmath', '\u2217'],
+['checkmark', '\u2713'], ['check', '\u2713'], ['CR', ' '],
+]
+
+const STANDARD_EXTRA = [
+[0x27, 'quoteright'], [0x60, 'quoteleft'], [0xa1, 'exclamdown'], [0xa2, 'cent'],
+[0xa3, 'sterling'], [0xa4, 'fraction'], [0xa5, 'yen'], [0xa6, 'florin'],
+[0xa7, 'section'], [0xa8, 'currency'], [0xa9, 'quotesingle'], [0xaa, 'quotedblleft'],
+[0xab, 'guillemotleft'], [0xac, 'guilsinglleft'], [0xad, 'guilsinglright'], [0xae, 'fi'],
+[0xaf, 'fl'], [0xb1, 'endash'], [0xb2, 'dagger'], [0xb3, 'daggerdbl'],
+[0xb4, 'periodcentered'], [0xb6, 'paragraph'], [0xb7, 'bullet'], [0xb8, 'quotesinglbase'],
+[0xb9, 'quotedblbase'], [0xba, 'quotedblright'], [0xbb, 'guillemotright'], [0xbc, 'ellipsis'],
+[0xbd, 'perthousand'], [0xbf, 'questiondown'], [0xc1, 'grave'], [0xc2, 'acute'],
+[0xc3, 'circumflex'], [0xc4, 'tilde'], [0xc5, 'macron'], [0xc6, 'breve'],
+[0xc7, 'dotaccent'], [0xc8, 'dieresis'], [0xca, 'ring'], [0xcb, 'cedilla'],
+[0xcd, 'hungarumlaut'], [0xce, 'ogonek'], [0xcf, 'caron'], [0xd0, 'emdash'],
+[0xe1, 'AE'], [0xe3, 'ordfeminine'], [0xe8, 'Lslash'], [0xe9, 'Oslash'],
+[0xea, 'OE'], [0xeb, 'ordmasculine'], [0xf1, 'ae'], [0xf5, 'dotlessi'],
+[0xf8, 'lslash'], [0xf9, 'oslash'], [0xfa, 'oe'], [0xfb, 'germandbls'],
+]
+
+const WIN_UNDEF = new Set([0x7f, 0x81, 0x8d, 0x8f, 0x90, 0x9d])
+
+let glyphMap = null
+function getGlyphMap() {
+if (glyphMap) return glyphMap
+const mac = new TextDecoder('macintosh')
+const map = new Map()
+for (let i = 0; i < 95; i += 1) map.set(MAC_TAIL_NAMES[i], String.fromCharCode(32 + i))
+const hi = Uint8Array.from({ length: 128 }, (_, i) => 128 + i)
+for (let i = 0; i < 128; i += 1) {
+const name = MAC_TAIL_NAMES[95 + i]
+if (name === 'apple') continue
+map.set(name, mac.decode(hi.subarray(i, i + 1)))
+}
+for (const [name, text] of EXTRA_GLYPH_PAIRS) map.set(name, text)
+glyphMap = map
+return map
+}
+
+function decodeUniHex(hex) {
+let out = ''
+for (let i = 0; i < hex.length; i += 4) {
+const unit = parseInt(hex.slice(i, i + 4), 16)
+if (unit >= 0xd800 && unit <= 0xdbff) {
+if (i + 8 > hex.length) return null
+const low = parseInt(hex.slice(i + 4, i + 8), 16)
+if (low < 0xdc00 || low > 0xdfff) return null
+out += String.fromCharCode(unit, low)
+i += 4
+} else if (unit >= 0xdc00 && unit <= 0xdfff) {
+return null
+} else {
+out += String.fromCharCode(unit)
+}
+}
+return out
+}
+
+function singleGlyphToUnicode(name, map) {
+const known = map.get(name)
+if (known !== undefined) return known
+const uni = /^uni((?:[0-9A-Fa-f]{4})+)$/.exec(name)
+if (uni) return decodeUniHex(uni[1])
+const u = /^u([0-9A-Fa-f]{4,6})$/.exec(name)
+if (u) {
+const cp = parseInt(u[1], 16)
+if (cp <= 0x10ffff && (cp < 0xd800 || cp > 0xdfff)) return String.fromCodePoint(cp)
+}
+return null
+}
+
+/** Resolve a PostScript glyph name to Unicode per AGLFN rules, or null if unknown. */
+function glyphNameToUnicode(rawName) {
+if (!rawName || rawName.startsWith('.')) return null
+const map = getGlyphMap()
+const direct = singleGlyphToUnicode(rawName, map)
+if (direct !== null) return direct
+const base = rawName.split('.')[0]
+if (!base) return null
+if (base !== rawName) {
+const stripped = singleGlyphToUnicode(base, map)
+if (stripped !== null) return stripped
+}
+if (!base.includes('_')) return null
+let out = ''
+for (const part of base.split('_')) {
+const piece = singleGlyphToUnicode(part, map)
+if (piece === null) return null
+out += piece
+}
+return out || null
+}
+
+const encodingCache = new Map()
+
+/** Return a 256-entry table mapping single-byte codes to Unicode strings or null. */
+function baseEncoding(name) {
+if (encodingCache.has(name)) return encodingCache.get(name)
+const table = new Array(256).fill(null)
+if (name === 'WinAnsiEncoding') {
+const dec = new TextDecoder('windows-1252')
+const one = new Uint8Array(1)
+for (let code = 32; code < 256; code += 1) {
+if (WIN_UNDEF.has(code)) continue
+one[0] = code
+table[code] = dec.decode(one)
+}
+} else if (name === 'MacRomanEncoding') {
+const dec = new TextDecoder('macintosh')
+const one = new Uint8Array(1)
+for (let code = 32; code < 256; code += 1) {
+if (code === 0x7f || code === 0xf0) continue
+if (code === 0xdb) { table[code] = '\u00a4'; continue }
+if (code === 0xde) { table[code] = 'fi'; continue }
+if (code === 0xdf) { table[code] = 'fl'; continue }
+one[0] = code
+table[code] = dec.decode(one)
+}
+} else if (name === 'StandardEncoding') {
+for (let code = 32; code < 127; code += 1) table[code] = String.fromCharCode(code)
+for (const [code, glyph] of STANDARD_EXTRA) table[code] = glyphNameToUnicode(glyph)
+} else if (name === 'PDFDocEncoding') {
+for (let code = 32; code < 127; code += 1) table[code] = String.fromCharCode(code)
+for (let code = 161; code < 256; code += 1) if (code !== 173) table[code] = String.fromCharCode(code)
+table[0xa0] = '\u20ac'
+} else {
+return null
+}
+encodingCache.set(name, table)
+return table
+}
+
+const textDecoders = new Map()
+function getDecoder(label) {
+let dec = textDecoders.get(label)
+if (!dec) {
+dec = new TextDecoder(label)
+textDecoders.set(label, dec)
+}
+return dec
+}
+
+/** Predefined Type 0 CMap decoder, or null when unsupported (e.g. Identity-H without ToUnicode). */
+function cmapDecoder(name) {
+if (!name) return null
+if (/^Uni.*-(?:UCS2|UTF16)(?:-|$)/.test(name)) {
+const dec = getDecoder('utf-16be')
+return { kind: 'utf16', decode: (bytes) => dec.decode(bytes) }
+}
+const cjk = [
+[/^(?:90ms|90msp|90pv)-RKSJ(?:-|$)/, 'shift_jis'],
+[/^(?:GBK|GBKp|GBpc|GB)-EUC(?:-|$)/, 'gbk'],
+[/^(?:ETen|ETenms|B5pc|HKscs)-B5(?:-|$)/, 'big5'],
+[/^(?:KSCms-UHC|KSCpc-EUC|KSC-EUC)(?:-|$)/, 'euc-kr'],
+].find(([re]) => re.test(name))
+if (!cjk) return null
+const dec = getDecoder(cjk[1])
+return { kind: 'cjk', encoding: cjk[1], decode: (bytes) => dec.decode(bytes) }
+}
+
+
+const STANDARD_WIDTHS = {
+Helvetica: [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584],
+'Helvetica-Bold': [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584],
+'Times-Roman': [250,333,408,500,500,833,778,180,333,333,500,564,250,333,250,278,500,500,500,500,500,500,500,500,500,500,278,278,564,564,564,444,921,722,667,667,722,611,556,722,722,333,389,722,611,889,722,722,556,722,667,556,611,722,722,944,722,722,611,333,278,333,469,500,333,444,500,444,500,444,333,500,500,278,278,500,278,778,500,500,500,500,333,389,278,500,500,722,500,500,444,480,200,480,541],
+'Times-Bold': [250,333,555,500,500,1000,833,278,333,333,500,570,250,333,250,278,500,500,500,500,500,500,500,500,500,500,333,333,570,570,570,500,930,722,667,722,722,667,611,778,778,389,500,778,667,944,722,778,611,778,722,556,667,722,722,1000,722,722,667,333,278,333,581,500,333,500,556,444,556,444,333,500,556,278,333,556,278,833,556,500,556,556,444,389,333,556,500,722,500,500,444,394,220,394,520],
+'Times-Italic': [250,333,420,500,500,833,778,214,333,333,500,675,250,333,250,278,500,500,500,500,500,500,500,500,500,500,333,333,675,675,675,500,920,611,611,667,722,611,611,722,722,333,444,667,556,833,667,722,611,722,611,500,556,722,611,833,611,556,556,389,278,389,422,500,333,500,500,444,500,444,278,500,500,278,278,444,278,722,500,500,500,500,389,389,278,500,444,667,444,444,389,400,275,400,541],
+'Times-BoldItalic': [250,389,555,500,500,833,778,278,333,333,500,570,250,333,250,278,500,500,500,500,500,500,500,500,500,500,333,333,570,570,570,500,832,667,667,667,722,667,667,722,778,389,500,667,611,889,722,722,611,722,667,556,611,722,667,889,667,611,611,333,278,333,570,500,333,500,500,444,500,444,333,500,556,278,278,500,278,778,556,500,500,500,389,389,278,556,444,667,500,444,389,348,220,348,570],
+}
+
+const FONT_ALIASES = new Map([
+['Helvetica', 'Helvetica'], ['Helvetica-Oblique', 'Helvetica'], ['Arial', 'Helvetica'], ['ArialMT', 'Helvetica'],
+['Helvetica-Bold', 'Helvetica-Bold'], ['Helvetica-BoldOblique', 'Helvetica-Bold'], ['Arial-BoldMT', 'Helvetica-Bold'],
+['Times-Roman', 'Times-Roman'], ['Times', 'Times-Roman'], ['TimesNewRoman', 'Times-Roman'], ['TimesNewRomanPSMT', 'Times-Roman'],
+['Times-Bold', 'Times-Bold'], ['TimesNewRomanPS-BoldMT', 'Times-Bold'],
+['Times-Italic', 'Times-Italic'], ['TimesNewRomanPS-ItalicMT', 'Times-Italic'],
+['Times-BoldItalic', 'Times-BoldItalic'], ['TimesNewRomanPS-BoldItalicMT', 'Times-BoldItalic'],
+])
+
+/** Return an ASCII width lookup (1/1000 em) for standard-14 fonts, or null. */
+function standardFontWidths(rawBaseFont) {
+if (!rawBaseFont) return null
+const name = rawBaseFont.replace(/^[A-Z]{6}\+/, '')
+if (/^Courier(?:New)?(?:PS)?(?:-(?:Bold)?(?:Oblique|Italic)?(?:MT)?)?$/.test(name)) {
+return () => 600
+}
+const key = FONT_ALIASES.get(name)
+if (!key) return null
+const table = STANDARD_WIDTHS[key]
+return (code) => (code >= 32 && code <= 126 ? table[code - 32] : 556)
+}
+Object.assign(exports, { glyphNameToUnicode, baseEncoding, cmapDecoder, standardFontWidths })
+},
+"src/bundle/features.js": (exports, load) => {
+
+const compareXlsxCells = null
+const movedPages = {}
+
+function proposeBundleReorganization(before, after) {
+const candidates = []
+const left = Map.groupBy(before.documents, (d) => d.content)
+const right = Map.groupBy(after.documents, (d) => d.content)
+const paths = (side) => new Set(side.documents.map((d) => d.path))
+const a = paths(before)
+const b = paths(after)
+for (const [key, group] of left) {
+const other = right.get(key) ?? []
+const x = group.filter((d) => !b.has(d.path))
+const y = other.filter((d) => !a.has(d.path))
+for (let i = 0; i < Math.min(x.length, y.length); i++) {
+const ambiguous = group.length > 1 || other.length > 1
+const alternatives = { before: group.filter((d) => d !== x[i]).map((d) => d.path), after: other.filter((d) => d !== y[i]).map((d) => d.path) }
+candidates.push({ kind: 'renamed', before: [x[i].path], after: [y[i].path], similarity: 1, ambiguous,
+ambiguity: ambiguous ? { reason: 'identicalCopies', explanation: 'Other files have the same bytes.', alternatives } : null })
+}
+}
+return { candidates }
+}
+Object.assign(exports, { compareXlsxCells, movedPages, proposeBundleReorganization })
+},
+"src/bundle/sentences.js": (exports, load) => {
+const { compareText, readWords } = load("src/text.js")
+
+const LINE_BREAK = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/
+const NUMBER = /\d+(?:[.,:'’]\d+)*/g
+const ALNUM = /[\p{L}\p{N}]/u
+const MAX_CANCEL_WORK = 2_000_000
+
+const isWhole = (number) => /^\d{1,9}$/.test(number)
+const isWrittenAlike = (one, two) =>
+one.length === two.length || ![one, two].some((number) => number.length > 1 && number[0] === '0')
+
+function runThrough(places, values, enough) {
+const known = new Map()
+const found = values.map((value, n) => {
+if (!known.has(value)) known.set(value, { pages: [], last: null })
+const entry = known.get(value)
+if (entry.last?.place !== places[n]) entry.last = { place: places[n], times: 0, pages: entry.pages }
+entry.last.times += 1
+entry.pages[entry.last.times] = (entry.pages[entry.last.times] ?? 0) + 1
+return entry.last
+})
+return found.map(({ times, pages }) => enough(pages[times]))
+}
+
+/** Index running page-numbering lines on a complete PDF page set, matching edited-pages.js. */
+function indexNumbering(pageSet) {
+if (!pageSet?.complete) return null
+const pages = pageSet.pages
+const pageCount = pages.length
+const linesByPage = new Map()
+const allLines = []
+let withText = 0
+const frameCounts = new Map()
+
+for (const page of pages) {
+const raw = (page.text ?? '').split(LINE_BREAK)
+const entries = []
+for (let rawIndex = 0; rawIndex < raw.length; rawIndex += 1) {
+const norm = raw[rawIndex].trim().replace(/\s+/g, ' ')
+if (!norm) continue
+const numbers = []
+const frame = norm.replaceAll('\0', '\0z').replace(NUMBER, (number) => {
+if (!isWhole(number)) return number
+numbers.push(number)
+return '\0#'
+})
+entries.push({ rawIndex, frame, numbers, isPage: null, isEqual: null })
+}
+if (entries.length > 0) withText += 1
+for (const frame of new Set(entries.map((entry) => entry.frame))) {
+frameCounts.set(frame, (frameCounts.get(frame) ?? 0) + 1)
+}
+linesByPage.set(page.index, { raw, entries })
+allLines.push({ index: page.index, entries })
+}
+
+const enough = (count) => count >= 3 && count * 2 >= withText
+const byFrame = new Map()
+for (const { index, entries } of allLines) {
+for (const line of entries) {
+if (line.numbers.length === 0 || !enough(frameCounts.get(line.frame))) continue
+let list = byFrame.get(line.frame)
+if (!list) byFrame.set(line.frame, list = [])
+list.push({ line, place: index })
+}
+}
+
+const lastNumber = new Map()
+for (const [frame, entries] of byFrame) {
+const places = entries.map(({ place }) => place)
+const slots = entries[0].line.numbers.map((_, slot) => {
+const numbers = entries.map(({ line }) => Number(line.numbers[slot]))
+const isPage = runThrough(places, numbers.map((number, n) => number - places[n]), enough)
+numbers.forEach((number, n) => {
+if (isPage[n]) lastNumber.set(frame, Math.max(number, lastNumber.get(frame) ?? 0))
+})
+return { isPage, isEqual: runThrough(places, numbers, enough) }
+})
+entries.forEach(({ line }, n) => {
+line.isPage = slots.map(({ isPage }) => isPage[n])
+line.isEqual = slots.map(({ isEqual }) => isEqual[n])
+})
+}
+
+const numberingFramesByPage = new Map()
+for (const { index, entries } of allLines) {
+const frames = new Set()
+for (const line of entries) if (line.isPage?.includes(true)) frames.add(line.frame)
+numberingFramesByPage.set(index, frames)
+}
+const isCount = (line, slot) => Boolean(line.isEqual?.[slot])
+&& (Number(line.numbers[slot]) === pageCount || Number(line.numbers[slot]) === lastNumber.get(line.frame))
+return { pageCount, linesByPage, numberingFramesByPage, isCount }
+}
+
+/** Drop 1-to-1 matched numbering lines whose only changes match the page/count shift. */
+function stripNumberingPair(leftIndex, beforeIndex, rightIndex, afterIndex, beforeText, afterText) {
+if (!leftIndex || !rightIndex) return [beforeText, afterText]
+const leftPage = leftIndex.linesByPage.get(beforeIndex)
+const rightPage = rightIndex.linesByPage.get(afterIndex)
+const leftFrames = leftIndex.numberingFramesByPage.get(beforeIndex)
+const rightFrames = rightIndex.numberingFramesByPage.get(afterIndex)
+if (!leftPage || !rightPage || !leftFrames || !rightFrames) return [beforeText, afterText]
+
+const sharedFrames = new Set([...leftFrames].filter((frame) => rightFrames.has(frame)))
+if (sharedFrames.size === 0) return [beforeText, afterText]
+
+const pageShift = afterIndex - beforeIndex
+const countShift = rightIndex.pageCount - leftIndex.pageCount
+const matchesShift = (a, b) => {
+if (a.frame !== b.frame || a.numbers.length !== b.numbers.length) return false
+if (!a.isPage?.includes(true) || !b.isPage?.includes(true)) return false
+let changed = 0
+for (let slot = 0; slot < a.numbers.length; slot += 1) {
+const one = a.numbers[slot]
+const two = b.numbers[slot]
+if (one === two) continue
+const by = Number(two) - Number(one)
+const moved = by === pageShift && a.isPage[slot] && b.isPage[slot]
+const counted = by === countShift && leftIndex.isCount(a, slot) && rightIndex.isCount(b, slot)
+if (by === 0 || !(moved || counted) || !isWrittenAlike(one, two)) return false
+changed += 1
+}
+return changed > 0
+}
+
+const dropLeft = new Set()
+const dropRight = new Set()
+const rightByFrame = new Map()
+for (const line of rightPage.entries) {
+if (!sharedFrames.has(line.frame) || !line.isPage?.includes(true)) continue
+let list = rightByFrame.get(line.frame)
+if (!list) rightByFrame.set(line.frame, list = [])
+list.push(line)
+}
+for (const leftLine of leftPage.entries) {
+if (!sharedFrames.has(leftLine.frame) || !leftLine.isPage?.includes(true)) continue
+const candidates = rightByFrame.get(leftLine.frame)
+if (!candidates) continue
+const rightLine = candidates.find((candidate) => !dropRight.has(candidate.rawIndex) && matchesShift(leftLine, candidate))
+if (rightLine) {
+dropLeft.add(leftLine.rawIndex)
+dropRight.add(rightLine.rawIndex)
+}
+}
+if (dropLeft.size === 0) return [beforeText, afterText]
+return [
+leftPage.raw.filter((_, i) => !dropLeft.has(i)).join('\n'),
+rightPage.raw.filter((_, i) => !dropRight.has(i)).join('\n'),
+]
+}
+
+
+
+function split(text, lines) {
+const chars = [...text]
+const spans = []
+let start = 0
+let line = 1
+let firstLine = 1
+let lineStart = 0
+function finish(end) {
+while (end > start && /\s/u.test(chars[end - 1])) end--
+if (end > start) spans.push({ start, end, line: firstLine, marks: [] })
+}
+for (let i = 0; i < chars.length; i++) {
+const char = chars[i]
+let end = i + 1
+let boundary = false
+if (char === '\n') {
+boundary = lines === 'hard' || i - lineStart < 40
+|| /^[ \t]*(?:$|\n|[-+*•#|>]|\d+[.)]\s)/.test(chars.slice(i + 1, i + 80).join(''))
+lineStart = end
+line++
+} else if (/[.!?。！？]/u.test(char)) {
+while (end < chars.length && /[”’"')\]}»」』】]/u.test(chars[end])) end++
+boundary = end === chars.length || /\s/u.test(chars[end]) || /[。！？]/u.test(char)
+}
+if (boundary) {
+finish(end)
+start = end
+firstLine = line
+i = end - 1
+} else if (start === i && /\s/u.test(char)) {
+start++
+firstLine = line
+}
+}
+finish(chars.length)
+
+
+
+let at = 0
+function touched({ start, end }) {
+while (at < spans.length && spans[at].end <= start) at++
+const result = []
+for (let i = at; i < spans.length && spans[i].start < end; i++) {
+const span = spans[i]
+span.marks.push({ start: Math.max(start, span.start), end: Math.min(end, span.end) })
+result.push(span)
+}
+return result
+}
+function adjacent(hasBefore, hasAfter) {
+const result = []
+if (hasBefore && at > 0) result.push(spans[at - 1])
+if (hasAfter && at < spans.length) result.push(spans[at])
+return result
+}
+return { chars, spans, touched, adjacent }
+}
+
+function lowerBound(sorted, value) {
+let lo = 0
+let hi = sorted.length
+while (lo < hi) {
+const mid = (lo + hi) >>> 1
+if (sorted[mid] < value) lo = mid + 1
+else hi = mid
+}
+return lo
+}
+
+function spansForRange(spans, start, end) {
+let lo = 0
+let hi = spans.length
+while (lo < hi) {
+const mid = (lo + hi) >>> 1
+if (spans[mid].end <= start) lo = mid + 1
+else hi = mid
+}
+const result = []
+for (let i = lo; i < spans.length && spans[i].start < end; i += 1) result.push(spans[i])
+return result
+}
+
+function spanAtOffset(spans, offset) {
+let lo = 0
+let hi = spans.length
+while (lo < hi) {
+const mid = (lo + hi) >>> 1
+if (spans[mid].end <= offset) lo = mid + 1
+else hi = mid
+}
+return lo < spans.length && spans[lo].start <= offset ? spans[lo] : null
+}
+
+function normalizedCounts(chars, spans) {
+const counts = new Map()
+for (const span of spans) {
+const key = chars.slice(span.start, span.end).join('').normalize('NFKC').replace(/\s+/g, ' ').trim()
+counts.set(key, (counts.get(key) ?? 0) + 1)
+}
+return counts
+}
+
+function cancelMovedBlocks(a, b, hunks, lines) {
+const leftWords = readWords(a)
+const rightWords = readWords(b)
+const aNorm = leftWords.values.map((word) => word.normalize('NFKC'))
+const bNorm = rightWords.values.map((word) => word.normalize('NFKC'))
+const aAlnum = aNorm.map((word) => ALNUM.test(word))
+const bAlnum = bNorm.map((word) => ALNUM.test(word))
+
+const dels = []
+const inss = []
+let delTotal = 0
+let insTotal = 0
+for (let h = 0; h < hunks.length; h += 1) {
+const { before, after } = hunks[h]
+if (before.start < before.end) {
+const lo = lowerBound(leftWords.starts, before.start)
+const hi = lowerBound(leftWords.starts, before.end)
+if (lo < hi) {
+dels.push({ lo, hi, hunk: h })
+delTotal += hi - lo
+}
+}
+if (after.start < after.end) {
+const lo = lowerBound(rightWords.starts, after.start)
+const hi = lowerBound(rightWords.starts, after.end)
+if (lo < hi) {
+inss.push({ lo, hi, hunk: h })
+insTotal += hi - lo
+}
+}
+}
+if (delTotal === 0 || insTotal === 0 || delTotal * insTotal > MAX_CANCEL_WORK) return null
+
+const cancelled = []
+const touchedHunks = new Set()
+let steps = MAX_CANCEL_WORK
+
+while (steps > 0) {
+let best = null
+for (let di = 0; di < dels.length; di += 1) {
+const d = dels[di]
+const m = d.hi - d.lo
+for (let ii = 0; ii < inss.length; ii += 1) {
+const ins = inss[ii]
+if (d.hunk === ins.hunk) continue
+const n = ins.hi - ins.lo
+steps -= m * n
+if (steps < 0) break
+for (let offset = -(n - 1); offset < m; offset += 1) {
+let i = offset > 0 ? offset : 0
+let j = offset < 0 ? -offset : 0
+let runLen = 0
+let runAlnum = 0
+while (i < m && j < n) {
+if (aNorm[d.lo + i] === bNorm[ins.lo + j]) {
+runLen += 1
+if (aAlnum[d.lo + i]) runAlnum += 1
+if (runAlnum >= 3) {
+const aLo = d.lo + i - runLen + 1
+const bLo = ins.lo + j - runLen + 1
+if (!best
+|| runAlnum > best.alnum
+|| (runAlnum === best.alnum && (runLen > best.len
+|| (runLen === best.len && (aLo < best.aLo || (aLo === best.aLo && bLo < best.bLo)))))) {
+best = { di, ii, aLo, aHi: aLo + runLen, bLo, bHi: bLo + runLen, alnum: runAlnum, len: runLen }
+}
+}
+} else {
+runLen = 0
+runAlnum = 0
+}
+i += 1
+j += 1
+}
+}
+}
+if (steps < 0) break
+}
+if (steps < 0 || !best) break
+
+const d = dels[best.di]
+const ins = inss[best.ii]
+cancelled.push({ aLo: best.aLo, aHi: best.aHi, bLo: best.bLo, bHi: best.bHi, alnum: best.alnum })
+touchedHunks.add(d.hunk)
+touchedHunks.add(ins.hunk)
+
+const dParts = []
+if (d.lo < best.aLo) dParts.push({ lo: d.lo, hi: best.aLo, hunk: d.hunk })
+if (best.aHi < d.hi) dParts.push({ lo: best.aHi, hi: d.hi, hunk: d.hunk })
+dels.splice(best.di, 1, ...dParts)
+
+const iParts = []
+if (ins.lo < best.bLo) iParts.push({ lo: ins.lo, hi: best.bLo, hunk: ins.hunk })
+if (best.bHi < ins.hi) iParts.push({ lo: best.bHi, hi: ins.hi, hunk: ins.hunk })
+inss.splice(best.ii, 1, ...iParts)
+}
+
+if (cancelled.length === 0) return null
+
+const left = split(a, lines)
+const right = split(b, lines)
+const pairs = []
+const pairedBefore = new Set()
+const pairedAfter = new Set()
+
+
+for (let h = 0; h < hunks.length; h += 1) {
+if (touchedHunks.has(h)) continue
+const hunk = hunks[h]
+const p = left.touched(hunk.before)
+const q = right.touched(hunk.after)
+if (!p.length && q.length) p.push(...left.adjacent(hunk.after.start > q[0].start, hunk.after.end < q.at(-1).end))
+if (!q.length && p.length) q.push(...right.adjacent(hunk.before.start > p[0].start, hunk.before.end < p.at(-1).end))
+for (let i = 0; i < Math.max(p.length, q.length); i += 1) {
+const last = pairs.at(-1)
+if (!last || last[0] !== p[i] || last[1] !== q[i]) pairs.push([p[i], q[i]])
+if (p[i]) pairedBefore.add(p[i])
+if (q[i]) pairedAfter.add(q[i])
+}
+}
+
+const collectSurviving = (segments, words, alnum, side, paired) => {
+const surviving = new Map()
+for (const seg of segments) {
+if (!touchedHunks.has(seg.hunk)) continue
+const start = words.starts[seg.lo]
+const end = words.ends[seg.hi - 1]
+let hasAlnum = false
+for (let k = seg.lo; k < seg.hi; k += 1) {
+if (alnum[k]) {
+hasAlnum = true
+break
+}
+}
+for (const span of spansForRange(side.spans, start, end)) {
+if (paired.has(span)) continue
+let info = surviving.get(span)
+if (!info) surviving.set(span, info = { hasAlnum: false, marks: [] })
+info.hasAlnum ||= hasAlnum
+info.marks.push({ start: Math.max(start, span.start), end: Math.min(end, span.end) })
+}
+}
+return surviving
+}
+
+const survivingBefore = collectSurviving(dels, leftWords, aAlnum, left, pairedBefore)
+const survivingAfter = collectSurviving(inss, rightWords, bAlnum, right, pairedAfter)
+
+if (survivingBefore.size > 0 || survivingAfter.size > 0) {
+const beforeCounts = normalizedCounts(left.chars, left.spans)
+const afterCounts = normalizedCounts(right.chars, right.spans)
+const dropStrayPunct = (surviving, chars) => {
+for (const [span, info] of surviving) {
+if (info.hasAlnum) continue
+const key = chars.slice(span.start, span.end).join('').normalize('NFKC').replace(/\s+/g, ' ').trim()
+if ((beforeCounts.get(key) ?? 0) === (afterCounts.get(key) ?? 0)) surviving.delete(span)
+}
+}
+dropStrayPunct(survivingBefore, left.chars)
+dropStrayPunct(survivingAfter, right.chars)
+}
+
+
+if (survivingBefore.size > 0 && survivingAfter.size > 0) {
+const links = new Map()
+for (const run of cancelled) {
+for (let k = 0; k < run.aHi - run.aLo; k += 1) {
+if (!aAlnum[run.aLo + k]) continue
+const p = spanAtOffset(left.spans, leftWords.starts[run.aLo + k])
+if (!p || !survivingBefore.has(p)) continue
+const q = spanAtOffset(right.spans, rightWords.starts[run.bLo + k])
+if (!q || !survivingAfter.has(q)) continue
+let row = links.get(p)
+if (!row) links.set(p, row = new Map())
+row.set(q, (row.get(q) ?? 0) + 1)
+}
+}
+const candidates = []
+for (const [p, row] of links) {
+for (const [q, weight] of row) candidates.push({ p, q, weight })
+}
+candidates.sort((x, y) => y.weight - x.weight || x.p.start - y.p.start || x.q.start - y.q.start)
+for (const { p, q } of candidates) {
+if (pairedBefore.has(p) || pairedAfter.has(q)) continue
+pairedBefore.add(p)
+pairedAfter.add(q)
+survivingBefore.delete(p)
+survivingAfter.delete(q)
+pairs.push([p, q])
+}
+}
+
+for (const [p, info] of survivingBefore) {
+pairs.push([{ ...p, marks: info.marks }, undefined])
+}
+for (const [q, info] of survivingAfter) {
+pairs.push([undefined, { ...q, marks: info.marks }])
+}
+
+pairs.sort(([p1, q1], [p2, q2]) =>
+((p1 ? p1.start : q1.start) - (p2 ? p2.start : q2.start))
+|| ((p1 ? 0 : 1) - (p2 ? 0 : 1))
+|| ((q1?.start ?? -1) - (q2?.start ?? -1)))
+
+const resolved = []
+const seen = new Set()
+for (const [p, q] of pairs) {
+const key = `${p ? p.start : -1}:${q ? q.start : -1}`
+if (seen.has(key)) continue
+seen.add(key)
+if (p && q) {
+const sub = compareText(left.chars.slice(p.start, p.end).join(''), right.chars.slice(q.start, q.end).join(''))
+if (sub.hunks.length === 0) continue
+resolved.push([
+{ ...p, marks: sub.hunks.map((h) => ({ start: p.start + h.before.start, end: p.start + h.before.end })) },
+{ ...q, marks: sub.hunks.map((h) => ({ start: q.start + h.after.start, end: q.start + h.after.end })) },
+])
+} else {
+resolved.push([p, q])
+}
+}
+return { left, right, pairs: resolved }
+}
+
+function excerpt(chars, span) {
+if (!span) return { text: null, at: null, marks: [] }
+let { start, end, line, marks } = span
+if (end - start > 500) {
+start = Math.min(end - 498, Math.max(start, (marks[0]?.start ?? start) - 249))
+end = start + 498
+}
+const prefix = start > span.start ? '…' : ''
+const text = prefix + chars.slice(start, end).join('').replaceAll('\n', ' ') + (end < span.end ? '…' : '')
+const offset = start - prefix.length
+const visible = marks.filter((m) => m.start < end && m.end > start).map((m) => ({
+start: Math.max(m.start, start) - offset, end: Math.min(m.end, end) - offset,
+}))
+return { text, at: { line }, marks: visible }
+}
+
+/** Widen a word alignment to the sentences it touches, not the entire page or paragraph. */
+function changedSentences(before, after, { lines = 'soft', limit = 1000, cancelMoves = false } = {}) {
+const [a, b] = [before, after].map((text) => text.replace(/\r\n?/g, '\n'))
+const { hunks, aligned } = compareText(a, b)
+if (!hunks.length) return { aligned, textChanges: [], textChangesOmitted: 0 }
+
+let left
+let right
+let pairs
+const cancelled = cancelMoves && aligned && hunks.length > 1 ? cancelMovedBlocks(a, b, hunks, lines) : null
+if (cancelled) {
+({ left, right, pairs } = cancelled)
+} else {
+left = split(a, lines)
+right = split(b, lines)
+pairs = []
+for (const hunk of hunks) {
+const p = left.touched(hunk.before)
+const q = right.touched(hunk.after)
+if (!p.length && q.length) {
+p.push(...left.adjacent(hunk.after.start > q[0].start, hunk.after.end < q.at(-1).end))
+}
+if (!q.length && p.length) {
+q.push(...right.adjacent(hunk.before.start > p[0].start, hunk.before.end < p.at(-1).end))
+}
+for (let i = 0; i < Math.max(p.length, q.length); i++) {
+const last = pairs.at(-1)
+if (!last || last[0] !== p[i] || last[1] !== q[i]) pairs.push([p[i], q[i]])
+}
+}
+}
+
+const textChanges = pairs.slice(0, Math.max(0, limit)).map(([p, q]) => {
+const x = excerpt(left.chars, p)
+const y = excerpt(right.chars, q)
+return { before: x.text, after: y.text, beforeAt: x.at, afterAt: y.at, marks: { before: x.marks, after: y.marks } }
+})
+return { aligned, textChanges, textChangesOmitted: pairs.length - textChanges.length }
+}
+Object.assign(exports, { indexNumbering, stripNumberingPair, changedSentences })
+},
+"src/bundle/source.js": (exports, load) => {
+const { parseAdapterLimits } = load("src/adapters/common.js")
+const { compareCodeUnits, isNonEmptyString, isPlainObject } = load("src/validation.js")
+
+const DEFAULT_LIMITS = {
+maxEntries: 10_000,
+maxDepth: 64,
+maxFileBytes: 64 * 1024 * 1024,
+maxTotalBytes: 1024 * 1024 * 1024,
+maxCompressionRatio: 200,
+}
+
+function parseLimits(limits = {}) {
+if (!isPlainObject(limits)) throw new Error('invalid options')
+const { document = {}, ...rest } = limits
+for (const [key, value] of Object.entries(rest)) {
+if (!Object.hasOwn(DEFAULT_LIMITS, key) || !Number.isSafeInteger(value) || value <= 0) {
+throw new Error('invalid options')
+}
+}
+parseAdapterLimits(document)
+return { ...DEFAULT_LIMITS, ...rest, document: { ...document } }
+}
+
+function sourceLimits(options, allowName = false) {
+if (!isPlainObject(options)) throw new Error('invalid options')
+for (const key of Object.keys(options)) {
+if (key !== 'limits' && !(allowName && key === 'name')) throw new Error('invalid options')
+}
+if (allowName && options.name !== undefined && !isNonEmptyString(options.name)) throw new Error('invalid options')
+return parseLimits(options.limits)
+}
+
+function baseName(raw, fallback = 'bundle') {
+const parts = String(raw).replace(/[\\/]+$/, '').split(/[\\/]/)
+return parts.at(-1) || fallback
+}
+
+function bundleError(code) {
+const message = {
+NOT_FOUND: 'bundle not found',
+UNSAFE_PATH: 'unsafe bundle archive',
+DUPLICATE_PATH: 'unsafe bundle archive',
+INVALID_ARCHIVE: 'invalid bundle archive',
+UNSUPPORTED_ARCHIVE: 'unsupported bundle archive',
+LIMIT_EXCEEDED: 'bundle exceeds limits',
+}[code] ?? 'unreadable bundle entry'
+return Object.assign(new Error(message), { code })
+}
+
+const ignored = (name) => name === '.git' || name === '__MACOSX'
+
+/** Shared listing policy. Consumers get lazy reads, not in-memory copies of a folder. */
+class Listing {
+constructor(kind, name, limits) {
+this.source = { kind, name: name.normalize('NFC'), entries: [], unlisted: [], skipped: [] }
+this.limits = limits
+this.count = 0
+this.total = 0
+this.paths = new Set()
+}
+
+add(path, size, problem, read) {
+const directory = !read
+const parts = path.split('/')
+const name = parts.at(-1)
+this.count += 1
+this.total += size
+const depth = directory ? parts.length : parts.length - 1
+if (depth > this.limits.maxDepth || this.count > this.limits.maxEntries || this.total > this.limits.maxTotalBytes) {
+throw bundleError('LIMIT_EXCEEDED')
+}
+if (this.paths.has(path)) throw bundleError('DUPLICATE_PATH')
+this.paths.add(path)
+if (parts.slice(0, -1).some(ignored) || (directory ? ignored(name) :
+['.DS_Store', 'Thumbs.db', 'desktop.ini'].includes(name) || name.startsWith('~$'))) {
+this.source.skipped.push(directory ? `${path}/` : path)
+return false
+}
+if (directory) return true
+if (!problem && size > this.limits.maxFileBytes) problem = 'tooLarge'
+this.source.entries.push({
+path, size, problem,
+async read() {
+if (problem) throw bundleError(problem)
+const bytes = await read()
+if (bytes.length !== size) throw bundleError('damaged')
+return bytes
+},
+})
+}
+
+finish() {
+this.source.entries.sort((a, b) => compareCodeUnits(a.path, b.path))
+this.source.skipped.sort(compareCodeUnits)
+this.source.unlisted.sort(compareCodeUnits)
+return this.source
+}
+}
+Object.assign(exports, { parseLimits, sourceLimits, baseName, bundleError, Listing })
+},
+"src/bundle/files.js": (exports, load) => {
+const { bundleError, Listing, sourceLimits } = load("src/bundle/source.js")
+
+/** A directory selected in a browser. webkitRelativePath includes the selected folder itself. */
+function openFilesBundle(fileList, options = {}) {
+const limits = sourceLimits(options)
+if (!fileList || typeof fileList[Symbol.iterator] !== 'function') throw new Error('invalid options')
+const files = Array.from(fileList)
+const root = files[0]?.webkitRelativePath?.split('/')[0] || 'files'
+const listing = new Listing('files', root, limits)
+for (const file of files) {
+const path = file.webkitRelativePath ? file.webkitRelativePath.slice(root.length + 1) : file.name
+if (!path || (file.webkitRelativePath && !file.webkitRelativePath.startsWith(`${root}/`)) ||
+path.includes('\\') || /[\x00-\x1f\x7f-\x9f]/.test(path) ||
+path.split('/').some((part) => !part || part === '.' || part === '..')) {
+throw bundleError('UNSAFE_PATH')
+}
+listing.add(path.normalize('NFC'), file.size, null, async () => {
+try {
+return new Uint8Array(await file.arrayBuffer())
+} catch {
+throw bundleError('notPermitted')
+}
+})
+}
+return listing.finish()
+}
+Object.assign(exports, { openFilesBundle })
+},
+"src/bundle/zip.js": (exports, load) => {
+const { crc32, inflateRawSync } = load("demo/shims/zlib.js")
+const { isUint8Array } = load("src/bytes.js")
+const { baseName, bundleError, Listing, sourceLimits } = load("src/bundle/source.js")
+
+const EOCD_SIGNATURE = 0x06054b50
+const ZIP64_LOCATOR_SIGNATURE = 0x07064b50
+const CENTRAL_SIGNATURE = 0x02014b50
+const LOCAL_SIGNATURE = 0x04034b50
+const RATIO_FLOOR_BYTES = 1024 * 1024
+
+const utf8Fatal = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+const CP437_HIGH =
+'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐' +
+'└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0'
+
+function decodeCp437(bytes) {
+let text = ''
+for (let i = 0; i < bytes.length; i += 1) {
+const byte = bytes[i]
+text += byte < 0x80 ? String.fromCharCode(byte) : CP437_HIGH[byte - 0x80]
+}
+return text
+}
+
+function decodeName(bytes, utf8Flag) {
+try {
+return utf8Fatal.decode(bytes)
+} catch {
+if (utf8Flag) throw bundleError('INVALID_ARCHIVE')
+return decodeCp437(bytes)
+}
+}
+
+function findEndRecord(view, length) {
+const lowest = Math.max(0, length - 22 - 0xffff)
+for (let at = length - 22; at >= lowest; at -= 1) {
+if (view.getUint32(at, true) === EOCD_SIGNATURE && at + 22 + view.getUint16(at + 20, true) === length) {
+return at
+}
+}
+throw bundleError('INVALID_ARCHIVE')
+}
+
+function bytesEqual(bytes, offsetA, offsetB, length) {
+for (let i = 0; i < length; i += 1) {
+if (bytes[offsetA + i] !== bytes[offsetB + i]) return false
+}
+return true
+}
+
+function parseEntryPath(rawName) {
+if (!rawName || rawName.startsWith('/') || rawName.includes('\\') ||
+/[\x00-\x1f\x7f-\x9f]/.test(rawName) || /^[a-zA-Z]:/.test(rawName)) {
+throw bundleError('UNSAFE_PATH')
+}
+const rawParts = rawName.split('/')
+if (rawParts.includes('..')) throw bundleError('UNSAFE_PATH')
+const parts = rawParts.filter((part) => part !== '' && part !== '.')
+if (parts.length === 0 || /^[a-zA-Z]:/.test(parts[0])) throw bundleError('UNSAFE_PATH')
+return parts.join('/').normalize('NFC')
+}
+
+/** Reads a ZIP central directory without unpacking entries until each entry's `read` is called. */
+function openZipBundle(bytes, options = {}) {
+const limits = sourceLimits(options, true)
+if (!isUint8Array(bytes)) throw bundleError('INVALID_ARCHIVE')
+if (bytes.length < 22) throw bundleError('INVALID_ARCHIVE')
+
+const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+const end = findEndRecord(view, bytes.length)
+const diskNumber = view.getUint16(end + 4, true)
+const cdDisk = view.getUint16(end + 6, true)
+const diskEntries = view.getUint16(end + 8, true)
+const totalEntries = view.getUint16(end + 10, true)
+const cdSize = view.getUint32(end + 12, true)
+const cdOffset = view.getUint32(end + 16, true)
+
+if (diskNumber === 0xffff || cdDisk === 0xffff || diskEntries === 0xffff || totalEntries === 0xffff ||
+cdSize === 0xffffffff || cdOffset === 0xffffffff ||
+diskNumber !== 0 || cdDisk !== 0 || diskEntries !== totalEntries ||
+(cdOffset + cdSize !== end && end >= 20 && view.getUint32(end - 20, true) === ZIP64_LOCATOR_SIGNATURE)) {
+throw bundleError('UNSUPPORTED_ARCHIVE')
+}
+if (cdOffset + cdSize !== end) throw bundleError('INVALID_ARCHIVE')
+if (totalEntries > limits.maxEntries) throw bundleError('LIMIT_EXCEEDED')
+
+const listing = new Listing('zip', baseName(options.name ?? 'archive.zip', 'archive.zip'), limits)
+const seenEntries = new Set()
+const fileKeys = new Set()
+const ancestorDirs = new Set()
+const ranges = []
+let totalUncompressed = 0
+let totalCompressed = 0
+let remaining = limits.maxTotalBytes
+let at = cdOffset
+
+for (let i = 0; i < totalEntries; i += 1) {
+if (at + 46 > end || view.getUint32(at, true) !== CENTRAL_SIGNATURE) throw bundleError('INVALID_ARCHIVE')
+const flags = view.getUint16(at + 8, true)
+const method = view.getUint16(at + 10, true)
+const crc = view.getUint32(at + 16, true)
+const compressedSize = view.getUint32(at + 20, true)
+const size = view.getUint32(at + 24, true)
+const nameLength = view.getUint16(at + 28, true)
+const extraLength = view.getUint16(at + 30, true)
+const commentLength = view.getUint16(at + 32, true)
+const diskStart = view.getUint16(at + 34, true)
+const externalAttrs = view.getUint32(at + 38, true)
+const localStart = view.getUint32(at + 42, true)
+
+if (diskStart !== 0 || compressedSize === 0xffffffff || size === 0xffffffff || localStart === 0xffffffff) {
+throw bundleError('UNSUPPORTED_ARCHIVE')
+}
+const nameStart = at + 46
+const nameEnd = nameStart + nameLength
+at = nameEnd + extraLength + commentLength
+if (at > end) throw bundleError('INVALID_ARCHIVE')
+
+if (localStart + 30 > cdOffset || view.getUint32(localStart, true) !== LOCAL_SIGNATURE) {
+throw bundleError('INVALID_ARCHIVE')
+}
+const localNameLength = view.getUint16(localStart + 26, true)
+const localExtraLength = view.getUint16(localStart + 28, true)
+const localNameStart = localStart + 30
+const dataStart = localNameStart + localNameLength + localExtraLength
+const dataEnd = dataStart + compressedSize
+if (dataEnd > cdOffset) throw bundleError('INVALID_ARCHIVE')
+if (localNameLength !== nameLength || !bytesEqual(bytes, localNameStart, nameStart, nameLength)) {
+throw bundleError('INVALID_ARCHIVE')
+}
+ranges.push([localStart, dataEnd])
+
+const rawName = decodeName(bytes.subarray(nameStart, nameEnd), (flags & 0x800) !== 0)
+const normalized = parseEntryPath(rawName)
+const isSymlink = ((externalAttrs >>> 16) & 0o170000) === 0o120000
+const isDir = rawName.endsWith('/') && !isSymlink
+
+const key = normalized.toLowerCase()
+if (seenEntries.has(key)) throw bundleError('DUPLICATE_PATH')
+if (!isDir) {
+if (ancestorDirs.has(key)) throw bundleError('DUPLICATE_PATH')
+fileKeys.add(key)
+}
+const keyParts = key.split('/')
+for (let p = 1; p < keyParts.length; p += 1) {
+const ancestor = keyParts.slice(0, p).join('/')
+if (fileKeys.has(ancestor)) throw bundleError('DUPLICATE_PATH')
+ancestorDirs.add(ancestor)
+}
+seenEntries.add(key)
+
+if (size > RATIO_FLOOR_BYTES && size / Math.max(1, compressedSize) > limits.maxCompressionRatio) {
+throw bundleError('LIMIT_EXCEEDED')
+}
+totalUncompressed += size
+totalCompressed += compressedSize
+
+if (isDir) {
+listing.add(normalized, size, null, null)
+continue
+}
+
+let problem = null
+if (isSymlink) problem = 'symlink'
+else if (flags & 1) problem = 'encrypted'
+else if (method !== 0 && method !== 8) problem = 'unsupportedCompression'
+else if (method === 0 && size !== compressedSize) problem = 'damaged'
+
+let charged = false
+listing.add(normalized, size, problem, async () => {
+let out
+if (method === 0) {
+const cap = charged ? size : Math.min(size, remaining)
+if (compressedSize > cap) throw bundleError('damaged')
+out = bytes.slice(dataStart, dataEnd)
+if (!charged) {
+remaining -= out.length
+charged = true
+}
+} else {
+const cap = charged ? size : Math.min(size, remaining)
+if (size > 0 && cap < 1) throw bundleError('LIMIT_EXCEEDED')
+const maxOutputLength = size === 0 ? 1 : cap
+let inflated
+try {
+inflated = inflateRawSync(bytes.subarray(dataStart, dataEnd), { maxOutputLength })
+} catch {
+throw bundleError('damaged')
+}
+if (!charged) {
+remaining -= inflated.length
+charged = true
+}
+out = new Uint8Array(inflated.buffer, inflated.byteOffset, inflated.byteLength)
+}
+if (out.length !== size || crc32(out) !== crc) throw bundleError('damaged')
+return out
+})
+}
+
+if (at !== end) throw bundleError('INVALID_ARCHIVE')
+ranges.sort((a, b) => a[0] - b[0] || a[1] - b[1])
+for (let i = 1; i < ranges.length; i += 1) {
+if (ranges[i][0] < ranges[i - 1][1]) throw bundleError('INVALID_ARCHIVE')
+}
+if (totalUncompressed > RATIO_FLOOR_BYTES &&
+totalUncompressed / Math.max(1, totalCompressed) > limits.maxCompressionRatio) {
+throw bundleError('LIMIT_EXCEEDED')
+}
+
+return listing.finish()
+}
+Object.assign(exports, { openZipBundle })
+},
 "demo/sample.js": (exports, load) => {
-// Fictional school enrollment packet. Content keys stand in for real file hashes.
+
 
 const FOLDERS = { forms: 'Forms', policies: 'Policies', staff: 'Staff' }
 
 const text = {
-  'enroll-1': ['Enrollment form', 'Child’s full name', 'Home address', 'Return by March 28'],
-  'enroll-2': ['Enrollment form', 'Child’s full name', 'Home address', 'Emergency contact', 'Return by April 30'],
-  'health-1': ['Health form', 'Allergies', 'Doctor’s phone number'],
-  'health-2': ['Health form', 'Allergies', 'Medicines taken at school', 'Doctor’s phone number'],
-  'bus-1': ['Bus request', 'Stop closest to home', 'Morning, afternoon or both'],
-  'conduct-1': ['Code of conduct', 'Be kind', 'Arrive on time'],
-  'privacy-1': ['Privacy notice', 'We keep records for 7 years'],
-  'privacy-2': ['Privacy notice', 'We keep records for 5 years', 'Ask the office for a copy'],
-  'contacts-1': ['Contact list', 'Front office: ext. 100', 'Nurse: ext. 114'],
-  'calendar-1': ['Staff calendar', 'Training day: March 14'],
-  'guide-1': ['Volunteer guide', 'Sign in at the front desk', 'Wear your badge'],
-  'meal-1': ['Meal plan', 'Lunch is free for every student'],
+'enroll-1': ['Enrollment form', 'Child’s full name', 'Home address', 'Return by March 28'],
+'enroll-2': ['Enrollment form', 'Child’s full name', 'Home address', 'Emergency contact', 'Return by April 30'],
+'health-1': ['Health form', 'Allergies', 'Doctor’s phone number'],
+'health-2': ['Health form', 'Allergies', 'Medicines taken at school', 'Doctor’s phone number'],
+'bus-1': ['Bus request', 'Stop closest to home', 'Morning, afternoon or both'],
+'conduct-1': ['Code of conduct', 'Be kind', 'Arrive on time'],
+'privacy-1': ['Privacy notice', 'We keep records for 7 years'],
+'privacy-2': ['Privacy notice', 'We keep records for 5 years', 'Ask the office for a copy'],
+'contacts-1': ['Contact list', 'Front office: ext. 100', 'Nurse: ext. 114'],
+'calendar-1': ['Staff calendar', 'Training day: March 14'],
+'guide-1': ['Volunteer guide', 'Sign in at the front desk', 'Wear your badge'],
+'meal-1': ['Meal plan', 'Lunch is free for every student'],
 }
 
 const file = (id, label, content) => ({ id, label, content })
 const folder = (id, items, complete = true) => ({ id, complete, sealed: id === 'policies', items })
 const version = (n, name, complete, forms, policies, staff) => ({
-  name,
-  manifest: {
-    scope: 'riverside-school',
-    bundle: 'enrollment-packet',
-    version: `${n}`,
-    revision: `r${n}`,
-    parentRevision: n === 1 ? null : `r${n - 1}`,
-    complete: true,
-    partitions: [folder('forms', forms), folder('policies', policies), folder('staff', staff, complete)],
-  },
+name,
+manifest: {
+scope: 'riverside-school',
+bundle: 'enrollment-packet',
+version: `${n}`,
+revision: `r${n}`,
+parentRevision: n === 1 ? null : `r${n - 1}`,
+complete: true,
+partitions: [folder('forms', forms), folder('policies', policies), folder('staff', staff, complete)],
+},
 })
 
 const versions = [
-  version(1, 'March 3', true,
-    [file('enroll', 'Enrollment form.pdf', 'enroll-1'), file('health', 'Health form.pdf', 'health-1'), file('bus', 'Bus request.pdf', 'bus-1')],
-    [file('conduct', 'Code of conduct.pdf', 'conduct-1'), file('privacy', 'Privacy notice.pdf', 'privacy-1')],
-    [file('contacts', 'Contact list.xlsx', 'contacts-1'), file('calendar', 'Staff calendar.xlsx', 'calendar-1'), file('guide', 'Volunteer guide.pdf', 'guide-1')]),
-  version(2, 'April 7', true,
-    [file('enroll', 'Enrollment form 2026.pdf', 'enroll-2'), file('health', 'Health form.pdf', 'health-1'), file('bus', 'Bus pass request.pdf', 'bus-1'), file('guide', 'Volunteer guide.pdf', 'guide-1'), file('meal', 'Meal plan.pdf', 'meal-1')],
-    [file('conduct', 'Code of conduct.pdf', 'conduct-1'), file('privacy', 'Privacy notice.pdf', 'privacy-2')],
-    [file('contacts', 'Contact list.xlsx', 'contacts-1')]),
-  version(3, 'May 12', false,
-    [file('enroll', 'Enrollment form 2026.pdf', 'enroll-2'), file('health', 'Health form.pdf', 'health-2'), file('bus', 'Bus pass request.pdf', 'bus-1'), file('guide', 'Volunteer guide.pdf', 'guide-1')],
-    [file('privacy', 'Privacy notice.pdf', 'privacy-2')],
-    []),
-  version(4, 'June 9', true,
-    [file('enroll', 'Enrollment form 2026.pdf', 'enroll-2'), file('health', 'Health form.pdf', 'health-2'), file('bus', 'Bus pass request.pdf', 'bus-1'), file('guide', 'Volunteer guide.pdf', 'guide-1')],
-    [file('privacy', 'Privacy notice.pdf', 'privacy-2')],
-    [file('contacts', 'Contact list.xlsx', 'contacts-1'), file('meal', 'Meal plan.pdf', 'meal-1')]),
+version(1, 'March 3', true,
+[file('enroll', 'Enrollment form.pdf', 'enroll-1'), file('health', 'Health form.pdf', 'health-1'), file('bus', 'Bus request.pdf', 'bus-1')],
+[file('conduct', 'Code of conduct.pdf', 'conduct-1'), file('privacy', 'Privacy notice.pdf', 'privacy-1')],
+[file('contacts', 'Contact list.xlsx', 'contacts-1'), file('calendar', 'Staff calendar.xlsx', 'calendar-1'), file('guide', 'Volunteer guide.pdf', 'guide-1')]),
+version(2, 'April 7', true,
+[file('enroll', 'Enrollment form 2026.pdf', 'enroll-2'), file('health', 'Health form.pdf', 'health-1'), file('bus', 'Bus pass request.pdf', 'bus-1'), file('guide', 'Volunteer guide.pdf', 'guide-1'), file('meal', 'Meal plan.pdf', 'meal-1')],
+[file('conduct', 'Code of conduct.pdf', 'conduct-1'), file('privacy', 'Privacy notice.pdf', 'privacy-2')],
+[file('contacts', 'Contact list.xlsx', 'contacts-1')]),
+version(3, 'May 12', false,
+[file('enroll', 'Enrollment form 2026.pdf', 'enroll-2'), file('health', 'Health form.pdf', 'health-2'), file('bus', 'Bus pass request.pdf', 'bus-1'), file('guide', 'Volunteer guide.pdf', 'guide-1')],
+[file('privacy', 'Privacy notice.pdf', 'privacy-2')],
+[]),
+version(4, 'June 9', true,
+[file('enroll', 'Enrollment form 2026.pdf', 'enroll-2'), file('health', 'Health form.pdf', 'health-2'), file('bus', 'Bus pass request.pdf', 'bus-1'), file('guide', 'Volunteer guide.pdf', 'guide-1')],
+[file('privacy', 'Privacy notice.pdf', 'privacy-2')],
+[file('contacts', 'Contact list.xlsx', 'contacts-1'), file('meal', 'Meal plan.pdf', 'meal-1')]),
 ]
 
 const page = (index, content, title, extra) => ({ index, content, title, ...extra })
 const handbook = {
-  name: 'Family handbook.pdf',
-  before: {
-    document: 'handbook', version: '1', complete: true,
-    pages: [
-      page(0, 'cover', 'Family handbook'), page(1, 'welcome', 'Welcome'), page(2, 'blank', ''),
-      page(3, 'hours-1', 'School hours: 8:30 to 3:00'), page(4, 'rules', 'Classroom rules'), page(5, 'map', 'Campus map'),
-      page(6, 'blank', ''), page(7, 'scan', 'Signed letter (scan)', { text: 'Dear farnilies', extractor: 'ocr 1.0' }),
-    ],
-  },
-  after: {
-    document: 'handbook', version: '2', complete: true,
-    pages: [
-      page(0, 'cover', 'Family handbook'), page(1, 'letter', 'Letter from the principal'), page(2, 'welcome', 'Welcome'),
-      page(3, 'blank', ''), page(4, 'hours-2', 'School hours: 8:15 to 2:45'), page(5, 'map', 'Campus map', { rotation: 90 }),
-      page(6, 'scan', 'Signed letter (scan)', { text: 'Dear families', extractor: 'ocr 2.0' }), page(7, 'rules', 'Classroom rules'),
-    ],
-  },
+name: 'Family handbook.pdf',
+before: {
+document: 'handbook', version: '1', complete: true,
+pages: [
+page(0, 'cover', 'Family handbook'), page(1, 'welcome', 'Welcome'), page(2, 'blank', ''),
+page(3, 'hours-1', 'School hours: 8:30 to 3:00'), page(4, 'rules', 'Classroom rules'), page(5, 'map', 'Campus map'),
+page(6, 'blank', ''), page(7, 'scan', 'Signed letter (scan)', { text: 'Dear farnilies', extractor: 'ocr 1.0' }),
+],
+},
+after: {
+document: 'handbook', version: '2', complete: true,
+pages: [
+page(0, 'cover', 'Family handbook'), page(1, 'letter', 'Letter from the principal'), page(2, 'welcome', 'Welcome'),
+page(3, 'blank', ''), page(4, 'hours-2', 'School hours: 8:15 to 2:45'), page(5, 'map', 'Campus map', { rotation: 90 }),
+page(6, 'scan', 'Signed letter (scan)', { text: 'Dear families', extractor: 'ocr 2.0' }), page(7, 'rules', 'Classroom rules'),
+],
+},
 }
 
 const listing = (n, items) => ({ scope: 'riverside-school', bundle: 'imported-packet', version: `${n}`, complete: true, items })
 const imported = {
-  before: listing(1, [
-    file('101', 'Enrollment form.pdf', 'enroll-2'), file('102', 'Field trip slip.pdf', 'trip-1'),
-    file('103', 'Map north.pdf', 'map-1'), file('104', 'Map south.pdf', 'map-1'), file('105', 'Fee list.xlsx', 'fees-1'),
-  ]),
-  after: listing(2, [
-    file('doc-a7', 'Enrollment form (final).pdf', 'enroll-2'), file('doc-b2', 'Field trip slip.pdf', 'trip-1'),
-    file('doc-c9', 'Map north.pdf', 'map-1'), file('doc-d4', 'Map gym.pdf', 'map-1'), file('doc-e1', 'Fee list.xlsx', 'fees-2'),
-  ]),
+before: listing(1, [
+file('101', 'Enrollment form.pdf', 'enroll-2'), file('102', 'Field trip slip.pdf', 'trip-1'),
+file('103', 'Map north.pdf', 'map-1'), file('104', 'Map south.pdf', 'map-1'), file('105', 'Fee list.xlsx', 'fees-1'),
+]),
+after: listing(2, [
+file('doc-a7', 'Enrollment form (final).pdf', 'enroll-2'), file('doc-b2', 'Field trip slip.pdf', 'trip-1'),
+file('doc-c9', 'Map north.pdf', 'map-1'), file('doc-d4', 'Map gym.pdf', 'map-1'), file('doc-e1', 'Fee list.xlsx', 'fees-2'),
+]),
 }
 
 const sample = { folders: FOLDERS, text, versions, handbook, imported }
