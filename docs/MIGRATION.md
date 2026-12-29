@@ -1,5 +1,17 @@
 # Upgrading
 
+## 0.5.0 to 0.6.0
+
+No existing export was removed, and existing calls without the new options return the same bytes as 0.5.0 (except `provenance.parserVersion`, which changes from `0.5.0` to `0.6.0`). Stored PDF page keys, Word paragraph keys, and Excel sheet keys are unchanged.
+
+- **Folders and ZIP archives (`open-document-bundle-diff/bundle`, `bundle-diff` CLI):** Instead of writing your own directory walker, SHA-256 hasher, ZIP validator, PDF text extractor, and report formatter before calling `compare`, call `compareBundles(before, after)` or run `node bin/bundle-diff.mjs <before> <after>`.
+- **Opt-in PDF text (`pdfText`):** `extractPdf` and `extractDocument` keep `text: null` by default. Pass `pdfText: 'builtin'` or `pdfText: createPdftotextExtractor()` (or a custom synchronous callback) to extract per-page text and `textStatus` (`text`, `blank`, `image`, `drawing`, `undecoded`, `unread`).
+- **Opt-in unchanged items (`includeUnchanged`):** `compare(before, after, { includeUnchanged: true })` and `comparePartitions(before, after, { includeUnchanged: true })` return an extra `unchanged` list alongside `changes`. Omitting the option keeps the 0.5.0 result shape unchanged; `compareAdjacent` still rejects options on flat manifests.
+- **Spreadsheet cell diffs (`compareXlsxCells`):** Exported from `open-document-bundle-diff/adapters` for streaming cell, row, formula, and sheet diffs. `extractXlsx` still produces sheet-level manifests as before.
+- **Moved and edited PDF pages (`matchMovedEdited`):** `comparePdfPages(before, after, { matchEdited: true })` keeps 0.5.0 ordering behavior. Pass `{ matchEdited: true, matchMovedEdited: true }` to pair pages that both moved and were edited and add `moved: boolean` to `similarText` rows.
+- **Reorganization proposals (`proposeBundleReorganization`, `adjudicateReorganization`):** Exported from the core and browser entry points for rename+edit, split, merge, and move suggestions with ambiguity explanations; `proposeIdentityCandidates` and `adjudicateCandidates` remain unchanged.
+- **Package contents:** `docs/HANDOFF.md` is no longer packed into the npm tarball. Read it in the Git repository instead.
+
 ## 0.4.0 to 0.5.0
 
 You don't need to change calls. `comparePdfPages` without a third argument gives the same bytes as before, with one exception: a document with more than 2,000,000 possible pairs of equal pages, such as 1,415 blank pages on each side. There, most pages looked `moved` after one insertion, and no longer do.

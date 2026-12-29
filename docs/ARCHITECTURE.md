@@ -17,13 +17,15 @@
 - [src/pdf-pages.js](../src/pdf-pages.js): `comparePdfPages`. [src/edited-pages.js](../src/edited-pages.js): its pairs by words, for `matchEdited`.
 - [src/text.js](../src/text.js): `compareText`, and the words of a text.
 - [src/identity.js](../src/identity.js): `proposeIdentityCandidates` and `adjudicateCandidates`.
+- [src/reorganize.js](../src/reorganize.js): `proposeBundleReorganization` and `adjudicateReorganization` (renames with edits, splits, merges, moves, ambiguity explanations).
 
 **Opt-in, Node only.**
 
 - [src/spill.js](../src/spill.js): temporary-file storage for `compareJsonlStreams`.
-- [src/adapters.js](../src/adapters.js) and `src/adapters/`: PDF, Word and Excel readers.
+- [src/adapters.js](../src/adapters.js) and `src/adapters/`: PDF, Word, Excel readers, opt-in PDF text extraction (`pdf-text.js`, `pdf-encodings.js`, `pdftotext.js`), and streaming spreadsheet cell diff (`xlsx-cells.js`, `xlsx-align.js`, `xlsx-formula.js`, `xml-stream.js`, `inflate.js`).
+- [src/bundle.js](../src/bundle.js), `src/bundle/`, and [bin/bundle-diff.mjs](../bin/bundle-diff.mjs): folder/ZIP bundle comparison, hardened bundle ZIP reader, sentence diffing with PDF running-line stripping and move cancellation, and `text`/`markdown`/`json` report formatting.
 
-[demo/](../demo/) is the revision explorer. `scripts/build-demo.mjs` packs `demo/app.js` and the core into `demo/app.bundle.js`, a plain script, because browsers block module imports from `file://` pages.
+[demo/](../demo/) is the revision explorer. `scripts/build-demo.mjs` packs `demo/app.js`, the browser-safe core, and reader-scoped browser shims (`demo/shims/`) into `demo/app.bundle.js`, a plain script, because browsers block module imports from `file://` pages. `node:fs` and `node:child_process` are never shimmed.
 
 ### Core algorithmic guarantees
 
@@ -174,6 +176,8 @@ Accept plain JSON, structural JS objects, or UTF-8 JSONL streams from a caller t
 9. **Layers of a PDF:** only the view that a file opens with counts. What a script, a print setting or a reader's own choice shows is not looked at.
 10. **Objects in a loop:** two equal objects that swap their places in a loop, so that each still refers to an equal one, give the same key.
 11. **Spelling of Office part names:** an item keeps the name stored in the file. If a tool only changes `header1.xml` to `Header1.xml`, that is one removed and one added item.
-12. **Pages paired by words:** a page that was both moved and edited stays unpaired. So does a moved page whose number is roman, because that is an edit like any other. A page can be paired with a new one that was written from it, or that uses the same form. Without another page that fits, such a pair is not `ambiguous`.
+12. **Pages paired by words:** with `matchEdited: true` alone, a page that was both moved and edited stays unpaired. Passing `matchMovedEdited: true` runs a second greedy mutual-best pass over remaining unmatched pages and sets `moved: true` on crossed pairs (never entering `alignment` or `layoutChanges`). A moved page whose number is roman still counts as an edit. A page can be paired with a new one that was written from it, or that uses the same form; without another page that fits, such a pair is not `ambiguous`.
 13. **Whole numbers with a decimal point:** by default a PDF page key takes `66.0` for `66`, as before. Quartz draws no picture whose width is written like that, and takes other widths for a font whose last code is. Glyph keys tell the two apart, but not in the page tree: Quartz doesn't open a file with `/Count 1.0`, and only `pdf:file` says that it changed.
-14. **Memory:** every function except `compareJsonlStreams` holds its input in memory.
+14. **Memory:** `compareJsonlStreams` (with `createTempDirSpill`) and `compareXlsxCells` stream bounded memory; other core functions hold their inputs in memory.
+15. **Spreadsheet cell diff (`compareXlsxCells`):** inserted, removed, and moved rows are aligned cleanly, and relative row shifts in formulas are recognized without evaluation. Inserted or removed **columns** are not aligned and appear as changed cells across shifted columns. Dates appear as raw serial numbers, cell formatting is not diffed cell by cell, and adjacent identical rows with an insert+edit prefer the shorter explanation.
+16. **Optional PDF text extraction (`pdfText`):** decodes content streams and Form XObjects (up to 12 levels), with text-only ASCII85/ASCIIHex/RunLength/LZW support, tolerant `ToUnicode` + NFKC, and font-metric spacing; annotation text and form-field values are not extracted. Scanned image-only pages are classified as `image` (`unread` in bundle reports) rather than OCR'd.

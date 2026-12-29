@@ -1,7 +1,7 @@
 {
   "name": "Open Document Bundle Diff",
   "packageName": "open-document-bundle-diff",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "license": "MIT",
   "private": true,
   "pagesStatus": "pending_pages_enablement",
@@ -16,30 +16,31 @@
       "https://github.com/phil8-li"
     ]
   },
-  "updatedDate": "2026-12-25",
+  "updatedDate": "2026-12-29",
   "title": "Open Document Bundle Diff — Uncertainty-preserving manifest and PDF diff",
   "description": "Compare versioned document manifests by stable ID without treating unread folders as deletions. Bounded 1M-row JSONL spill, PDF page and word diffs, and human identity adjudication. MIT licensed.",
   "headline": "Diff versioned document bundles without phantom deletions",
   "audience": "For release engineers, compliance reviewers, and developers comparing versioned document packets across PDF, Word, Excel, shared folders, and paginated JSONL listings.",
   "maturity": {
-    "status": "Version 0.5.0 reference implementation (v0.1.0 tagged; BD-01 to BD-18 on main; private: true, not published to npm).",
-    "verifiedDate": "2026-12-25"
+    "status": "Version 0.6.0 reference implementation (v0.1.0 tagged; BD-01 to BD-25 on main; private: true, not published to npm).",
+    "verifiedDate": "2026-12-29"
   },
   "facts": {
-    "tests": 213,
+    "tests": 328,
     "dependencies": 0,
     "nodeEngine": ">=22.12.0",
     "jsonlMillionRowsTime": "8.44 s",
     "jsonlMillionRowsPeakRss": "195 MB",
     "jsonlMillionRowsInMemoryRss": "736 MB",
-    "exports": 14,
-    "adapterExports": 4,
+    "exports": 16,
+    "adapterExports": 6,
+    "bundleExports": 4,
     "spillExports": 2
   },
   "install": {
     "note": "Not published to npm (package.json sets private: true). Clone from GitHub, pack a local tarball, and install it in an ESM project.",
-    "clone": "git clone https://github.com/phil8-li/open-document-bundle-diff.git\ncd open-document-bundle-diff\nnpm test",
-    "tarball": "npm pack\nnpm install /absolute/path/to/open-document-bundle-diff-0.5.0.tgz"
+    "clone": "git clone https://github.com/phil8-li/open-document-bundle-diff.git\ncd open-document-bundle-diff\nnode bin/bundle-diff.mjs examples/before examples/after",
+    "tarball": "npm pack\nnpm install /absolute/path/to/open-document-bundle-diff-0.6.0.tgz"
   },
   "compatibility": [
     {
@@ -69,12 +70,13 @@
     }
   ],
   "limitations": [
-    "Does not extract text from PDFs (only Word paragraphs). PDF adapter manifests are partial at best and need host-supplied page text for matchEdited: true.",
-    "PDF adapter decodes Flate streams only; other stream filters are compared by encoded bytes. Password-protected PDF or Office files return incomplete manifests.",
+    "No OCR is performed: scanned image-only PDFs, encrypted files, and damaged files are classified as unread rather than unchanged or removed.",
+    "PDF page keys decode Flate streams only (optional PDF text extraction also decodes ASCII85, ASCIIHex, RunLength, and LZW streams). Password-protected PDF or Office files return incomplete manifests.",
+    "Spreadsheet cell diffing aligns inserted, removed, and moved rows without evaluating formulas, but does not detect inserted or removed columns.",
     "Does not match translated pages across languages (the BD-15 alignment prototype was evaluated and intentionally not shipped).",
     "Does not fetch files, manage permissions, store version history, or authorize actions.",
-    "All functions except compareJsonlStreams hold both inputs in memory.",
-    "In comparePdfPages with matchEdited: true, a page that both moved and was edited stays unpaired. numberingOnly requires at least 3 pages and zero unread pages, and does not inspect images.",
+    "All functions except compareJsonlStreams and compareXlsxCells hold both inputs in memory.",
+    "With matchEdited: true alone, a page that both moved and was edited stays unpaired; pass matchMovedEdited: true to pair it in a second pass. numberingOnly requires at least 3 complete pages and does not inspect images.",
     "PDF internal link target changes affect only pdf:file, and PDF layers inspect only the document's default view."
   ],
   "queries": [

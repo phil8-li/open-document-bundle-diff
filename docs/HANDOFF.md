@@ -1,6 +1,6 @@
 # Handoff
 
-Version 0.5.0 implements BD-01 to BD-18. Run `npm test` for all 213 tests. See [testing](TESTING.md) for recorded local results and check the `verify`, `performance` and browser jobs on GitHub Actions for the commit under review. Nothing has been published.
+Version 0.6.0 implements BD-01 to BD-25. Run `npm test` for all 328 tests across 25 files. See [testing](TESTING.md) for recorded local results and check the `verify`, `performance` and browser jobs on GitHub Actions for the commit under review. Nothing has been published, and `docs/HANDOFF.md` is excluded from the npm tarball.
 
 Read [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and [testing](TESTING.md) first.
 
@@ -9,8 +9,12 @@ Read [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and [testi
 ```sh
 npm ci
 npm test
+node bin/bundle-diff.mjs examples/before examples/after
 node example.mjs
 npm run bench:perf
+npm run bench:xlsx
+node fixtures/reorg/evaluate.mjs
+node test/acceptance-bundle-oracle.js
 node scripts/check-package.mjs
 npm run demo
 ```

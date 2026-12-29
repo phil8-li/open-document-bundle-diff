@@ -99,7 +99,43 @@ Let a caller compare PDF pages by the characters they draw, so that a new charac
 
 **Acceptance test** — For two versions of a report from Chrome, Quartz and pdfkit with a new character on one page, every other page keeps its key. No page with an equal key has another picture in PDF.js or Quartz after random changes to fonts, encodings, widths and strings. A table of widths, a code or a size that one of them refuses changes the key. Without the option every manifest is the same as before. A damaged font never throws.
 
-## Requirements status and traceability (BD-01..BD-18)
+### BD-19 | Two folders or ZIPs, one command, one report
+
+Compare two local folders or two ZIP archives via CLI (`bundle-diff`), Node API (`open-document-bundle-diff/bundle`), and the local Revision Explorer without uploading files. Support PDF, DOCX, XLSX, and plain text; compute content keys automatically; infer identity when IDs are absent and mark it inferred; harden ZIP reading against path traversal, compression bombs, symlinks, and duplicate names; report five categories (`changed`, `added`, `removed`, `renamed`, `unread`) plus `unchangedCount`.
+
+**Acceptance test** — Over 100 independent synthetic document pairs + 20 unread cases + 16 ZIP security fixtures: change recall >= 95%, change precision >= 95%, 0 false removals, 100% of encrypted/corrupt/truncated/scanned files classified as `unread`, 100% folder/ZIP parity.
+
+### BD-20 | Opt-in PDF text extraction
+
+Bridge `extractPdf` to `comparePdfPages({ matchEdited: true })` and `compareText` via opt-in `pdfText: 'builtin' | PdfTextExtractor` and `createPdftotextExtractor` without adding required dependencies or changing default `extractPdf` output. Classify scanned image-only pages as `image` (`unread`).
+
+**Acceptance test** — Day-1 10-pair PDF file-to-sentence experiment verifies reading-order and shifted-numbering mitigations achieve >= 95% precision and recall (measured 15/15 recall, 0 FPs for both `builtin` and `pdftotext -raw` after stripping shifted page numbers and cancelling moved blocks).
+
+### BD-21 | Streaming spreadsheet cell-level diff
+
+Report sheet, cell reference, old/new value, and old/new formula (`compareXlsxCells`) without evaluating formulas and without cascading false changes after row insertions.
+
+**Acceptance test** — Two 1,000,000-cell workbooks with row insertions/deletions, duplicate rows, reordered shared strings, and formulas: isolated peak RSS <= 256 MB (without `--max-old-space-size`), 100% recall of injected edits, 0 false positives on unchanged cells.
+
+### BD-22 | Moved and edited PDF pages
+
+Add opt-in `matchMovedEdited: true` to `comparePdfPages` to pair pages that both moved and were edited in a second pass over remaining pages without altering `alignment` or default `matchEdited: true` results.
+
+### BD-23 | Renames, splits, merges, and moves with public synthetic corpus
+
+Propose rename+modify (without IDs), 1->k splits, k->1 merges, and moves (`proposeBundleReorganization`, `adjudicateReorganization`) as human-confirmed suggestions, flagging identical templates as `ambiguous` with explanations, backed by a frozen MIT-licensed synthetic corpus in `fixtures/reorg/`.
+
+**Acceptance test** — On frozen independent `fixtures/reorg/`: precision >= 95%, recall >= 90%, 100% ambiguity flagged on identical templates, 0 negative-control false matches.
+
+### BD-24 | Opt-in unchanged item output
+
+Add `includeUnchanged?: boolean` to `compare` and `comparePartitions` so callers can distinguish unchanged items from uncompared ones while preserving exact 0.5.0 output by default.
+
+### BD-25 | Onboarding, packaging, and OG generator
+
+Put comparing two bundled sample folders (`examples/before`, `examples/after`) first in `README.md`, execute the first README block verbatim in an empty directory inside `scripts/check-package.mjs`, exclude `docs/HANDOFF.md` from npm tarballs, and add `site/og-gen.mjs` to generate and verify `site/og.svg` and `site/og.png`.
+
+## Requirements status and traceability (BD-01..BD-25)
 
 | ID | Summary | Status | Implementing modules | Verification tests |
 | --- | --- | --- | --- | --- |
@@ -123,6 +159,13 @@ Let a caller compare PDF pages by the characters they draw, so that a new charac
 | **BD-16** | Optional `matchEdited` in `comparePdfPages`: pairs by words with `similarity` and `numberingOnly`. The result without it is unchanged. | Implemented (verified locally on Node 22.12.0, 22, 24) | `src/edited-pages.js`, `src/pdf-pages.js` | `test/edited-pages.test.js` (20 tests, 200 random edited documents, 10,000 pages) |
 | **BD-17** | `compareText`: changed words as code point ranges. The explorer uses it. | Implemented (verified locally on Node 22.12.0, 22, 24) | `src/text.js`, `demo/app.js` | `test/compare-text.test.js` (10 tests, 1,500 random pairs, 1,000,000 characters), `scripts/browser-check.mjs` |
 | **BD-18** | `fontKeys: 'glyphs'` for `extractPdf`. | Implemented for TrueType, CID-keyed CFF and Type 3 (verified locally on Node 24). Other fonts are compared by their bytes. | `src/adapters/pdf-glyphs.js`, `src/adapters/pdf-fonts.js` | `test/font-subsets.test.js` (17 tests), `scripts/font-check.mjs` |
+| **BD-19** | Folder/ZIP bundle diff (`open-document-bundle-diff/bundle`), CLI (`bin/bundle-diff.mjs`), hardened ZIP reader, and local browser folder/ZIP UI. | Implemented (100% recall, 100% precision, 0 false removals, 20/20 unread, 16/16 ZIP security, 10/10 Chromium checks on Linux Node 24.23.0). | `src/bundle.js`, `src/bundle/*`, `bin/bundle-diff.mjs`, `demo/*`, `demo/shims/*` | `test/bundle-compare.test.js` (18 tests), `test/bundle-zip.test.js` (12 tests), `test/shims.test.js` (8 tests), `test/acceptance-bundle-oracle.js`, `scripts/browser-check.mjs` |
+| **BD-20** | Opt-in PDF text extraction (`pdfText: 'builtin' \| PdfTextExtractor`, `createPdftotextExtractor`) with scanned-page classification and PDF sentence diff mitigations. | Implemented (Day-1 10-pair experiment: 15/15 recall, 0 FPs for both `builtin` and `pdftotext -raw` on Linux Node 24.23.0). | `src/adapters/pdf-text.js`, `src/adapters/pdf-encodings.js`, `src/adapters/pdftotext.js`, `src/adapters/pdf.js`, `src/adapters/read.js` | `test/pdf-text.test.js` (13 tests) |
+| **BD-21** | Streaming spreadsheet cell-level diff (`compareXlsxCells`) across row insertions, duplicate rows, reordered shared strings, and formulas. | Implemented (1,000,000 cells/side: 188.48 MB isolated Max RSS <= 256 MB, 5.51 s median, 80/80 recall, 0 FP, 13/13 small edge cases). | `src/adapters/xlsx-cells.js`, `src/adapters/xlsx-align.js`, `src/adapters/xlsx-formula.js`, `src/adapters/xml-stream.js`, `src/adapters/inflate.js` | `test/xlsx-cells.test.js` (35 tests), `scripts/bench-xlsx.mjs`, `test/xlsx-cell-oracle.js` |
+| **BD-22** | Opt-in `matchMovedEdited` in `comparePdfPages` pairing moved+edited pages with `moved: boolean` without affecting `alignment` or 0.5.0 defaults. | Implemented (250-trial property test + 7/8 moved+edited PDF pages on frozen `fixtures/reorg/`). | `src/edited-pages.js`, `src/pdf-pages.js` | `test/moved-edited-pages.test.js` (9 tests) |
+| **BD-23** | `proposeBundleReorganization` and `adjudicateReorganization` plus public synthetic corpus `fixtures/reorg/`. | Implemented (100% precision, 97.67% recall, 7/7 ambiguity accuracy, 0/12 negative-control FPs on frozen `fixtures/reorg/`). | `src/reorganize.js`, `fixtures/reorg/` | `test/reorganize.test.js` (12 tests), `test/oracles.test.js` (6 tests), `fixtures/reorg/evaluate.mjs` |
+| **BD-24** | Opt-in `includeUnchanged` on `compare` and `comparePartitions`. | Implemented (3 tests; default outputs byte-identical to 0.5.0). | `src/flat.js`, `src/partitions.js`, `src/validation.js`, `index.js` | `test/include-unchanged.test.js` (3 tests) |
+| **BD-25** | Reordered README quickstart with bundled `examples/`, verbatim empty-dir README check in `scripts/check-package.mjs`, `docs/HANDOFF.md` excluded from pack, `site/og-gen.mjs`. | Implemented (`check-package.mjs` offline & online, `og-gen.mjs --check`, `site/check.mjs` < 700 KiB). | `README.md`, `examples/`, `scripts/make-examples.mjs`, `scripts/check-package.mjs`, `site/og-gen.mjs`, `package.json` | `test/package.test.js` (7 tests), `scripts/check-package.mjs` |
 
 ## Non-functional requirements
 

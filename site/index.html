@@ -59,7 +59,7 @@
       "name": "Open Document Bundle Diff",
       "applicationCategory": "DeveloperApplication",
       "operatingSystem": "Linux, macOS, Modern Browsers",
-      "softwareVersion": "0.5.0",
+      "softwareVersion": "0.6.0",
       "url": "https://phil8-li.github.io/open-document-bundle-diff/",
       "description": "Compare versioned document manifests by stable ID without treating unread folders as deletions. Bounded 1M-row JSONL spill, PDF page and word diffs, and human identity adjudication. MIT licensed.",
       "author": {
@@ -85,7 +85,7 @@
         "TypeScript"
       ],
       "runtimePlatform": "Node.js >=22.12.0, Modern Browsers",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "image": "https://phil8-li.github.io/open-document-bundle-diff/og.png"
     },
     {
@@ -107,7 +107,7 @@
         "@id": "https://phil8-li.github.io/open-document-bundle-diff/#breadcrumbs"
       },
       "inLanguage": "en",
-      "dateModified": "2026-12-25"
+      "dateModified": "2026-12-29"
     },
     {
       "@type": "BreadcrumbList",
@@ -213,7 +213,7 @@
         <dl class="stats" aria-label="Verified repository metrics">
           <div class="stat">
             <dt class="stat-label">Test suite</dt>
-            <dd class="stat-value">213 tests</dd>
+            <dd class="stat-value">328 tests</dd>
           </div>
           <div class="stat">
             <dt class="stat-label">Runtime dependencies</dt>
@@ -278,7 +278,7 @@ npm run demo
 
 # Install into another ESM project via local tarball:
 npm pack
-npm install /absolute/path/to/open-document-bundle-diff-0.5.0.tgz</code></pre>
+npm install /absolute/path/to/open-document-bundle-diff-0.6.0.tgz</code></pre>
             <p class="code-note">Try the offline <a href="./demo/">Revision Explorer</a> directly in your browser (Changes, PDF pages, and Possible matches tabs — zero network calls).</p>
           </div>
 
@@ -365,16 +365,17 @@ const { transitions } = compareAdjacent(march, april)
         <p class="band-intro">Current scope and explicit boundaries documented in <code>docs/ABOUT.md</code> and <code>docs/ARCHITECTURE.md</code>.</p>
         <div class="limits-grid">
           <div class="maturity-box">
-            <h3>Release maturity (2026-12-25)</h3>
-            <p><strong>Version 0.5.0</strong> reference implementation (<code>v0.1.0</code> tagged; tickets BD-01 through BD-18 implemented on <code>main</code>).</p>
+            <h3>Release maturity (2026-12-29)</h3>
+            <p><strong>Version 0.6.0</strong> reference implementation (<code>v0.1.0</code> tagged; tickets BD-01 through BD-25 implemented on <code>main</code>).</p>
             <p>The package sets <code>"private": true</code> and is installed via local source checkout or <code>npm pack</code> tarball. Nothing in this library executes file macros, fetches external resources, or authorizes actions.</p>
           </div>
           <ul class="limits-list">
-            <li><strong>No PDF text extraction:</strong> Only Word paragraphs are extracted; PDF manifests are <code>partial</code> at best and require host-supplied page <code>text</code> for <code>matchEdited: true</code>.</li>
-            <li><strong>PDF stream filters and encryption:</strong> Decodes Flate streams only (other filters compare encoded bytes). Password-protected PDF and Office files return incomplete manifests.</li>
+            <li><strong>No OCR on scans:</strong> Scanned image-only PDFs, encrypted files, and damaged files are classified as <code>unread</code> rather than <code>unchanged</code> or <code>removed</code>.</li>
+            <li><strong>PDF stream filters and encryption:</strong> Page keys decode Flate streams only (optional PDF text extraction also decodes ASCII85, ASCIIHex, RunLength, and LZW). Password-protected PDF and Office files return incomplete manifests.</li>
+            <li><strong>Spreadsheet columns and formulas:</strong> <code>compareXlsxCells</code> aligns rows across inserts/deletes without evaluating formulas, but does not detect inserted or removed columns.</li>
             <li><strong>No cross-language page matching:</strong> The BD-15 translated-page alignment prototype was scored and intentionally not shipped.</li>
-            <li><strong>In-memory default:</strong> Every function except <code>compareJsonlStreams</code> holds both manifests in memory.</li>
-            <li><strong>Page-edit and numbering bounds:</strong> With <code>matchEdited: true</code>, a page that both moved and was edited stays unpaired. <code>numberingOnly</code> requires at least 3 pages and zero unread pages, and does not inspect images.</li>
+            <li><strong>In-memory default:</strong> Functions other than <code>compareJsonlStreams</code> and <code>compareXlsxCells</code> hold both inputs in memory.</li>
+            <li><strong>Page-edit and numbering bounds:</strong> With <code>matchEdited: true</code> alone, a page that both moved and was edited stays unpaired; add <code>matchMovedEdited: true</code> to pair it. <code>numberingOnly</code> requires at least 3 complete pages and does not inspect images.</li>
             <li><strong>PDF links and layers:</strong> Internal link target changes affect only <code>pdf:file</code>, and PDF optional-content layers inspect only the default view.</li>
           </ul>
         </div>

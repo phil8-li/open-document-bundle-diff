@@ -19,17 +19,116 @@ const aliases = new Map([
 const toBindings = (names) => names.trim().replace(/,$/, '').replace(/\s+as\s+/g, ': ').replace(/\s+/g, ' ')
 const splitExports = (names) => names.split(',').map((n) => n.trim()).filter(Boolean).map((n) => n.split(/\s+as\s+/))
 
-// Keep line breaks (including those used for semicolon insertion). Do not
-// touch files with line continuations or multiline template data such as the
-// PDF glyph table. This is a space saving for this demo, not a JS minifier.
+// Strip non-license comments and redundant whitespace while keeping line breaks
+// where automatic semicolon insertion needs them. Only used for the demo bundle;
+// `buildBundle('browser.js')` stays uncompacted.
 export function compact(code) {
-  const lines = code.split('\n')
-  if (lines.some((line) => /\\(?:`|\r?$)/.test(line) || line.split('`').length % 2 === 0)) return code
-  return lines.map((line) => {
-    const text = line.replace(/^[ \t]+/, '')
-    if (text.startsWith('// ') && !/copyright|license|\*\//i.test(text)) return ''
-    return text
-  }).join('\n')
+  const out = []
+  const n = code.length
+  let i = 0
+  let prev = ''
+  const regexAllowed = () =>
+    prev === '' || '([{:;,=!?&|+-*%^~<>'.includes(prev) ||
+    /^(?:return|case|throw|yield|await|typeof|void|delete|in|of|new|else|do)$/.test(prev)
+  const braceStack = []
+  const readTemplateChunk = () => {
+    const start = i
+    while (i < n) {
+      if (code[i] === '\\') { i += 2; continue }
+      if (code[i] === '`') { i += 1; out.push(code.slice(start, i)); prev = '`'; return }
+      if (code[i] === '$' && code[i + 1] === '{') {
+        i += 2; out.push(code.slice(start, i)); prev = '{'; braceStack.push(true); return
+      }
+      i += 1
+    }
+    out.push(code.slice(start, i))
+  }
+  while (i < n) {
+    const ch = code[i]
+    if (ch === "'" || ch === '"') {
+      let j = i + 1
+      while (j < n && code[j] !== ch) { if (code[j] === '\\') j += 1; j += 1 }
+      j = Math.min(n, j + 1)
+      out.push(code.slice(i, j))
+      prev = ch
+      i = j
+      continue
+    }
+    if (ch === '`') { out.push('`'); i += 1; readTemplateChunk(); continue }
+    if (ch === '}' && braceStack.length && braceStack.at(-1) === true) {
+      braceStack.pop(); out.push('}'); i += 1; readTemplateChunk(); continue
+    }
+    if (ch === '{') { braceStack.push(false); out.push('{'); prev = '{'; i += 1; continue }
+    if (ch === '}') { if (braceStack.length) braceStack.pop(); out.push('}'); prev = '}'; i += 1; continue }
+    if (ch === '/') {
+      if (code[i + 1] === '/') {
+        const nl = code.indexOf('\n', i + 2)
+        const c = nl < 0 ? code.slice(i) : code.slice(i, nl)
+        if (/copyright|license/i.test(c)) out.push(c)
+        i = nl < 0 ? n : nl
+        continue
+      }
+      if (code[i + 1] === '*') {
+        const end = code.indexOf('*/', i + 2)
+        const c = end < 0 ? code.slice(i) : code.slice(i, end + 2)
+        if (/copyright|license/i.test(c)) out.push(c)
+        else if (c.includes('\n')) out.push('\n')
+        else if (out.length && /[\w$]/.test(out.at(-1).at(-1))) out.push(' ')
+        i = end < 0 ? n : end + 2
+        continue
+      }
+      if (regexAllowed()) {
+        let j = i + 1
+        let inClass = false
+        while (j < n) {
+          if (code[j] === '\\') { j += 2; continue }
+          if (code[j] === '[') inClass = true
+          else if (code[j] === ']') inClass = false
+          else if (code[j] === '/' && !inClass) { j += 1; break }
+          j += 1
+        }
+        while (j < n && /[a-z]/i.test(code[j])) j += 1
+        out.push(code.slice(i, j))
+        prev = ')'
+        i = j
+        continue
+      }
+    }
+    if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') {
+      let hasNl = false
+      while (i < n && (code[i] === ' ' || code[i] === '\t' || code[i] === '\r' || code[i] === '\n')) {
+        if (code[i] === '\n') hasNl = true
+        i += 1
+      }
+      const next = code[i] ?? ''
+      const last = out.length ? out.at(-1).at(-1) : ''
+      if (hasNl) {
+        const afterLineComment = out.length && out.at(-1).startsWith('//')
+        if (afterLineComment || (last && !'\n{;,([:=?&|'.includes(last) && !')]})'.includes(next))) out.push('\n')
+      } else {
+        const need =
+          (/[\w$]/.test(last) && /[\w$]/.test(next)) ||
+          (/\d/.test(last) && next === '.') ||
+          (last === '+' && next === '+') || (last === '-' && next === '-') ||
+          (last === '/' && (next === '/' || next === '*'))
+        if (need) out.push(' ')
+      }
+      continue
+    }
+    if (/[A-Za-z_$]/.test(ch)) {
+      let j = i + 1
+      while (j < n && /[\w$]/.test(code[j])) j += 1
+      const w = code.slice(i, j)
+      out.push(w)
+      prev = w
+      i = j
+      continue
+    }
+    out.push(ch)
+    prev = ch
+    i += 1
+  }
+  return out.join('') + '\n'
 }
 
 /** Handles only the import and export forms this repository uses, and fails on any other. */

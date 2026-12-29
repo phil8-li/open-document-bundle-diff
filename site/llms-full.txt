@@ -2,11 +2,11 @@
 
 > Single-file Markdown bundle combining index.md and compare/index.md for AI answer engines and coding agents.
 
-- **Package:** `open-document-bundle-diff` v0.5.0 (`private: true`, MIT)
+- **Package:** `open-document-bundle-diff` v0.6.0 (`private: true`, MIT)
 - **Author:** Phil Li (Haoyang Li) — https://www.haoyangli.com
 - **Planned canonical URL:** https://phil8-li.github.io/open-document-bundle-diff/ *(pending GitHub Pages enablement)*
 - **Source repository:** https://github.com/phil8-li/open-document-bundle-diff
-- **Last verified:** 2026-12-25
+- **Last verified:** 2026-12-29
 
 ---
 
@@ -14,7 +14,7 @@
 
 > Open Document Bundle Diff by Phil Li (Haoyang Li, phil8-li) is an open-source, MIT-licensed, zero-dependency JavaScript and TypeScript library for Node.js 22.12+ and browsers that compares versioned document manifests by stable ID while preserving partial-coverage uncertainty.
 
-- **Version:** 0.5.0 (`"private": true` — not published to npm; install via GitHub checkout or local tarball)
+- **Version:** 0.6.0 (`"private": true` — not published to npm; install via GitHub checkout or local tarball)
 - **Author:** [Phil Li (Haoyang Li)](https://www.haoyangli.com)
 - **Source repository:** https://github.com/phil8-li/open-document-bundle-diff
 - **Planned GitHub Pages canonical URL:** https://phil8-li.github.io/open-document-bundle-diff/ *(pending GitHub Pages enablement)*
@@ -26,7 +26,7 @@
 
 For release engineers, compliance reviewers, and developers comparing versioned document packets across PDF, Word, Excel, shared folders, and paginated JSONL listings.
 
-The suite contains **213 tests**. Verified facts (2026-12-25): **0 runtime dependencies**, **195 MB peak RSS** in **8.44 s** for 1,000,000 JSONL rows per side (vs. 736 MB in memory), **14 core/browser exports**, **4 Node file-adapter exports**, and **2 Node disk-spill exports**.
+The suite contains **328 tests**. Verified facts (2026-12-29): **0 runtime dependencies**, **195 MB peak RSS** in **8.44 s** for 1,000,000 JSONL rows per side (vs. 736 MB in memory), **16 core/browser exports**, **6 Node file-adapter exports**, and **2 Node disk-spill exports**.
 
 ## Core capabilities
 
@@ -43,13 +43,13 @@ Not published to npm (package.json sets private: true). Clone from GitHub, pack 
 ```sh
 git clone https://github.com/phil8-li/open-document-bundle-diff.git
 cd open-document-bundle-diff
-npm test
+node bin/bundle-diff.mjs examples/before examples/after
 node example.mjs
 npm run demo
 
 # Install into another ESM project via local tarball:
 npm pack
-npm install /absolute/path/to/open-document-bundle-diff-0.5.0.tgz
+npm install /absolute/path/to/open-document-bundle-diff-0.6.0.tgz
 ```
 
 ## Minimal working example
@@ -73,7 +73,7 @@ const { transitions } = compareAdjacent(march, april)
 // [['form', 'changed', ['replaced', 'renamed'], true], ['map', 'unknown', ['unknownAfter'], null]]
 ```
 
-## Compatibility matrix (verified 2026-12-25)
+## Compatibility matrix (verified 2026-12-29)
 
 | Surface | Support status | Verification source |
 | --- | --- | --- |
@@ -85,14 +85,15 @@ const { transitions } = compareAdjacent(march, april)
 
 ## Maturity and limitations
 
-**Maturity (2026-12-25):** Version 0.5.0 reference implementation (v0.1.0 tagged; BD-01 to BD-18 on main; private: true, not published to npm).
+**Maturity (2026-12-29):** Version 0.6.0 reference implementation (v0.1.0 tagged; BD-01 to BD-25 on main; private: true, not published to npm).
 
-- Does not extract text from PDFs (only Word paragraphs). PDF adapter manifests are partial at best and need host-supplied page text for matchEdited: true.
-- PDF adapter decodes Flate streams only; other stream filters are compared by encoded bytes. Password-protected PDF or Office files return incomplete manifests.
+- No OCR is performed: scanned image-only PDFs, encrypted files, and damaged files are classified as unread rather than unchanged or removed.
+- PDF page keys decode Flate streams only (optional PDF text extraction also decodes ASCII85, ASCIIHex, RunLength, and LZW streams). Password-protected PDF or Office files return incomplete manifests.
+- Spreadsheet cell diffing aligns inserted, removed, and moved rows without evaluating formulas, but does not detect inserted or removed columns.
 - Does not match translated pages across languages (the BD-15 alignment prototype was evaluated and intentionally not shipped).
 - Does not fetch files, manage permissions, store version history, or authorize actions.
-- All functions except compareJsonlStreams hold both inputs in memory.
-- In comparePdfPages with matchEdited: true, a page that both moved and was edited stays unpaired. numberingOnly requires at least 3 pages and zero unread pages, and does not inspect images.
+- All functions except compareJsonlStreams and compareXlsxCells hold both inputs in memory.
+- With matchEdited: true alone, a page that both moved and was edited stays unpaired; pass matchMovedEdited: true to pair it in a second pass. numberingOnly requires at least 3 complete pages and does not inspect images.
 - PDF internal link target changes affect only pdf:file, and PDF layers inspect only the document's default view.
 
 ## Documentation and source

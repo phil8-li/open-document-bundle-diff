@@ -1,26 +1,89 @@
 # Open Document Bundle Diff
 
-Compare two versions of a document bundle by stable item ID, without mistaking a file you couldn't read for a file that was deleted.
+Drop in two folders or two ZIP archives and get one readable report showing which sentences changed, which spreadsheet cells changed, what was added, removed, or renamed, and what could not be read — without mistaking an unreadable file for a deletion.
 
-Use it for release attachments, publishing packages, shared folders and any other set of files where names repeat, files move, and access comes and goes. It has no runtime dependencies and works offline in Node.js 22.12+ or 24. The core also runs in browsers.
+Works locally and offline in Node.js 22.12+ or 24 with **0 runtime dependencies**. Your files stay on your device. The core and local Revision Explorer also run directly in browsers.
 
-## Run locally
+## Quick start: compare two sample folders
 
 ```sh
 git clone https://github.com/phil8-li/open-document-bundle-diff.git
 cd open-document-bundle-diff
-npm test
-node example.mjs
-npm run bench:perf  # serial N/2N/4N scaling and quadratic control checks
-npm run demo        # side-by-side revision explorer at http://127.0.0.1:4173
-npm pack
+node bin/bundle-diff.mjs examples/before examples/after
 ```
 
-The package is not published to npm (`"private": true` prevents accidental publishing). Install the packed tarball in your own ESM project with `npm install /absolute/path/to/open-document-bundle-diff-0.5.0.tgz`.
+No `npm install` is required. Output on the bundled sample folders:
 
-You can also open [demo/index.html](demo/index.html) directly from disk. It uses the same library code and sends nothing anywhere. A static documentation and landing site is staged in the repository (`site/`) targeting `https://phil8-li.github.io/open-document-bundle-diff/` once GitHub Pages is enabled.
+```text
+Compared before (6 files) with after (6 files)
 
-## Compare two versions
+3 changed, 1 added, 1 removed, 1 renamed, 1 not read, 0 unchanged
+
+CHANGED
+  reading-notes.md
+    line 7
+      - The second chapter takes two evenings.
+      + The second chapter takes three evenings.
+  release-notes.pdf
+    page 1
+      - The guide keeps your last five routes on this device.
+      + The guide keeps your last ten routes on this device.
+    page 1: edited
+  weather-log.xlsx
+    March!C5   12.5 -> 13.5
+    March   row 9 added
+
+ADDED
+  packing-list.txt
+
+REMOVED
+  old-checklist.txt
+
+RENAMED
+  garden-plan.txt -> plans/garden-plan.txt (inferred; please confirm)
+
+NOT READ (may or may not have changed)
+  scanned-map.pdf   the pages are pictures without text (both)
+```
+
+Compare your own folders or ZIP archives (or emit Markdown/JSON):
+
+```sh
+node bin/bundle-diff.mjs ./v1-folder ./v2-folder
+node bin/bundle-diff.mjs ./v1.zip ./v2.zip --format markdown --out report.md
+node bin/bundle-diff.mjs ./v1.zip ./v2.zip --format json --include-unchanged
+```
+
+To inspect folders, ZIPs, PDF pages, and match suggestions visually in your browser with zero uploads, open [demo/index.html](demo/index.html) directly from disk or run `npm run demo` and visit `http://127.0.0.1:4173/#bundles`.
+
+## Install in your own project
+
+The package is not published to npm (`"private": true` prevents accidental publishing). Pack a tarball from a local checkout and install it in any ESM project:
+
+```sh
+npm pack
+npm install /absolute/path/to/open-document-bundle-diff-0.6.0.tgz
+npx bundle-diff ./v1 ./v2
+```
+
+## Compare two folders or ZIPs in code
+
+Replaces hand-rolled directory walkers, SHA-256 hashers, ZIP traversal/bomb checks, PDF text extraction glue, and report formatters:
+
+```js
+import { compareBundles, formatBundleReport } from 'open-document-bundle-diff/bundle'
+
+const before = new URL('./examples/before/', import.meta.resolve('open-document-bundle-diff/package.json'))
+const after = new URL('./examples/after/', import.meta.resolve('open-document-bundle-diff/package.json'))
+
+const report = await compareBundles(before, after, { includeUnchanged: true })
+console.log(report.changed.length, report.renamed.length, report.unread.length, report.unchangedCount)
+console.log(formatBundleReport(report, { format: 'text' }))
+```
+
+Supports PDF, DOCX, XLSX, and plain text. Content keys are computed automatically; when no caller IDs are supplied (`ids`), matches are inferred by path and content and marked `identity.inferred: true`. Encrypted files, damaged files, and image-only scans are reported under `unread` — never as `unchanged` or `removed`.
+
+## Compare two manifest versions
 
 ```js
 import { compare, compareAdjacent } from 'open-document-bundle-diff'
@@ -35,6 +98,7 @@ const march = {
   items: [
     { id: 'form', label: 'Form.pdf', content: 'sha256:aaa' },
     { id: 'map', label: 'Map.pdf', content: 'sha256:bbb' },
+    { id: 'notes', label: 'Notes.txt', content: 'sha256:ddd' },
   ],
 }
 const april = {
@@ -43,18 +107,21 @@ const april = {
   revision: 'r2',
   parentRevision: 'r1',
   complete: false, // one folder could not be read
-  items: [{ id: 'form', label: 'Form 2026.pdf', content: 'sha256:ccc' }],
+  items: [
+    { id: 'form', label: 'Form 2026.pdf', content: 'sha256:ccc' },
+    { id: 'notes', label: 'Notes.txt', content: 'sha256:ddd' },
+  ],
 }
 
-console.log(compare(march, april).changes)
-// form: replaced, form: renamed, map: unknownAfter (not "removed")
+console.log(compare(march, april, { includeUnchanged: true }))
+// changes: form replaced + renamed, map unknownAfter (not "removed"); unchanged: [{ id: 'notes' }]
 
 const { transitions } = compareAdjacent(march, april)
 console.log(transitions.map((t) => [t.id, t.status, t.reasons, t.contentChanged]))
 // [['form', 'changed', ['replaced', 'renamed'], true], ['map', 'unknown', ['unknownAfter'], null]]
 ```
 
-`content` is a key you supply that changes whenever the contents change, such as a file hash. `complete` says whether the listing is known to be full.
+`content` is a key you supply that changes whenever the contents change, such as a file hash. `complete` says whether the listing is known to be full. Omitting `{ includeUnchanged: true }` keeps the original `{ complete, changes }` output unchanged.
 
 ### Endpoint or adjacent?
 
@@ -83,7 +150,7 @@ console.log(diff.changes)
 // conduct: removed. contacts: unknownAfter, because the staff folder was not fully read.
 ```
 
-A file missing from a fully read folder may have moved to one that was not read, so it stays unknown too. It counts as removed only when the folder is `sealed` (nothing moves in or out) or you pass `allowCrossPartitionMoves: false`.
+A file missing from a fully read folder may have moved to one that was not read, so it stays unknown too. It counts as removed only when the folder is `sealed` (nothing moves in or out) or you pass `allowCrossPartitionMoves: false`. Pass `includeUnchanged: true` to also list unchanged `{ id, partition }` entries.
 
 ## Lists too large for memory
 
@@ -106,26 +173,28 @@ const { counts, stats } = await compareJsonlStreams(
 console.log(counts, stats)
 ```
 
-Comparing 1,000,000 rows per side peaked near 195 MB of memory, against 736 MB in memory. `onRow` is called only after the whole comparison has succeeded, so bad input never delivers a row. Delivery can still stop early if `onRow` throws or the disk fails, so act on the rows only after the promise resolves. Temporary files are deleted on success and on failure; `storageReleased: false` in the result means that cleanup failed. See [benchmarks](docs/BENCHMARKS.md).
+Comparing 1,000,000 rows per side peaked near 195 MB of memory, against 736 MB in memory. `onRow` is called only after the whole comparison has succeeded, so bad input never delivers a row. Temporary files are deleted on success and on failure; `storageReleased: false` in the result means that cleanup failed. See [benchmarks](docs/BENCHMARKS.md).
 
-## PDF pages
+## Spreadsheet cells and formulas
+
+Replaces custom ZIP/XML worksheet parsers and row-by-row diff loops that falsely flag every row below an insertion:
 
 ```js
-import { comparePdfPages } from 'open-document-bundle-diff'
+import { readFile } from 'node:fs/promises'
+import { compareXlsxCells } from 'open-document-bundle-diff/adapters'
 
-const pages = (version, list) => ({ document: 'handbook', version, complete: true, pages: list.map((page, index) => ({ index, ...page })) })
-const result = comparePdfPages(
-  pages('1', [{ content: 'welcome' }, { content: 'scan', text: 'Dear farnilies' }]),
-  pages('2', [{ content: 'cover' }, { content: 'welcome', rotation: 90 }, { content: 'scan', text: 'Dear families' }]),
+const root = new URL('./examples/', import.meta.resolve('open-document-bundle-diff/package.json'))
+const diff = await compareXlsxCells(
+  await readFile(new URL('before/weather-log.xlsx', root)),
+  await readFile(new URL('after/weather-log.xlsx', root)),
 )
-console.log(result.contentChanges) // page 0 inserted
-console.log(result.layoutChanges) // welcome rotated
-console.log(result.extractionChanges) // OCR read the same scan differently
+console.log(diff.rows, diff.cells)
+// row 9 inserted, cell March!C5: 12.5 -> 13.5 (0 false changes on shifted rows)
 ```
 
-Pages are matched by content key, so inserting a page does not make every later page look changed. When identical pages repeat, the count is exact and the row says `ambiguous: true`.
+Streams ZIP decompression and XML parsing so 1,000,000 cells per workbook compare in ~5.5 s with 188 MB peak RSS (well below 256 MB), 100% edit recall, and 0 false positives across row insertions, duplicate rows, reordered shared strings, and Excel-shifted formulas. Formulas are compared without evaluation. See [benchmarks](docs/BENCHMARKS.md).
 
-A printed page number is part of what a page shows. Insert a page in a report with `Page 3 of 20` at the foot, and no key matches any more. Pass `matchEdited: true` to also pair such pages by their words. Your own extractor must supply `text`.
+## PDF pages and opt-in PDF text
 
 ```js
 import { comparePdfPages } from 'open-document-bundle-diff'
@@ -141,16 +210,17 @@ const report = (version, list) => ({
 const [hours, buses, lunch, lost] = topics
 const edited = comparePdfPages(
   report('1', topics),
-  report('2', ['Welcome to the school', hours, buses, 'Lunch is served in the gym', lost]),
-  { matchEdited: true },
+  report('2', ['Welcome to the school', hours, 'Lunch is served in the gym', buses, lost]),
+  { matchEdited: true, matchMovedEdited: true },
 )
 for (const change of edited.contentChanges) {
-  if (change.kind === 'replaced' && change.basis === 'similarText') console.log(change.beforeIndex, change.afterIndex, change.similarity, change.numberingOnly)
+  if (change.kind === 'replaced' && change.basis === 'similarText') {
+    console.log(change.beforeIndex, change.afterIndex, change.moved, change.numberingOnly)
+  }
 }
-// The page about lunch has numberingOnly: false. The other three only got a new page number.
 ```
 
-A pair is a proposal from the text. It never says that a page is unchanged, and `ambiguous: true` means that another page fits about as well. A page with the same words is found wherever it went, but a page that moved and was edited stays unpaired. `numberingOnly` is `true` only when every difference is proven to be a printed page number, which needs three pages or more and no unread page. It says nothing about pictures.
+Pass `matchEdited: true` to pair renumbered and edited pages in order; add `matchMovedEdited: true` to run a second pass over remaining pages and pair pages that both moved and were edited (`moved: true`). Without `matchMovedEdited`, `matchEdited` keeps its exact 0.5.0 behavior.
 
 ## Which words changed
 
@@ -165,96 +235,110 @@ console.log(hunks.map((hunk) => [cut(before, hunk.before), cut(after, hunk.after
 // [['1,240.50', '1,340.50'], ['', 'on Friday']]
 ```
 
-Offsets count Unicode code points, not UTF-16 units. A number with separators is one word, each Chinese or Japanese character is one, and white space is never a change. If the texts are too different, `aligned` is `false` and one hunk covers the whole difference.
+Offsets count Unicode code points, not UTF-16 units. A number with separators is one word, each Chinese or Japanese character is one, and white space is never a change.
 
 ## Read PDF, Word and Excel files
 
 ```js
-import { extractDocument } from 'open-document-bundle-diff/adapters'
+import { extractDocument, extractPdf } from 'open-document-bundle-diff/adapters'
 
 const bytes = new TextEncoder().encode(
   '%PDF-1.4 1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj 2 0 obj <</Type/Pages/Count 1/Kids[3 0 R]>> endobj ' +
     '3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]>> endobj trailer <</Root 1 0 R>>',
 )
 const manifest = extractDocument(bytes, { scope: 'school', bundle: 'form.pdf', version: '1' })
-console.log(manifest.provenance, manifest.items, manifest.unsupportedContent)
+const withText = extractPdf(bytes, { scope: 'school', bundle: 'form.pdf', version: '1', pdfText: 'builtin' })
+console.log(manifest.provenance, withText.textStatus)
 ```
 
-The Node-only adapters turn a file into a manifest you can pass to `compare` or `compareAdjacent`, plus:
+The Node-only adapters turn a file into a manifest you can pass to `compare` or `compareAdjacent`, plus `provenance`, `unsupportedContent` (`coverage`: `content`, `address`, `bytes`, `none`), `outcome` (`full`, `partial`, `unsupported`), and format-specific data (`pageSet`, `paragraphs`, `sheets`).
 
-- `provenance`: format, parser version, size and SHA-256.
-- `unsupportedContent`: macros, embedded files, formulas, external links, scripts, encryption, damage and other things that were not interpreted. `coverage` says what was still compared: its `content`, only its `address`, only its stored `bytes`, or `none`.
-- `outcome`: `full`, `partial` or `unsupported`. When anything has coverage `none`, `complete` is `false`, so a page or part that couldn't be read never counts as removed. Office parts without a kind of their own, such as styles and cell comments, are compared by their stored bytes but not listed.
-- `pageSet` for PDF, `paragraphs` for Word and `sheets` for Excel.
+- By default, `extractPdf` leaves `page.text` as `null` (100% compatible with 0.5.0). Pass `pdfText: 'builtin'` for the zero-dependency content-stream text extractor, `pdfText: createPdftotextExtractor()` to delegate to Poppler's `pdftotext`, or pass your own synchronous callback. Scanned image-only pages are classified as `image`, never blank or unchanged.
+- Pass `fontKeys: 'glyphs'` to `extractPdf` so adding a character to a shared font subset changes only the pages that draw it.
 
-Nothing in a file is run, recalculated or fetched. Input size, unpacked size, compression ratio, and page, sheet, cell and entry counts are limited. PDF text is not extracted, so a PDF is `partial` at best; add `text` to the pages from your own extractor.
+## Renames, splits, merges, and moves without IDs
 
-Most tools embed one font subset for a whole PDF, so the first `ü` on page 9 changes the font of every page, and by default the key of every page. `extractPdf(bytes, { ...options, fontKeys: 'glyphs' })` compares only the characters that a page draws, so page 9 is the only one that changes. Use the same `fontKeys` for both versions: keys of different kinds are never equal. `manifest.fontKeys` says how many fonts and pages were still compared by their bytes.
-
-## Files that lost their IDs
+Replaces custom shingle/hash matchers for bundles where files lost their IDs, were renamed and edited together, or were split and merged:
 
 ```js
-import { adjudicateCandidates, proposeIdentityCandidates } from 'open-document-bundle-diff'
+import { adjudicateReorganization, proposeBundleReorganization } from 'open-document-bundle-diff'
 
-const list = (version, items) => ({ scope: 'school', bundle: 'packet', version, complete: true, items })
-const proposal = proposeIdentityCandidates(
-  list('1', [{ id: '101', label: 'Form.pdf', content: 'aaa' }]),
-  list('2', [{ id: 'doc-7', label: 'Form (final).pdf', content: 'aaa' }]),
+const partA = 'Spring garden notes covering tomato sowing in cold frames, soil warmth checks, and March watering.'
+const partB = 'Autumn orchard pruning notes covering apple branch thinning, mulch spreading, and winter compost.'
+const proposal = proposeBundleReorganization(
+  { complete: true, documents: [{ path: 'guide.md', content: 'h1', text: `${partA} ${partB}` }] },
+  { complete: true, documents: [
+    { path: 'spring.md', content: 'h2', text: partA },
+    { path: 'autumn.md', content: 'h3', text: partB },
+  ] },
 )
-const [candidate] = proposal.candidates
-console.log(candidate.strength, candidate.signals)
+const [split] = proposal.candidates
+console.log(split.kind, split.before, split.after, split.ambiguous)
+// 'split', ['guide.md'], ['autumn.md', 'spring.md'], false
 
-const { accepted } = adjudicateCandidates(proposal, [
-  { candidateId: candidate.candidateId, decision: 'accept', decidedBy: 'Dana' },
+const { accepted } = adjudicateReorganization(proposal, [
+  { candidateId: split.candidateId, decision: 'accept', decidedBy: 'Dana' },
 ])
-console.log(accepted)
+console.log(accepted.length)
 ```
 
-Every suggestion lists its evidence and waits for a named person. Duplicates are marked `ambiguous` and need `acknowledgeAmbiguity: true`. Two accepted pairs can never share a file, so files are never merged. If the versions or the evidence change, an old decision is refused and the pair needs a new look.
+Every proposal carries `inferred: true` and `requiresConfirmation: true`. Identical or indistinguishable templates are flagged `ambiguous: true` with an explicit explanation and require `acknowledgeAmbiguity: true` from a named human reviewer. `proposeIdentityCandidates` and `adjudicateCandidates` remain available for manifest-level ID adjudication.
 
 ## API
 
-Full contracts are in [index.d.ts](index.d.ts), [adapters.d.ts](adapters.d.ts), [spill.d.ts](spill.d.ts) and [manifest.schema.json](manifest.schema.json).
+Full contracts are in [index.d.ts](index.d.ts), [adapters.d.ts](adapters.d.ts), [bundle.d.ts](bundle.d.ts), [spill.d.ts](spill.d.ts), and [manifest.schema.json](manifest.schema.json).
 
 | Import | Exports |
 | --- | --- |
-| `open-document-bundle-diff` | `compare`, `comparePartitions`, `compareAdjacent`, `compareAdjacentPartitions`, `groupTransitions`, `summarizeVersionChain`, `importManifestJsonl`, `importManifestJsonlStream`, `compareJsonlStreams`, `isPartitionedManifest`, `comparePdfPages`, `compareText`, `proposeIdentityCandidates`, `adjudicateCandidates` |
+| `open-document-bundle-diff` | `compare`, `comparePartitions`, `compareAdjacent`, `compareAdjacentPartitions`, `groupTransitions`, `summarizeVersionChain`, `importManifestJsonl`, `importManifestJsonlStream`, `compareJsonlStreams`, `isPartitionedManifest`, `comparePdfPages`, `compareText`, `proposeIdentityCandidates`, `adjudicateCandidates`, `proposeBundleReorganization`, `adjudicateReorganization` |
 | `open-document-bundle-diff/browser` | The same, for browsers |
-| `open-document-bundle-diff/adapters` | `extractDocument`, `extractPdf`, `extractDocx`, `extractXlsx` (Node only) |
+| `open-document-bundle-diff/adapters` | `extractDocument`, `extractPdf`, `extractDocx`, `extractXlsx`, `compareXlsxCells`, `createPdftotextExtractor` (Node only) |
+| `open-document-bundle-diff/bundle` | `compareBundles`, `formatBundleReport`, `openFolderBundle`, `openZipBundle` (Node only) |
 | `open-document-bundle-diff/spill` | `createTempDirSpill`, `removeStaleSpillDirs` (Node only) |
 | `open-document-bundle-diff/manifest.schema.json` | JSON Schema (Draft 2020-12) for manifests and JSONL rows |
 
-`summarizeVersionChain` follows two or more versions and tells a real removal from access that was lost and came back. `importManifestJsonl` reads a JSONL listing and fails as a whole if any row, page count or revision is wrong.
+## Development checks and benchmarks
+
+Run in a local checkout with Node.js 22.12+ or 24:
+
+```sh
+npm test                        # 328 tests across 25 files
+node example.mjs                # core manifest API walkthrough
+npm run bench:perf              # serial N/2N/4N scaling and quadratic control checks
+npm run bench:xlsx              # 1,000,000-cell XLSX memory & accuracy benchmark
+node scripts/check-package.mjs  # packs, installs, verifies README quick start, types & schema
+npm run demo                    # local revision explorer at http://127.0.0.1:4173
+```
 
 ## Guarantees
 
-- The same input always gives the same output, in UTF-16 code-unit order by ID.
-- Inputs are never changed, and equal names or contents never merge two IDs.
+- The same input always gives the same output, in UTF-16 code-unit order by ID or path.
+- Inputs are never mutated, and equal names or contents never merge two IDs without human adjudication.
 - Every call either returns a full result or throws. Error messages have fixed text and never quote your data.
-- Nothing here decides that an action is safe. An unknown result means someone needs to look.
+- Nothing here decides that an action is safe. An `unknown` or `unread` result means someone needs to look.
 
 ## Maturity and limitations
 
-Version `0.5.0` is a reference implementation with 0 runtime dependencies (`v0.1.0` tagged, BD-01 to BD-18 implemented on `main`, `"private": true`). Run `npm test` for all 213 tests across 18 files.
+Version `0.6.0` is a reference implementation with 0 runtime dependencies (`v0.1.0` tagged, BD-01 to BD-25 implemented on `main`, `"private": true`). Run `npm test` for all 328 tests across 25 files.
 
-- PDF text is not extracted (only Word paragraphs); PDF manifests are `partial` at best and need host-supplied page `text` for `matchEdited: true`.
-- The PDF adapter decodes Flate streams only (other filters compare encoded bytes), and password-protected PDF or Office files return incomplete manifests.
+- No OCR is performed: scanned image-only PDFs, encrypted files, and damaged files are classified as `unread`, never as `unchanged` or `removed`.
+- PDF page keys decode Flate streams only (optional PDF text extraction also decodes ASCII85, ASCIIHex, RunLength, and LZW streams). Annotation and form-field text are not extracted.
+- `compareXlsxCells` detects inserted, removed, and moved rows, but does not detect inserted or removed columns (which appear as changed cells across shifted columns), and does not evaluate formulas.
 - Cross-language translated page matching is not shipped (BD-15 prototype evaluated and omitted).
-- Every function except `compareJsonlStreams` holds both manifests in memory.
-- With `matchEdited: true`, a page that both moved and was edited stays unpaired; `numberingOnly` requires at least 3 pages and zero unread pages, and does not inspect images.
+- With `matchEdited: true` alone, a page that both moved and was edited stays unpaired; add `matchMovedEdited: true` to pair it in a second pass. `numberingOnly` requires at least 3 complete pages and does not inspect images.
 
 ## Documentation map
 
 | Document | Purpose |
 | --- | --- |
 | [docs/ABOUT.md](docs/ABOUT.md) | Problem statement, scope, and non-goals |
-| [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Ticket contracts BD-01 through BD-18 |
+| [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Ticket contracts BD-01 through BD-25 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Design decisions, boundaries, and reuse assessment |
-| [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | 1M-row JSONL spill, in-memory, and scaling measurements |
-| [docs/TESTING.md](docs/TESTING.md) | Verification suites and performance controls |
+| [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | 1M-row JSONL, 1M-cell XLSX, and scaling measurements |
+| [docs/TESTING.md](docs/TESTING.md) | Verification suites, Day-1 PDF study, and acceptance scores |
 | [docs/MIGRATION.md](docs/MIGRATION.md) | Version upgrade notes |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Completed tickets and possible next work |
-| [docs/HANDOFF.md](docs/HANDOFF.md) | Maintainer handoff notes |
+| [docs/HANDOFF.md](https://github.com/phil8-li/open-document-bundle-diff/blob/main/docs/HANDOFF.md) | Maintainer handoff notes (repository only, not packed) |
 | [CHANGELOG.md](CHANGELOG.md) | Release history |
 | [AGENTS.md](https://github.com/phil8-li/open-document-bundle-diff/blob/main/AGENTS.md) | Contributor contract |
 | [LICENSE](LICENSE) | MIT license (demo vendored tokens/icons license: [demo/vendor/LICENSE-design-tokens.txt](demo/vendor/LICENSE-design-tokens.txt)) |

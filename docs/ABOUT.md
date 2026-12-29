@@ -10,12 +10,11 @@ Open Document Bundle Diff compares listings by stable ID and keeps three outcome
 
 ## What it doesn't do
 
-- It doesn't read text out of files, apart from Word paragraphs. Give it the text of two versions, and `compareText` says which words changed.
-- It doesn't fetch files, manage permissions or store history.
-- It doesn't guess that two files are the same. It can suggest matches, and a person decides.
+- It doesn't run OCR on scanned images, fetch remote files, manage permissions, evaluate spreadsheet formulas, or store history.
+- It doesn't guess silently that two unlinked files are the same. It suggests renames, splits, merges, and moves with evidence, and a person decides.
 - It doesn't match the pages of a translation. A [prototype](https://github.com/phil8-li/open-document-bundle-diff/blob/main/fixtures/alignment/README.md) was tested and not kept.
 - It doesn't approve anything. A result is evidence, not permission to act.
 
 ## Status
 
-Version 0.5.0 is a reference implementation, MIT licensed, with no runtime dependencies. It isn't published to npm.
+Version 0.6.0 is a reference implementation, MIT licensed, with no runtime dependencies. It isn't published to npm.

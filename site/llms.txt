@@ -2,7 +2,7 @@
 
 > Open Document Bundle Diff by Phil Li (Haoyang Li, phil8-li) is an open-source, MIT-licensed, zero-dependency JavaScript and TypeScript library for Node.js 22.12+ and browsers that compares versioned document manifests by stable ID while preserving partial-coverage uncertainty.
 
-Version 0.5.0 (MIT, `private: true` — install from GitHub checkout or `npm pack` tarball; not published to npm). 213 tests, 0 runtime dependencies, Node.js >=22.12.0 and modern browsers.
+Version 0.6.0 (MIT, `private: true` — install from GitHub checkout or `npm pack` tarball; not published to npm). 328 tests, 0 runtime dependencies, Node.js >=22.12.0 and modern browsers.
 
 Note on GitHub Pages: canonical URLs below target `https://phil8-li.github.io/open-document-bundle-diff/` (pending GitHub Pages enablement; all docs and demos also run locally from the repository checkout).
 
@@ -18,9 +18,9 @@ Note on GitHub Pages: canonical URLs below target `https://phil8-li.github.io/op
 ```sh
 git clone https://github.com/phil8-li/open-document-bundle-diff.git
 cd open-document-bundle-diff
-npm test
+node bin/bundle-diff.mjs examples/before examples/after
 npm pack
-npm install /absolute/path/to/open-document-bundle-diff-0.5.0.tgz
+npm install /absolute/path/to/open-document-bundle-diff-0.6.0.tgz
 ```
 
 ## Project references

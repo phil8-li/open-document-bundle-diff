@@ -1,5 +1,6 @@
 import { compare, comparePdfPages } from '../../index.js'
 import { sha256 } from '../adapters/common.js'
+import { extractXlsxText } from '../adapters/ooxml.js'
 import { extractDocument, extractPdf, isPasswordProtected } from '../adapters/read.js'
 import { compareCodeUnits, isNonEmptyString, isPlainObject } from '../validation.js'
 import { compareXlsxCells, movedPages, proposeBundleReorganization } from './features.js'
@@ -481,7 +482,24 @@ function pairFiles(left, right) {
   return pairs
 }
 
+async function hydrateXlsxText(side, opts) {
+  for (const file of side.files.values()) {
+    opts.signal?.throwIfAborted()
+    if (file.id || file.problem || file.format !== 'xlsx' || file.text !== null) continue
+    if (file.paired && !file.changed) continue
+    const bytes = await readBytes(file)
+    if (file.problem || !bytes) continue
+    try {
+      file.text = extractXlsxText(bytes, opts.limits.document)
+    } catch {
+      file.text = null
+    }
+  }
+}
+
 async function suggest(report, left, right, opts) {
+  await hydrateXlsxText(left, opts)
+  await hydrateXlsxText(right, opts)
   for (const candidate of proposals(left, right, false)) {
     opts.signal?.throwIfAborted()
     const before = candidate.before.map((path) => left.files.get(path))

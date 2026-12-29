@@ -419,3 +419,93 @@ export function detectOfficeFormat(bytes, limits) {
   if (root && localName(root.name) === 'workbook') return 'xlsx'
   throw new Error('unsupported document format')
 }
+
+/** Bounded plain-text summary of an Excel workbook for reorganization matching. */
+export function extractXlsxText(bytes, limits, { maxChars = 65536, maxCells = 4000 } = {}) {
+  const pkg = new OfficePackage(bytes, limits)
+  const workbook = pkg.mainPart()
+  const relationships = pkg.relationships(workbook)
+  const stringsLink = [...relationships.values()].find((rel) => !rel.external && rel.type.endsWith('/sharedStrings'))
+  const stringsPart = stringsLink?.target ? pkg.find(stringsLink.target) : undefined
+  const strings = []
+  if (stringsPart) {
+    let inSi = false
+    let inT = false
+    let skipPh = 0
+    let current = ''
+    for (const event of pkg.events(stringsPart)) {
+      const name = event.type === 'text' ? null : localName(event.name)
+      if (event.type === 'open') {
+        if (name === 'si') { inSi = true; current = '' }
+        else if (inSi && name === 'rPh') skipPh += 1
+        else if (inSi && skipPh === 0 && name === 't') inT = true
+      } else if (event.type === 'close') {
+        if (name === 't') inT = false
+        else if (name === 'rPh' && skipPh > 0) skipPh -= 1
+        else if (name === 'si' && inSi) { strings.push(current); inSi = false }
+      } else if (inT && skipPh === 0) {
+        current += event.text
+      }
+    }
+  }
+  const out = []
+  let chars = 0
+  let cells = 0
+  const push = (piece) => {
+    if (!piece) return false
+    if (chars + piece.length + 1 > maxChars) {
+      const room = maxChars - chars
+      if (room > 0) out.push(piece.slice(0, room))
+      chars = maxChars
+      return false
+    }
+    out.push(piece)
+    chars += piece.length + 1
+    return true
+  }
+  for (const event of pkg.events(workbook)) {
+    if (event.type !== 'open' || localName(event.name) !== 'sheet') continue
+    const sheetName = event.attributes.get('name')
+    const rel = relationships.get(attributeOf(event.attributes, 'id'))
+    const part = rel && !rel.external && rel.target ? pkg.find(rel.target) : undefined
+    if (!sheetName || !part || !push(sheetName)) continue
+    let type = ''
+    let inV = false
+    let inT = false
+    let inF = false
+    let skipPh = 0
+    let val = ''
+    let formula = ''
+    for (const ev of pkg.events(part)) {
+      const name = ev.type === 'text' ? null : localName(ev.name)
+      if (ev.type === 'open') {
+        if (name === 'c') { type = ev.attributes.get('t') ?? ''; val = ''; formula = '' }
+        else if (name === 'rPh') skipPh += 1
+        else if (name === 'v') inV = true
+        else if (name === 't' && skipPh === 0) inT = true
+        else if (name === 'f') inF = true
+      } else if (ev.type === 'close') {
+        if (name === 'v') inV = false
+        else if (name === 't') inT = false
+        else if (name === 'f') inF = false
+        else if (name === 'rPh' && skipPh > 0) skipPh -= 1
+        else if (name === 'c') {
+          let text = val
+          if (type === 's' && /^\d+$/.test(val)) text = strings[Number(val)] ?? ''
+          else if (type === 'b') text = val === '1' ? 'TRUE' : 'FALSE'
+          if (text || formula) {
+            cells += 1
+            if (text && !push(text)) return out.join(' ')
+            if (formula && !push(formula)) return out.join(' ')
+            if (cells >= maxCells) return out.join(' ')
+          }
+        }
+      } else if (inV || (inT && skipPh === 0)) {
+        val += ev.text
+      } else if (inF) {
+        formula += ev.text
+      }
+    }
+  }
+  return out.join(' ')
+}

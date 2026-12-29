@@ -290,3 +290,52 @@ test('CLI reports examples, optional status and one-line errors without paths', 
   assert.equal(failed.stderr.trim().split('\n').length, 1)
   assert.doesNotMatch(failed.stderr, /absent-folder/)
 })
+
+test('BD-19 integration: live spreadsheet cell diff, reorganization, and moved+edited PDF pages are wired', async () => {
+  const features = await import('../src/bundle/features.js')
+  assert.equal(typeof features.compareXlsxCells, 'function')
+  assert.equal(typeof features.proposeBundleReorganization, 'function')
+  assert.deepEqual(features.movedPages, { matchMovedEdited: true })
+
+  // End-to-end: renamed + edited XLSX workbook reports cell diff + rename with contentChanged: true
+  const row = (r, a, b) => `<row r="${r}"><c r="A${r}" t="inlineStr"><is><t>${a}</t></is></c><c r="B${r}"><v>${b}</v></c></row>`
+  const rowsA = [
+    row(1, 'Station', 1),
+    row(2, 'Harbor Point Weather Observation Log', 12),
+    row(3, 'Pine Ridge Morning Rainfall Reading', 18),
+    row(4, 'Cedar Valley Afternoon Wind Gusts', 24),
+    row(5, 'Willow Bend Evening Pressure Trend', 1012),
+  ].join('')
+  const rowsB = rowsA.replace('<v>24</v>', '<v>29</v>')
+  const xlsxBefore = makeZip(xlsxFiles([{ id: 1, name: 'March', rows: rowsA }]))
+  const xlsxAfter = makeZip(xlsxFiles([{ id: 1, name: 'March', rows: rowsB }]))
+
+  // End-to-end: split & merge suggestions alongside renamed+edited text and XLSX
+  const part1 = 'Spring garden journal covering early tomato sowing in cold frames, potting soil temperature checks, and watering schedule for March seedlings.'
+  const part2 = 'Autumn orchard pruning notes covering apple branch thinning, winter mulch spreading, compost layering, and tool oiling before first frost.'
+  const before = zip({
+    'weather-draft.xlsx': xlsxBefore,
+    'handbook.md': `${part1}\n\n${part2}\n`,
+  })
+  const after = zip({
+    'weather-final.xlsx': xlsxAfter,
+    'spring-garden.md': `${part1}\n`,
+    'autumn-orchard.md': `${part2}\n`,
+  })
+  const report = await compareBundles(before, after)
+  assert.equal(report.renamed.length, 1)
+  assert.equal(report.renamed[0].beforePath, 'weather-draft.xlsx')
+  assert.equal(report.renamed[0].afterPath, 'weather-final.xlsx')
+  assert.equal(report.renamed[0].contentChanged, true)
+  assert.equal(report.renamed[0].identity.inferred, true)
+  assert.equal(report.renamed[0].details.cells.length, 1)
+  assert.equal(report.renamed[0].details.cells[0].afterRef, 'B4')
+  assert.equal(report.renamed[0].details.cells[0].beforeValue, 24)
+  assert.equal(report.renamed[0].details.cells[0].afterValue, 29)
+  assert.equal(report.suggestions.length, 1)
+  assert.equal(report.suggestions[0].kind, 'split')
+  assert.deepEqual(report.suggestions[0].before, ['handbook.md'])
+  assert.deepEqual(report.suggestions[0].after, ['autumn-orchard.md', 'spring-garden.md'])
+  assert.equal(report.removed.length, 1)
+  assert.equal(report.removed[0].suggestedBy, report.suggestions[0].candidateId)
+})

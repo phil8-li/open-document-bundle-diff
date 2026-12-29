@@ -1,6 +1,21 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
+
+Adds folder/ZIP bundle comparison (`open-document-bundle-diff/bundle` and the `bundle-diff` CLI), opt-in PDF text extraction (`pdfText` and `createPdftotextExtractor`), streaming 1M-cell spreadsheet diffing (`compareXlsxCells`), moved+edited PDF page pairing (`matchMovedEdited`), reorganization proposals (`proposeBundleReorganization` and `adjudicateReorganization`), opt-in unchanged item reporting (`includeUnchanged`), local folder/ZIP support in the Revision Explorer, and onboarding/packaging improvements. All 0.5.0 calls without the new options remain backward compatible. See [upgrading](docs/MIGRATION.md).
+
+### Added
+
+- **Folder and ZIP bundle diff + CLI (`open-document-bundle-diff/bundle`, `bin/bundle-diff.mjs`, BD-19):** Compare two folders, two ZIP archives, or mixed sources offline across PDF, DOCX, XLSX, and plain text. Computes content keys automatically, infers identity when IDs are absent (`identity.inferred: true`), hardens ZIP archives against path traversal, symlinks, compression bombs, and case/NFC/dot-slash duplicates, and emits a five-category report (`changed`, `added`, `removed`, `renamed`, `unread`) plus `unchangedCount` and split/merge `suggestions` in `text`, `markdown`, or `json`.
+- **Local Web UI for folders and ZIPs (BD-19):** The Revision Explorer (`demo/`) now compares local folders (`webkitdirectory`) and `.zip` archives directly in the browser via zero-dependency shims with zero uploads, working both via `npm run demo` and directly from `file://`.
+- **Opt-in PDF text extraction (BD-20):** `extractPdf` and `extractDocument` accept `pdfText: 'builtin' | PdfTextExtractor` plus `createPdftotextExtractor({ raw?: boolean })` (`raw: true` default). Classifies every page (`text`, `blank`, `image`, `drawing`, `undecoded`, `unread`), supports text-only ASCII85/ASCIIHex/RunLength/LZW decoding, tolerant `ToUnicode` + NFKC + font-metric spacing, and strips shifted page numbers + cancels moved blocks in PDF sentence diffing.
+- **Streaming spreadsheet cell-level diff (`compareXlsxCells`, BD-21):** Reports sheet, cell reference, old/new values, and old/new formulas without evaluating formulas. Uses two-pass streaming ZIP/XML parsing and row-fingerprint alignment so row insertions do not cascade false cell edits and 1,000,000 cells per workbook compare in ~5.5 s at 188 MB isolated peak RSS (<= 256 MB) with 100% recall and 0 false positives.
+- **Moved and edited PDF pages (`matchMovedEdited`, BD-22):** `comparePdfPages(before, after, { matchEdited: true, matchMovedEdited: true })` runs a second pass over remaining unmatched pages and sets `moved: boolean` on `similarText` pairs while leaving `alignment` unchanged.
+- **Reorganization proposals and public synthetic corpus (`proposeBundleReorganization`, `adjudicateReorganization`, `fixtures/reorg/`, BD-23):** Detects rename+modify (without IDs), 1->k splits, k->1 merges, and folder moves as human-confirmed proposals with explicit ambiguity explanations on identical templates. Ships a frozen, MIT-licensed synthetic evaluation corpus in `fixtures/reorg/`.
+- **Opt-in unchanged items (`includeUnchanged`, BD-24):** `compare(before, after, { includeUnchanged: true })` and `comparePartitions(before, after, { includeUnchanged: true })` return an explicit `unchanged` list without altering default outputs.
+- **Onboarding, packaging, and OG generator (BD-25):** Bundled reproducible `examples/before` and `examples/after` folders (`scripts/make-examples.mjs`), README quickstart comparing them in one command, verbatim empty-folder README quickstart verification in `scripts/check-package.mjs`, exclusion of `docs/HANDOFF.md` from npm tarballs, and `site/og-gen.mjs` for deterministic `site/og.svg` / `site/og.png` generation and `--check` verification.
+
+### Fixed
 
 - Both JSONL importers and `compareJsonlStreams` now count a surrogate pair split between string chunks as 4 UTF-8 bytes. Rows at the limit no longer fail because of the split. A lone surrogate still counts as 3 bytes.
 - `npm test` selects `index.test.js` and `test/*.test.js` once each and excludes helpers. Running `index.test.js` alone now runs only its nine tests.

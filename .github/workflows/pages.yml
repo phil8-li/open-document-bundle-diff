@@ -17,6 +17,7 @@ jobs:
       - run: npm test
       - run: node scripts/check-package.mjs --offline
       - run: node site/aeo-gen.mjs --check && node site/aeo-audit.mjs
+      - run: node site/og-gen.mjs --check
       - run: node site/check.mjs && node site/stage.mjs .site
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main'

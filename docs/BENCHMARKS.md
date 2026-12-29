@@ -34,6 +34,20 @@ B still has costs. It writes about 1.2 times the size of one listing to disk. Wi
 
 Reproduce with `npm run bench:jsonl` in a checkout. It needs about 400 MB of temporary space.
 
+## 1,000,000-cell spreadsheet diff (BD-21)
+
+Measured on Linux x64 (AMD EPYC 7B13, 64 CPUs), Node.js `v24.23.0` (no `--max-old-space-size`), commit `0.6.0` integration, via `node scripts/bench-xlsx.mjs` (seed `20261230`, 1 warm-up + 5 measured rounds, plus an isolated fresh-process `/usr/bin/time -v` Max RSS run from serialized `.xlsx` files so generator memory is excluded):
+
+| Dataset | Cells per side | Median wall | p95 wall | Median CPU | Isolated Max RSS (`/usr/bin/time -v`) | Edit recall | Unchanged cell FPs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Frozen 4-sheet oracle (`bench-xlsx.mjs`) | 1,000,000 | 5.51 s | 6.34 s | 6.35 s | **188.48 MB** (193,008 KB) | 80 / 80 (100%) | 0 (of 999,706) |
+| Wide stress (4 sheets × 25k × 10, 20k shared strings, 100 edits) | 1,000,000 | 7.16 s | 7.49 s | — | **161.80 MB** (165,688 KB) | 100 / 100 (100%) | 0 |
+| Worst-case row count (1 sheet × 1,000,000 × 1, 100 edits) | 1,000,000 | 8.14 s | — | — | **180.00 MB** (184,312 KB) | 100 / 100 (100%) | 0 |
+
+The frozen 4-sheet workbook pair (~6.67 MB ZIP each) includes 16 row insertions, 16 row deletions, duplicate row blocks, shuffled `sharedStrings.xml`, unchanged formulas, 14 Excel-shifted formulas (0 falsely reported), and 80 injected cell edits (including edits directly adjacent to row insertions).
+
+Reproduce with `npm run bench:xlsx` (or `node scripts/bench-xlsx.mjs --verify-small` for the 13 fast edge-case workbooks).
+
 ## In-memory operations
 
 One run each after a warm-up, with `node --expose-gc bench.mjs`.

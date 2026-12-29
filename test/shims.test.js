@@ -182,8 +182,12 @@ test('browser-bundled ZIP and engine compare nested archives without Node global
 
 test('demo compaction preserves multiline strings, line breaks, and notices', () => {
   const code = '  // Inline note\n  const x = `A`; // value\n  // Copyright and license\n  return x\n'
-  assert.equal(compact(code), '\nconst x = `A`; // value\n// Copyright and license\nreturn x\n')
-  for (const value of ['`a\n  // b\n  c`', "'a\\\n  b'", '/*\n  // */\n  4']) {
+  const out = compact(code)
+  assert.doesNotMatch(out, /Inline note/)
+  assert.doesNotMatch(out, /\/\/ value/)
+  assert.match(out, /Copyright and license/)
+  assert.equal(vm.runInNewContext(`(() => { ${out} })()`), 'A')
+  for (const value of ['`a\n  // b\n  c`', "'a\\\n  b'", '/*\n  // */\n  4', '10 / 2 + /a\\/b/.test("a/b")']) {
     const script = `  const x = ${value}\n  x`
     assert.equal(vm.runInNewContext(compact(script)), vm.runInNewContext(script))
   }
