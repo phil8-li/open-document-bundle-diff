@@ -124,6 +124,49 @@ test('ID beats path, equal bytes still pair without suggestions, and copies are 
   assert.equal(replaced.removed.length, 1)
 })
 
+test('wrapper root stripping never assigns one ID to two files', async () => {
+  const report = await diff(
+    { 'a/x.txt': 'first', 'a/a/x.txt': 'second' },
+    { 'x.txt': 'first', 'a/x.txt': 'second-edited' },
+    { ids: { before: { 'a/x.txt': 'doc-1' }, after: { 'x.txt': 'doc-1' } }, includeUnchanged: true },
+  )
+  assert.equal(report.before.root, 'a')
+  assert.equal(report.unchangedCount, 1)
+  assert.deepEqual(report.unchanged.map((entry) => [entry.beforePath, entry.afterPath, entry.identity.basis]), [['x.txt', 'x.txt', 'id']])
+  assert.deepEqual(report.changed.map((entry) => [entry.beforePath, entry.afterPath, entry.identity.basis]), [['a/x.txt', 'a/x.txt', 'path']])
+})
+
+test('large identical-copy groups cap ambiguity alternatives without quadratic growth', async () => {
+  const before = {}
+  const after = {}
+  for (let i = 0; i < 1000; i += 1) {
+    before[`a-${String(i).padStart(4, '0')}.txt`] = 'same'
+    after[`b-${String(i).padStart(4, '0')}.txt`] = 'same'
+  }
+  const report = await diff(before, after, { suggest: false })
+  assert.equal(report.renamed.length, 1000)
+  for (const entry of report.renamed) {
+    assert.equal(entry.ambiguous, true)
+    assert.ok(entry.ambiguity.alternatives.before.length <= 20)
+    assert.ok(entry.ambiguity.alternatives.after.length <= 20)
+  }
+})
+
+test('whitespace changes inside structured text formats are reported as line changes', async () => {
+  const report = await diff(
+    { 'data.json': '{"name":"A B"}', 'rows.jsonl': '{"a":"x y"}\n{"b":"1 2"}', 'doc.xml': '<p>a b</p>', 'page.html': '<pre>a b</pre>' },
+    { 'data.json': '{"name":"A  B"}', 'rows.jsonl': '{"a":"x y"}\n{"b":"1  2"}', 'doc.xml': '<p>a  b</p>', 'page.html': '<pre>a  b</pre>' },
+  )
+  assert.equal(report.unchangedCount, 0)
+  assert.deepEqual(report.changed.map((entry) => entry.afterPath), ['data.json', 'doc.xml', 'page.html', 'rows.jsonl'])
+  for (const entry of report.changed) {
+    assert.equal(entry.details.textChanges.length, 1, entry.afterPath)
+    assert.ok(entry.details.textChanges[0].before !== entry.details.textChanges[0].after)
+    assert.ok(entry.details.textChanges[0].marks.after.length > 0)
+  }
+  assert.deepEqual(report.changed[3].details.textChanges[0].afterAt, { line: 2 })
+})
+
 test('every listed file is accounted for exactly once even with repeated keys and moves', async () => {
   for (let i = 1; i < 50; i++) {
     const files = (n) => Object.fromEntries(Array.from({ length: n % 12 }, (_, k) => [`${(n + k) % 13}.txt`, String((n ^ k) % 4)]))

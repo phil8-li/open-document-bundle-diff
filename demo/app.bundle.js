@@ -4510,6 +4510,7 @@ const textExtension = (ext) => /^(?:txt|md|csv|tsv|json|jsonl|yaml|yml|xml|html|
 const byPath = (a, b) => compareCodeUnits(a.beforePath ?? a.afterPath, b.beforePath ?? b.afterPath)
 const large = (err) => err?.message?.startsWith('document exceeds ')
 const reportLists = ['changed', 'added', 'removed', 'renamed', 'unread', 'unchanged']
+const MAX_ALTERNATIVES = 20
 
 function parseIds(ids) {
 if (!isPlainObject(ids)) throw invalid()
@@ -4562,6 +4563,11 @@ function prepare(source, root, ids, limits) {
 const { name, kind, entries, unlisted, skipped } = source
 const info = { name, kind, files: entries.length, complete: !unlisted.length, root, skipped: [...skipped].sort(compareCodeUnits) }
 const files = new Map()
+const claimedByOriginal = new Set()
+for (const entry of entries) {
+if (ids.has(entry.path)) claimedByOriginal.add(ids.get(entry.path))
+}
+const usedIds = new Set()
 let total = 0
 for (const entry of entries) {
 const path = relative(entry.path, root)
@@ -4569,7 +4575,17 @@ total += entry.size
 if (total > limits.maxTotalBytes || entry.path.split('/').length - 1 > limits.maxDepth) throw bundleError('LIMIT_EXCEEDED')
 if (files.has(path)) throw bundleError('DUPLICATE_PATH')
 const problem = entry.problem ?? (entry.size > limits.maxFileBytes ? 'tooLarge' : null)
-const id = ids.get(entry.path) ?? ids.get(path)
+let id
+if (ids.has(entry.path)) {
+id = ids.get(entry.path)
+} else if (root && ids.has(path)) {
+const fallback = ids.get(path)
+if (!claimedByOriginal.has(fallback)) id = fallback
+}
+if (id !== undefined) {
+if (usedIds.has(id)) throw invalid()
+usedIds.add(id)
+}
 const ext = extension(path)
 const format = officeOrPdf(ext) ? ext : textExtension(ext) ? 'text' : 'other'
 files.set(path, { path, entry, ext, id, problem, format, key: null, paired: false, text: null })
@@ -4788,6 +4804,82 @@ if (other.size) out.otherParts = [...other].sort(compareCodeUnits)
 return out
 }
 
+function clipLine(chars, markStart, markEnd) {
+let start = 0
+let end = chars.length
+if (end > 500) {
+start = Math.min(end - 498, Math.max(0, markStart - 249))
+end = start + 498
+}
+const prefix = start > 0 ? '…' : ''
+const text = prefix + chars.slice(start, end).join('') + (end < chars.length ? '…' : '')
+const offset = start - prefix.length
+const s = Math.max(markStart, start)
+const e = Math.min(markEnd, end)
+return { text, marks: s < e ? [{ start: s - offset, end: e - offset }] : [] }
+}
+
+function addExactLineChanges(out, beforeText, afterText, opts) {
+const left = beforeText.replace(/\r\n?/g, '\n').split('\n')
+const right = afterText.replace(/\r\n?/g, '\n').split('\n')
+let head = 0
+while (head < left.length && head < right.length && left[head] === right[head]) head += 1
+let aTail = left.length
+let bTail = right.length
+while (aTail > head && bTail > head && left[aTail - 1] === right[bTail - 1]) {
+aTail -= 1
+bTail -= 1
+}
+const pairs = []
+const aMid = aTail - head
+const bMid = bTail - head
+for (let i = 0; i < Math.max(aMid, bMid); i += 1) {
+const hasA = i < aMid
+const hasB = i < bMid
+if (hasA && hasB && left[head + i] === right[head + i]) continue
+pairs.push([hasA ? head + i : null, hasB ? head + i : null])
+}
+const limit = Math.max(0, opts.maxTextChanges - out.textChanges.length)
+for (const [ai, bi] of pairs.slice(0, limit)) {
+if (ai !== null && bi !== null) {
+const aChars = [...left[ai]]
+const bChars = [...right[bi]]
+let prefix = 0
+while (prefix < aChars.length && prefix < bChars.length && aChars[prefix] === bChars[prefix]) prefix += 1
+let aEnd = aChars.length
+let bEnd = bChars.length
+while (aEnd > prefix && bEnd > prefix && aChars[aEnd - 1] === bChars[bEnd - 1]) {
+aEnd -= 1
+bEnd -= 1
+}
+const x = clipLine(aChars, prefix, aEnd)
+const y = clipLine(bChars, prefix, bEnd)
+out.textChanges.push({
+before: x.text, after: y.text,
+beforeAt: { line: ai + 1 }, afterAt: { line: bi + 1 },
+marks: { before: x.marks, after: y.marks },
+})
+} else if (ai !== null) {
+const aChars = [...left[ai]]
+const x = clipLine(aChars, 0, aChars.length)
+out.textChanges.push({
+before: x.text, after: null,
+beforeAt: { line: ai + 1 }, afterAt: null,
+marks: { before: x.marks, after: [] },
+})
+} else {
+const bChars = [...right[bi]]
+const y = clipLine(bChars, 0, bChars.length)
+out.textChanges.push({
+before: null, after: y.text,
+beforeAt: null, afterAt: { line: bi + 1 },
+marks: { before: [], after: y.marks },
+})
+}
+}
+out.textChangesOmitted += Math.max(0, pairs.length - limit)
+}
+
 async function compareContent(a, b, opts) {
 if (a.key === b.key) return null
 if (a.format !== b.format || a.format === 'other') return details('bytes')
@@ -4795,9 +4887,21 @@ if (a.format === 'pdf') return pdfDiff(a, b, opts)
 if (a.format !== 'text') return officeDiff(a, b, opts)
 const out = details()
 const soft = [a.ext, b.ext].every((ext) => ['md', 'txt', ''].includes(ext))
-const strict = [a.ext, b.ext].some((ext) => ['py', 'yaml', 'yml', 'csv', 'tsv'].includes(ext))
+const strict = [a.ext, b.ext].some((ext) => ['py', 'yaml', 'yml', 'csv', 'tsv', 'json', 'jsonl', 'xml', 'html'].includes(ext))
 const changed = addText(out, a.text, b.text, soft ? 'soft' : 'hard', opts)
-return changed || (strict && a.text !== b.text) ? out : null
+if (changed) return out
+if (strict && a.text !== b.text) {
+addExactLineChanges(out, a.text, b.text, opts)
+return out
+}
+return null
+}
+
+function capAmbiguity(ambiguity) {
+if (!ambiguity?.alternatives) return ambiguity ?? null
+const { before, after } = ambiguity.alternatives
+if (before.length <= MAX_ALTERNATIVES && after.length <= MAX_ALTERNATIVES) return ambiguity
+return { ...ambiguity, alternatives: { before: before.slice(0, MAX_ALTERNATIVES), after: after.slice(0, MAX_ALTERNATIVES) } }
 }
 
 function base(a, b, basis) {
@@ -4826,7 +4930,7 @@ const entry = base(a, b, basis)
 if (a.path !== b.path) {
 report.renamed.push({ ...entry, moved: directory(a.path) !== directory(b.path), contentChanged: Boolean(diff),
 similarity: candidate?.similarity ?? (a.key === b.key ? 1 : 0), ambiguous: candidate?.ambiguous ?? false,
-ambiguity: candidate?.ambiguity ?? null, candidateId: candidate?.candidateId ?? null,
+ambiguity: capAmbiguity(candidate?.ambiguity), candidateId: candidate?.candidateId ?? null,
 requiresConfirmation: entry.identity.inferred, details: diff })
 } else if (diff) {
 report.changed.push({ ...entry, details: diff })
@@ -8416,6 +8520,7 @@ const { baseEncoding, cmapDecoder, glyphNameToUnicode, standardFontWidths } = lo
 
 const MAX_CONTENT = 8_000_000
 const MAX_WORK = 50_000_000
+const MAX_GLYPH_CHARS = 256
 const MAX_FORM_DEPTH = 12
 const MAX_GSTATE_DEPTH = 256
 const unread = { status: 'unread', text: null }
@@ -8552,6 +8657,7 @@ return ok ? out.subarray(0, size) : null
 
 function hexToUtf16(hex) {
 if (!hex || hex.length % 2 !== 0) return null
+if (hex.length > MAX_GLYPH_CHARS * 4) throw new Error('text limit')
 if (hex.length === 2) {
 const v = parseInt(hex, 16)
 return v === 0 ? '' : String.fromCharCode(v)
@@ -8628,6 +8734,7 @@ while (at < tokens.length && tokens[at] !== 'endbfchar') {
 const src = tokens[at++]?.hex
 const dst = tokens[at++]?.hex
 if (src && dst && src.length >= 2 && src.length <= 8 && src.length % 2 === 0) {
+spend(dst.length)
 putExact(src.length / 2, parseInt(src, 16), hexToUtf16(dst))
 }
 }
@@ -8865,11 +8972,11 @@ widthOf,
 glyphs(raw) {
 spend(raw.length)
 if (toUnicode) {
-return glyphsWithCMap(raw, toUnicode, isType0 ? 2 : 1, simpleTable, cmap, widthOf)
+return glyphsWithCMap(raw, toUnicode, isType0 ? 2 : 1, simpleTable, cmap, widthOf, spend)
 }
 if (isType0) {
-if (cmap?.kind === 'utf16') return glyphsUtf16(raw, widthOf)
-if (cmap?.kind === 'cjk') return glyphsCjk(raw, cmap, widthOf)
+if (cmap?.kind === 'utf16') return glyphsUtf16(raw, widthOf, spend)
+if (cmap?.kind === 'cjk') return glyphsCjk(raw, cmap, widthOf, spend)
 const out = []
 for (let i = 0; i < raw.length; i += 2) {
 const len = i + 1 < raw.length ? 2 : 1
@@ -8882,10 +8989,16 @@ const out = []
 for (let i = 0; i < raw.length; i += 1) {
 const code = raw.charCodeAt(i)
 const ch = simpleTable[code]
+let text = '\uFFFD'
+if (ch !== null) {
+spend(ch.length)
+text = ch.normalize('NFKC')
+spend(text.length)
+}
 out.push({
 code,
 len: 1,
-text: ch === null ? '\uFFFD' : ch.normalize('NFKC'),
+text,
 width: widthOf(code),
 undecoded: ch === null ? 1 : 0,
 total: 1,
@@ -8909,7 +9022,7 @@ if (ok) return cs.len
 return 0
 }
 
-function glyphsWithCMap(raw, toUnicode, defaultSize, simpleTable, cmap, widthOf) {
+function glyphsWithCMap(raw, toUnicode, defaultSize, simpleTable, cmap, widthOf, spend) {
 const out = []
 for (let at = 0; at < raw.length;) {
 let len = toUnicode.codespaces.length > 0 ? matchCodespace(raw, at, toUnicode.codespaces) : 0
@@ -8922,10 +9035,18 @@ if (ch === null && cmap) {
 const decoded = cmap.decode(Buffer.from(raw.slice(at, at + len), 'latin1'))
 if (decoded && !decoded.includes('\uFFFD')) ch = decoded
 }
+let text = '\uFFFD'
+if (ch !== null) {
+if (ch.length > MAX_GLYPH_CHARS) throw new Error('text limit')
+spend(ch.length)
+text = ch ? ch.normalize('NFKC') : ''
+if (text.length > MAX_GLYPH_CHARS) throw new Error('text limit')
+spend(text.length)
+}
 out.push({
 code,
 len,
-text: ch === null ? '\uFFFD' : (ch ? ch.normalize('NFKC') : ''),
+text,
 width: widthOf(code),
 undecoded: ch === null ? 1 : 0,
 total: 1,
@@ -8935,7 +9056,7 @@ at += len
 return out
 }
 
-function glyphsUtf16(raw, widthOf) {
+function glyphsUtf16(raw, widthOf, spend) {
 const out = []
 for (let i = 0; i < raw.length;) {
 if (i + 1 >= raw.length) {
@@ -8950,10 +9071,12 @@ if (i + 1 < raw.length) {
 const low = (raw.charCodeAt(i) << 8) | raw.charCodeAt(i + 1)
 if (low >= 0xdc00 && low <= 0xdfff) {
 i += 2
+const text = String.fromCharCode(unit, low).normalize('NFKC')
+spend(text.length)
 out.push({
 code: unit,
 len: 4,
-text: String.fromCharCode(unit, low).normalize('NFKC'),
+text,
 width: widthOf(unit) + widthOf(low),
 undecoded: 0,
 total: 1,
@@ -8966,15 +9089,19 @@ out.push({ code: unit, len: 2, text: '\uFFFD', width: widthOf(unit), undecoded: 
 out.push({ code: unit, len: 2, text: '\uFFFD', width: widthOf(unit), undecoded: 1, total: 1 })
 } else {
 const ch = unit === 0 ? '' : String.fromCharCode(unit).normalize('NFKC')
+spend(ch.length)
 out.push({ code: unit, len: 2, text: ch, width: widthOf(unit), undecoded: 0, total: 1 })
 }
 }
 return out
 }
 
-function glyphsCjk(raw, cmap, widthOf) {
+function glyphsCjk(raw, cmap, widthOf, spend) {
 const bytes = Buffer.from(raw, 'latin1')
-const text = cmap.decode(bytes).normalize('NFKC')
+const rawText = cmap.decode(bytes)
+spend(rawText.length)
+const text = rawText.normalize('NFKC')
+spend(text.length)
 let width = 0
 let count = 0
 for (let i = 0; i < bytes.length;) {
@@ -9157,6 +9284,7 @@ state.out += ' '
 }
 
 const piece = glyph.text.replace(/[ \t]+/g, ' ')
+if (state.out.length + piece.length + 1 > MAX_CONTENT) throw new Error('text limit')
 if (/^\s+$/.test(piece)) {
 if (state.out.length > 0 && !/\s$/.test(state.out)) state.out += ' '
 } else if (piece.startsWith(' ') && (state.out.length === 0 || /\s$/.test(state.out))) {
@@ -9303,7 +9431,10 @@ if (xobj instanceof types.Stream) {
 const sub = pdf.resolve(xobj.dict.get('Subtype'))
 if (sub instanceof types.Name && sub.value === 'Image') {
 state.hasImage = true
-} else if (sub instanceof types.Name && sub.value === 'Form' && depth < MAX_FORM_DEPTH && !state.formStack.has(xobj)) {
+} else if (sub instanceof types.Name && sub.value === 'Form') {
+if (depth >= MAX_FORM_DEPTH || state.formStack.has(xobj)) {
+state.formOverLimit = true
+} else {
 const bytes = data(xobj)
 if (!bytes) {
 state.formUnread = true
@@ -9320,6 +9451,7 @@ if (nums.every(Number.isFinite)) childGs.ctm = mul(nums, childGs.ctm)
 const formRes = pdf.resolve(xobj.dict.get('Resources')) ?? resources
 runStream(bytes.toString('latin1'), formRes, childGs, depth + 1)
 state.formStack.delete(xobj)
+}
 }
 }
 }
@@ -9345,17 +9477,17 @@ return { status: 'text', text }
 }
 if (state.undecodedCodes > 0) return undecoded
 }
-if (state.hasImage) return { status: 'image', text: null }
-if (state.hasDrawing) return { status: 'drawing', text: null }
 if (state.formUnread) return unread
 if (state.formOverLimit) return undecoded
+if (state.hasImage) return { status: 'image', text: null }
+if (state.hasDrawing) return { status: 'drawing', text: null }
 return { status: 'blank', text: '' }
 }
 
 function readPageText(pdf, types, { streams, resources }) {
 const { trouble, budget } = pdf
 const { remaining } = budget
-const state = pdf.textState ??= { work: MAX_WORK, fonts: new Map() }
+const state = pdf.textState ??= { work: MAX_WORK, fonts: new Map(), textBudget: pdf.limits.maxUncompressedBytes }
 const spend = (units) => {
 state.work -= units
 if (state.work < 0) throw new Error('text limit')
@@ -9363,12 +9495,20 @@ if (state.work < 0) throw new Error('text limit')
 function data(stream) {
 
 
-budget.remaining = pdf.limits.maxUncompressedBytes
+
 spend(stream.raw.length)
-return pdf.decode(stream, (name, bytes, cap, param) => {
+budget.remaining = state.textBudget
+try {
+const result = pdf.decode(stream, (name, bytes, cap, param) => {
 const early = param instanceof Map ? pdf.resolve(param.get('EarlyChange')) ?? 1 : 1
 return decodeFilter(name, bytes, cap, early)
-}).data
+})
+state.textBudget = Math.max(0, budget.remaining)
+return result.data
+} catch (error) {
+state.textBudget = Math.max(0, budget.remaining)
+throw error
+}
 }
 try {
 const parts = []
@@ -9658,9 +9798,13 @@ return (code) => (code >= 32 && code <= 126 ? table[code - 32] : 556)
 Object.assign(exports, { glyphNameToUnicode, baseEncoding, cmapDecoder, standardFontWidths })
 },
 "src/bundle/features.js": (exports, load) => {
+const { compareCodeUnits } = load("src/validation.js")
+
 
 const compareXlsxCells = null
 const movedPages = {}
+
+const MAX_ALTERNATIVES = 20
 
 function proposeBundleReorganization(before, after) {
 const candidates = []
@@ -9673,9 +9817,15 @@ for (const [key, group] of left) {
 const other = right.get(key) ?? []
 const x = group.filter((d) => !b.has(d.path))
 const y = other.filter((d) => !a.has(d.path))
-for (let i = 0; i < Math.min(x.length, y.length); i++) {
+if (x.length === 0 || y.length === 0) continue
 const ambiguous = group.length > 1 || other.length > 1
-const alternatives = { before: group.filter((d) => d !== x[i]).map((d) => d.path), after: other.filter((d) => d !== y[i]).map((d) => d.path) }
+const beforeSample = ambiguous ? group.map((d) => d.path).sort(compareCodeUnits).slice(0, MAX_ALTERNATIVES + 1) : []
+const afterSample = ambiguous ? other.map((d) => d.path).sort(compareCodeUnits).slice(0, MAX_ALTERNATIVES + 1) : []
+for (let i = 0; i < Math.min(x.length, y.length); i++) {
+const alternatives = ambiguous ? {
+before: beforeSample.filter((p) => p !== x[i].path).slice(0, MAX_ALTERNATIVES),
+after: afterSample.filter((p) => p !== y[i].path).slice(0, MAX_ALTERNATIVES),
+} : null
 candidates.push({ kind: 'renamed', before: [x[i].path], after: [y[i].path], similarity: 1, ambiguous,
 ambiguity: ambiguous ? { reason: 'identicalCopies', explanation: 'Other files have the same bytes.', alternatives } : null })
 }
@@ -10491,14 +10641,17 @@ const isSymlink = ((externalAttrs >>> 16) & 0o170000) === 0o120000
 const isDir = rawName.endsWith('/') && !isSymlink
 
 const key = normalized.toLowerCase()
+const keyParts = key.split('/')
+const depth = isDir ? keyParts.length : keyParts.length - 1
+if (depth > limits.maxDepth) throw bundleError('LIMIT_EXCEEDED')
 if (seenEntries.has(key)) throw bundleError('DUPLICATE_PATH')
 if (!isDir) {
 if (ancestorDirs.has(key)) throw bundleError('DUPLICATE_PATH')
 fileKeys.add(key)
 }
-const keyParts = key.split('/')
-for (let p = 1; p < keyParts.length; p += 1) {
-const ancestor = keyParts.slice(0, p).join('/')
+let ancestor = ''
+for (let p = 0; p < keyParts.length - 1; p += 1) {
+ancestor = p === 0 ? keyParts[0] : `${ancestor}/${keyParts[p]}`
 if (fileKeys.has(ancestor)) throw bundleError('DUPLICATE_PATH')
 ancestorDirs.add(ancestor)
 }

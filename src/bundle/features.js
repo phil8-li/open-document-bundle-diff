@@ -1,6 +1,10 @@
+import { compareCodeUnits } from '../validation.js'
+
 // Integration bridge: the reorganization and spreadsheet readers have independent branches.
 export const compareXlsxCells = null
 export const movedPages = {}
+
+const MAX_ALTERNATIVES = 20
 
 export function proposeBundleReorganization(before, after) {
   const candidates = []
@@ -13,9 +17,15 @@ export function proposeBundleReorganization(before, after) {
     const other = right.get(key) ?? []
     const x = group.filter((d) => !b.has(d.path))
     const y = other.filter((d) => !a.has(d.path))
+    if (x.length === 0 || y.length === 0) continue
+    const ambiguous = group.length > 1 || other.length > 1
+    const beforeSample = ambiguous ? group.map((d) => d.path).sort(compareCodeUnits).slice(0, MAX_ALTERNATIVES + 1) : []
+    const afterSample = ambiguous ? other.map((d) => d.path).sort(compareCodeUnits).slice(0, MAX_ALTERNATIVES + 1) : []
     for (let i = 0; i < Math.min(x.length, y.length); i++) {
-      const ambiguous = group.length > 1 || other.length > 1
-      const alternatives = { before: group.filter((d) => d !== x[i]).map((d) => d.path), after: other.filter((d) => d !== y[i]).map((d) => d.path) }
+      const alternatives = ambiguous ? {
+        before: beforeSample.filter((p) => p !== x[i].path).slice(0, MAX_ALTERNATIVES),
+        after: afterSample.filter((p) => p !== y[i].path).slice(0, MAX_ALTERNATIVES),
+      } : null
       candidates.push({ kind: 'renamed', before: [x[i].path], after: [y[i].path], similarity: 1, ambiguous,
         ambiguity: ambiguous ? { reason: 'identicalCopies', explanation: 'Other files have the same bytes.', alternatives } : null })
     }

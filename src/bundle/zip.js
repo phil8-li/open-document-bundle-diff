@@ -136,14 +136,17 @@ export function openZipBundle(bytes, options = {}) {
     const isDir = rawName.endsWith('/') && !isSymlink
 
     const key = normalized.toLowerCase()
+    const keyParts = key.split('/')
+    const depth = isDir ? keyParts.length : keyParts.length - 1
+    if (depth > limits.maxDepth) throw bundleError('LIMIT_EXCEEDED')
     if (seenEntries.has(key)) throw bundleError('DUPLICATE_PATH')
     if (!isDir) {
       if (ancestorDirs.has(key)) throw bundleError('DUPLICATE_PATH')
       fileKeys.add(key)
     }
-    const keyParts = key.split('/')
-    for (let p = 1; p < keyParts.length; p += 1) {
-      const ancestor = keyParts.slice(0, p).join('/')
+    let ancestor = ''
+    for (let p = 0; p < keyParts.length - 1; p += 1) {
+      ancestor = p === 0 ? keyParts[0] : `${ancestor}/${keyParts[p]}`
       if (fileKeys.has(ancestor)) throw bundleError('DUPLICATE_PATH')
       ancestorDirs.add(ancestor)
     }

@@ -6,6 +6,7 @@ import { baseEncoding, cmapDecoder, glyphNameToUnicode, standardFontWidths } fro
 // writing mode (WMode 1 / Identity-V), or Identity-H fonts without ToUnicode.
 const MAX_CONTENT = 8_000_000
 const MAX_WORK = 50_000_000
+const MAX_GLYPH_CHARS = 256
 const MAX_FORM_DEPTH = 12
 const MAX_GSTATE_DEPTH = 256
 const unread = { status: 'unread', text: null }
@@ -142,6 +143,7 @@ function decodeFilter(name, data, cap, early) {
 
 function hexToUtf16(hex) {
   if (!hex || hex.length % 2 !== 0) return null
+  if (hex.length > MAX_GLYPH_CHARS * 4) throw new Error('text limit')
   if (hex.length === 2) {
     const v = parseInt(hex, 16)
     return v === 0 ? '' : String.fromCharCode(v)
@@ -218,6 +220,7 @@ function parseTolerantToUnicode(source, spend) {
         const src = tokens[at++]?.hex
         const dst = tokens[at++]?.hex
         if (src && dst && src.length >= 2 && src.length <= 8 && src.length % 2 === 0) {
+          spend(dst.length)
           putExact(src.length / 2, parseInt(src, 16), hexToUtf16(dst))
         }
       }
@@ -455,11 +458,11 @@ function buildFont(dict, ctx) {
     glyphs(raw) {
       spend(raw.length)
       if (toUnicode) {
-        return glyphsWithCMap(raw, toUnicode, isType0 ? 2 : 1, simpleTable, cmap, widthOf)
+        return glyphsWithCMap(raw, toUnicode, isType0 ? 2 : 1, simpleTable, cmap, widthOf, spend)
       }
       if (isType0) {
-        if (cmap?.kind === 'utf16') return glyphsUtf16(raw, widthOf)
-        if (cmap?.kind === 'cjk') return glyphsCjk(raw, cmap, widthOf)
+        if (cmap?.kind === 'utf16') return glyphsUtf16(raw, widthOf, spend)
+        if (cmap?.kind === 'cjk') return glyphsCjk(raw, cmap, widthOf, spend)
         const out = []
         for (let i = 0; i < raw.length; i += 2) {
           const len = i + 1 < raw.length ? 2 : 1
@@ -472,10 +475,16 @@ function buildFont(dict, ctx) {
       for (let i = 0; i < raw.length; i += 1) {
         const code = raw.charCodeAt(i)
         const ch = simpleTable[code]
+        let text = '\uFFFD'
+        if (ch !== null) {
+          spend(ch.length)
+          text = ch.normalize('NFKC')
+          spend(text.length)
+        }
         out.push({
           code,
           len: 1,
-          text: ch === null ? '\uFFFD' : ch.normalize('NFKC'),
+          text,
           width: widthOf(code),
           undecoded: ch === null ? 1 : 0,
           total: 1,
@@ -499,7 +508,7 @@ function matchCodespace(raw, at, codespaces) {
   return 0
 }
 
-function glyphsWithCMap(raw, toUnicode, defaultSize, simpleTable, cmap, widthOf) {
+function glyphsWithCMap(raw, toUnicode, defaultSize, simpleTable, cmap, widthOf, spend) {
   const out = []
   for (let at = 0; at < raw.length;) {
     let len = toUnicode.codespaces.length > 0 ? matchCodespace(raw, at, toUnicode.codespaces) : 0
@@ -512,10 +521,18 @@ function glyphsWithCMap(raw, toUnicode, defaultSize, simpleTable, cmap, widthOf)
       const decoded = cmap.decode(Buffer.from(raw.slice(at, at + len), 'latin1'))
       if (decoded && !decoded.includes('\uFFFD')) ch = decoded
     }
+    let text = '\uFFFD'
+    if (ch !== null) {
+      if (ch.length > MAX_GLYPH_CHARS) throw new Error('text limit')
+      spend(ch.length)
+      text = ch ? ch.normalize('NFKC') : ''
+      if (text.length > MAX_GLYPH_CHARS) throw new Error('text limit')
+      spend(text.length)
+    }
     out.push({
       code,
       len,
-      text: ch === null ? '\uFFFD' : (ch ? ch.normalize('NFKC') : ''),
+      text,
       width: widthOf(code),
       undecoded: ch === null ? 1 : 0,
       total: 1,
@@ -525,7 +542,7 @@ function glyphsWithCMap(raw, toUnicode, defaultSize, simpleTable, cmap, widthOf)
   return out
 }
 
-function glyphsUtf16(raw, widthOf) {
+function glyphsUtf16(raw, widthOf, spend) {
   const out = []
   for (let i = 0; i < raw.length;) {
     if (i + 1 >= raw.length) {
@@ -540,10 +557,12 @@ function glyphsUtf16(raw, widthOf) {
         const low = (raw.charCodeAt(i) << 8) | raw.charCodeAt(i + 1)
         if (low >= 0xdc00 && low <= 0xdfff) {
           i += 2
+          const text = String.fromCharCode(unit, low).normalize('NFKC')
+          spend(text.length)
           out.push({
             code: unit,
             len: 4,
-            text: String.fromCharCode(unit, low).normalize('NFKC'),
+            text,
             width: widthOf(unit) + widthOf(low),
             undecoded: 0,
             total: 1,
@@ -556,15 +575,19 @@ function glyphsUtf16(raw, widthOf) {
       out.push({ code: unit, len: 2, text: '\uFFFD', width: widthOf(unit), undecoded: 1, total: 1 })
     } else {
       const ch = unit === 0 ? '' : String.fromCharCode(unit).normalize('NFKC')
+      spend(ch.length)
       out.push({ code: unit, len: 2, text: ch, width: widthOf(unit), undecoded: 0, total: 1 })
     }
   }
   return out
 }
 
-function glyphsCjk(raw, cmap, widthOf) {
+function glyphsCjk(raw, cmap, widthOf, spend) {
   const bytes = Buffer.from(raw, 'latin1')
-  const text = cmap.decode(bytes).normalize('NFKC')
+  const rawText = cmap.decode(bytes)
+  spend(rawText.length)
+  const text = rawText.normalize('NFKC')
+  spend(text.length)
   let width = 0
   let count = 0
   for (let i = 0; i < bytes.length;) {
@@ -747,6 +770,7 @@ function draw(source, rootResources, ctx) {
     }
 
     const piece = glyph.text.replace(/[ \t]+/g, ' ')
+    if (state.out.length + piece.length + 1 > MAX_CONTENT) throw new Error('text limit')
     if (/^\s+$/.test(piece)) {
       if (state.out.length > 0 && !/\s$/.test(state.out)) state.out += ' '
     } else if (piece.startsWith(' ') && (state.out.length === 0 || /\s$/.test(state.out))) {
@@ -893,23 +917,27 @@ function draw(source, rootResources, ctx) {
             const sub = pdf.resolve(xobj.dict.get('Subtype'))
             if (sub instanceof types.Name && sub.value === 'Image') {
               state.hasImage = true
-            } else if (sub instanceof types.Name && sub.value === 'Form' && depth < MAX_FORM_DEPTH && !state.formStack.has(xobj)) {
-              const bytes = data(xobj)
-              if (!bytes) {
-                state.formUnread = true
-              } else if (bytes.length > MAX_CONTENT) {
+            } else if (sub instanceof types.Name && sub.value === 'Form') {
+              if (depth >= MAX_FORM_DEPTH || state.formStack.has(xobj)) {
                 state.formOverLimit = true
               } else {
-                state.formStack.add(xobj)
-                const childGs = { ...gs, ctm: gs.ctm.slice() }
-                const matrix = pdf.resolve(xobj.dict.get('Matrix'))
-                if (Array.isArray(matrix) && matrix.length === 6) {
-                  const nums = matrix.map((v) => pdf.resolve(v))
-                  if (nums.every(Number.isFinite)) childGs.ctm = mul(nums, childGs.ctm)
+                const bytes = data(xobj)
+                if (!bytes) {
+                  state.formUnread = true
+                } else if (bytes.length > MAX_CONTENT) {
+                  state.formOverLimit = true
+                } else {
+                  state.formStack.add(xobj)
+                  const childGs = { ...gs, ctm: gs.ctm.slice() }
+                  const matrix = pdf.resolve(xobj.dict.get('Matrix'))
+                  if (Array.isArray(matrix) && matrix.length === 6) {
+                    const nums = matrix.map((v) => pdf.resolve(v))
+                    if (nums.every(Number.isFinite)) childGs.ctm = mul(nums, childGs.ctm)
+                  }
+                  const formRes = pdf.resolve(xobj.dict.get('Resources')) ?? resources
+                  runStream(bytes.toString('latin1'), formRes, childGs, depth + 1)
+                  state.formStack.delete(xobj)
                 }
-                const formRes = pdf.resolve(xobj.dict.get('Resources')) ?? resources
-                runStream(bytes.toString('latin1'), formRes, childGs, depth + 1)
-                state.formStack.delete(xobj)
               }
             }
           }
@@ -935,30 +963,38 @@ function draw(source, rootResources, ctx) {
     }
     if (state.undecodedCodes > 0) return undecoded
   }
-  if (state.hasImage) return { status: 'image', text: null }
-  if (state.hasDrawing) return { status: 'drawing', text: null }
   if (state.formUnread) return unread
   if (state.formOverLimit) return undecoded
+  if (state.hasImage) return { status: 'image', text: null }
+  if (state.hasDrawing) return { status: 'drawing', text: null }
   return { status: 'blank', text: '' }
 }
 
 export function readPageText(pdf, types, { streams, resources }) {
   const { trouble, budget } = pdf
   const { remaining } = budget
-  const state = pdf.textState ??= { work: MAX_WORK, fonts: new Map() }
+  const state = pdf.textState ??= { work: MAX_WORK, fonts: new Map(), textBudget: pdf.limits.maxUncompressedBytes }
   const spend = (units) => {
     state.work -= units
     if (state.work < 0) throw new Error('text limit')
   }
   function data(stream) {
-    // Stream keys have already charged the document budget. Use the same per-stream
-    // ceilings and restore the shared counter, even if a text-only filter fails.
-    budget.remaining = pdf.limits.maxUncompressedBytes
+    // Share one persistent decompression budget across the text pass so multiple
+    // text-only streams cannot collectively bypass maxUncompressedBytes, without
+    // double-charging streams already counted in pdf.budget during key hashing.
     spend(stream.raw.length)
-    return pdf.decode(stream, (name, bytes, cap, param) => {
-      const early = param instanceof Map ? pdf.resolve(param.get('EarlyChange')) ?? 1 : 1
-      return decodeFilter(name, bytes, cap, early)
-    }).data
+    budget.remaining = state.textBudget
+    try {
+      const result = pdf.decode(stream, (name, bytes, cap, param) => {
+        const early = param instanceof Map ? pdf.resolve(param.get('EarlyChange')) ?? 1 : 1
+        return decodeFilter(name, bytes, cap, early)
+      })
+      state.textBudget = Math.max(0, budget.remaining)
+      return result.data
+    } catch (error) {
+      state.textBudget = Math.max(0, budget.remaining)
+      throw error
+    }
   }
   try {
     const parts = []

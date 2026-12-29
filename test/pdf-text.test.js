@@ -161,3 +161,59 @@ test('BD-20: NFKC normalization, Real widths, Type 3 scaling, unreadable forms, 
   const bombPdf = pdf(rlBomb, {}, '/Filter /RunLengthDecode')
   assert.throws(() => extractPdf(bombPdf, { ...options, limits: { maxUncompressedBytes: 1000 } }), /document exceeds maxUncompressedBytes/)
 })
+
+test('BD-20: ToUnicode expansion, cumulative text-only stream budgets, and form depth/cycles stay bounded', () => {
+  // 1) Multi-char ToUnicode expansion bomb charges work/output limits and yields undecoded.
+  const hugeDest = '0041'.repeat(200)
+  const expandMap = `1 begincodespacerange <01> <01> endcodespacerange\n1 beginbfchar <01> <${hugeDest}> endbfchar`
+  const expandFont = '<< /Type /Font /Subtype /Type1 /ToUnicode 7 0 R >>'
+  const repeatedCodes = Buffer.from(`BT /F1 12 Tf (${'\x01'.repeat(45000)}) Tj ET`, 'latin1')
+  const expandPdf = makePdf([{}], {
+    objects: {
+      3: expandFont,
+      4: '<< /Type /Page /Parent 2 0 R /Contents 6 0 R >>',
+      6: stream(repeatedCodes),
+      7: stream(expandMap),
+    },
+  })
+  assert.deepEqual(extractPdf(expandPdf, options).textStatus.pages, ['undecoded'])
+
+  // 2) Multiple individually valid text-only streams must share one cumulative maxUncompressedBytes budget.
+  const makeRl = (n) => {
+    const out = []
+    for (let rem = n; rem > 0;) {
+      const chunk = Math.min(128, rem)
+      out.push(257 - chunk, 32)
+      rem -= chunk
+    }
+    out.push(128)
+    return Buffer.from(out)
+  }
+  const twoStreams = makePdf([{}, {}], {
+    objects: {
+      4: '<< /Type /Page /Parent 2 0 R /Contents 8 0 R >>',
+      6: '<< /Type /Page /Parent 2 0 R /Contents 9 0 R >>',
+      8: stream(makeRl(600), '/Filter /RunLengthDecode'),
+      9: stream(makeRl(600), '/Filter /RunLengthDecode'),
+    },
+  })
+  assert.throws(() => extractPdf(twoStreams, { ...options, limits: { maxUncompressedBytes: 1000 } }), /document exceeds maxUncompressedBytes/)
+
+  // 3) Cyclic Form XObject and Form XObject exceeding MAX_FORM_DEPTH return undecoded, never blank.
+  const cyclic = pdf('/Loop Do', {
+    4: '<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /XObject << /Loop 7 0 R >> >> >>',
+    7: stream('/Loop Do', '/Subtype /Form /Resources << /XObject << /Loop 7 0 R >> >>'),
+  })
+  assert.deepEqual(extractPdf(cyclic, options).textStatus.pages, ['undecoded'])
+
+  const chainObjects = {
+    4: '<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /Font << /F1 3 0 R >> /XObject << /F0 10 0 R >> >> >>',
+  }
+  for (let d = 0; d < 13; d += 1) {
+    chainObjects[10 + d] = d < 12
+      ? stream(`/F${d + 1} Do`, `/Subtype /Form /Resources << /Font << /F1 3 0 R >> /XObject << /F${d + 1} ${11 + d} 0 R >> >>`)
+      : stream(show('(Deep)'), '/Subtype /Form')
+  }
+  const deepForms = pdf('/F0 Do', chainObjects)
+  assert.deepEqual(extractPdf(deepForms, options).textStatus.pages, ['undecoded'])
+})

@@ -14,6 +14,7 @@ const textExtension = (ext) => /^(?:txt|md|csv|tsv|json|jsonl|yaml|yml|xml|html|
 const byPath = (a, b) => compareCodeUnits(a.beforePath ?? a.afterPath, b.beforePath ?? b.afterPath)
 const large = (err) => err?.message?.startsWith('document exceeds ')
 const reportLists = ['changed', 'added', 'removed', 'renamed', 'unread', 'unchanged']
+const MAX_ALTERNATIVES = 20
 
 function parseIds(ids) {
   if (!isPlainObject(ids)) throw invalid()
@@ -66,6 +67,11 @@ function prepare(source, root, ids, limits) {
   const { name, kind, entries, unlisted, skipped } = source
   const info = { name, kind, files: entries.length, complete: !unlisted.length, root, skipped: [...skipped].sort(compareCodeUnits) }
   const files = new Map()
+  const claimedByOriginal = new Set()
+  for (const entry of entries) {
+    if (ids.has(entry.path)) claimedByOriginal.add(ids.get(entry.path))
+  }
+  const usedIds = new Set()
   let total = 0
   for (const entry of entries) {
     const path = relative(entry.path, root)
@@ -73,7 +79,17 @@ function prepare(source, root, ids, limits) {
     if (total > limits.maxTotalBytes || entry.path.split('/').length - 1 > limits.maxDepth) throw bundleError('LIMIT_EXCEEDED')
     if (files.has(path)) throw bundleError('DUPLICATE_PATH')
     const problem = entry.problem ?? (entry.size > limits.maxFileBytes ? 'tooLarge' : null)
-    const id = ids.get(entry.path) ?? ids.get(path)
+    let id
+    if (ids.has(entry.path)) {
+      id = ids.get(entry.path)
+    } else if (root && ids.has(path)) {
+      const fallback = ids.get(path)
+      if (!claimedByOriginal.has(fallback)) id = fallback
+    }
+    if (id !== undefined) {
+      if (usedIds.has(id)) throw invalid()
+      usedIds.add(id)
+    }
     const ext = extension(path)
     const format = officeOrPdf(ext) ? ext : textExtension(ext) ? 'text' : 'other'
     files.set(path, { path, entry, ext, id, problem, format, key: null, paired: false, text: null })
@@ -292,6 +308,82 @@ async function officeDiff(a, b, opts) {
   return out
 }
 
+function clipLine(chars, markStart, markEnd) {
+  let start = 0
+  let end = chars.length
+  if (end > 500) {
+    start = Math.min(end - 498, Math.max(0, markStart - 249))
+    end = start + 498
+  }
+  const prefix = start > 0 ? '…' : ''
+  const text = prefix + chars.slice(start, end).join('') + (end < chars.length ? '…' : '')
+  const offset = start - prefix.length
+  const s = Math.max(markStart, start)
+  const e = Math.min(markEnd, end)
+  return { text, marks: s < e ? [{ start: s - offset, end: e - offset }] : [] }
+}
+
+function addExactLineChanges(out, beforeText, afterText, opts) {
+  const left = beforeText.replace(/\r\n?/g, '\n').split('\n')
+  const right = afterText.replace(/\r\n?/g, '\n').split('\n')
+  let head = 0
+  while (head < left.length && head < right.length && left[head] === right[head]) head += 1
+  let aTail = left.length
+  let bTail = right.length
+  while (aTail > head && bTail > head && left[aTail - 1] === right[bTail - 1]) {
+    aTail -= 1
+    bTail -= 1
+  }
+  const pairs = []
+  const aMid = aTail - head
+  const bMid = bTail - head
+  for (let i = 0; i < Math.max(aMid, bMid); i += 1) {
+    const hasA = i < aMid
+    const hasB = i < bMid
+    if (hasA && hasB && left[head + i] === right[head + i]) continue
+    pairs.push([hasA ? head + i : null, hasB ? head + i : null])
+  }
+  const limit = Math.max(0, opts.maxTextChanges - out.textChanges.length)
+  for (const [ai, bi] of pairs.slice(0, limit)) {
+    if (ai !== null && bi !== null) {
+      const aChars = [...left[ai]]
+      const bChars = [...right[bi]]
+      let prefix = 0
+      while (prefix < aChars.length && prefix < bChars.length && aChars[prefix] === bChars[prefix]) prefix += 1
+      let aEnd = aChars.length
+      let bEnd = bChars.length
+      while (aEnd > prefix && bEnd > prefix && aChars[aEnd - 1] === bChars[bEnd - 1]) {
+        aEnd -= 1
+        bEnd -= 1
+      }
+      const x = clipLine(aChars, prefix, aEnd)
+      const y = clipLine(bChars, prefix, bEnd)
+      out.textChanges.push({
+        before: x.text, after: y.text,
+        beforeAt: { line: ai + 1 }, afterAt: { line: bi + 1 },
+        marks: { before: x.marks, after: y.marks },
+      })
+    } else if (ai !== null) {
+      const aChars = [...left[ai]]
+      const x = clipLine(aChars, 0, aChars.length)
+      out.textChanges.push({
+        before: x.text, after: null,
+        beforeAt: { line: ai + 1 }, afterAt: null,
+        marks: { before: x.marks, after: [] },
+      })
+    } else {
+      const bChars = [...right[bi]]
+      const y = clipLine(bChars, 0, bChars.length)
+      out.textChanges.push({
+        before: null, after: y.text,
+        beforeAt: null, afterAt: { line: bi + 1 },
+        marks: { before: [], after: y.marks },
+      })
+    }
+  }
+  out.textChangesOmitted += Math.max(0, pairs.length - limit)
+}
+
 async function compareContent(a, b, opts) {
   if (a.key === b.key) return null
   if (a.format !== b.format || a.format === 'other') return details('bytes')
@@ -299,9 +391,21 @@ async function compareContent(a, b, opts) {
   if (a.format !== 'text') return officeDiff(a, b, opts)
   const out = details()
   const soft = [a.ext, b.ext].every((ext) => ['md', 'txt', ''].includes(ext))
-  const strict = [a.ext, b.ext].some((ext) => ['py', 'yaml', 'yml', 'csv', 'tsv'].includes(ext))
+  const strict = [a.ext, b.ext].some((ext) => ['py', 'yaml', 'yml', 'csv', 'tsv', 'json', 'jsonl', 'xml', 'html'].includes(ext))
   const changed = addText(out, a.text, b.text, soft ? 'soft' : 'hard', opts)
-  return changed || (strict && a.text !== b.text) ? out : null
+  if (changed) return out
+  if (strict && a.text !== b.text) {
+    addExactLineChanges(out, a.text, b.text, opts)
+    return out
+  }
+  return null
+}
+
+function capAmbiguity(ambiguity) {
+  if (!ambiguity?.alternatives) return ambiguity ?? null
+  const { before, after } = ambiguity.alternatives
+  if (before.length <= MAX_ALTERNATIVES && after.length <= MAX_ALTERNATIVES) return ambiguity
+  return { ...ambiguity, alternatives: { before: before.slice(0, MAX_ALTERNATIVES), after: after.slice(0, MAX_ALTERNATIVES) } }
 }
 
 function base(a, b, basis) {
@@ -330,7 +434,7 @@ async function classify(report, a, b, basis, opts, candidate) {
   if (a.path !== b.path) {
     report.renamed.push({ ...entry, moved: directory(a.path) !== directory(b.path), contentChanged: Boolean(diff),
       similarity: candidate?.similarity ?? (a.key === b.key ? 1 : 0), ambiguous: candidate?.ambiguous ?? false,
-      ambiguity: candidate?.ambiguity ?? null, candidateId: candidate?.candidateId ?? null,
+      ambiguity: capAmbiguity(candidate?.ambiguity), candidateId: candidate?.candidateId ?? null,
       requiresConfirmation: entry.identity.inferred, details: diff })
   } else if (diff) {
     report.changed.push({ ...entry, details: diff })

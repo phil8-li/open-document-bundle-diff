@@ -231,3 +231,11 @@ test('BD-19: opening a source validates options even for empty bundles', async (
     await assert.rejects(openFolderBundle('missing', options), { message: 'invalid options' })
   }
 })
+
+test('BD-19: over-depth ZIP entries fail fast before building ancestor sets', () => {
+  const deepName = `${'a/'.repeat(5000)}x.txt`
+  const start = performance.now()
+  assert.throws(() => openZipBundle(makeZip({ [deepName]: 'hi' })), { code: 'LIMIT_EXCEEDED' })
+  assert.ok(performance.now() - start < 200)
+  assert.throws(() => openZipBundle(makeZip({ 'a/b/c/d/x.txt': 'hi' }), { limits: { maxDepth: 3 } }), { code: 'LIMIT_EXCEEDED' })
+})
