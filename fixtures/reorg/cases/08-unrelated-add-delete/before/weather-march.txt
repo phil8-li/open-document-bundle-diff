@@ -1,0 +1,8 @@
+Monthly Weather Summary
+Station: Harbor Point
+Month: March 2025
+Mean Temp: 7.4 C
+Total Rain: 112 mm
+Peak Gust: 54 kph
+Clear Days: 9
+Frost Nights: 6

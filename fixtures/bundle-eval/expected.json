@@ -1,0 +1,3835 @@
+{
+  "seed": 20261229,
+  "seedCheck": 629557,
+  "version": 2,
+  "counts": {
+    "pairs": 100,
+    "byCategory": {
+      "text": 25,
+      "docx": 25,
+      "xlsx": 25,
+      "pdf": 25
+    },
+    "changed": 77,
+    "unchanged": 23,
+    "renamed": 15,
+    "renamedAndChanged": 6,
+    "unreadCases": 20,
+    "securityZips": 16,
+    "securityReject": 13,
+    "securityEntryUnread": 3,
+    "bundleAdditions": 2,
+    "bundleRemovals": 2
+  },
+  "pairs": [
+    {
+      "id": "text-01",
+      "category": "text",
+      "subkind": "single-word-edit",
+      "format": "txt",
+      "description": "Single word edit in travel reading note",
+      "beforePath": "notes/reading-01.txt",
+      "afterPath": "notes/reading-01.txt",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "body",
+          "before": "ahead",
+          "after": "behind"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "ahead",
+        "behind"
+      ],
+      "beforeByteLength": 113,
+      "afterByteLength": 114,
+      "beforeSha256": "acd8eb69260c9cd14d147ca9e3350cdc823866a9ea69d83595c07242117f4a89",
+      "afterSha256": "2c6315165c0ac6cec48b37e9ff8f835dae1ed161804924f158f31f6f7fa4d681"
+    },
+    {
+      "id": "text-02",
+      "category": "text",
+      "subkind": "single-word-edit",
+      "format": "md",
+      "description": "Single word edit in weather markdown log",
+      "beforePath": "weather/log-02.md",
+      "afterPath": "weather/log-02.md",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "body",
+          "before": "clear",
+          "after": "overcast"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "clear",
+        "overcast"
+      ],
+      "beforeByteLength": 82,
+      "afterByteLength": 85,
+      "beforeSha256": "344d8c189a6e95765da54dd5deaa726d5424711544b913098f221a3a081cb517",
+      "afterSha256": "63871b3b7b34d00427f1bde8ab22233b9c40dccdffd5e3b3df33770758b0a1d1"
+    },
+    {
+      "id": "text-03",
+      "category": "text",
+      "subkind": "single-word-edit",
+      "format": "txt",
+      "description": "Single word edit in gardening log",
+      "beforePath": "garden/herb-03.txt",
+      "afterPath": "garden/herb-03.txt",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "body",
+          "before": "rosemary",
+          "after": "lavender"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "rosemary",
+        "lavender"
+      ],
+      "beforeByteLength": 76,
+      "afterByteLength": 76,
+      "beforeSha256": "94eb8a6bb5341138733dee97b710c3b7678d15a4b9cfe515b4e7aa3f5b328d8c",
+      "afterSha256": "e587cc5a416db593e4fced7865647db4ec7be3688f1b31a1cfd3c73037139a46"
+    },
+    {
+      "id": "text-04",
+      "category": "text",
+      "subkind": "single-word-edit",
+      "format": "md",
+      "description": "Single word edit in release notes markdown",
+      "beforePath": "releases/v1-04.md",
+      "afterPath": "releases/v1-04.md",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "body",
+          "before": "Improved",
+          "after": "Doubled"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "Improved",
+        "Doubled"
+      ],
+      "beforeByteLength": 103,
+      "afterByteLength": 102,
+      "beforeSha256": "8a0bd66ebb3150359a1610e34137de8714817d74e133a13cf018a941ea9564df",
+      "afterSha256": "0facd5063f6dbba56f8b33c3bfe82ffa06797efc43e5f38c1bcbcf18fd1c985e"
+    },
+    {
+      "id": "text-05",
+      "category": "text",
+      "subkind": "single-word-edit",
+      "format": "json",
+      "description": "Single string value edit in JSON catalog entry",
+      "beforePath": "catalog/item-05.json",
+      "afterPath": "catalog/item-05.json",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "body",
+          "before": "available",
+          "after": "checked-out"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "available",
+        "checked-out"
+      ],
+      "beforeByteLength": 93,
+      "afterByteLength": 95,
+      "beforeSha256": "c5d5d91fc2eaad9719757c2c3b1e921f673d45436cf8d16de17addeb085ca246",
+      "afterSha256": "1983b0dab07da52c9ff3348d5e2baaa762ff58300cf3cad0d0a83a3a418201d8"
+    },
+    {
+      "id": "text-06",
+      "category": "text",
+      "subkind": "sentence-insert",
+      "format": "txt",
+      "description": "Sentence inserted into travel itinerary",
+      "beforePath": "travel/day-06.txt",
+      "afterPath": "travel/day-06.txt",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "insert",
+          "location": "sentence:2",
+          "before": null,
+          "after": "Pack a folding umbrella for the afternoon walk."
+        }
+      ],
+      "additions": [
+        "Pack a folding umbrella for the afternoon walk."
+      ],
+      "removals": [],
+      "mustContainTokens": [
+        "umbrella"
+      ],
+      "beforeByteLength": 75,
+      "afterByteLength": 123,
+      "beforeSha256": "7eb181fa6384c542fb233b05b980e63ad287a52de5ffb556a79b25095a1f8a5d",
+      "afterSha256": "0643f7760a1281b12c2049036e4b43c4eba1cfcec1b7f11fda56eebf109db272"
+    },
+    {
+      "id": "text-07",
+      "category": "text",
+      "subkind": "sentence-delete",
+      "format": "md",
+      "description": "Sentence deleted from reading notes",
+      "beforePath": "notes/book-07.md",
+      "afterPath": "notes/book-07.md",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "delete",
+          "location": "sentence:2",
+          "before": "Appendix two lists retired steam locomotives.",
+          "after": null
+        }
+      ],
+      "additions": [],
+      "removals": [
+        "Appendix two lists retired steam locomotives."
+      ],
+      "mustContainTokens": [
+        "locomotives"
+      ],
+      "beforeByteLength": 155,
+      "afterByteLength": 109,
+      "beforeSha256": "3ffef1312e67e7a7dbf3b1f581c9e1ef4f9d8e851650f76b684ea1f0dcd091fb",
+      "afterSha256": "c511025a5f8b481f4fbe81e9dd02a58c90f4d4513f1c34b2adea9cce87a89630"
+    },
+    {
+      "id": "text-08",
+      "category": "text",
+      "subkind": "sentence-insert-delete",
+      "format": "md",
+      "description": "Sentence inserted and another deleted in gardening log",
+      "beforePath": "garden/spring-08.md",
+      "afterPath": "garden/spring-08.md",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "delete",
+          "location": "sentence:2",
+          "before": "Mulched the strawberry bed with dry straw.",
+          "after": null
+        },
+        {
+          "kind": "insert",
+          "location": "sentence:3",
+          "before": null,
+          "after": "Recorded germination after five days."
+        }
+      ],
+      "additions": [
+        "Recorded germination after five days."
+      ],
+      "removals": [
+        "Mulched the strawberry bed with dry straw."
+      ],
+      "mustContainTokens": [
+        "strawberry",
+        "germination"
+      ],
+      "beforeByteLength": 119,
+      "afterByteLength": 114,
+      "beforeSha256": "f74e30fdaae953d2d5e35af4392fe6775face1abcce162312cadabeb1e28e838",
+      "afterSha256": "402c90f7a5debc6c53181f4c9f049d1fa82081c9e22f62ace89577f79cb2f578"
+    },
+    {
+      "id": "text-09",
+      "category": "text",
+      "subkind": "multi-sentence-delete",
+      "format": "txt",
+      "description": "Two sentences removed from weather bulletin",
+      "beforePath": "weather/bulletin-09.txt",
+      "afterPath": "weather/bulletin-09.txt",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "delete",
+          "location": "sentence:2-3",
+          "before": "Light fog lingered near Pine Valley. Visibility dipped to 400 meters.",
+          "after": null
+        }
+      ],
+      "additions": [],
+      "removals": [
+        "Light fog lingered near Pine Valley.",
+        "Visibility dipped to 400 meters."
+      ],
+      "mustContainTokens": [
+        "lingered",
+        "400"
+      ],
+      "beforeByteLength": 148,
+      "afterByteLength": 78,
+      "beforeSha256": "2324cd2b1421f3811299f39edaa63e5ed920e07e061049e301631b357470aeda",
+      "afterSha256": "9def51ed5c747b6086f8dfed637b41635911f6e24c7fa960ea9149e52ab5c84b"
+    },
+    {
+      "id": "text-10",
+      "category": "text",
+      "subkind": "multi-paragraph-edit",
+      "format": "md",
+      "description": "Multi-paragraph update in trip guide",
+      "beforePath": "travel/lisbon-10.md",
+      "afterPath": "travel/lisbon-10.md",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "paragraph:Morning",
+          "before": "stop at a quiet viewpoint",
+          "after": "sketch the arched fountain"
+        },
+        {
+          "kind": "insert",
+          "location": "section:Late Afternoon",
+          "before": null,
+          "after": "Cross the suspension walkway to photograph the ceramic pavilion."
+        }
+      ],
+      "additions": [
+        "Cross the suspension walkway to photograph the ceramic pavilion."
+      ],
+      "removals": [],
+      "mustContainTokens": [
+        "fountain",
+        "pavilion"
+      ],
+      "beforeByteLength": 275,
+      "afterByteLength": 360,
+      "beforeSha256": "c0146adaeb89da77e020345a9a99469e7a79e0e7c12d9de75184f829a424d56f",
+      "afterSha256": "ad9231afa7c6df0f269a394c3db4286b91fdc25366e8d2fda7db0f71ac2f2563"
+    },
+    {
+      "id": "text-11",
+      "category": "text",
+      "subkind": "multi-paragraph-edit",
+      "format": "txt",
+      "description": "Two paragraphs revised in book review",
+      "beforePath": "notes/review-11.txt",
+      "afterPath": "notes/review-11.txt",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "paragraph:1",
+          "before": "truss spans across three",
+          "after": "arched spans across four"
+        },
+        {
+          "kind": "replace",
+          "location": "paragraph:3",
+          "before": "twenty carpentry terms for beginners",
+          "after": "thirty carpentry terms with diagrams"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "arched",
+        "thirty"
+      ],
+      "beforeByteLength": 186,
+      "afterByteLength": 186,
+      "beforeSha256": "3a255f863046a54975e6cbad780f95fd95e11490877dc1a20c6ee3be688298f3",
+      "afterSha256": "92a9dd779347219c4f3edb18ae0840567c3661da4110676b03f09112ff48b4bc"
+    },
+    {
+      "id": "text-12",
+      "category": "text",
+      "subkind": "multi-paragraph-edit",
+      "format": "md",
+      "description": "Heading renamed and paragraph removed in release notes",
+      "beforePath": "releases/v2-12.md",
+      "afterPath": "releases/v2-12.md",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "heading:2",
+          "before": "Highlights",
+          "after": "Key Changes"
+        },
+        {
+          "kind": "delete",
+          "location": "section:Deprecated",
+          "before": "Legacy table flag will be removed next quarter.",
+          "after": null
+        }
+      ],
+      "additions": [],
+      "removals": [
+        "Legacy table flag will be removed next quarter."
+      ],
+      "mustContainTokens": [
+        "Key",
+        "Legacy"
+      ],
+      "beforeByteLength": 175,
+      "afterByteLength": 113,
+      "beforeSha256": "6dca68e76bbdb8495d7a8dc68d4f2310f359d3bbf8c306a5150beb90f1f5809b",
+      "afterSha256": "c30bf712dcd8f705c769e99218b6e73f11b7da0e81bce5b47c5f4f779bb97cf5"
+    },
+    {
+      "id": "text-13",
+      "category": "text",
+      "subkind": "multi-paragraph-edit",
+      "format": "txt",
+      "description": "Checklist items edited across two paragraphs",
+      "beforePath": "garden/autumn-13.txt",
+      "afterPath": "garden/autumn-13.txt",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "paragraph:1",
+          "before": "kale / compost",
+          "after": "spinach / leaf mold"
+        },
+        {
+          "kind": "replace",
+          "location": "paragraph:2",
+          "before": "dry shed",
+          "after": "north shed"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "spinach",
+        "north"
+      ],
+      "beforeByteLength": 137,
+      "afterByteLength": 144,
+      "beforeSha256": "4792fd7025ac80bc3b484f137aaafb0944c0cebee12f5ee8a6c5edf9a7bdc3ec",
+      "afterSha256": "9287381e904b975eca3fa3a57d8457f07ed3ef6ce2b8c284453846b59f043a67"
+    },
+    {
+      "id": "text-14",
+      "category": "text",
+      "subkind": "json-edit",
+      "format": "json",
+      "description": "JSON field updated and new key added",
+      "beforePath": "weather/station-14.json",
+      "afterPath": "weather/station-14.json",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "$.elevationM",
+          "before": 412,
+          "after": 418
+        },
+        {
+          "kind": "insert",
+          "location": "$.calibrated",
+          "before": null,
+          "after": "2026-09-01"
+        }
+      ],
+      "additions": [
+        "$.calibrated=2026-09-01"
+      ],
+      "removals": [],
+      "mustContainTokens": [
+        "418",
+        "calibrated"
+      ],
+      "beforeByteLength": 96,
+      "afterByteLength": 126,
+      "beforeSha256": "0e5c5ac41eaebe49d6ad3762d43b54accdd1b71f4fa4ce94be2bffa577768226",
+      "afterSha256": "2abb5e12a67137896679e2e93dfbfe06fc7f70ddabf26a9740c00825ee4e28f1"
+    },
+    {
+      "id": "text-15",
+      "category": "text",
+      "subkind": "json-edit",
+      "format": "json",
+      "description": "JSON nested array item edited",
+      "beforePath": "releases/manifest-15.json",
+      "afterPath": "releases/manifest-15.json",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "$.version",
+          "before": "0.9.1",
+          "after": "0.9.2"
+        },
+        {
+          "kind": "replace",
+          "location": "$.modules[1].files",
+          "before": 3,
+          "after": 5
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "0.9.2"
+      ],
+      "beforeByteLength": 151,
+      "afterByteLength": 151,
+      "beforeSha256": "74ac34c3c8227213c37df0858607fdb9b5e1c2aef99d770e95d713adba29be75",
+      "afterSha256": "4b62f5a2ad4538428269f77bf5b8f747199fca1b14b20a68618eb54565a658e0"
+    },
+    {
+      "id": "text-16",
+      "category": "text",
+      "subkind": "csv-edit",
+      "format": "csv",
+      "description": "CSV single cell value edit",
+      "beforePath": "weather/daily-16.csv",
+      "afterPath": "weather/daily-16.csv",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "row:3,col:temp_c",
+          "before": "12.5",
+          "after": "13.9"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "12.5",
+        "13.9"
+      ],
+      "beforeByteLength": 121,
+      "afterByteLength": 121,
+      "beforeSha256": "299079bc06101f06e9fd39f1320843b60e2883400effd32d76593bfb424e6e8a",
+      "afterSha256": "4cb93f33a036f82e96b7e8bc1b2b83cac2616248998e8aedf7b1986e30bada79"
+    },
+    {
+      "id": "text-17",
+      "category": "text",
+      "subkind": "csv-edit",
+      "format": "csv",
+      "description": "CSV row inserted and another deleted",
+      "beforePath": "catalog/seeds-17.csv",
+      "afterPath": "catalog/seeds-17.csv",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "delete",
+          "location": "row:S02",
+          "before": "S02,thyme,8",
+          "after": null
+        },
+        {
+          "kind": "insert",
+          "location": "row:S04",
+          "before": null,
+          "after": "S04,fennel,10"
+        }
+      ],
+      "additions": [
+        "S04,fennel,10"
+      ],
+      "removals": [
+        "S02,thyme,8"
+      ],
+      "mustContainTokens": [
+        "thyme",
+        "fennel"
+      ],
+      "beforeByteLength": 55,
+      "afterByteLength": 57,
+      "beforeSha256": "b74dc24815007d336787e3c416f6d2624eeeb104eb1407ba588124481dc64b0f",
+      "afterSha256": "10670b382514b3e1da5bf864c3d0e0b0f5e4f93fa99acc651c8313b6073935bf"
+    },
+    {
+      "id": "text-18",
+      "category": "text",
+      "subkind": "unchanged",
+      "format": "txt",
+      "description": "Unchanged txt file",
+      "beforePath": "notes/unchanged-18.txt",
+      "afterPath": "notes/unchanged-18.txt",
+      "expectedStatus": "unchanged",
+      "changed": false,
+      "renamed": false,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 62,
+      "afterByteLength": 62,
+      "beforeSha256": "ebd1b1897c438526a727993f8d0ca3a5d51d47575007e1bf4399c2742dcc57e5",
+      "afterSha256": "ebd1b1897c438526a727993f8d0ca3a5d51d47575007e1bf4399c2742dcc57e5"
+    },
+    {
+      "id": "text-19",
+      "category": "text",
+      "subkind": "unchanged",
+      "format": "json",
+      "description": "Unchanged json file",
+      "beforePath": "catalog/unchanged-19.json",
+      "afterPath": "catalog/unchanged-19.json",
+      "expectedStatus": "unchanged",
+      "changed": false,
+      "renamed": false,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 56,
+      "afterByteLength": 56,
+      "beforeSha256": "e2e5021b194153440e7fff372e97a43e4880d9f2b1007cef610a91320e59e69a",
+      "afterSha256": "e2e5021b194153440e7fff372e97a43e4880d9f2b1007cef610a91320e59e69a"
+    },
+    {
+      "id": "text-20",
+      "category": "text",
+      "subkind": "unchanged",
+      "format": "csv",
+      "description": "Unchanged csv file",
+      "beforePath": "weather/unchanged-20.csv",
+      "afterPath": "weather/unchanged-20.csv",
+      "expectedStatus": "unchanged",
+      "changed": false,
+      "renamed": false,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 40,
+      "afterByteLength": 40,
+      "beforeSha256": "bc1db32226466839e6b776afb3275fe8474ea7afb962a0451190ed3e857eb0b4",
+      "afterSha256": "bc1db32226466839e6b776afb3275fe8474ea7afb962a0451190ed3e857eb0b4"
+    },
+    {
+      "id": "text-21",
+      "category": "text",
+      "subkind": "rename",
+      "format": "txt",
+      "description": "Exact rename of txt file",
+      "beforePath": "notes/old-almanac-21.txt",
+      "afterPath": "notes/harbor-almanac-21.txt",
+      "expectedStatus": "renamed",
+      "changed": false,
+      "renamed": true,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 192,
+      "afterByteLength": 192,
+      "beforeSha256": "0b6bd9e6b5330aa476d6aa94a73d34b2b02e2758b21db7ca6fe76a97531a25fb",
+      "afterSha256": "0b6bd9e6b5330aa476d6aa94a73d34b2b02e2758b21db7ca6fe76a97531a25fb"
+    },
+    {
+      "id": "text-22",
+      "category": "text",
+      "subkind": "rename",
+      "format": "md",
+      "description": "Exact rename of md file",
+      "beforePath": "travel/bergen-draft-22.md",
+      "afterPath": "travel/bergen-final-22.md",
+      "expectedStatus": "renamed",
+      "changed": false,
+      "renamed": true,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 170,
+      "afterByteLength": 170,
+      "beforeSha256": "dc46017dd29b37e5c35458664fd06c29a90f6da0aba4d34d4cfccd371b1602ee",
+      "afterSha256": "dc46017dd29b37e5c35458664fd06c29a90f6da0aba4d34d4cfccd371b1602ee"
+    },
+    {
+      "id": "text-23",
+      "category": "text",
+      "subkind": "rename",
+      "format": "csv",
+      "description": "Exact rename of csv file",
+      "beforePath": "garden/plots-old-23.csv",
+      "afterPath": "garden/plots-2026-23.csv",
+      "expectedStatus": "renamed",
+      "changed": false,
+      "renamed": true,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 77,
+      "afterByteLength": 77,
+      "beforeSha256": "f60c39273571dd7bac439871f5a8894bdaffd64f7db4354522c118f88a73eb60",
+      "afterSha256": "f60c39273571dd7bac439871f5a8894bdaffd64f7db4354522c118f88a73eb60"
+    },
+    {
+      "id": "text-24",
+      "category": "text",
+      "subkind": "rename-and-edit",
+      "format": "md",
+      "description": "Markdown file renamed and paragraph edited",
+      "beforePath": "notes/pottery-draft-24.md",
+      "afterPath": "notes/glaze-notebook-24.md",
+      "expectedStatus": "renamed_and_changed",
+      "changed": true,
+      "renamed": true,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "sentence:2",
+          "before": "cone six",
+          "after": "cone nine"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "six",
+        "nine"
+      ],
+      "beforeByteLength": 208,
+      "afterByteLength": 209,
+      "beforeSha256": "cf99ce29eadca13359bc42dc345998ebdc740a307e58fa3fc0962374fc51c265",
+      "afterSha256": "f819049697bef3943d6a913de857904932e68a37b62d9df4052c8e4c8b97b0fa"
+    },
+    {
+      "id": "text-25",
+      "category": "text",
+      "subkind": "rename-and-edit",
+      "format": "txt",
+      "description": "Plain text file renamed and sentence edited",
+      "beforePath": "releases/draft-notes-25.txt",
+      "afterPath": "releases/changelog-1-8-25.txt",
+      "expectedStatus": "renamed_and_changed",
+      "changed": true,
+      "renamed": true,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "sentence:3",
+          "before": "thirty",
+          "after": "forty-five"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "thirty",
+        "forty-five"
+      ],
+      "beforeByteLength": 199,
+      "afterByteLength": 203,
+      "beforeSha256": "4f6bc5edb073e0f6cb2074a805a7a276bccf6723fc06475a2d45e328911c6422",
+      "afterSha256": "e2ecd4027dfa91c1e9ad39688de0216881d78cccbc76f4dbd168f2ea6ce295ef"
+    },
+    {
+      "id": "docx-01",
+      "category": "docx",
+      "subkind": "paragraph-edit",
+      "format": "docx",
+      "description": "Single word edited in DOCX paragraph",
+      "beforePath": "docs-in/reading-01.docx",
+      "afterPath": "docs-in/reading-01.docx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "word/document.xml:p[0]",
+          "before": "fern",
+          "after": "moss"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "fern",
+        "moss"
+      ],
+      "beforeByteLength": 841,
+      "afterByteLength": 840,
+      "beforeSha256": "002027418e3b28855e6c0ed6052b837a4451a12b726ae98498ee4b86b29b1efe",
+      "afterSha256": "20dd6517310533ad2da161ed14e917fc8f61ae0b5a3c9927430e9a567c6a5cc1"
+    },
+    {
+      "id": "docx-02",
+      "category": "docx",
+      "subkind": "paragraph-edit",
+      "format": "docx",
+      "description": "Multiple paragraphs edited in DOCX",
+      "beforePath": "docs-in/weather-02.docx",
+      "afterPath": "docs-in/weather-02.docx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "word/document.xml:p[1]",
+          "before": "42",
+          "after": "58"
+        },
+        {
+          "kind": "replace",
+          "location": "word/document.xml:p[2]",
+          "before": "southwest",
+          "after": "northwest"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "58",
+        "northwest"
+      ],
+      "beforeByteLength": 843,
+      "afterByteLength": 842,
+      "beforeSha256": "179804eebd64298b67f87e25af1788290298d977b26b267eacb8a6f49837c3ec",
+      "afterSha256": "26405eb894bbd57ef4940126586bb418e5e1082bd407bdc35e7876d7c52ca8fe"
+    },
+    {
+      "id": "docx-03",
+      "category": "docx",
+      "subkind": "paragraph-insert",
+      "format": "docx",
+      "description": "Paragraph inserted into DOCX",
+      "beforePath": "docs-in/travel-03.docx",
+      "afterPath": "docs-in/travel-03.docx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "insert",
+          "location": "word/document.xml:p[1]",
+          "before": null,
+          "after": "Walk along the water of Leith footpath."
+        }
+      ],
+      "additions": [
+        "Walk along the water of Leith footpath."
+      ],
+      "removals": [],
+      "mustContainTokens": [
+        "footpath"
+      ],
+      "beforeByteLength": 816,
+      "afterByteLength": 845,
+      "beforeSha256": "fd7f95f7b12141cafda264f5ba28c88eb2dec2e6edafa25ac8671c2b63153b97",
+      "afterSha256": "c6c252d44f2b464c5abe499fbfd1df408bc670f25c49d2323f9eeb80741581e0"
+    },
+    {
+      "id": "docx-04",
+      "category": "docx",
+      "subkind": "paragraph-delete",
+      "format": "docx",
+      "description": "Paragraph deleted from DOCX",
+      "beforePath": "docs-in/garden-04.docx",
+      "afterPath": "docs-in/garden-04.docx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "delete",
+          "location": "word/document.xml:p[1]",
+          "before": "Paint large pruning cuts only if instructed.",
+          "after": null
+        }
+      ],
+      "additions": [],
+      "removals": [
+        "Paint large pruning cuts only if instructed."
+      ],
+      "mustContainTokens": [
+        "instructed"
+      ],
+      "beforeByteLength": 853,
+      "afterByteLength": 825,
+      "beforeSha256": "c24e5eccae3ebff2ab8465e79ed9f7091d550c86f395ee04a9f9222a87627f24",
+      "afterSha256": "272cad04ab93edc94fe3ca3fe11c7894f567d0407555ca3ba87dd1ff27fa08e2"
+    },
+    {
+      "id": "docx-05",
+      "category": "docx",
+      "subkind": "styled-edit",
+      "format": "docx",
+      "description": "Styled heading and body paragraph edited in DOCX",
+      "beforePath": "docs-in/release-05.docx",
+      "afterPath": "docs-in/release-05.docx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "word/document.xml:p[0]",
+          "before": "3.1",
+          "after": "3.2"
+        },
+        {
+          "kind": "replace",
+          "location": "word/document.xml:p[1]",
+          "before": "large",
+          "after": "nested"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "3.2",
+        "nested"
+      ],
+      "beforeByteLength": 843,
+      "afterByteLength": 843,
+      "beforeSha256": "f8c249651682f0088e83a6bb0ea263b670dda30867f2546f1fd7ffdf6bcdc4fe",
+      "afterSha256": "52ddbbd93615e2805a637d7470b94a0b8630a71c2ea5669981d973552425a943"
+    },
+    {
+      "id": "docx-06",
+      "category": "docx",
+      "subkind": "table-edit",
+      "format": "docx",
+      "description": "Paragraph inside DOCX table cell edited",
+      "beforePath": "docs-in/catalog-06.docx",
+      "afterPath": "docs-in/catalog-06.docx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "word/document.xml:tbl[0]/r[1]/c[1]",
+          "before": "A3",
+          "after": "D7"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "A3",
+        "D7"
+      ],
+      "beforeByteLength": 815,
+      "afterByteLength": 815,
+      "beforeSha256": "d7041f4ccb87637225d325dd57dd3086c08aa689a0f80e4496f640fd294bab00",
+      "afterSha256": "f98d343cf4a148ad97772d73f05b692989698d4cf586cf9ddeae660723a08894"
+    },
+    {
+      "id": "docx-07",
+      "category": "docx",
+      "subkind": "header-edit",
+      "format": "docx",
+      "description": "DOCX header text edited while body unchanged",
+      "beforePath": "docs-in/header-07.docx",
+      "afterPath": "docs-in/header-07.docx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "word/header1.xml:p[0]",
+          "before": "Spring",
+          "after": "Autumn"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "Spring",
+        "Autumn"
+      ],
+      "beforeByteLength": 1326,
+      "afterByteLength": 1327,
+      "beforeSha256": "b14e911ebcf8fd0ce5805af067508c2af6ab3483c146c8a8da9bb3e5fde42d1a",
+      "afterSha256": "a84ecb1a6d8c290a94b396c2a26fd42c0a85d672ff49b1f404935cdfda0003f1"
+    },
+    {
+      "id": "docx-08",
+      "category": "docx",
+      "subkind": "footer-edit",
+      "format": "docx",
+      "description": "DOCX footer text edited while body unchanged",
+      "beforePath": "docs-in/footer-08.docx",
+      "afterPath": "docs-in/footer-08.docx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "word/footer1.xml:p[0]",
+          "before": "Edition 1",
+          "after": "Edition 2"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "Edition"
+      ],
+      "beforeByteLength": 1316,
+      "afterByteLength": 1316,
+      "beforeSha256": "a88b32c6ac0d2afb0687f289163fa07d6321f306b6aa555dadeba10b45f5b48d",
+      "afterSha256": "2ec40ac0ff4449691620923cb2e5bec793a12092a3c7906a2df641a25078462e"
+    },
+    {
+      "id": "docx-09",
+      "category": "docx",
+      "subkind": "header-body-edit",
+      "format": "docx",
+      "description": "Both DOCX header and body edited",
+      "beforePath": "docs-in/hb-09.docx",
+      "afterPath": "docs-in/hb-09.docx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "word/header1.xml:p[0]",
+          "before": "Draft",
+          "after": "Verified"
+        },
+        {
+          "kind": "replace",
+          "location": "word/document.xml:p[0]",
+          "before": "four",
+          "after": "six"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "Verified",
+        "six"
+      ],
+      "beforeByteLength": 1314,
+      "afterByteLength": 1315,
+      "beforeSha256": "54780ea68240ef871382c68c170345e472513380a6415d8d6614b5a53b4764a2",
+      "afterSha256": "f9f6bf1c983541f244372e9a18767415e363c85d698e4aaba5246477ec2e35a7"
+    },
+    {
+      "id": "docx-10",
+      "category": "docx",
+      "subkind": "footer-added",
+      "format": "docx",
+      "description": "Footer part added to DOCX",
+      "beforePath": "docs-in/fa-10.docx",
+      "afterPath": "docs-in/fa-10.docx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "insert",
+          "location": "word/footer1.xml",
+          "before": null,
+          "after": "Checked October 2026"
+        }
+      ],
+      "additions": [
+        "Checked October 2026"
+      ],
+      "removals": [],
+      "mustContainTokens": [
+        "October"
+      ],
+      "beforeByteLength": 797,
+      "afterByteLength": 1326,
+      "beforeSha256": "fdf40dbebfc011febf73ce7e7fb106bc1ebe6ec976413e87f7cb5908dab1379f",
+      "afterSha256": "85f9f6bd8cc05b96c6c736656d7471043a8d356bffe16d17bfc7b139dc53aa77"
+    },
+    {
+      "id": "docx-11",
+      "category": "docx",
+      "subkind": "tracked-insert",
+      "format": "docx",
+      "description": "DOCX tracked insertion (w:ins)",
+      "beforePath": "docs-in/tc-11.docx",
+      "afterPath": "docs-in/tc-11.docx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "insert",
+          "location": "word/document.xml:p[0]",
+          "before": null,
+          "after": "waterproof"
+        }
+      ],
+      "additions": [
+        "waterproof"
+      ],
+      "removals": [],
+      "mustContainTokens": [
+        "waterproof"
+      ],
+      "beforeByteLength": 785,
+      "afterByteLength": 845,
+      "beforeSha256": "560d0b639fcd18a826e7121289c5e2637eae2e1adb2298b2560f4372462a08be",
+      "afterSha256": "86f3d7edb8dcebf5679515a94367db2a38c1a1d2f961e94a592baf26be515236"
+    },
+    {
+      "id": "docx-12",
+      "category": "docx",
+      "subkind": "tracked-delete",
+      "format": "docx",
+      "description": "DOCX tracked deletion (w:del)",
+      "beforePath": "docs-in/tc-12.docx",
+      "afterPath": "docs-in/tc-12.docx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "delete",
+          "location": "word/document.xml:p[0]",
+          "before": "paper maps and",
+          "after": null
+        }
+      ],
+      "additions": [],
+      "removals": [
+        "paper maps and"
+      ],
+      "mustContainTokens": [
+        "batteries"
+      ],
+      "beforeByteLength": 789,
+      "afterByteLength": 858,
+      "beforeSha256": "c0efdfdfeabb974e7cbe9bf5b0f13390199cbb99d4cb5657017e1a631ed149fc",
+      "afterSha256": "fdc5ea5cdc9096ac9e5bd6546bd3c15bd5bc72006707d772d022d0136f4fc887"
+    },
+    {
+      "id": "docx-13",
+      "category": "docx",
+      "subkind": "tracked-replace",
+      "format": "docx",
+      "description": "DOCX combined tracked deletion and insertion",
+      "beforePath": "docs-in/tc-13.docx",
+      "afterPath": "docs-in/tc-13.docx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "word/document.xml:p[0]",
+          "before": "Tuesday",
+          "after": "Thursday"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "Thursday"
+      ],
+      "beforeByteLength": 791,
+      "afterByteLength": 853,
+      "beforeSha256": "52bbef3d59cb86c7191582c5c8cc7f0f4493dea0808a3e20689d4b0ba2cb445e",
+      "afterSha256": "4c5a2a876e3fbcfa70f7679c853cb9a2892926e15661c13e735960893ad0b92e"
+    },
+    {
+      "id": "docx-14",
+      "category": "docx",
+      "subkind": "tracked-multi",
+      "format": "docx",
+      "description": "Multiple tracked changes across two paragraphs",
+      "beforePath": "docs-in/tc-14.docx",
+      "afterPath": "docs-in/tc-14.docx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "word/document.xml:p[0]",
+          "before": "morning",
+          "after": "evening"
+        },
+        {
+          "kind": "insert",
+          "location": "word/document.xml:p[1]",
+          "before": null,
+          "after": "and south wall"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "evening",
+        "south"
+      ],
+      "beforeByteLength": 808,
+      "afterByteLength": 877,
+      "beforeSha256": "131ae486eba02547779b1ebbe1e96de3322798068c2d56c6cdaa2441b8a19fd4",
+      "afterSha256": "843b96b0558d6b277957648e56a0f0de19f0346ddac71ff3e11ccb5d2e45647f"
+    },
+    {
+      "id": "docx-15",
+      "category": "docx",
+      "subkind": "unchanged-rsid",
+      "format": "docx",
+      "description": "DOCX resaved with new rsid attributes only",
+      "beforePath": "docs-in/resave-15.docx",
+      "afterPath": "docs-in/resave-15.docx",
+      "expectedStatus": "unchanged",
+      "changed": false,
+      "renamed": false,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 824,
+      "afterByteLength": 825,
+      "beforeSha256": "835e5328cddab126be89f2a451cf20ad10d0498e9d8e3fa048d207f13daf0f95",
+      "afterSha256": "626e797fea639b364a6294ab8f8acb8fbb1dac676584ba62fa56badcc53248e1"
+    },
+    {
+      "id": "docx-16",
+      "category": "docx",
+      "subkind": "unchanged-paraid",
+      "format": "docx",
+      "description": "DOCX resaved with new paraId and textId only",
+      "beforePath": "docs-in/resave-16.docx",
+      "afterPath": "docs-in/resave-16.docx",
+      "expectedStatus": "unchanged",
+      "changed": false,
+      "renamed": false,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 821,
+      "afterByteLength": 821,
+      "beforeSha256": "d88eb26f7db251eceba41c8f63fd711948349a8747701138acf27f1515d66480",
+      "afterSha256": "6d3f74892456d9d694ba514215239ea1689abe4e616602a4dff8aca8dfe8c2b2"
+    },
+    {
+      "id": "docx-17",
+      "category": "docx",
+      "subkind": "unchanged-volatile-elements",
+      "format": "docx",
+      "description": "DOCX resaved with proofErr and lastRenderedPageBreak only",
+      "beforePath": "docs-in/resave-17.docx",
+      "afterPath": "docs-in/resave-17.docx",
+      "expectedStatus": "unchanged",
+      "changed": false,
+      "renamed": false,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 796,
+      "afterByteLength": 841,
+      "beforeSha256": "c34495c6f669d8dca57724daa03632320cec58a5c6162362f491eeba571cb3a2",
+      "afterSha256": "85851f7ccd323272eb7349cf1f5e6f296ad92ab862015a17fc9cf628a7a40684"
+    },
+    {
+      "id": "docx-18",
+      "category": "docx",
+      "subkind": "unchanged-zip-order",
+      "format": "docx",
+      "description": "DOCX resaved with reversed ZIP entry order only",
+      "beforePath": "docs-in/resave-18.docx",
+      "afterPath": "docs-in/resave-18.docx",
+      "expectedStatus": "unchanged",
+      "changed": false,
+      "renamed": false,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 799,
+      "afterByteLength": 799,
+      "beforeSha256": "6f3d5709afa8a41dcff77e502c2b9241c0d29c6f2cc57c215038c777ce06260c",
+      "afterSha256": "b9cc3523eeaf6865958a0f5835827c6a4d34b59dc5f9b925bd6e8c3b16909f64"
+    },
+    {
+      "id": "docx-19",
+      "category": "docx",
+      "subkind": "unchanged-docprops",
+      "format": "docx",
+      "description": "DOCX resaved with updated docProps/core.xml timestamp only",
+      "beforePath": "docs-in/resave-19.docx",
+      "afterPath": "docs-in/resave-19.docx",
+      "expectedStatus": "unchanged",
+      "changed": false,
+      "renamed": false,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "meta": {
+        "bundleOnlyUnchanged": true,
+        "ignoredPart": "part:docProps/core.xml"
+      },
+      "beforeByteLength": 943,
+      "afterByteLength": 943,
+      "beforeSha256": "bf0e22058de4401f99705abbc270a20c9e3f09c53707ada5ba4af05cf315181f",
+      "afterSha256": "d2e4f3385689c7ea383bee10d32d8b7141cf1c2cc256cd7823558b475fb005ec"
+    },
+    {
+      "id": "docx-20",
+      "category": "docx",
+      "subkind": "rename",
+      "format": "docx",
+      "description": "Exact DOCX rename",
+      "beforePath": "docs-in/glass-old-20.docx",
+      "afterPath": "docs-in/glassblowing-20.docx",
+      "expectedStatus": "renamed",
+      "changed": false,
+      "renamed": true,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 863,
+      "afterByteLength": 863,
+      "beforeSha256": "4e74c70e9ecd2cc4977843e8a2396e64670e2605e0fc2a4ec882d792ec12e6a6",
+      "afterSha256": "4e74c70e9ecd2cc4977843e8a2396e64670e2605e0fc2a4ec882d792ec12e6a6"
+    },
+    {
+      "id": "docx-21",
+      "category": "docx",
+      "subkind": "rename",
+      "format": "docx",
+      "description": "Exact DOCX rename (catalog)",
+      "beforePath": "docs-in/ferns-draft-21.docx",
+      "afterPath": "docs-in/ferns-guide-21.docx",
+      "expectedStatus": "renamed",
+      "changed": false,
+      "renamed": true,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 861,
+      "afterByteLength": 861,
+      "beforeSha256": "c0457f7318e9b5551045351812b82a081fa73dddc82808f70a61805e4e0a5189",
+      "afterSha256": "c0457f7318e9b5551045351812b82a081fa73dddc82808f70a61805e4e0a5189"
+    },
+    {
+      "id": "docx-22",
+      "category": "docx",
+      "subkind": "rename-rsid",
+      "format": "docx",
+      "description": "DOCX renamed and resaved with new rsid",
+      "beforePath": "docs-in/ghent-draft-22.docx",
+      "afterPath": "docs-in/ghent-itinerary-22.docx",
+      "expectedStatus": "renamed",
+      "changed": false,
+      "renamed": true,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 847,
+      "afterByteLength": 847,
+      "beforeSha256": "bac1efac29b14069ef9c979353f760c1ce34f5cb211e92d29944c3bad5bbfe63",
+      "afterSha256": "bac1efac29b14069ef9c979353f760c1ce34f5cb211e92d29944c3bad5bbfe63"
+    },
+    {
+      "id": "docx-23",
+      "category": "docx",
+      "subkind": "move-rename",
+      "format": "docx",
+      "description": "DOCX moved to subfolder and renamed",
+      "beforePath": "docs-in/inbox/ridge-23.docx",
+      "afterPath": "docs-in/archive/mountain-trails-23.docx",
+      "expectedStatus": "renamed",
+      "changed": false,
+      "renamed": true,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 861,
+      "afterByteLength": 861,
+      "beforeSha256": "9b9c0efcdc9d5407c5a8f95b45d91a2f8fa2e13aa4fdc3e624adea5c4ab10946",
+      "afterSha256": "9b9c0efcdc9d5407c5a8f95b45d91a2f8fa2e13aa4fdc3e624adea5c4ab10946"
+    },
+    {
+      "id": "docx-24",
+      "category": "docx",
+      "subkind": "rename-and-edit",
+      "format": "docx",
+      "description": "DOCX renamed and paragraph edited",
+      "beforePath": "docs-in/oaxaca-draft-24.docx",
+      "afterPath": "docs-in/oaxaca-final-24.docx",
+      "expectedStatus": "renamed_and_changed",
+      "changed": true,
+      "renamed": true,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "word/document.xml:p[1]",
+          "before": "weaving",
+          "after": "pottery"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "weaving",
+        "pottery"
+      ],
+      "beforeByteLength": 908,
+      "afterByteLength": 908,
+      "beforeSha256": "1120f32631393c22d4b4dcfa9915de054e4a19f928773950ebd9543c101abb1c",
+      "afterSha256": "445c75cbb34b382611b0626ec1677ea42ee4bf828fe52d7622a45d0237302580"
+    },
+    {
+      "id": "docx-25",
+      "category": "docx",
+      "subkind": "rename-and-edit",
+      "format": "docx",
+      "description": "DOCX renamed and sentence edited",
+      "beforePath": "docs-in/salzburg-old-25.docx",
+      "afterPath": "docs-in/salzburg-notes-25.docx",
+      "expectedStatus": "renamed_and_changed",
+      "changed": true,
+      "renamed": true,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "word/document.xml:p[2]",
+          "before": "two",
+          "after": "five"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "two",
+        "five"
+      ],
+      "beforeByteLength": 879,
+      "afterByteLength": 880,
+      "beforeSha256": "7dc0c99f8f2d8e724c7ce93c912e322f698b0f32c1a39254a62fa94df9424001",
+      "afterSha256": "9fc2ab30cbf0768a29c63d1b215c541005fdf6d61e51d99d429775dcecce1fd5"
+    },
+    {
+      "id": "xlsx-01",
+      "category": "xlsx",
+      "subkind": "cell-numeric",
+      "format": "xlsx",
+      "description": "Single numeric cell edit",
+      "beforePath": "sheets/temp-01.xlsx",
+      "afterPath": "sheets/temp-01.xlsx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "Temps!B2",
+          "before": 14.2,
+          "after": 16.7
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "16.7"
+      ],
+      "beforeByteLength": 1555,
+      "afterByteLength": 1556,
+      "beforeSha256": "37e11bc0d49d5decbf4fe70c2f306cb9e391e76aeb0e87db1d35cb4956056580",
+      "afterSha256": "2f6c011e3f214b99e055507631c8a6a3ec5c99e49d1d7ae13f1c62e4aeb05775"
+    },
+    {
+      "id": "xlsx-02",
+      "category": "xlsx",
+      "subkind": "cell-shared-string",
+      "format": "xlsx",
+      "description": "Single shared-string cell edit",
+      "beforePath": "sheets/sky-02.xlsx",
+      "afterPath": "sheets/sky-02.xlsx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "Sky!B3",
+          "before": "breezy",
+          "after": "overcast"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "overcast"
+      ],
+      "beforeByteLength": 1558,
+      "afterByteLength": 1557,
+      "beforeSha256": "e9db26436bbef6a87487a73b5813210b4900a26070a478b72dc3b7af9bed2cb8",
+      "afterSha256": "b57979b4da5558788ea7d2db6cc6f3e1e71c392a3820a6af590b6122dbdf6509"
+    },
+    {
+      "id": "xlsx-03",
+      "category": "xlsx",
+      "subkind": "cell-inline-string",
+      "format": "xlsx",
+      "description": "Single inline-string cell edit",
+      "beforePath": "sheets/plants-03.xlsx",
+      "afterPath": "sheets/plants-03.xlsx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "Plants!B2",
+          "before": "basil",
+          "after": "parsley"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "parsley"
+      ],
+      "beforeByteLength": 1533,
+      "afterByteLength": 1536,
+      "beforeSha256": "68c116348b4cf894882e282333e72215e7377408f506234062eae5aeb0ac876e",
+      "afterSha256": "b12c2613a7e8db61dc690178881741d96b97c792fe59a2ec9e5dbeda584e043b"
+    },
+    {
+      "id": "xlsx-04",
+      "category": "xlsx",
+      "subkind": "cell-bool-error",
+      "format": "xlsx",
+      "description": "Boolean and error cell edits",
+      "beforePath": "sheets/check-04.xlsx",
+      "afterPath": "sheets/check-04.xlsx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "Checks!B2",
+          "before": true,
+          "after": false
+        },
+        {
+          "kind": "replace",
+          "location": "Checks!C3",
+          "before": "#DIV/0!",
+          "after": "#N/A"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "#N/A"
+      ],
+      "beforeByteLength": 1567,
+      "afterByteLength": 1563,
+      "beforeSha256": "cc717ed60f9e994336c11c0e80a387c032fe6664c89fd452c72fae3f4b900b8e",
+      "afterSha256": "45e5f001641dc1b1f5caf54998957367eef7443c87de7625a012010b0e7a9fdd"
+    },
+    {
+      "id": "xlsx-05",
+      "category": "xlsx",
+      "subkind": "row-insert-and-edit",
+      "format": "xlsx",
+      "description": "Row inserted near top plus edit below",
+      "beforePath": "sheets/ins-05.xlsx",
+      "afterPath": "sheets/ins-05.xlsx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "rowInsert",
+          "location": "Log!row:2",
+          "before": null,
+          "after": [
+            "R00",
+            5,
+            "intro"
+          ]
+        },
+        {
+          "kind": "replace",
+          "location": "Log!B6->B7",
+          "before": 50,
+          "after": 55
+        }
+      ],
+      "additions": [
+        "Log!row:2"
+      ],
+      "removals": [],
+      "mustContainTokens": [
+        "intro",
+        "55"
+      ],
+      "beforeByteLength": 1624,
+      "afterByteLength": 1646,
+      "beforeSha256": "180e7a7373be9f6e63dd0ad756fcae97ea46826b0b0da34280ea82aa3873d2f2",
+      "afterSha256": "c31c935fd0399739a42db403ce6ccd71c466fda36479dd7e84d3c598ae10bb3b"
+    },
+    {
+      "id": "xlsx-06",
+      "category": "xlsx",
+      "subkind": "row-insert-and-edit",
+      "format": "xlsx",
+      "description": "Row inserted in middle plus edits above and below",
+      "beforePath": "sheets/ins-06.xlsx",
+      "afterPath": "sheets/ins-06.xlsx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "Log!B2",
+          "before": 10,
+          "after": 11
+        },
+        {
+          "kind": "rowInsert",
+          "location": "Log!row:5",
+          "before": null,
+          "after": [
+            "R03b",
+            35,
+            "mid"
+          ]
+        },
+        {
+          "kind": "replace",
+          "location": "Log!B7->B8",
+          "before": 60,
+          "after": 69
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "11",
+        "mid",
+        "69"
+      ],
+      "beforeByteLength": 1624,
+      "afterByteLength": 1647,
+      "beforeSha256": "180e7a7373be9f6e63dd0ad756fcae97ea46826b0b0da34280ea82aa3873d2f2",
+      "afterSha256": "f830981dcaeed122329861852f50bc030609d20049d376337793ade8fa64cad9"
+    },
+    {
+      "id": "xlsx-07",
+      "category": "xlsx",
+      "subkind": "row-multi-insert-edit",
+      "format": "xlsx",
+      "description": "Two rows inserted plus adjacent row edit",
+      "beforePath": "sheets/ins-07.xlsx",
+      "afterPath": "sheets/ins-07.xlsx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "rowInsert",
+          "location": "Log!row:4",
+          "before": null,
+          "after": [
+            "R02a",
+            21,
+            "new1"
+          ]
+        },
+        {
+          "kind": "rowInsert",
+          "location": "Log!row:5",
+          "before": null,
+          "after": [
+            "R02b",
+            22,
+            "new2"
+          ]
+        },
+        {
+          "kind": "replace",
+          "location": "Log!B4->B6",
+          "before": 30,
+          "after": 33
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "new1",
+        "new2",
+        "33"
+      ],
+      "beforeByteLength": 1624,
+      "afterByteLength": 1665,
+      "beforeSha256": "180e7a7373be9f6e63dd0ad756fcae97ea46826b0b0da34280ea82aa3873d2f2",
+      "afterSha256": "897764bafec6a68310a0404745057821edaf8c2f8a8a8ad6e9d79d21567f57b5"
+    },
+    {
+      "id": "xlsx-08",
+      "category": "xlsx",
+      "subkind": "row-delete-insert-edit",
+      "format": "xlsx",
+      "description": "Row deleted, row inserted, and cell edited",
+      "beforePath": "sheets/ins-08.xlsx",
+      "afterPath": "sheets/ins-08.xlsx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "rowDelete",
+          "location": "Log!row:3",
+          "before": [
+            "R02",
+            20,
+            "beta"
+          ],
+          "after": null
+        },
+        {
+          "kind": "replace",
+          "location": "Log!B5->B4",
+          "before": 40,
+          "after": 44
+        },
+        {
+          "kind": "rowInsert",
+          "location": "Log!row:7",
+          "before": null,
+          "after": [
+            "R07",
+            70,
+            "eta"
+          ]
+        }
+      ],
+      "additions": [
+        "Log!row:7"
+      ],
+      "removals": [
+        "Log!row:3"
+      ],
+      "mustContainTokens": [
+        "44",
+        "eta"
+      ],
+      "beforeByteLength": 1624,
+      "afterByteLength": 1624,
+      "beforeSha256": "180e7a7373be9f6e63dd0ad756fcae97ea46826b0b0da34280ea82aa3873d2f2",
+      "afterSha256": "b5ec1c5bdb82dff88a9219f7d9f0fc8b5f914500a072624d0618652c1a3f784c"
+    },
+    {
+      "id": "xlsx-09",
+      "category": "xlsx",
+      "subkind": "duplicate-rows-insert",
+      "format": "xlsx",
+      "description": "Extra duplicate row inserted",
+      "beforePath": "sheets/dup-09.xlsx",
+      "afterPath": "sheets/dup-09.xlsx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "rowInsert",
+          "location": "Dups!dup-block-1",
+          "before": null,
+          "after": [
+            "DUP",
+            1,
+            "same"
+          ]
+        }
+      ],
+      "additions": [
+        "DUP"
+      ],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 1588,
+      "afterByteLength": 1600,
+      "beforeSha256": "2f99a34d10532e7648310a64428739de0cb90378bd3fee6e821fcbd7b7360ba2",
+      "afterSha256": "80047e0133b71aa26112342f44aa27e5ca4766fda237dfddbe8c3830ac3b6584"
+    },
+    {
+      "id": "xlsx-10",
+      "category": "xlsx",
+      "subkind": "duplicate-rows-delete",
+      "format": "xlsx",
+      "description": "One duplicate row deleted",
+      "beforePath": "sheets/dup-10.xlsx",
+      "afterPath": "sheets/dup-10.xlsx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "rowDelete",
+          "location": "Dups!dup-block-1",
+          "before": [
+            "DUP",
+            1,
+            "same"
+          ],
+          "after": null
+        }
+      ],
+      "additions": [],
+      "removals": [
+        "DUP"
+      ],
+      "mustContainTokens": [],
+      "beforeByteLength": 1588,
+      "afterByteLength": 1578,
+      "beforeSha256": "2f99a34d10532e7648310a64428739de0cb90378bd3fee6e821fcbd7b7360ba2",
+      "afterSha256": "501dc4cd95543d7e3b280e1a73b61dc470090035b16c7e4c27242df49247e57b"
+    },
+    {
+      "id": "xlsx-11",
+      "category": "xlsx",
+      "subkind": "duplicate-rows-gap-edit",
+      "format": "xlsx",
+      "description": "Unique row edited between duplicate blocks after insert",
+      "beforePath": "sheets/dup-11.xlsx",
+      "afterPath": "sheets/dup-11.xlsx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "rowInsert",
+          "location": "Dups!row:4",
+          "before": null,
+          "after": [
+            "NEW",
+            99,
+            "added"
+          ]
+        },
+        {
+          "kind": "replace",
+          "location": "Dups!B4->B5",
+          "before": 10,
+          "after": 15
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "added",
+        "15"
+      ],
+      "beforeByteLength": 1588,
+      "afterByteLength": 1615,
+      "beforeSha256": "2f99a34d10532e7648310a64428739de0cb90378bd3fee6e821fcbd7b7360ba2",
+      "afterSha256": "0f39a132c34c49c3926a75d7df0a9888d21ce481b2aac91bf364f97807fad511"
+    },
+    {
+      "id": "xlsx-12",
+      "category": "xlsx",
+      "subkind": "shared-strings-reordered",
+      "format": "xlsx",
+      "description": "Unchanged workbook with reversed sharedStrings.xml",
+      "beforePath": "sheets/sst-12.xlsx",
+      "afterPath": "sheets/sst-12.xlsx",
+      "expectedStatus": "unchanged",
+      "changed": false,
+      "renamed": false,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 1547,
+      "afterByteLength": 1550,
+      "beforeSha256": "c489f82a4184ef03658411b718205fec73b41bdd4853545ca76ef264dca7a19f",
+      "afterSha256": "7711ac10178dd8babd36a73405bb51b35da5f75c32f7bfc9ce7f3c51305813a7"
+    },
+    {
+      "id": "xlsx-13",
+      "category": "xlsx",
+      "subkind": "shared-strings-reordered",
+      "format": "xlsx",
+      "description": "Unchanged workbook with permuted sharedStrings.xml and duplicates",
+      "beforePath": "sheets/sst-13.xlsx",
+      "afterPath": "sheets/sst-13.xlsx",
+      "expectedStatus": "unchanged",
+      "changed": false,
+      "renamed": false,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 1562,
+      "afterByteLength": 1560,
+      "beforeSha256": "1a221aa172eb4bc5d6d0cf6cb55cc526760d0ac41c79ebaab4a3b1c42a68bc4a",
+      "afterSha256": "be8bb3bb2d0412fff5c38c1b5f56e9fafcec9e03eeb1335e1faae1f77a0f39fd"
+    },
+    {
+      "id": "xlsx-14",
+      "category": "xlsx",
+      "subkind": "shared-strings-reordered-and-edit",
+      "format": "xlsx",
+      "description": "Permuted sharedStrings.xml plus one real cell edit",
+      "beforePath": "sheets/sst-14.xlsx",
+      "afterPath": "sheets/sst-14.xlsx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "Labels!B2",
+          "before": "Delta",
+          "after": "Epsilon"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "Delta",
+        "Epsilon"
+      ],
+      "beforeByteLength": 1547,
+      "afterByteLength": 1550,
+      "beforeSha256": "c489f82a4184ef03658411b718205fec73b41bdd4853545ca76ef264dca7a19f",
+      "afterSha256": "df22aae9dcfefb41c07dac06ce40df89b95387f600c5b2a466b0627f7c3c6f2b"
+    },
+    {
+      "id": "xlsx-15",
+      "category": "xlsx",
+      "subkind": "formula-and-value",
+      "format": "xlsx",
+      "description": "Formula expression and cached value edited",
+      "beforePath": "sheets/fm-15.xlsx",
+      "afterPath": "sheets/fm-15.xlsx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "formulaReplace",
+          "location": "Calc!C1",
+          "before": {
+            "f": "A1+B1",
+            "v": 15
+          },
+          "after": {
+            "f": "A1*B1",
+            "v": 50
+          }
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "A1*B1",
+        "50"
+      ],
+      "beforeByteLength": 1486,
+      "afterByteLength": 1486,
+      "beforeSha256": "f52c3373ae4c7515980cca4ed0ba7986dd311474333a02b4893823aff7b1f68f",
+      "afterSha256": "41bc3d5bad9e8117ce92d5cbee4b2c1cb4c31d78ad03e23c1187486979a961fc"
+    },
+    {
+      "id": "xlsx-16",
+      "category": "xlsx",
+      "subkind": "formula-only",
+      "format": "xlsx",
+      "description": "Formula expression changed with identical cached value",
+      "beforePath": "sheets/fm-16.xlsx",
+      "afterPath": "sheets/fm-16.xlsx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "formulaOnly",
+          "location": "Calc!C1",
+          "before": {
+            "f": "A1+B1",
+            "v": 10
+          },
+          "after": {
+            "f": "SUM(A1:B1)",
+            "v": 10
+          }
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "SUM(A1:B1)"
+      ],
+      "beforeByteLength": 1486,
+      "afterByteLength": 1495,
+      "beforeSha256": "bb75e32b42a92c1a6c7bbc3f1eb2a72a11d9689e37a3d9fa59d847e20fd43227",
+      "afterSha256": "1fc3236f4251f919494677e52e3be9451b0ecaefd0da5bfb76fe8be3c4937ddf"
+    },
+    {
+      "id": "xlsx-17",
+      "category": "xlsx",
+      "subkind": "formula-to-literal",
+      "format": "xlsx",
+      "description": "Formula replaced with literal value",
+      "beforePath": "sheets/fm-17.xlsx",
+      "afterPath": "sheets/fm-17.xlsx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "formulaToLiteral",
+          "location": "Calc!C1",
+          "before": {
+            "f": "A1+B1",
+            "v": 15
+          },
+          "after": {
+            "v": 15
+          }
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 1487,
+      "afterByteLength": 1477,
+      "beforeSha256": "7bbdd539a1da8e383667e5dee446c27f565c32d1f1d0357e6027a47220ee0835",
+      "afterSha256": "63971e4974bb6299e8872558fd3c92f8785e7bff805bf1777e5e00fcfafe1f06"
+    },
+    {
+      "id": "xlsx-18",
+      "category": "xlsx",
+      "subkind": "cached-value-only",
+      "format": "xlsx",
+      "description": "Cached value changed while formula expression unchanged",
+      "beforePath": "sheets/fm-18.xlsx",
+      "afterPath": "sheets/fm-18.xlsx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "cachedValueOnly",
+          "location": "Calc!C1",
+          "before": {
+            "f": "SUM(A1:B1)",
+            "v": 12
+          },
+          "after": {
+            "f": "SUM(A1:B1)",
+            "v": 14
+          }
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "14"
+      ],
+      "beforeByteLength": 1495,
+      "afterByteLength": 1495,
+      "beforeSha256": "ff951fd07e62dab2f7ceeec51de7e8fdd3912dd88ab6235269b334720583899c",
+      "afterSha256": "240569eedb85475a859e7e92c6815f9cf2e31efe5f1ba05623196dd50fbbcf49"
+    },
+    {
+      "id": "xlsx-19",
+      "category": "xlsx",
+      "subkind": "sheet-rename",
+      "format": "xlsx",
+      "description": "Sheet renamed with same sheetId and identical cells",
+      "beforePath": "sheets/sr-19.xlsx",
+      "afterPath": "sheets/sr-19.xlsx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "sheetRename",
+          "location": "sheet:1",
+          "before": "Spring",
+          "after": "Spring2026"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "meta": {
+        "sheetRenamedOnly": true
+      },
+      "beforeByteLength": 1494,
+      "afterByteLength": 1497,
+      "beforeSha256": "9842e24566f9c7fe8a9ac8e3158ab926de7ab39c3168dc10f8ad8d49746c441f",
+      "afterSha256": "7d435c770a68eb7a4ef962e3699849b0b4f596c269d01a856c3f9dd343103bd2"
+    },
+    {
+      "id": "xlsx-20",
+      "category": "xlsx",
+      "subkind": "sheet-rename-and-edit",
+      "format": "xlsx",
+      "description": "Sheet renamed and cell edited",
+      "beforePath": "sheets/sr-20.xlsx",
+      "afterPath": "sheets/sr-20.xlsx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "sheetRename",
+          "location": "sheet:1",
+          "before": "March",
+          "after": "MarchFinal"
+        },
+        {
+          "kind": "replace",
+          "location": "MarchFinal!B1",
+          "before": 12,
+          "after": 19
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 1494,
+      "afterByteLength": 1498,
+      "beforeSha256": "5615daebe306d88a105880d091ae812bd190808ea8d16b2e4d58686c6c8fa436",
+      "afterSha256": "424ffb3df39b5ff04dff2fdf6ee49db7c7ef4f8a194a0e8cf3abfa02d889576d"
+    },
+    {
+      "id": "xlsx-21",
+      "category": "xlsx",
+      "subkind": "sheet-rename-multi",
+      "format": "xlsx",
+      "description": "One sheet renamed while second sheet stays unchanged",
+      "beforePath": "sheets/sr-21.xlsx",
+      "afterPath": "sheets/sr-21.xlsx",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "sheetRename",
+          "location": "sheet:1",
+          "before": "Books",
+          "after": "LibraryBooks"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "meta": {
+        "sheetRenamedOnly": true
+      },
+      "beforeByteLength": 1795,
+      "afterByteLength": 1801,
+      "beforeSha256": "0eb8a21f14f992a733e9d3ab181d1bb1cc60237bcae849b0f8450027da685ad3",
+      "afterSha256": "3e09c94107a19bf0034434e9163044659cdfdf7e5659672d2c516d534071b029"
+    },
+    {
+      "id": "xlsx-22",
+      "category": "xlsx",
+      "subkind": "unchanged",
+      "format": "xlsx",
+      "description": "Multi-sheet identical workbook",
+      "beforePath": "sheets/ok-22.xlsx",
+      "afterPath": "sheets/ok-22.xlsx",
+      "expectedStatus": "unchanged",
+      "changed": false,
+      "renamed": false,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 1807,
+      "afterByteLength": 1807,
+      "beforeSha256": "4c0c3e5ed18626a18da22464d1160b614f2016ea3e0b5531104beef40ec8686b",
+      "afterSha256": "4c0c3e5ed18626a18da22464d1160b614f2016ea3e0b5531104beef40ec8686b"
+    },
+    {
+      "id": "xlsx-23",
+      "category": "xlsx",
+      "subkind": "unchanged-volatile-view",
+      "format": "xlsx",
+      "description": "Workbook unchanged apart from tabSelected and selection view state",
+      "beforePath": "sheets/ok-23.xlsx",
+      "afterPath": "sheets/ok-23.xlsx",
+      "expectedStatus": "unchanged",
+      "changed": false,
+      "renamed": false,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 1556,
+      "afterByteLength": 1557,
+      "beforeSha256": "c289521db13957160bb44791d871f10e0067d6d7a6c098c7da1ab218aa9f646f",
+      "afterSha256": "d1c83d3e17220babe345519b7c72402fb91f18c20b547fe04e9c0e407668c7f8"
+    },
+    {
+      "id": "xlsx-24",
+      "category": "xlsx",
+      "subkind": "rename",
+      "format": "xlsx",
+      "description": "Exact XLSX file rename",
+      "beforePath": "sheets/routes-old-24.xlsx",
+      "afterPath": "sheets/rail-routes-24.xlsx",
+      "expectedStatus": "renamed",
+      "changed": false,
+      "renamed": true,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 1559,
+      "afterByteLength": 1559,
+      "beforeSha256": "021cb622ded9c5096ca37783da4dcbe4788dfd67be0cb300a84b8f96e69152fa",
+      "afterSha256": "021cb622ded9c5096ca37783da4dcbe4788dfd67be0cb300a84b8f96e69152fa"
+    },
+    {
+      "id": "xlsx-25",
+      "category": "xlsx",
+      "subkind": "rename-and-edit",
+      "format": "xlsx",
+      "description": "XLSX file renamed and one cell edited",
+      "beforePath": "sheets/beds-draft-25.xlsx",
+      "afterPath": "sheets/garden-beds-25.xlsx",
+      "expectedStatus": "renamed_and_changed",
+      "changed": true,
+      "renamed": true,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "Beds!C3",
+          "before": 18,
+          "after": 27
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "27"
+      ],
+      "beforeByteLength": 1928,
+      "afterByteLength": 1928,
+      "beforeSha256": "ce90322f4d823db372dd8d51cd7d671195842aa86ca423b58844b1a2329e313a",
+      "afterSha256": "d047e177324483a8361d2cd2dd5156199b936f7c91c5489671c92eaed7973e7b"
+    },
+    {
+      "id": "pdf-01",
+      "category": "pdf",
+      "subkind": "single-sentence-edit",
+      "format": "pdf",
+      "description": "PDF single-sentence edit on page 1",
+      "beforePath": "pdfs/pdf-01.pdf",
+      "afterPath": "pdfs/pdf-01.pdf",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "page:1",
+          "before": "eight",
+          "after": "nine"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "eight",
+        "nine"
+      ],
+      "meta": {
+        "beforePageTexts": [
+          "Morning ferry leaves North Pier at eight."
+        ],
+        "afterPageTexts": [
+          "Morning ferry leaves North Pier at nine."
+        ],
+        "editedPages": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "beforeByteLength": 660,
+      "afterByteLength": 660,
+      "beforeSha256": "361a272ad004df24b0566798ca3857ca52b3cdfcfe3d61bb32a896cc71b34623",
+      "afterSha256": "d701fcbf77cabc98ffece4af1086b6eab00e4947cf4e93fd8c2621d26af8f854"
+    },
+    {
+      "id": "pdf-02",
+      "category": "pdf",
+      "subkind": "single-sentence-edit",
+      "format": "pdf",
+      "description": "PDF single-sentence edit on page 1",
+      "beforePath": "pdfs/pdf-02.pdf",
+      "afterPath": "pdfs/pdf-02.pdf",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "page:1",
+          "before": "summary",
+          "after": "overview"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "summary",
+        "overview"
+      ],
+      "meta": {
+        "beforePageTexts": [
+          "Cedar Ridge weather station summary.",
+          "Rainfall reached twelve millimeters."
+        ],
+        "afterPageTexts": [
+          "Cedar Ridge weather station overview.",
+          "Rainfall reached twelve millimeters."
+        ],
+        "editedPages": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "beforeByteLength": 984,
+      "afterByteLength": 985,
+      "beforeSha256": "307dcb47b77c9a9b3d19e03d959f13ea525e3a99d1a57b715af0244c54e43e5b",
+      "afterSha256": "7e885ee5df89888d5de1ac198abe7d981dedfb2655d50b6a2ee9ed44df0d817a"
+    },
+    {
+      "id": "pdf-03",
+      "category": "pdf",
+      "subkind": "single-sentence-edit",
+      "format": "pdf",
+      "description": "PDF single-sentence edit on page 2",
+      "beforePath": "pdfs/pdf-03.pdf",
+      "afterPath": "pdfs/pdf-03.pdf",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "page:2",
+          "before": "Compost mixes",
+          "after": "Soil blends"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "Compost mixes",
+        "Soil blends"
+      ],
+      "meta": {
+        "beforePageTexts": [
+          "Chapter 1: Seed selection.",
+          "Chapter 2: Compost mixes.",
+          "Chapter 3: Cold frames."
+        ],
+        "afterPageTexts": [
+          "Chapter 1: Seed selection.",
+          "Chapter 2: Soil blends.",
+          "Chapter 3: Cold frames."
+        ],
+        "editedPages": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "beforeByteLength": 1281,
+      "afterByteLength": 1279,
+      "beforeSha256": "9d7fca284bf457d5b437d55d1a4d440825a83c7d6a4fd027f663c7f9f9043baa",
+      "afterSha256": "93be3d09907c67872a8386ac7a840c55669bc43b91592bf0a65c3579d8f81e7b"
+    },
+    {
+      "id": "pdf-04",
+      "category": "pdf",
+      "subkind": "single-sentence-edit",
+      "format": "pdf",
+      "description": "PDF single-sentence edit on page 3",
+      "beforePath": "pdfs/pdf-04.pdf",
+      "afterPath": "pdfs/pdf-04.pdf",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "page:3",
+          "before": "Timber",
+          "after": "Stone"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "Timber",
+        "Stone"
+      ],
+      "meta": {
+        "beforePageTexts": [
+          "Shelf A: Botany.",
+          "Shelf B: Rail history.",
+          "Shelf C: Timber craft."
+        ],
+        "afterPageTexts": [
+          "Shelf A: Botany.",
+          "Shelf B: Rail history.",
+          "Shelf C: Stone craft."
+        ],
+        "editedPages": [
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "beforeByteLength": 1267,
+      "afterByteLength": 1266,
+      "beforeSha256": "e5d750135d48f625cdffb9edb8595b42174a3f5296fe1eb4371ab988a7487f2e",
+      "afterSha256": "db4a7ca0ce2df9d3d19ed1f83cc08679cc8508c8f0b11394cfcae86ec52cb2e4"
+    },
+    {
+      "id": "pdf-05",
+      "category": "pdf",
+      "subkind": "single-sentence-edit",
+      "format": "pdf",
+      "description": "PDF single-sentence edit on page 2",
+      "beforePath": "pdfs/pdf-05.pdf",
+      "afterPath": "pdfs/pdf-05.pdf",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "page:2",
+          "before": "250",
+          "after": "500"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "250",
+        "500"
+      ],
+      "meta": {
+        "beforePageTexts": [
+          "Release 4.1 notes.",
+          "Default page limit is 250 entries."
+        ],
+        "afterPageTexts": [
+          "Release 4.1 notes.",
+          "Default page limit is 500 entries."
+        ],
+        "editedPages": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "beforeByteLength": 964,
+      "afterByteLength": 964,
+      "beforeSha256": "972dffad67c02868d5ecefbcb704a65d009f1ddda5d0e94b5842e52e25c4a562",
+      "afterSha256": "b2f5028425564cdca6beaad510e4f657980bb3a24e6c2053db15d5194b353bcf"
+    },
+    {
+      "id": "pdf-06",
+      "category": "pdf",
+      "subkind": "cover-insert-shift",
+      "format": "pdf",
+      "description": "Cover inserted before 3 numbered pages (only numbering shifts)",
+      "beforePath": "pdfs/pdf-06.pdf",
+      "afterPath": "pdfs/pdf-06.pdf",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "pageInsert",
+          "location": "page:1",
+          "before": null,
+          "after": "Harbor Transit Guide 2026"
+        }
+      ],
+      "additions": [
+        "page:1"
+      ],
+      "removals": [],
+      "mustContainTokens": [],
+      "meta": {
+        "beforePageTexts": [
+          "Harbor ferry timetables for winter weekends.\nPage 1 of 3",
+          "Bus departures from the northern terminal gate.\nPage 2 of 3",
+          "Bicycle locker rentals beside the ticket office.\nPage 3 of 3"
+        ],
+        "afterPageTexts": [
+          "Harbor Transit Guide 2026\nPage 1 of 4",
+          "Harbor ferry timetables for winter weekends.\nPage 2 of 4",
+          "Bus departures from the northern terminal gate.\nPage 3 of 4",
+          "Bicycle locker rentals beside the ticket office.\nPage 4 of 4"
+        ],
+        "coverRenumberOnly": true
+      },
+      "beforeByteLength": 1380,
+      "afterByteLength": 1715,
+      "beforeSha256": "cdf35ab9367c1f1864a938a327f7bb3b88ae884355c57c67585d71755140765c",
+      "afterSha256": "da0864d420c1a0756ed83b98f766606c8b9863ec99ff6a17b7e600223c1d8e63"
+    },
+    {
+      "id": "pdf-07",
+      "category": "pdf",
+      "subkind": "cover-insert-shift-edit",
+      "format": "pdf",
+      "description": "Cover inserted and page 3 edited among 4 numbered pages",
+      "beforePath": "pdfs/pdf-07.pdf",
+      "afterPath": "pdfs/pdf-07.pdf",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "pageInsert",
+          "location": "page:1",
+          "before": null,
+          "after": "Library Visitor Guide"
+        },
+        {
+          "kind": "replace",
+          "location": "page:3->4",
+          "before": "lower",
+          "after": "mezzanine"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "meta": {
+        "beforePageTexts": [
+          "Opening hours for the central reading room.\nPage 1 of 4",
+          "Quiet study tables occupy the upper balcony.\nPage 2 of 4",
+          "Periodical archives stay on the lower floor.\nPage 3 of 4",
+          "Interlibrary requests arrive on Fridays.\nPage 4 of 4"
+        ],
+        "afterPageTexts": [
+          "Library Visitor Guide\nPage 1 of 5",
+          "Opening hours for the central reading room.\nPage 2 of 5",
+          "Quiet study tables occupy the upper balcony.\nPage 3 of 5",
+          "Periodical archives stay on the mezzanine floor.\nPage 4 of 5",
+          "Interlibrary requests arrive on Fridays.\nPage 5 of 5"
+        ],
+        "editedPages": [
+          [
+            2,
+            3
+          ]
+        ]
+      },
+      "beforeByteLength": 1724,
+      "afterByteLength": 2058,
+      "beforeSha256": "a8f56eff4aca98f19d22ba09b644e6d73ff8ba128a1e90b2a3d66bede3f475c6",
+      "afterSha256": "ac86f43c6051fbdc4ec4246a1e97ed74feaaeb9582c3607b4026177df1c7b9f7"
+    },
+    {
+      "id": "pdf-08",
+      "category": "pdf",
+      "subkind": "cover-insert-header",
+      "format": "pdf",
+      "description": "Cover inserted with running header page numbers",
+      "beforePath": "pdfs/pdf-08.pdf",
+      "afterPath": "pdfs/pdf-08.pdf",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "pageInsert",
+          "location": "page:1",
+          "before": null,
+          "after": "Regional Tree Catalog"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "meta": {
+        "beforePageTexts": [
+          "Tree Catalog - Page 1\nOak seedlings need deep watering.",
+          "Tree Catalog - Page 2\nMaple saplings tolerate partial shade.",
+          "Tree Catalog - Page 3\nBirch trunks peel in thin papery strips.",
+          "Tree Catalog - Page 4\nCedar needles release a brisk scent.",
+          "Tree Catalog - Page 5\nAlder roots thrive near running streams."
+        ],
+        "afterPageTexts": [
+          "Tree Catalog - Page 1\nRegional Tree Catalog",
+          "Tree Catalog - Page 2\nOak seedlings need deep watering.",
+          "Tree Catalog - Page 3\nMaple saplings tolerate partial shade.",
+          "Tree Catalog - Page 4\nBirch trunks peel in thin papery strips.",
+          "Tree Catalog - Page 5\nCedar needles release a brisk scent.",
+          "Tree Catalog - Page 6\nAlder roots thrive near running streams."
+        ]
+      },
+      "beforeByteLength": 2088,
+      "afterByteLength": 2419,
+      "beforeSha256": "52d5d49d9adb3d4b7901e4958e72bc14f2950d34cd8c0f2ca9100c46067b2179",
+      "afterSha256": "c05ce859e0d15f999dc8287ec94f2fc7a37835836c29e5ed248ca1dab442786e"
+    },
+    {
+      "id": "pdf-09",
+      "category": "pdf",
+      "subkind": "cover-remove-shift",
+      "format": "pdf",
+      "description": "Cover removed and remaining 3 page numbers shifted down",
+      "beforePath": "pdfs/pdf-09.pdf",
+      "afterPath": "pdfs/pdf-09.pdf",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "pageRemove",
+          "location": "page:1",
+          "before": "Cover: Garden Notes",
+          "after": null
+        }
+      ],
+      "additions": [],
+      "removals": [
+        "page:1"
+      ],
+      "mustContainTokens": [],
+      "meta": {
+        "beforePageTexts": [
+          "Cover: Garden Notes\nPage 1 of 4",
+          "Basil thrives in warm sunny beds.\nPage 2 of 4",
+          "Rosemary prefers sandy draining soil.\nPage 3 of 4",
+          "Chives regrow quickly after trimming.\nPage 4 of 4"
+        ],
+        "afterPageTexts": [
+          "Basil thrives in warm sunny beds.\nPage 1 of 3",
+          "Rosemary prefers sandy draining soil.\nPage 2 of 3",
+          "Chives regrow quickly after trimming.\nPage 3 of 3"
+        ]
+      },
+      "beforeByteLength": 1680,
+      "afterByteLength": 1351,
+      "beforeSha256": "ce2324a5059e19ef6921b3d84cb86e39e730da476115fc07506bada48ca972c2",
+      "afterSha256": "7de1071d453b4fe19733295ba87d67706ab85d766738783ab4ad726e823d1991"
+    },
+    {
+      "id": "pdf-10",
+      "category": "pdf",
+      "subkind": "moved-and-edited",
+      "format": "pdf",
+      "description": "Pages 2 and 3 swapped with edit on moved page",
+      "beforePath": "pdfs/pdf-10.pdf",
+      "afterPath": "pdfs/pdf-10.pdf",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "pageMoveAndEdit",
+          "location": "page:3->2",
+          "before": "green tea",
+          "after": "roasted tea"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "meta": {
+        "beforePageTexts": [
+          "Day 1 Kyoto: Visit the wooden temple veranda and bamboo path at sunrise.",
+          "Day 2 Nara: Walk beside the mossy lanterns and cedar grove.",
+          "Day 3 Uji: Taste freshly whisked green tea near the arched river bridge."
+        ],
+        "afterPageTexts": [
+          "Day 1 Kyoto: Visit the wooden temple veranda and bamboo path at sunrise.",
+          "Day 3 Uji: Taste freshly whisked roasted tea near the arched river bridge.",
+          "Day 2 Nara: Walk beside the mossy lanterns and cedar grove."
+        ],
+        "movedEdited": [
+          [
+            2,
+            1
+          ]
+        ]
+      },
+      "beforeByteLength": 1388,
+      "afterByteLength": 1390,
+      "beforeSha256": "9a2f9877532d90162eb721149108359477d1fb30a212e529885a2c02aa335319",
+      "afterSha256": "5bfcf8b056acb97de1100cab9b941f400b9d13d36e51137f43a20cd02bf4030f"
+    },
+    {
+      "id": "pdf-11",
+      "category": "pdf",
+      "subkind": "moved-and-edited",
+      "format": "pdf",
+      "description": "First page moved to end and edited",
+      "beforePath": "pdfs/pdf-11.pdf",
+      "afterPath": "pdfs/pdf-11.pdf",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "pageMoveAndEdit",
+          "location": "page:1->4",
+          "before": "funnel",
+          "after": "brass funnel"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "meta": {
+        "beforePageTexts": [
+          "Section Alpha covers rain gauge calibration and funnel cleaning steps.",
+          "Section Beta describes anemometer cup bearings and mast guy wires.",
+          "Section Gamma explains barometer tube readings and elevation offsets.",
+          "Section Delta lists solar radiation shelter maintenance intervals."
+        ],
+        "afterPageTexts": [
+          "Section Beta describes anemometer cup bearings and mast guy wires.",
+          "Section Gamma explains barometer tube readings and elevation offsets.",
+          "Section Delta lists solar radiation shelter maintenance intervals.",
+          "Section Alpha covers rain gauge calibration and brass funnel cleaning steps."
+        ],
+        "movedEdited": [
+          [
+            0,
+            3
+          ]
+        ]
+      },
+      "beforeByteLength": 1740,
+      "afterByteLength": 1743,
+      "beforeSha256": "a556d0274d7a7cdcd66dbacec456d2b7961ac7e41cf6ceff7b1bf1e9490ed060",
+      "afterSha256": "4e59f1fde87c39c12f0dc46812c2e946a46eef9b1b9439a3e2adbe523c07c328"
+    },
+    {
+      "id": "pdf-12",
+      "category": "pdf",
+      "subkind": "moved-and-edited",
+      "format": "pdf",
+      "description": "Last page moved to position 2 and edited",
+      "beforePath": "pdfs/pdf-12.pdf",
+      "afterPath": "pdfs/pdf-12.pdf",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "pageMoveAndEdit",
+          "location": "page:4->2",
+          "before": "maintenance",
+          "after": "inspection"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "meta": {
+        "beforePageTexts": [
+          "Section Alpha covers rain gauge calibration and funnel cleaning steps.",
+          "Section Beta describes anemometer cup bearings and mast guy wires.",
+          "Section Gamma explains barometer tube readings and elevation offsets.",
+          "Section Delta lists solar radiation shelter maintenance intervals."
+        ],
+        "afterPageTexts": [
+          "Section Alpha covers rain gauge calibration and funnel cleaning steps.",
+          "Section Delta lists solar radiation shelter inspection intervals.",
+          "Section Beta describes anemometer cup bearings and mast guy wires.",
+          "Section Gamma explains barometer tube readings and elevation offsets."
+        ],
+        "movedEdited": [
+          [
+            3,
+            1
+          ]
+        ]
+      },
+      "beforeByteLength": 1740,
+      "afterByteLength": 1737,
+      "beforeSha256": "a556d0274d7a7cdcd66dbacec456d2b7961ac7e41cf6ceff7b1bf1e9490ed060",
+      "afterSha256": "feb215de05c8bee479815699a7203f66127a25c4ed2b8135cc9ad1584d13d57f"
+    },
+    {
+      "id": "pdf-13",
+      "category": "pdf",
+      "subkind": "moved-and-edited-multi",
+      "format": "pdf",
+      "description": "Four-page report reordered with two moved pages edited",
+      "beforePath": "pdfs/pdf-13.pdf",
+      "afterPath": "pdfs/pdf-13.pdf",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "pageMoveAndEdit",
+          "location": "page:1->2",
+          "before": "funnel",
+          "after": "winter funnel"
+        },
+        {
+          "kind": "pageMoveAndEdit",
+          "location": "page:4->3",
+          "before": "maintenance",
+          "after": "monthly maintenance"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "meta": {
+        "beforePageTexts": [
+          "Section Alpha covers rain gauge calibration and funnel cleaning steps.",
+          "Section Beta describes anemometer cup bearings and mast guy wires.",
+          "Section Gamma explains barometer tube readings and elevation offsets.",
+          "Section Delta lists solar radiation shelter maintenance intervals."
+        ],
+        "afterPageTexts": [
+          "Section Gamma explains barometer tube readings and elevation offsets.",
+          "Section Alpha covers rain gauge calibration and winter funnel cleaning steps.",
+          "Section Delta lists solar radiation shelter monthly maintenance intervals.",
+          "Section Beta describes anemometer cup bearings and mast guy wires."
+        ],
+        "movedEdited": [
+          [
+            0,
+            1
+          ],
+          [
+            3,
+            2
+          ]
+        ]
+      },
+      "beforeByteLength": 1740,
+      "afterByteLength": 1749,
+      "beforeSha256": "a556d0274d7a7cdcd66dbacec456d2b7961ac7e41cf6ceff7b1bf1e9490ed060",
+      "afterSha256": "8ee11405156ededd34ef53613faf7ff0703215e50762e15890aa023a88dc062f"
+    },
+    {
+      "id": "pdf-14",
+      "category": "pdf",
+      "subkind": "rotated",
+      "format": "pdf",
+      "description": "Single page rotated 0 to 90 degrees, content unchanged",
+      "beforePath": "pdfs/pdf-14.pdf",
+      "afterPath": "pdfs/pdf-14.pdf",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "rotate",
+          "location": "page:1",
+          "before": 0,
+          "after": 90
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "meta": {
+        "layoutOnly": true
+      },
+      "beforeByteLength": 665,
+      "afterByteLength": 666,
+      "beforeSha256": "383850a434f6f1847349d33d3ddfcf92cb3c22dd69d5cd2d475157c9859e8b16",
+      "afterSha256": "af93c82e3169a725b9c2cded3911982ef966bb79c1e39fc53471fb9bdbcbeaf5"
+    },
+    {
+      "id": "pdf-15",
+      "category": "pdf",
+      "subkind": "rotated",
+      "format": "pdf",
+      "description": "Page 2 of 3 rotated 0 to 180 degrees",
+      "beforePath": "pdfs/pdf-15.pdf",
+      "afterPath": "pdfs/pdf-15.pdf",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "rotate",
+          "location": "page:2",
+          "before": 0,
+          "after": 180
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "meta": {
+        "layoutOnly": true
+      },
+      "beforeByteLength": 1250,
+      "afterByteLength": 1262,
+      "beforeSha256": "932e5133b901224dfa1e58f563f61fcb25acd7de1deb409d717cdd159de5c7e9",
+      "afterSha256": "ee2a036acd433ffb15afe86f11107b4a8960e1f73353f21a9012c11a9bfe059d"
+    },
+    {
+      "id": "pdf-16",
+      "category": "pdf",
+      "subkind": "rotated",
+      "format": "pdf",
+      "description": "Two of 4 pages rotated 90 to 270 degrees",
+      "beforePath": "pdfs/pdf-16.pdf",
+      "afterPath": "pdfs/pdf-16.pdf",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "rotate",
+          "location": "page:2",
+          "before": 90,
+          "after": 270
+        },
+        {
+          "kind": "rotate",
+          "location": "page:4",
+          "before": 90,
+          "after": 270
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "meta": {
+        "layoutOnly": true
+      },
+      "beforeByteLength": 1540,
+      "afterByteLength": 1542,
+      "beforeSha256": "910abb09e756f59421ae3fec4dc97cae5cd4ecd47f7d24205700b192b0cf19e9",
+      "afterSha256": "5e8cc4754ff92cdee30b24bc3ca3f01581e30951bfe10c809ca5e27c7bac74e4"
+    },
+    {
+      "id": "pdf-17",
+      "category": "pdf",
+      "subkind": "font-subset-edit",
+      "format": "pdf",
+      "description": "Font subset grows due to new glyph on page 2; page 1 is visually unchanged",
+      "beforePath": "pdfs/pdf-17.pdf",
+      "afterPath": "pdfs/pdf-17.pdf",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "page:2",
+          "before": "PINE",
+          "after": "PINEZ"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "meta": {
+        "unchangedUnderGlyphKeys": [
+          0
+        ],
+        "changedUnderGlyphKeys": [
+          1
+        ]
+      },
+      "beforeByteLength": 2827,
+      "afterByteLength": 2847,
+      "beforeSha256": "3c229fdc3c080c234e4ee3149609224b1e7e30eff5e29da5ab98ab7b77275c36",
+      "afterSha256": "d4e9f1e8cb37e594818b126c3a4c6fd86cfa9015497cd296ef3cf771c7f7bc23"
+    },
+    {
+      "id": "pdf-18",
+      "category": "pdf",
+      "subkind": "font-subset-unchanged",
+      "format": "pdf",
+      "description": "Font subset tag changed and unused glyph added; all drawn pages unchanged",
+      "beforePath": "pdfs/pdf-18.pdf",
+      "afterPath": "pdfs/pdf-18.pdf",
+      "expectedStatus": "unchanged",
+      "changed": false,
+      "renamed": false,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "meta": {
+        "requiresGlyphKeys": true,
+        "unchangedUnderGlyphKeys": [
+          0,
+          1
+        ]
+      },
+      "beforeByteLength": 2831,
+      "afterByteLength": 2863,
+      "beforeSha256": "05026345de0f8f37f00d9693af1335ad7e679a02f220d35e5ddb8d71fab7cb66",
+      "afterSha256": "dbf09239b9287d6e7d102fc1f9e09fdbe3e50b0b13347d3791a9b914f4ea80d3"
+    },
+    {
+      "id": "pdf-19",
+      "category": "pdf",
+      "subkind": "font-subset-edit",
+      "format": "pdf",
+      "description": "Three-page font-subset PDF with page 3 edited",
+      "beforePath": "pdfs/pdf-19.pdf",
+      "afterPath": "pdfs/pdf-19.pdf",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "page:3",
+          "before": "REED",
+          "after": "REEDQ"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "meta": {
+        "unchangedUnderGlyphKeys": [
+          0,
+          1
+        ],
+        "changedUnderGlyphKeys": [
+          2
+        ]
+      },
+      "beforeByteLength": 3133,
+      "afterByteLength": 3155,
+      "beforeSha256": "b06656d3934b57c50924ca1cc77cd770a9b3fe25133615fa3ed9481a81ae5e1c",
+      "afterSha256": "488e4dd364949dfacf4dd126a46d2f2e6d2b94f1db177033035ff5f91f4e4c9d"
+    },
+    {
+      "id": "pdf-20",
+      "category": "pdf",
+      "subkind": "unchanged-renumbered",
+      "format": "pdf",
+      "description": "Six-page PDF unchanged with renumbered objects and object stream",
+      "beforePath": "pdfs/pdf-20.pdf",
+      "afterPath": "pdfs/pdf-20.pdf",
+      "expectedStatus": "unchanged",
+      "changed": false,
+      "renamed": false,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 1650,
+      "afterByteLength": 1330,
+      "beforeSha256": "b5435c4de0d2783d7000abe82052bfe88206ab665877f9d30fb2a07abaeb4a40",
+      "afterSha256": "67bca0640fefeb6d3198281db9e9bf7507df90e983a73a0d61e756edadd4bf2e"
+    },
+    {
+      "id": "pdf-21",
+      "category": "pdf",
+      "subkind": "multipage-mixed",
+      "format": "pdf",
+      "description": "Six-page report with 2 edits, 1 deletion, and 1 insertion",
+      "beforePath": "pdfs/pdf-21.pdf",
+      "afterPath": "pdfs/pdf-21.pdf",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "page:2",
+          "before": "Release 5.1 milestone summary for Lisbon.",
+          "after": "Release 5.1 milestone summary revised for Lisbon."
+        },
+        {
+          "kind": "pageRemove",
+          "location": "page:3",
+          "before": "Release 5.2 milestone summary for Bergen.",
+          "after": null
+        },
+        {
+          "kind": "replace",
+          "location": "page:6->5",
+          "before": "Release 5.5 milestone summary for Edinburgh.",
+          "after": "Release 5.5 milestone summary updated for Edinburgh."
+        },
+        {
+          "kind": "pageInsert",
+          "location": "page:6",
+          "before": null,
+          "after": "Release 5.6 bonus appendix on documentation."
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "meta": {
+        "beforePageTexts": [
+          "Release 5.0 milestone summary for Kyoto.",
+          "Release 5.1 milestone summary for Lisbon.",
+          "Release 5.2 milestone summary for Bergen.",
+          "Release 5.3 milestone summary for Oaxaca.",
+          "Release 5.4 milestone summary for Kanazawa.",
+          "Release 5.5 milestone summary for Edinburgh."
+        ],
+        "afterPageTexts": [
+          "Release 5.0 milestone summary for Kyoto.",
+          "Release 5.1 milestone summary revised for Lisbon.",
+          "Release 5.3 milestone summary for Oaxaca.",
+          "Release 5.4 milestone summary for Kanazawa.",
+          "Release 5.5 milestone summary updated for Edinburgh.",
+          "Release 5.6 bonus appendix on documentation."
+        ]
+      },
+      "beforeByteLength": 2341,
+      "afterByteLength": 2353,
+      "beforeSha256": "4e8e4a0132b0409462c86f6354a81c9a99d03c12dd103764d27496c9e83ecfe1",
+      "afterSha256": "2ea6c92072243ee715c35ace59469dd6502a76029854f512b3a8406115d97415"
+    },
+    {
+      "id": "pdf-22",
+      "category": "pdf",
+      "subkind": "multipage-duplicates",
+      "format": "pdf",
+      "description": "Eight-page report with repeated dividers and 1 edited page",
+      "beforePath": "pdfs/pdf-22.pdf",
+      "afterPath": "pdfs/pdf-22.pdf",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "page:5",
+          "before": "Mar reading note",
+          "after": "Mar reading note revised with index"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 2788,
+      "afterByteLength": 2807,
+      "beforeSha256": "48fafc8c0ac47c1cda9760e256297fdabf2ecba00efbf7801336b39a6a806d75",
+      "afterSha256": "1bf729dec092ff8441c3870c009a20c74e6555b8a3490aede58d7cede515f269"
+    },
+    {
+      "id": "pdf-23",
+      "category": "pdf",
+      "subkind": "resized",
+      "format": "pdf",
+      "description": "Five-page report with CropBox resized on page 3",
+      "beforePath": "pdfs/pdf-23.pdf",
+      "afterPath": "pdfs/pdf-23.pdf",
+      "expectedStatus": "changed",
+      "changed": true,
+      "renamed": false,
+      "edits": [
+        {
+          "kind": "resize",
+          "location": "page:3",
+          "before": "0 0 612 792",
+          "after": "36 36 576 756"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "meta": {
+        "layoutOnly": true
+      },
+      "beforeByteLength": 1989,
+      "afterByteLength": 1991,
+      "beforeSha256": "32477a68be9e0b6e39e92dfda3ad7958a187da048307da1e8c80a9ee591a499e",
+      "afterSha256": "42eef9ddfbad0ab0eaa37b34b82d5c53fb04376518eb4dbc97555fd7dabde71c"
+    },
+    {
+      "id": "pdf-24",
+      "category": "pdf",
+      "subkind": "rename",
+      "format": "pdf",
+      "description": "Exact PDF file rename",
+      "beforePath": "pdfs/victoria-old-24.pdf",
+      "afterPath": "pdfs/victoria-walk-24.pdf",
+      "expectedStatus": "renamed",
+      "changed": false,
+      "renamed": true,
+      "edits": [],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [],
+      "beforeByteLength": 1047,
+      "afterByteLength": 1047,
+      "beforeSha256": "c0ed615e52a74e84528a6de2e074d4c6155b20c3948caad6468468f336d6ce11",
+      "afterSha256": "c0ed615e52a74e84528a6de2e074d4c6155b20c3948caad6468468f336d6ce11"
+    },
+    {
+      "id": "pdf-25",
+      "category": "pdf",
+      "subkind": "rename-and-edit",
+      "format": "pdf",
+      "description": "PDF file renamed and single sentence edited",
+      "beforePath": "pdfs/nelson-draft-25.pdf",
+      "afterPath": "pdfs/nelson-guide-25.pdf",
+      "expectedStatus": "renamed_and_changed",
+      "changed": true,
+      "renamed": true,
+      "edits": [
+        {
+          "kind": "replace",
+          "location": "page:1",
+          "before": "apples",
+          "after": "pears"
+        }
+      ],
+      "additions": [],
+      "removals": [],
+      "mustContainTokens": [
+        "apples",
+        "pears"
+      ],
+      "beforeByteLength": 1042,
+      "afterByteLength": 1041,
+      "beforeSha256": "9bace0e6d2ab4381fe68af7d2c8ea5387299bf134800951a9da24bc9b9a6dadc",
+      "afterSha256": "28f98a0b891bda07fadd18dfc72aae57d85fbb686e8d7a33cf1dfedfeb19eb52"
+    }
+  ],
+  "unreadCases": [
+    {
+      "id": "unread-01",
+      "kind": "encrypted",
+      "format": "pdf",
+      "description": "Intact PDF replaced by encrypted PDF",
+      "beforePath": "unread/enc-01.pdf",
+      "afterPath": "unread/enc-01.pdf",
+      "expectUnread": true,
+      "expectUnreadSide": "after",
+      "expectSameBytes": null,
+      "expectedReasons": [
+        "encrypted"
+      ],
+      "expectFalseRemovals": 0,
+      "beforeSha256": "45fcacdb5057445d67b690a620b737cfd9b6bab3d45d01ac1cfe6ddc19a24339",
+      "afterSha256": "af56b6ac3dfdb2cf397b0d9c5061e8a2ebcc87949912d234c5402f4d47521b32"
+    },
+    {
+      "id": "unread-02",
+      "kind": "encrypted",
+      "format": "pdf",
+      "description": "Encrypted PDF on both sides (equal bytes must still be unread)",
+      "beforePath": "unread/enc-02.pdf",
+      "afterPath": "unread/enc-02.pdf",
+      "expectUnread": true,
+      "expectUnreadSide": "both",
+      "expectSameBytes": true,
+      "expectedReasons": [
+        "encrypted"
+      ],
+      "expectFalseRemovals": 0,
+      "beforeSha256": "af56b6ac3dfdb2cf397b0d9c5061e8a2ebcc87949912d234c5402f4d47521b32",
+      "afterSha256": "af56b6ac3dfdb2cf397b0d9c5061e8a2ebcc87949912d234c5402f4d47521b32"
+    },
+    {
+      "id": "unread-03",
+      "kind": "encrypted",
+      "format": "docx",
+      "description": "Intact DOCX replaced by encrypted DOCX",
+      "beforePath": "unread/enc-03.docx",
+      "afterPath": "unread/enc-03.docx",
+      "expectUnread": true,
+      "expectUnreadSide": "after",
+      "expectSameBytes": null,
+      "expectedReasons": [
+        "encrypted"
+      ],
+      "expectFalseRemovals": 0,
+      "beforeSha256": "79148a3f7e1dbdad66312d70bada7233f20c42d6b25cc6c0f0d63196014a021b",
+      "afterSha256": "7b917bd049a9497f108c1399a350d57658a79f7b2a8b9eb02228a1580a04f3ae"
+    },
+    {
+      "id": "unread-04",
+      "kind": "encrypted",
+      "format": "docx",
+      "description": "Encrypted DOCX on both sides (equal bytes must still be unread)",
+      "beforePath": "unread/enc-04.docx",
+      "afterPath": "unread/enc-04.docx",
+      "expectUnread": true,
+      "expectUnreadSide": "both",
+      "expectSameBytes": true,
+      "expectedReasons": [
+        "encrypted"
+      ],
+      "expectFalseRemovals": 0,
+      "beforeSha256": "7b917bd049a9497f108c1399a350d57658a79f7b2a8b9eb02228a1580a04f3ae",
+      "afterSha256": "7b917bd049a9497f108c1399a350d57658a79f7b2a8b9eb02228a1580a04f3ae"
+    },
+    {
+      "id": "unread-05",
+      "kind": "encrypted",
+      "format": "xlsx",
+      "description": "Intact XLSX replaced by encrypted XLSX",
+      "beforePath": "unread/enc-05.xlsx",
+      "afterPath": "unread/enc-05.xlsx",
+      "expectUnread": true,
+      "expectUnreadSide": "after",
+      "expectSameBytes": null,
+      "expectedReasons": [
+        "encrypted"
+      ],
+      "expectFalseRemovals": 0,
+      "beforeSha256": "3b86ae9b9d2c809f8cb86314f45900c0e5abc913e059dbc044bd0fe4ef356616",
+      "afterSha256": "059cce53ed436a75186aae7e9c52b6bbfa7ae47810e7044b3e074a06e11d3a59"
+    },
+    {
+      "id": "unread-06",
+      "kind": "encrypted",
+      "format": "xlsx",
+      "description": "Encrypted XLSX replaced by intact XLSX (unread before)",
+      "beforePath": "unread/enc-06.xlsx",
+      "afterPath": "unread/enc-06.xlsx",
+      "expectUnread": true,
+      "expectUnreadSide": "before",
+      "expectSameBytes": null,
+      "expectedReasons": [
+        "encrypted"
+      ],
+      "expectFalseRemovals": 0,
+      "beforeSha256": "059cce53ed436a75186aae7e9c52b6bbfa7ae47810e7044b3e074a06e11d3a59",
+      "afterSha256": "3b86ae9b9d2c809f8cb86314f45900c0e5abc913e059dbc044bd0fe4ef356616"
+    },
+    {
+      "id": "unread-07",
+      "kind": "corrupt",
+      "format": "pdf",
+      "description": "PDF with corrupt FlateDecode stream on page 2",
+      "beforePath": "unread/bad-07.pdf",
+      "afterPath": "unread/bad-07.pdf",
+      "expectUnread": true,
+      "expectUnreadSide": "after",
+      "expectSameBytes": null,
+      "expectedReasons": [
+        "damaged"
+      ],
+      "expectFalseRemovals": 0,
+      "beforeSha256": "45fcacdb5057445d67b690a620b737cfd9b6bab3d45d01ac1cfe6ddc19a24339",
+      "afterSha256": "2e27d25168bc8173f4828964ae65678b3a541af965568b24bf416c590463a4f8"
+    },
+    {
+      "id": "unread-08",
+      "kind": "corrupt",
+      "format": "pdf",
+      "description": "PDF with corrupted Pages /Kids dictionary",
+      "beforePath": "unread/bad-08.pdf",
+      "afterPath": "unread/bad-08.pdf",
+      "expectUnread": true,
+      "expectUnreadSide": "after",
+      "expectSameBytes": null,
+      "expectedReasons": [
+        "damaged"
+      ],
+      "expectFalseRemovals": 0,
+      "beforeSha256": "45fcacdb5057445d67b690a620b737cfd9b6bab3d45d01ac1cfe6ddc19a24339",
+      "afterSha256": "9624b0575db4d5e822b97b85c4a07c0dbeb1e24a08cf69113d569c775b8bcd23"
+    },
+    {
+      "id": "unread-09",
+      "kind": "corrupt",
+      "format": "pdf",
+      "description": "Non-PDF garbage bytes with .pdf extension",
+      "beforePath": "unread/bad-09.pdf",
+      "afterPath": "unread/bad-09.pdf",
+      "expectUnread": true,
+      "expectUnreadSide": "after",
+      "expectSameBytes": null,
+      "expectedReasons": [
+        "damaged"
+      ],
+      "expectFalseRemovals": 0,
+      "beforeSha256": "45fcacdb5057445d67b690a620b737cfd9b6bab3d45d01ac1cfe6ddc19a24339",
+      "afterSha256": "ed972f4faf719c84565354c9cca549428527612d9b5dc81c68e588af2c3f9b6e"
+    },
+    {
+      "id": "unread-10",
+      "kind": "corrupt",
+      "format": "docx",
+      "description": "DOCX with corrupted EOCD signature",
+      "beforePath": "unread/bad-10.docx",
+      "afterPath": "unread/bad-10.docx",
+      "expectUnread": true,
+      "expectUnreadSide": "after",
+      "expectSameBytes": null,
+      "expectedReasons": [
+        "damaged"
+      ],
+      "expectFalseRemovals": 0,
+      "beforeSha256": "79148a3f7e1dbdad66312d70bada7233f20c42d6b25cc6c0f0d63196014a021b",
+      "afterSha256": "43db82d51480824ce4a3afc74300bc998a62dc9a0187670a2cd02b1580cc9697"
+    },
+    {
+      "id": "unread-11",
+      "kind": "corrupt",
+      "format": "docx",
+      "description": "DOCX with bad CRC on word/document.xml",
+      "beforePath": "unread/bad-11.docx",
+      "afterPath": "unread/bad-11.docx",
+      "expectUnread": true,
+      "expectUnreadSide": "after",
+      "expectSameBytes": null,
+      "expectedReasons": [
+        "damaged"
+      ],
+      "expectFalseRemovals": 0,
+      "beforeSha256": "79148a3f7e1dbdad66312d70bada7233f20c42d6b25cc6c0f0d63196014a021b",
+      "afterSha256": "5845f25364fb5d608eb82a121583e744748f8b88c1d1e2b0032cafeb6942ba1a"
+    },
+    {
+      "id": "unread-12",
+      "kind": "corrupt",
+      "format": "xlsx",
+      "description": "XLSX missing worksheet part listed in relationships",
+      "beforePath": "unread/bad-12.xlsx",
+      "afterPath": "unread/bad-12.xlsx",
+      "expectUnread": true,
+      "expectUnreadSide": "after",
+      "expectSameBytes": null,
+      "expectedReasons": [
+        "damaged"
+      ],
+      "expectFalseRemovals": 0,
+      "beforeSha256": "3b86ae9b9d2c809f8cb86314f45900c0e5abc913e059dbc044bd0fe4ef356616",
+      "afterSha256": "39068ef2acc59c44c2894f963907bbbdc09a604f7d3f2987af790dca469a6581"
+    },
+    {
+      "id": "unread-13",
+      "kind": "truncated",
+      "format": "pdf",
+      "description": "PDF truncated at 50%",
+      "beforePath": "unread/trunc-13.pdf",
+      "afterPath": "unread/trunc-13.pdf",
+      "expectUnread": true,
+      "expectUnreadSide": "after",
+      "expectSameBytes": null,
+      "expectedReasons": [
+        "damaged"
+      ],
+      "expectFalseRemovals": 0,
+      "beforeSha256": "45fcacdb5057445d67b690a620b737cfd9b6bab3d45d01ac1cfe6ddc19a24339",
+      "afterSha256": "0fe4e5747ee17c5116536c265babec2da5b388f81037b70c4adbb95fe293cb69"
+    },
+    {
+      "id": "unread-14",
+      "kind": "truncated",
+      "format": "docx",
+      "description": "DOCX truncated before central directory",
+      "beforePath": "unread/trunc-14.docx",
+      "afterPath": "unread/trunc-14.docx",
+      "expectUnread": true,
+      "expectUnreadSide": "after",
+      "expectSameBytes": null,
+      "expectedReasons": [
+        "damaged"
+      ],
+      "expectFalseRemovals": 0,
+      "beforeSha256": "79148a3f7e1dbdad66312d70bada7233f20c42d6b25cc6c0f0d63196014a021b",
+      "afterSha256": "aa63d53a7972105cdc66b922529a23205edc2abb811ea07de2491f379fc7fc05"
+    },
+    {
+      "id": "unread-15",
+      "kind": "truncated",
+      "format": "xlsx",
+      "description": "XLSX truncated mid-archive",
+      "beforePath": "unread/trunc-15.xlsx",
+      "afterPath": "unread/trunc-15.xlsx",
+      "expectUnread": true,
+      "expectUnreadSide": "after",
+      "expectSameBytes": null,
+      "expectedReasons": [
+        "damaged"
+      ],
+      "expectFalseRemovals": 0,
+      "beforeSha256": "3b86ae9b9d2c809f8cb86314f45900c0e5abc913e059dbc044bd0fe4ef356616",
+      "afterSha256": "4ad14c0b1b04ab3c73449bb1f3357c710796f13089a807a12192ae9aeb7242ce"
+    },
+    {
+      "id": "unread-16",
+      "kind": "scanned-image-only",
+      "format": "pdf",
+      "description": "Single-page scanned image-only PDF (zero text operators)",
+      "beforePath": "unread/scan-16.pdf",
+      "afterPath": "unread/scan-16.pdf",
+      "expectUnread": true,
+      "expectUnreadSide": "both",
+      "expectSameBytes": null,
+      "expectedReasons": [
+        "scanned"
+      ],
+      "expectFalseRemovals": 0,
+      "beforeSha256": "6ff8ac6a7dca964360772632c96d166c9f2bf9334ce2c615381aafd3147f8a77",
+      "afterSha256": "5f9e8dce39e284fd03e42c3cdd4dc1d731ddc8200418497fb60ed82fa863a6b6"
+    },
+    {
+      "id": "unread-17",
+      "kind": "scanned-image-only",
+      "format": "pdf",
+      "description": "Three-page scanned image-only PDF replacing text PDF",
+      "beforePath": "unread/scan-17.pdf",
+      "afterPath": "unread/scan-17.pdf",
+      "expectUnread": true,
+      "expectUnreadSide": "after",
+      "expectSameBytes": null,
+      "expectedReasons": [
+        "scanned"
+      ],
+      "expectFalseRemovals": 0,
+      "beforeSha256": "45fcacdb5057445d67b690a620b737cfd9b6bab3d45d01ac1cfe6ddc19a24339",
+      "afterSha256": "98ad53e2b4ad33d7c0ad4ef22970aa452ea6f0b68a3498ec1c1ac04ba58cedec"
+    },
+    {
+      "id": "unread-18",
+      "kind": "scanned-image-only",
+      "format": "pdf",
+      "description": "Two-page scanned image-only PDF on both sides (equal bytes must still be unread)",
+      "beforePath": "unread/scan-18.pdf",
+      "afterPath": "unread/scan-18.pdf",
+      "expectUnread": true,
+      "expectUnreadSide": "both",
+      "expectSameBytes": true,
+      "expectedReasons": [
+        "scanned"
+      ],
+      "expectFalseRemovals": 0,
+      "beforeSha256": "0f34bd55753eab776173b430a565a2ea89fb047a62e8612a07c29d07fdc7063a",
+      "afterSha256": "0f34bd55753eab776173b430a565a2ea89fb047a62e8612a07c29d07fdc7063a"
+    },
+    {
+      "id": "unread-19",
+      "kind": "encrypted",
+      "format": "pdf",
+      "description": "Encrypted PDF renamed with equal bytes",
+      "beforePath": "unread/enc-old-19.pdf",
+      "afterPath": "unread/enc-new-19.pdf",
+      "expectUnread": true,
+      "expectUnreadSide": "both",
+      "expectSameBytes": true,
+      "expectedReasons": [
+        "encrypted"
+      ],
+      "expectFalseRemovals": 0,
+      "beforeSha256": "1fc95ab0d1fddd42dfe19cb94147457bfba2c0858aab1e411dd561a9d7793f4b",
+      "afterSha256": "1fc95ab0d1fddd42dfe19cb94147457bfba2c0858aab1e411dd561a9d7793f4b"
+    },
+    {
+      "id": "unread-20",
+      "kind": "scanned-image-only",
+      "format": "pdf",
+      "description": "Scanned image-only PDF renamed with equal bytes",
+      "beforePath": "unread/scan-old-20.pdf",
+      "afterPath": "unread/scan-new-20.pdf",
+      "expectUnread": true,
+      "expectUnreadSide": "both",
+      "expectSameBytes": true,
+      "expectedReasons": [
+        "scanned"
+      ],
+      "expectFalseRemovals": 0,
+      "beforeSha256": "f1046d2d6b1f583087d10e4af172090b411e66387aef5f28e1fb7e19a62a5168",
+      "afterSha256": "f1046d2d6b1f583087d10e4af172090b411e66387aef5f28e1fb7e19a62a5168"
+    }
+  ],
+  "securityZips": [
+    {
+      "id": "sec-01",
+      "kind": "path-traversal",
+      "description": "Relative parent traversal ../evil.txt",
+      "expectBehavior": "reject",
+      "expectedCodes": [
+        "UNSAFE_PATH"
+      ],
+      "byteLength": 262,
+      "sha256": "f6d2efff294d1f3c65e39781db09d475fce026e3f2198a80e510ea3e23ab8736"
+    },
+    {
+      "id": "sec-02",
+      "kind": "path-traversal",
+      "description": "Absolute path /etc/passwd",
+      "expectBehavior": "reject",
+      "expectedCodes": [
+        "UNSAFE_PATH"
+      ],
+      "byteLength": 280,
+      "sha256": "c56a3754ea1737b9de8c10657b1f98485b7d75df9970f9f22b2378a751966780"
+    },
+    {
+      "id": "sec-03",
+      "kind": "path-traversal",
+      "description": "Backslash traversal a\\..\\b",
+      "expectBehavior": "reject",
+      "expectedCodes": [
+        "UNSAFE_PATH"
+      ],
+      "byteLength": 254,
+      "sha256": "597895dfc82ffe13522e4d339d84ba16c11eb7cf745e808556aa35fe62968a66"
+    },
+    {
+      "id": "sec-04",
+      "kind": "path-traversal",
+      "description": "Nested parent traversal sub/../../escape.txt",
+      "expectBehavior": "reject",
+      "expectedCodes": [
+        "UNSAFE_PATH"
+      ],
+      "byteLength": 279,
+      "sha256": "8aa53482d836f20d0ab759102c9993cad00691a3706cc2a2e46e7d28b3f040c4"
+    },
+    {
+      "id": "sec-05",
+      "kind": "path-traversal",
+      "description": "Windows drive prefix C:evil.txt",
+      "expectBehavior": "reject",
+      "expectedCodes": [
+        "UNSAFE_PATH"
+      ],
+      "byteLength": 263,
+      "sha256": "07d4394275062a924c7627f1f19f40814a3bba957b0c2f7c8939ae5e0c5f59aa"
+    },
+    {
+      "id": "sec-06",
+      "kind": "zip-bomb-ratio",
+      "description": "High compression ratio (~1000:1, 16 MiB zeros)",
+      "expectBehavior": "reject",
+      "expectedCodes": [
+        "LIMIT_EXCEEDED"
+      ],
+      "byteLength": 16424,
+      "sha256": "265675cdb6444ce4e45556e68f58eabc71c195ce1d534dbe6bc0e19ee4d836ac"
+    },
+    {
+      "id": "sec-07",
+      "kind": "zip-bomb-size",
+      "description": "Oversized total decompressed payload (1.12 GiB across 70 entries)",
+      "expectBehavior": "reject",
+      "expectedCodes": [
+        "LIMIT_EXCEEDED"
+      ],
+      "byteLength": 1148582,
+      "sha256": "014e952fad50949e10b17fedd343a35c02c57043c0acf4c869859eab8f954fd4"
+    },
+    {
+      "id": "sec-08",
+      "kind": "zip-bomb-overlap",
+      "description": "Overlapping local file entries (20 central headers sharing one stream)",
+      "expectBehavior": "reject",
+      "expectedCodes": [
+        "INVALID_ARCHIVE",
+        "LIMIT_EXCEEDED"
+      ],
+      "byteLength": 17530,
+      "sha256": "513ffd4390c122e2b7efae4bb1bf7e33e3e8f7e42cdfa28f36071fe2fafd67cf"
+    },
+    {
+      "id": "sec-09",
+      "kind": "duplicate-name-case",
+      "description": "Case-colliding duplicate names (report.txt + Report.txt)",
+      "expectBehavior": "reject",
+      "expectedCodes": [
+        "DUPLICATE_PATH"
+      ],
+      "byteLength": 228,
+      "sha256": "d58bcbf929a40d0c8a7c0bf50f046b01906d1ae6868c114c0149c622445f981c"
+    },
+    {
+      "id": "sec-10",
+      "kind": "duplicate-name-dotslash",
+      "description": "Dot-slash normalized duplicate names (./notes.txt + notes.txt)",
+      "expectBehavior": "reject",
+      "expectedCodes": [
+        "DUPLICATE_PATH"
+      ],
+      "byteLength": 229,
+      "sha256": "adb4a325439969acff8a6bdd9be4efe97bc0e192d9d1b78fd3a36d2470aba427"
+    },
+    {
+      "id": "sec-11",
+      "kind": "duplicate-name-exact",
+      "description": "Exact duplicate entry names (catalog.txt + catalog.txt)",
+      "expectBehavior": "reject",
+      "expectedCodes": [
+        "DUPLICATE_PATH"
+      ],
+      "byteLength": 233,
+      "sha256": "bf00fa69475d5457e8c588f386f17e3470902add1c313f4674c16c2dd383653b"
+    },
+    {
+      "id": "sec-12",
+      "kind": "null-byte-name",
+      "description": "ZIP entry containing NUL byte in filename",
+      "expectBehavior": "reject",
+      "expectedCodes": [
+        "UNSAFE_PATH"
+      ],
+      "byteLength": 254,
+      "sha256": "57d49ad861ed1895554782111b43cadf4e6f9b434041732b1ed3e84277279867"
+    },
+    {
+      "id": "sec-13",
+      "kind": "trailing-data",
+      "description": "ZIP archive with unexpected trailing bytes after EOCD",
+      "expectBehavior": "reject",
+      "expectedCodes": [
+        "INVALID_ARCHIVE"
+      ],
+      "byteLength": 161,
+      "sha256": "97c895febf9543f946f06233dfb3e333ee79bb9d6c272f7a4cd2851c2ead54a8"
+    },
+    {
+      "id": "sec-14",
+      "kind": "symlink",
+      "description": "Unix symlink entry pointing outside archive (entry unread, rest compared)",
+      "expectBehavior": "entryUnread",
+      "expectedEntryPath": "link.txt",
+      "expectedReasons": [
+        "symlink"
+      ],
+      "byteLength": 251,
+      "sha256": "4486220dffc8cd77a0c0232394d217b18194e666c8512465ac6e72887cee735a"
+    },
+    {
+      "id": "sec-15",
+      "kind": "encrypted-entry",
+      "description": "ZIP entry with general-purpose encryption bit set (entry unread, rest compared)",
+      "expectBehavior": "entryUnread",
+      "expectedEntryPath": "locked.txt",
+      "expectedReasons": [
+        "encrypted"
+      ],
+      "byteLength": 249,
+      "sha256": "f66ae8bb9fb15e6627b0db880caa6da2658c8ceacd31631eee246d763ad4bffe"
+    },
+    {
+      "id": "sec-16",
+      "kind": "nested-zip-bomb",
+      "description": "Zip bomb hidden inside nested DOCX (entry unread as tooLarge, rest compared)",
+      "expectBehavior": "entryUnread",
+      "expectedEntryPath": "bomb.docx",
+      "expectedReasons": [
+        "tooLarge",
+        "damaged"
+      ],
+      "byteLength": 601,
+      "sha256": "2489040eb10797c9a5715e7a6cc41201cfb83bacd9f305254ff5a923fddaeecc"
+    }
+  ],
+  "bundleControls": [
+    {
+      "id": "ctrl-add-01",
+      "kind": "added",
+      "path": "extra/new-ferry-note.md",
+      "sha256": "34fe35c36bc8076b2e907f37a8c26ca458322503351180fed469ee66a98a01be",
+      "byteLength": 67
+    },
+    {
+      "id": "ctrl-add-02",
+      "kind": "added",
+      "path": "extra/new-seed-note.txt",
+      "sha256": "a8e884a38fe4949f1c294bd18652d4acdac3eb6b6ee3db85f6a1347826f5aa0e",
+      "byteLength": 43
+    },
+    {
+      "id": "ctrl-rem-01",
+      "kind": "removed",
+      "path": "extra/retired-schedule.md",
+      "sha256": "bf9ca90cc53b1f41c672366e977d82d4bd266dbf75d7fa3e81b72c7cf9d37ebb",
+      "byteLength": 58
+    },
+    {
+      "id": "ctrl-rem-02",
+      "kind": "removed",
+      "path": "extra/old-checklist.txt",
+      "sha256": "ad3ccda24468bc90ccf750bf14c3793f9f303d37cd0eff3a4e8a9114c669344b",
+      "byteLength": 39
+    }
+  ]
+}

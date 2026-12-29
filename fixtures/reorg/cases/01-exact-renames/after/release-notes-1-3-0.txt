@@ -1,0 +1,2 @@
+Release 1.3.0 added deterministic sorting to the catalog export command.
+Updated usage notes describe how to filter entries by shelf code.

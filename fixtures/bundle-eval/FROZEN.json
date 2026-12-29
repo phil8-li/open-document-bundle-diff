@@ -1,0 +1,25 @@
+{
+  "date": "2026-12-29",
+  "seed": 20261229,
+  "version": 2,
+  "expected.json": "748146ec8b9bf1009c42db887c93b0028807b42ea994a0238202e60b04850257",
+  "counts": {
+    "pairs": 100,
+    "byCategory": {
+      "text": 25,
+      "docx": 25,
+      "xlsx": 25,
+      "pdf": 25
+    },
+    "changed": 77,
+    "unchanged": 23,
+    "renamed": 15,
+    "renamedAndChanged": 6,
+    "unreadCases": 20,
+    "securityZips": 16,
+    "securityReject": 13,
+    "securityEntryUnread": 3,
+    "bundleAdditions": 2,
+    "bundleRemovals": 2
+  }
+}
