@@ -721,3 +721,44 @@ test('BD-23: split/merge adjudication, form variants, kept full doc + excerpt, a
   assert.equal(many.candidates.length, 300)
   assert.ok(many.candidates.every((c) => c.ambiguous && c.ambiguity.alternatives.before.length <= 200))
 })
+
+test('BD-23 regression: thousands of overlapping short files stay within step and memory budgets', () => {
+  const n = 3000
+  // 1. Distinct content keys, identical 1-word text, similar names: hits stored-pair cap and falls back to step 1 only.
+  const exactBefore = doc('exact-a.md', SECTION_A, 'k-exact')
+  const exactAfter = doc('exact-b.md', SECTION_A, 'k-exact')
+  const sameWordSimilarName = proposeBundleReorganization(
+    side([exactBefore, ...Array.from({ length: n }, (_, i) => doc(`note-${i}.txt`, 'ok', `kb-${i}`))]),
+    side([exactAfter, ...Array.from({ length: n }, (_, i) => doc(`note-${i}-v2.txt`, 'ok', `ka-${i}`))]),
+  )
+  assert.deepEqual(
+    sameWordSimilarName.candidates.map((c) => [c.before[0], c.after[0]]),
+    [['exact-a.md', 'exact-b.md']],
+  )
+  assert.equal(sameWordSimilarName.unmatched.before.length, n)
+  assert.equal(sameWordSimilarName.unmatched.after.length, n)
+
+  // 2. Distinct content keys, identical short text, unrelated names: stem comparison is budgeted and falls back cleanly.
+  const sameWordDiffName = proposeBundleReorganization(
+    side([exactBefore, ...Array.from({ length: n }, (_, i) => doc(`alpha-item-${i}.txt`, 'ok', `db-${i}`))]),
+    side([exactAfter, ...Array.from({ length: n }, (_, i) => doc(`zebra-entry-${i}.txt`, 'ok', `da-${i}`))]),
+  )
+  assert.deepEqual(
+    sameWordDiffName.candidates.map((c) => [c.before[0], c.after[0]]),
+    [['exact-a.md', 'exact-b.md']],
+  )
+
+  // 3. Same content key (all handled by step 1) + 1 unique short rename: does not waste budget scanning closed copies.
+  const step1Closed = proposeBundleReorganization(
+    side([
+      doc('pack-list.txt', 'pack boots lantern map compass', 'sp-1'),
+      ...Array.from({ length: n }, (_, i) => doc(`old/dup-${i}.txt`, 'ok', 'K-SAME')),
+    ]),
+    side([
+      doc('pack-list-v2.txt', 'pack boots lantern map compass water', 'sp-2'),
+      ...Array.from({ length: n }, (_, i) => doc(`new/dup-${i}.txt`, 'ok', 'K-SAME')),
+    ]),
+  )
+  assert.equal(step1Closed.candidates.length, n + 1)
+  assert.ok(step1Closed.candidates.some((c) => c.before[0] === 'pack-list.txt' && c.after[0] === 'pack-list-v2.txt' && !c.ambiguous))
+})

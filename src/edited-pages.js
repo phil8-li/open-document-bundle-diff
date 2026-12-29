@@ -425,16 +425,19 @@ export function pairEditedPages({ before, after, beforeCount, afterCount, matche
   // Second pass: pair remaining open, non-bare pages even when they crossed an anchor.
   if (matchMovedEdited && before.length > 0 && after.length > 0) {
     const candidates = []
-    const seen = new Set()
+    const seen = lastSearched ? null : new Set()
+    const width = after.length
     const push = (i, j, score) => {
       if (taken[0].has(i) || taken[1].has(j) || left.isBare[i] || right.isBare[j] || score < MIN_SIMILARITY) return
-      const key = `${i},${j}`
-      if (seen.has(key)) return
-      seen.add(key)
+      if (seen !== null) {
+        const key = i * width + j
+        if (seen.has(key)) return
+        seen.add(key)
+      }
       candidates.push({ i, j, score })
     }
     for (const [i, found] of fits[0]) for (const [j, score] of found) push(i, j, score)
-    for (const [j, found] of fits[1]) for (const [i, score] of found) push(i, j, score)
+    if (!lastSearched) for (const [j, found] of fits[1]) for (const [i, score] of found) push(i, j, score)
     if (candidates.length > 0) {
       candidates.sort((x, y) =>
         y.score - x.score ||

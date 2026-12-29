@@ -22,6 +22,7 @@ const MIN_ENTITIES_FOR_FORM = 5
 const MIN_ENTITY_OVERLAP = 0.2
 const MAX_CHARS = 50_000_000
 const MAX_STEPS = 20_000_000
+const MAX_STORED_PAIRS = 250_000
 const MAX_EXACT_COPY_PAIRS = 10_000
 const MAX_ALTERNATIVES = 200
 const CANDIDATE_ID_TAG = 'reorg@1'
@@ -575,13 +576,37 @@ function exactTextDuplicates(entry, buckets) {
   if (entry.wordHash === null) return []
   const list = buckets.get(entry.wordHash)
   if (!list || list.length <= 1) return []
-  return list.filter((other) => other.idx !== entry.idx && sameWordIds(other.wordIds, entry.wordIds))
+  const out = []
+  for (let i = 0; i < list.length; i += 1) {
+    const other = list[i]
+    if (other.idx !== entry.idx && sameWordIds(other.wordIds, entry.wordIds)) {
+      out.push(other)
+      if (out.length > MAX_ALTERNATIVES) break
+    }
+  }
+  return out
 }
 
 function otherContentCopies(entry, contentGroups) {
   const list = contentGroups.get(entry.doc.content)
   if (!list || list.length <= 1) return []
-  return list.filter((doc) => doc.path !== entry.doc.path)
+  const out = []
+  for (let i = 0; i < list.length; i += 1) {
+    if (list[i].path !== entry.doc.path) {
+      out.push(list[i])
+      if (out.length > MAX_ALTERNATIVES) break
+    }
+  }
+  return out
+}
+
+function pushRival(map, idx, other, score, budget) {
+  budget.pairs -= 1
+  if (budget.pairs < 0) return false
+  let list = map.get(idx)
+  if (!list) map.set(idx, (list = []))
+  list.push([other, score])
+  return true
 }
 
 /** Find splits (before source -> 2..maxParts after parts) or merges (swapped). */
@@ -592,16 +617,19 @@ function findGrouped({ sources, freeParts, partnerOfSource, partnerOfPart, weigh
   const optionsBySource = new Map()
   const addOption = (source, part, overlap) => {
     const partShare = overlap.weight / part.totalWeight
-    if (partShare < MIN_PART_FROM_SOURCE - 1e-9) return
-    if (overlap.raw < MIN_PART_SHINGLES) return
-    if (overlap.weight / source.totalWeight < MIN_PART_OF_SOURCE - 1e-9) return
-    if (partConflictsWithSourceForm(part, source)) return
+    if (partShare < MIN_PART_FROM_SOURCE - 1e-9) return true
+    if (overlap.raw < MIN_PART_SHINGLES) return true
+    if (overlap.weight / source.totalWeight < MIN_PART_OF_SOURCE - 1e-9) return true
+    if (partConflictsWithSourceForm(part, source)) return true
+    budget.pairs -= 1
+    if (budget.pairs < 0) return false
     let list = optionsBySource.get(source.idx)
     if (!list) {
       list = []
       optionsBySource.set(source.idx, list)
     }
     list.push({ part, overlap, partShare, sourceShare: overlap.weight / source.totalWeight })
+    return true
   }
 
   // Same-path partner of each eligible source can also be a part (e.g. guide.md -> guide.md + guide-2.md).
@@ -610,7 +638,7 @@ function findGrouped({ sources, freeParts, partnerOfSource, partnerOfPart, weigh
     if (!ownPart || ownPart.totalRaw < MIN_PART_SHINGLES || ownPart.totalWeight <= 0) continue
     budget.steps -= source.shingleIds.length + ownPart.shingleIds.length
     if (budget.steps < 0) return null
-    addOption(source, ownPart, commonWeighted(ownPart, source, weights))
+    if (!addOption(source, ownPart, commonWeighted(ownPart, source, weights))) return null
   }
 
   for (const part of freeParts) {
@@ -624,7 +652,7 @@ function findGrouped({ sources, freeParts, partnerOfSource, partnerOfPart, weigh
       if (MIN_PART_OF_SOURCE * source.totalWeight > part.totalWeight + 1e-9) continue
       budget.steps -= part.shingleIds.length + source.shingleIds.length
       if (budget.steps < 0) return null
-      addOption(source, part, commonWeighted(part, source, weights))
+      if (!addOption(source, part, commonWeighted(part, source, weights))) return null
     }
   }
 
@@ -694,7 +722,10 @@ function findGrouped({ sources, freeParts, partnerOfSource, partnerOfPart, weigh
         const minChosen = chosen.reduce((low, c) => Math.min(low, c.sourceShare), 1)
         if (option.sourceShare >= minChosen - 0.1) competes = true
       }
-      if (competes) rivalParts.push(option.part)
+      if (competes) {
+        rivalParts.push(option.part)
+        if (rivalParts.length > MAX_ALTERNATIVES) break
+      }
     }
     const entry = {
       kind,
@@ -714,126 +745,235 @@ function findGrouped({ sources, freeParts, partnerOfSource, partnerOfPart, weigh
 
 /** Find 1-to-1 shingle candidates and rival maps among free files with >= 12 words. */
 function findShingleRenames(allFreeBefore, allFreeAfter, openBefore, openAfter, weights, budget) {
-  const longBefore = allFreeBefore.filter((e) => e.wordIds.length >= SHORT_WORD_LIMIT && e.totalWeight > 0)
-  const longAfter = allFreeAfter.filter((e) => e.wordIds.length >= SHORT_WORD_LIMIT && e.totalWeight > 0)
+  const isLong = (e) => e.wordIds.length >= SHORT_WORD_LIMIT && e.totalWeight > 0
+  const openLongBefore = openBefore.filter(isLong)
+  const openLongAfter = openAfter.filter(isLong)
   const rivalsBefore = new Map()
   const rivalsAfter = new Map()
   const candidates = []
-  if (longBefore.length === 0 || longAfter.length === 0) {
+  if (openLongBefore.length === 0 || openLongAfter.length === 0) {
     return { candidates, rivalsBefore, rivalsAfter }
   }
-  const afterIndex = buildShingleIndex(longAfter)
-  const openBeforeSet = new Set(openBefore.map((e) => e.idx))
-  const openAfterSet = new Set(openAfter.map((e) => e.idx))
+  const openBeforeSet = new Set(openLongBefore.map((e) => e.idx))
+  const openAfterSet = new Set(openLongAfter.map((e) => e.idx))
+  const allLongAfter = allFreeAfter.filter(isLong)
+  const closedLongBefore = allFreeBefore.filter((e) => isLong(e) && !openBeforeSet.has(e.idx))
   const ratio = MIN_RIVAL_SEARCH / (2 - MIN_RIVAL_SEARCH)
 
-  for (const a of longBefore) {
+  const scorePair = (a, b) => {
+    const denom = a.totalWeight + b.totalWeight
+    if (2 * Math.min(a.totalWeight, b.totalWeight) < MIN_RIVAL_SEARCH * denom - 1e-9) return 0
+    budget.steps -= a.shingleIds.length + b.shingleIds.length + Math.min(a.entities.size, b.entities.size) + 1
+    if (budget.steps < 0) return -1
+    const overlap = commonWeighted(a, b, weights)
+    const score = clampScore((2 * overlap.weight) / denom)
+    if (score < MIN_RIVAL_SEARCH - 1e-9 || isDifferentForm(a, b)) return 0
+    return score
+  }
+
+  // Pass 1: query open before files against all free after files (including step-1 rivals).
+  const afterIndex = buildShingleIndex(allLongAfter)
+  for (const a of openLongBefore) {
     const minCommon = ratio * a.totalWeight
     const hits = prefixCandidates(a, afterIndex, weights, minCommon, budget)
     if (hits === null) return null
     for (const b of hits) {
       if (b.totalWeight < minCommon - 1e-9) continue
-      const denom = a.totalWeight + b.totalWeight
-      if (2 * Math.min(a.totalWeight, b.totalWeight) < MIN_RIVAL_SEARCH * denom - 1e-9) continue
-      budget.steps -= a.shingleIds.length + b.shingleIds.length
-      if (budget.steps < 0) return null
-      const overlap = commonWeighted(a, b, weights)
-      const score = clampScore((2 * overlap.weight) / denom)
-      if (score < MIN_RIVAL_SEARCH - 1e-9) continue
-      if (isDifferentForm(a, b)) continue
-      let listA = rivalsBefore.get(a.idx)
-      if (!listA) rivalsBefore.set(a.idx, (listA = []))
-      listA.push([b, score])
-      let listB = rivalsAfter.get(b.idx)
-      if (!listB) rivalsAfter.set(b.idx, (listB = []))
-      listB.push([a, score])
-      if (score >= MIN_RENAME_SIMILARITY - 1e-9 && openBeforeSet.has(a.idx) && openAfterSet.has(b.idx)) {
-        candidates.push({
-          kind: oneToOneKind(a.doc.path, b.doc.path),
-          before: [a],
-          after: [b],
-          similarity: score,
-          short: false,
-        })
+      const score = scorePair(a, b)
+      if (score < 0) return null
+      if (score === 0) continue
+      if (!pushRival(rivalsBefore, a.idx, b, score, budget)) return null
+      if (openAfterSet.has(b.idx)) {
+        if (!pushRival(rivalsAfter, b.idx, a, score, budget)) return null
+        if (score >= MIN_RENAME_SIMILARITY - 1e-9) {
+          budget.pairs -= 1
+          if (budget.pairs < 0) return null
+          candidates.push({
+            kind: oneToOneKind(a.doc.path, b.doc.path),
+            before: [a],
+            after: [b],
+            similarity: score,
+            short: false,
+          })
+        }
       }
     }
   }
+
+  // Pass 2: query open after files against step-1-paired before files for rival detection only.
+  if (closedLongBefore.length > 0) {
+    const closedIndex = buildShingleIndex(closedLongBefore)
+    for (const b of openLongAfter) {
+      const minCommon = ratio * b.totalWeight
+      const hits = prefixCandidates(b, closedIndex, weights, minCommon, budget)
+      if (hits === null) return null
+      for (const a of hits) {
+        if (a.totalWeight < minCommon - 1e-9) continue
+        const score = scorePair(a, b)
+        if (score < 0) return null
+        if (score === 0) continue
+        if (!pushRival(rivalsAfter, b.idx, a, score, budget)) return null
+      }
+    }
+  }
+
   return { candidates, rivalsBefore, rivalsAfter }
+}
+
+function buildWordIndex(targets) {
+  const index = new Map()
+  for (const entry of targets) {
+    for (let i = 0; i < entry.wordBag.ids.length; i += 1) {
+      const id = entry.wordBag.ids[i]
+      let posting = index.get(id)
+      if (!posting) index.set(id, (posting = []))
+      posting.push(entry)
+    }
+  }
+  return index
+}
+
+function wordPrefixCandidates(query, index, minCommon, budget) {
+  const ids = query.wordBag.ids
+  const counts = query.wordBag.counts
+  const order = Array.from({ length: ids.length }, (_, i) => i).sort(
+    (x, y) => (index.get(ids[x])?.length ?? 0) - (index.get(ids[y])?.length ?? 0),
+  )
+  let left = query.wordIds.length - minCommon + 1
+  const hits = new Set()
+  for (let k = 0; k < order.length; k += 1) {
+    if (left <= 0) break
+    const i = order[k]
+    left -= counts[i]
+    const posting = index.get(ids[i])
+    const len = posting ? posting.length : 0
+    budget.steps -= 1 + len
+    if (budget.steps < 0) return null
+    if (!posting) continue
+    for (let p = 0; p < len; p += 1) hits.add(posting[p])
+  }
+  return hits
 }
 
 /** Find 1-to-1 candidates for short files (< 12 words, >= 1 word). */
 function findShortRenames(allFreeBefore, allFreeAfter, openBefore, openAfter, budget) {
-  const shortBefore = allFreeBefore.filter((e) => e.wordBag !== null)
-  const shortAfter = allFreeAfter.filter((e) => e.wordBag !== null)
+  const openShortBefore = openBefore.filter((e) => e.wordBag !== null)
+  const openShortAfter = openAfter.filter((e) => e.wordBag !== null)
   const rivalsBefore = new Map()
   const rivalsAfter = new Map()
   const candidates = []
-  if (shortBefore.length === 0 || shortAfter.length === 0) {
+  if (
+    openShortBefore.length === 0 ||
+    openShortAfter.length === 0 ||
+    (openShortBefore.every((e) => e.wordIds.length >= SHORT_WORD_LIMIT) &&
+      openShortAfter.every((e) => e.wordIds.length >= SHORT_WORD_LIMIT))
+  ) {
     return { candidates, rivalsBefore, rivalsAfter }
   }
-  const index = new Map()
-  for (const b of shortAfter) {
-    for (let i = 0; i < b.wordBag.ids.length; i += 1) {
-      const id = b.wordBag.ids[i]
-      let posting = index.get(id)
-      if (!posting) index.set(id, (posting = []))
-      posting.push(b)
-    }
-  }
-  const openBeforeSet = new Set(openBefore.map((e) => e.idx))
-  const openAfterSet = new Set(openAfter.map((e) => e.idx))
+  const openBeforeSet = new Set(openShortBefore.map((e) => e.idx))
+  const openAfterSet = new Set(openShortAfter.map((e) => e.idx))
+  const allShortAfter = allFreeAfter.filter((e) => e.wordBag !== null)
+  const closedShortBefore = allFreeBefore.filter((e) => e.wordBag !== null && !openBeforeSet.has(e.idx))
   const minRival = MIN_SHORT_WORD_SHARE - 0.1
   const ratio = minRival / (2 - minRival)
-
-  for (const a of shortBefore) {
-    const aLen = a.wordIds.length
-    const minCommon = Math.ceil(ratio * aLen - 1e-9)
-    const ids = a.wordBag.ids
-    const counts = a.wordBag.counts
-    const order = Array.from({ length: ids.length }, (_, i) => i).sort(
-      (x, y) => (index.get(ids[x])?.length ?? 0) - (index.get(ids[y])?.length ?? 0),
-    )
-    let left = aLen - minCommon + 1
-    const hits = new Set()
-    for (let k = 0; k < order.length; k += 1) {
-      if (left <= 0) break
-      const i = order[k]
-      left -= counts[i]
-      const posting = index.get(ids[i])
-      const len = posting ? posting.length : 0
-      budget.steps -= 1 + len
-      if (budget.steps < 0) return null
-      if (!posting) continue
-      for (let p = 0; p < len; p += 1) hits.add(posting[p])
+  const stemsBefore = new Map()
+  const stemsAfter = new Map()
+  const stemInfoFor = (cache, entry) => {
+    let info = cache.get(entry.idx)
+    if (info === undefined) {
+      const normalized = stemOf(splitPath(entry.doc.path).name)
+        .normalize('NFKC')
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
+        .trim()
+      const bigrams = new Map()
+      const units = [...` ${normalized} `]
+      for (let i = 1; i < units.length; i += 1) {
+        const pair = units[i - 1] + units[i]
+        bigrams.set(pair, (bigrams.get(pair) ?? 0) + 1)
+      }
+      info = { normalized, bigrams, total: units.length - 1 }
+      cache.set(entry.idx, info)
     }
+    return info
+  }
+  const stemSimilarEnough = (aInfo, bInfo) => {
+    if (aInfo.normalized === bInfo.normalized) return true
+    const total = aInfo.total + bInfo.total
+    if (2 * Math.min(aInfo.total, bInfo.total) < MIN_SHORT_NAME_SIMILARITY * total - 1e-9) return false
+    const [small, large] = aInfo.bigrams.size <= bInfo.bigrams.size ? [aInfo.bigrams, bInfo.bigrams] : [bInfo.bigrams, aInfo.bigrams]
+    let shared = 0
+    for (const [pair, count] of small) {
+      const other = large.get(pair)
+      if (other !== undefined) shared += count < other ? count : other
+    }
+    return Math.min(0.999, Math.round((2000 * shared) / total) / 1000) >= MIN_SHORT_NAME_SIMILARITY
+  }
+
+  const scorePair = (a, b) => {
+    const aLen = a.wordIds.length
+    const bLen = b.wordIds.length
+    if (aLen >= SHORT_WORD_LIMIT && bLen >= SHORT_WORD_LIMIT) return 0
+    if (2 * Math.min(aLen, bLen) < minRival * (aLen + bLen) - 1e-9) return 0
+    budget.steps -= a.wordBag.ids.length + b.wordBag.ids.length + 4
+    if (budget.steps < 0) return -1
+    const score = clampScore((2 * commonWordCount(a.wordBag, b.wordBag)) / (aLen + bLen))
+    if (score < minRival - 1e-9) return 0
+    budget.steps -= 1 + Math.min(a.entities.size, b.entities.size)
+    if (budget.steps < 0) return -1
+    if (isDifferentForm(a, b)) return 0
+    const stemA = stemInfoFor(stemsBefore, a)
+    const stemB = stemInfoFor(stemsAfter, b)
+    budget.steps -= 4 + stemA.total + stemB.total
+    if (budget.steps < 0) return -1
+    if (!stemSimilarEnough(stemA, stemB)) return 0
+    return score
+  }
+
+  // Pass 1: query open before short files against all free after short files.
+  const afterIndex = buildWordIndex(allShortAfter)
+  for (const a of openShortBefore) {
+    const minCommon = Math.ceil(ratio * a.wordIds.length - 1e-9)
+    const hits = wordPrefixCandidates(a, afterIndex, minCommon, budget)
+    if (hits === null) return null
     for (const b of hits) {
-      const bLen = b.wordIds.length
-      if (aLen >= SHORT_WORD_LIMIT && bLen >= SHORT_WORD_LIMIT) continue
-      if (2 * Math.min(aLen, bLen) < minRival * (aLen + bLen) - 1e-9) continue
-      budget.steps -= a.wordBag.ids.length + b.wordBag.ids.length
-      if (budget.steps < 0) return null
-      const score = clampScore((2 * commonWordCount(a.wordBag, b.wordBag)) / (aLen + bLen))
-      if (score < minRival - 1e-9) continue
-      if (isDifferentForm(a, b)) continue
-      const nameScore = nameSimilarity(a.doc.path, b.doc.path)
-      if (nameScore < MIN_SHORT_NAME_SIMILARITY) continue
-      let listA = rivalsBefore.get(a.idx)
-      if (!listA) rivalsBefore.set(a.idx, (listA = []))
-      listA.push([b, score])
-      let listB = rivalsAfter.get(b.idx)
-      if (!listB) rivalsAfter.set(b.idx, (listB = []))
-      listB.push([a, score])
-      if (score >= MIN_SHORT_WORD_SHARE - 1e-9 && openBeforeSet.has(a.idx) && openAfterSet.has(b.idx)) {
-        candidates.push({
-          kind: oneToOneKind(a.doc.path, b.doc.path),
-          before: [a],
-          after: [b],
-          similarity: score,
-          short: true,
-        })
+      const score = scorePair(a, b)
+      if (score < 0) return null
+      if (score === 0) continue
+      if (!pushRival(rivalsBefore, a.idx, b, score, budget)) return null
+      if (openAfterSet.has(b.idx)) {
+        if (!pushRival(rivalsAfter, b.idx, a, score, budget)) return null
+        if (score >= MIN_SHORT_WORD_SHARE - 1e-9) {
+          budget.pairs -= 1
+          if (budget.pairs < 0) return null
+          candidates.push({
+            kind: oneToOneKind(a.doc.path, b.doc.path),
+            before: [a],
+            after: [b],
+            similarity: score,
+            short: true,
+          })
+        }
       }
     }
   }
+
+  // Pass 2: query open after short files against step-1-paired before short files for rival detection only.
+  if (closedShortBefore.length > 0) {
+    const closedIndex = buildWordIndex(closedShortBefore)
+    for (const b of openShortAfter) {
+      const minCommon = Math.ceil(ratio * b.wordIds.length - 1e-9)
+      const hits = wordPrefixCandidates(b, closedIndex, minCommon, budget)
+      if (hits === null) return null
+      for (const a of hits) {
+        const score = scorePair(a, b)
+        if (score < 0) return null
+        if (score === 0) continue
+        if (!pushRival(rivalsAfter, b.idx, a, score, budget)) return null
+      }
+    }
+  }
+
   return { candidates, rivalsBefore, rivalsAfter }
 }
 
@@ -896,7 +1036,7 @@ export function proposeBundleReorganization(before, after, options) {
     return partner.doc.text !== null && partner.doc.text !== e.doc.text
   })
 
-  const budget = { steps: MAX_STEPS }
+  const budget = { steps: MAX_STEPS, pairs: MAX_STORED_PAIRS }
   const splits = findGrouped({
     sources: splitSources,
     freeParts: openAfter,
