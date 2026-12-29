@@ -11,6 +11,7 @@ export type BundleSource = {
   kind: 'folder' | 'zip' | 'files'
   name: string                 // last path segment only
   entries: SourceEntry[]
+  rootDirectories?: string[]   // explicitly listed top-level directories, including empty ones
   unlisted: string[]           // folders that could not be listed, '' for the root
   skipped: string[]            // ignored files
 }
@@ -99,7 +100,8 @@ export type RemovedEntry = EntryBase & { beforePath: string; afterPath: null; am
 export type RenamedEntry = EntryBase & {
   beforePath: string; afterPath: string
   moved: boolean               // the folder changed
-  contentChanged: boolean
+  /** Null when the content could not be compared and byte equality is unknown or false. */
+  contentChanged: boolean | null
   similarity: number           // 1 for equal bytes
   ambiguous: boolean
   ambiguity: ReorgAmbiguity | null
@@ -108,6 +110,7 @@ export type RenamedEntry = EntryBase & {
   details: FileDetails | null
 }
 export type UnreadEntry = EntryBase & {
+  unreadPages?: FileDetails['unreadPages']
   reason: UnreadReason
   side: 'before' | 'after' | 'both'
   /** True: the stored bytes are equal. Null: one side is absent or its bytes were not read. */

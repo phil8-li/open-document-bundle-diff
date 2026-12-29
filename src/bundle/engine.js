@@ -4,6 +4,7 @@ import { extractXlsxText } from '../adapters/ooxml.js'
 import { extractDocument, extractPdf, isPasswordProtected } from '../adapters/read.js'
 import { compareCodeUnits, isNonEmptyString, isPlainObject } from '../validation.js'
 import { compareXlsxCells, movedPages, proposeBundleReorganization } from './features.js'
+import { validateXlsxCells } from '../adapters/xlsx-cells.js'
 import { changedSentences, indexNumbering, stripNumberingPair } from './sentences.js'
 import { bundleError, parseLimits } from './source.js'
 
@@ -38,41 +39,37 @@ export function parseBundleOptions(options = {}) {
   const before = parseIds(ids.before)
   const after = parseIds(ids.after)
   signal?.throwIfAborted()
-  return { before, after, includeUnchanged, suggest, maxTextChanges, pdfText, limits: parseLimits(limits), signal, onProgress }
+  return { before, after, hasIds: options.ids !== undefined, includeUnchanged, suggest, maxTextChanges, pdfText, limits: parseLimits(limits), signal, onProgress }
 }
 
-// ZIP tools commonly insert a wrapper directory. Remove one only when that increases
-// exact path matches; the order of trials breaks ties in favour of fewer removals.
-function commonRoot(entries) {
+// A failed directory listing can hide moves anywhere. A listed link only
+// obscures its own subtree, even when its filename was skipped.
+function coverage(source) {
+  const links = new Set(source.skipped)
+  for (const entry of source.entries) if (entry.problem === 'symlink') links.add(entry.path)
+  return { ...source, listingFailed: source.unlisted.some((path) => !links.has(path)) }
+}
+
+// Ignore differing wrappers only when both listings share a relative path.
+function commonRoot({ entries, kind, listingFailed, rootDirectories = [] }) {
+  if (!['zip', 'folder'].includes(kind) || listingFailed) return null
   const name = entries[0]?.path.split('/')[0]
+  if (rootDirectories.some((dir) => dir !== name)) return null
   return name && entries.every(({ path }) => path.startsWith(`${name}/`)) ? name : null
 }
 const relative = (path, root) => root ? path.slice(root.length + 1) : path
-function bestRoots(left, right) {
+function bestRoots(left, right, opts) {
   const a = commonRoot(left)
   const b = commonRoot(right)
-  let best = -1
-  let roots
-  for (const [x, y] of [[null, null], [a, null], [null, b], [a, b]]) {
-    const paths = new Set(left.map((entry) => relative(entry.path, x)))
-    const count = right.reduce((n, entry) => n + Number(paths.has(relative(entry.path, y))), 0)
-    if (count > best) {
-      best = count
-      roots = [x, y]
-    }
-  }
-  return roots
+  if (opts.hasIds || !a || !b || a === b) return [null, null]
+  const paths = new Set(left.entries.map(({ path }) => relative(path, a)))
+  return right.entries.some(({ path }) => paths.has(relative(path, b))) ? [a, b] : [null, null]
 }
 
 function prepare(source, root, ids, limits) {
   const { name, kind, entries, unlisted, skipped } = source
   const info = { name, kind, files: entries.length, complete: !unlisted.length, root, skipped: [...skipped].sort(compareCodeUnits) }
   const files = new Map()
-  const claimedByOriginal = new Set()
-  for (const entry of entries) {
-    if (ids.has(entry.path)) claimedByOriginal.add(ids.get(entry.path))
-  }
-  const usedIds = new Set()
   let total = 0
   for (const entry of entries) {
     const path = relative(entry.path, root)
@@ -80,22 +77,20 @@ function prepare(source, root, ids, limits) {
     if (total > limits.maxTotalBytes || entry.path.split('/').length - 1 > limits.maxDepth) throw bundleError('LIMIT_EXCEEDED')
     if (files.has(path)) throw bundleError('DUPLICATE_PATH')
     const problem = entry.problem ?? (entry.size > limits.maxFileBytes ? 'tooLarge' : null)
-    let id
-    if (ids.has(entry.path)) {
-      id = ids.get(entry.path)
-    } else if (root && ids.has(path)) {
-      const fallback = ids.get(path)
-      if (!claimedByOriginal.has(fallback)) id = fallback
-    }
-    if (id !== undefined) {
-      if (usedIds.has(id)) throw invalid()
-      usedIds.add(id)
-    }
+    const id = ids.get(entry.path)
     const ext = extension(path)
     const format = officeOrPdf(ext) ? ext : textExtension(ext) ? 'text' : 'other'
     files.set(path, { path, entry, ext, id, problem, format, key: null, paired: false, text: null })
   }
-  return { info, files }
+  const hidden = new Set(unlisted.filter((path) => !root || path.startsWith(root + '/')).map((path) => relative(path, root)))
+  function obscures(path) {
+    if (source.listingFailed || hidden.has(path)) return true
+    for (let i = path.indexOf('/'); i !== -1; i = path.indexOf('/', i + 1)) {
+      if (hidden.has(path.slice(0, i))) return true
+    }
+    return false
+  }
+  return { info, files, obscures }
 }
 
 // Hash first without retaining a bundle's bytes. Check the hash on reread, too:
@@ -116,12 +111,14 @@ async function readBytes(file) {
   }
 }
 
-function decodedText(bytes) {
-  const encoding = bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be'
+function decodedText(bytes, utf8Only = false) {
+  const encoding = utf8Only ? 'utf-8' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be'
     : bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : 'utf-8'
   try {
     const text = new TextDecoder(encoding, { fatal: true }).decode(bytes)
-    if (!/[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f]/.test(text)) return text
+    // After a failed document probe or in a named text file, allow quoted ZIP record signatures. Elsewhere they mean binary data.
+    const plain = utf8Only ? text.replace(/PK(?:\x03\x04|\x05\x06|\x07\x08|\x01\x02)/g, '') : text
+    if (!/[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f]/.test(plain)) return text
   } catch { /* Not a text encoding we know. */ }
   return null
 }
@@ -153,15 +150,17 @@ async function readPdf(bytes, options, pdfText) {
       })
     } catch { return { format: 'pdf', problem: 'extractorFailed' } }
   }
-  if (pdfText === 'none' || !statuses.includes('text')) {
-    if (statuses.includes('image')) return { format: 'pdf', problem: 'scanned' }
-    if (statuses.some((s) => s !== 'blank')) return { format: 'pdf', problem: 'textNotDecoded' }
+  const reason = statuses.includes('image') ? 'scanned' : 'textNotDecoded'
+  if ((pdfText === 'none' || !statuses.includes('text')) && statuses.some((s) => s !== 'blank')) {
+    const unreadPages = pages.filter((_, i) => statuses[i] !== 'blank').map((p) => p.index + 1)
+    return { format: 'pdf', problem: reason, unreadPages }
   }
-  const unreadPages = pages.filter((p) => p.text === null).map((p) => p.index + 1)
-  return { format: 'pdf', doc, unreadPages, text: pages.map((p) => p.text ?? '').join('\n') }
+  const unreadPages = pages.filter((p, i) => p.text === null && statuses[i] !== 'blank').map((p) => p.index + 1)
+  const partial = unreadPages.length ? reason : null
+  return { format: 'pdf', doc, unreadPages, partial, text: pages.map((p) => p.text ?? '').join('\n') }
 }
 
-async function identify(file, bytes, version, opts) {
+async function identify(bytes, version, opts) {
   const options = { scope: 'bundle', bundle: 'file', version, limits: opts.limits.document }
   if (isPasswordProtected(bytes)) return { problem: 'encrypted' }
   const zip = bytes.length >= 4 && bytes.readUInt32LE(0) === 0x04034b50
@@ -172,40 +171,44 @@ async function identify(file, bytes, version, opts) {
       const doc = extractDocument(bytes, options)
       const format = doc.provenance.format
       if (!doc.complete) return { format, problem: 'damaged' }
+      if (format === 'xlsx') await validateXlsxCells(bytes, { limits: options.limits, signal: opts.signal })
       return { format, doc, text: doc.paragraphs?.map((p) => p.text).join('\n') ?? null }
     }
     const text = decodedText(bytes)
     return text === null ? { format: 'other' } : { format: 'text', text }
   } catch (error) {
     if (large(error)) return { problem: 'tooLarge' }
-    if (zip && !officeOrPdf(file.ext) && (error.message === 'unsupported document format' || !bytes.includes('[Content_Types].xml'))) {
+    if (zip && (error.message === 'unsupported document format' || !bytes.includes('[Content_Types].xml'))) {
       return { format: 'other' }
     }
-    return { format: pdf ? 'pdf' : file.format, problem: 'damaged' }
+    return pdf ? { format: 'pdf', problem: 'damaged' } : { problem: 'damaged' }
   }
 }
 
-function assign(file, result) {
-  const expected = file.format
-  Object.assign(file, result)
-  if (file.problem) return
-  if (officeOrPdf(file.ext) && file.ext !== file.format) {
-    file.format = file.ext
-    file.problem = 'damaged'
-    file.text = null
-    file.doc = null
-  } else if (file.format === 'other' && textExtension(file.ext)) {
-    file.format = expected
-    file.problem = 'unknownEncoding'
+// Resolve extension hints once per pair so that reversing a rename cannot
+// change the result. A declared document takes priority over a text fallback.
+function resolveFormat(result, bytes, extensions) {
+  const declared = extensions.filter(officeOrPdf).sort()
+  if (declared.length && (!result.problem || result.problem === 'damaged')) {
+    return declared.includes(result.format) ? result : { format: declared[0], problem: 'damaged' }
   }
+  const failedProbe = result.problem === 'damaged' ||
+    (result.format === 'other' && bytes.length >= 4 && bytes.readUInt32LE(0) === 0x04034b50)
+  const namedText = result.format === 'other' && extensions.some(textExtension)
+  if ((failedProbe && !extensions.includes('zip')) || namedText) {
+    const text = decodedText(bytes, true)
+    if (text !== null) return { format: 'text', text }
+  }
+  if (result.format === 'other' && extensions.some(textExtension)) return { format: 'text', problem: 'unknownEncoding' }
+  return result
 }
 
-async function readFile(file, version, opts, sameAs) {
+async function readFile(file, version, opts, sameAs, peer) {
   if (file.problem) return
   const bytes = sameAs ? null : await readBytes(file)
   if (file.problem) return
-  const result = sameAs ?? await identify(file, bytes, version, opts)
-  assign(file, result)
+  const result = sameAs ?? resolveFormat(await identify(bytes, version, opts), bytes, peer ? [file.ext, peer.ext] : [file.ext])
+  Object.assign(file, result)
   return result
 }
 
@@ -228,7 +231,7 @@ function addText(out, a, b, lines, opts, beforeAt, afterAt, cancelMoves = false)
 }
 
 function pagesNotRead(a, b) {
-  if (a.unreadPages?.length || b.unreadPages?.length) return { unreadPages: { before: a.unreadPages, after: b.unreadPages } }
+  if (a?.unreadPages?.length || b?.unreadPages?.length) return { unreadPages: { before: a?.unreadPages ?? [], after: b?.unreadPages ?? [] } }
   return {}
 }
 
@@ -415,26 +418,39 @@ function base(a, b, basis) {
 }
 
 function unread(report, a, b, basis) {
-  const side = a?.problem ? (b?.problem ? 'both' : 'before') : 'after'
+  const before = a?.problem ?? a?.partial
+  const after = b?.problem ?? b?.partial
   const sameBytes = a?.key && b?.key ? a.key === b.key : null
-  report.unread.push({ ...base(a, b, basis), reason: a?.problem ?? b.problem, side, sameBytes })
+  for (const reason of new Set([before, after])) {
+    if (!reason) continue
+    const side = before === reason ? (after === reason ? 'both' : 'before') : 'after'
+    const pages = pagesNotRead(before === reason ? a : null, after === reason ? b : null)
+    report.unread.push({ ...base(a, b, basis), reason, side, sameBytes, ...pages })
+  }
 }
 
 async function classify(report, a, b, basis, opts, candidate) {
-  if (a.problem || b.problem) return unread(report, a, b, basis)
-  let diff
-  try {
-    diff = await compareContent(a, b, opts)
-  } catch (error) {
-    opts.signal?.throwIfAborted()
-    // A finer-grained reader may discover damage that the part keys did not.
-    a.problem = b.problem = large(error) ? 'tooLarge' : 'damaged'
+  let diff = null
+  if (!a.problem && !b.problem) {
+    try {
+      diff = await compareContent(a, b, opts)
+    } catch (error) {
+      opts.signal?.throwIfAborted()
+      // A finer-grained reader may discover damage that the part keys did not.
+      a.problem = b.problem = large(error) ? 'tooLarge' : 'damaged'
+    }
   }
-  if (a.problem || b.problem) return unread(report, a, b, basis)
+  const sameBytes = a.key !== null && a.key === b.key
+  const unreadContent = a.problem || b.problem || a.partial || b.partial
+  if (unreadContent) {
+    unread(report, a, b, basis)
+    if (!diff && (a.path === b.path || (!sameBytes && basis !== 'id'))) return
+  }
   const entry = base(a, b, basis)
   if (a.path !== b.path) {
-    report.renamed.push({ ...entry, moved: directory(a.path) !== directory(b.path), contentChanged: Boolean(diff),
-      similarity: candidate?.similarity ?? (a.key === b.key ? 1 : 0), ambiguous: candidate?.ambiguous ?? false,
+    report.renamed.push({ ...entry, moved: directory(a.path) !== directory(b.path),
+      contentChanged: diff ? true : unreadContent && !sameBytes ? null : false,
+      similarity: candidate?.similarity ?? (a.key && a.key === b.key ? 1 : 0), ambiguous: candidate?.ambiguous ?? false,
       ambiguity: capAmbiguity(candidate?.ambiguity), candidateId: candidate?.candidateId ?? null,
       requiresConfirmation: entry.identity.inferred, details: diff })
   } else if (diff) {
@@ -442,7 +458,7 @@ async function classify(report, a, b, basis, opts, candidate) {
     a.changed = b.changed = true
   } else {
     report.unchangedCount++
-    report.unchanged?.push({ ...entry, sameBytes: a.key === b.key, ...pagesNotRead(a, b) })
+    report.unchanged?.push({ ...entry, sameBytes: a.key === b.key })
   }
 }
 
@@ -517,13 +533,13 @@ async function suggest(report, left, right, opts) {
   }
 }
 
-function single(report, file, before) {
+function single(report, file, before, opposite) {
   const [a, b] = before ? [file, null] : [null, file]
   const basis = file.id ? 'id' : 'none'
-  if (file.problem) return unread(report, a, b, basis)
+  if (file.problem || file.partial) return unread(report, a, b, basis)
   const entry = base(a, b, basis)
   const absent = before ? 'after' : 'before'
-  if (!report[absent].complete) {
+  if (opposite.obscures(file.path)) {
     report.unread.push({ ...entry, side: absent, reason: 'folderNotListed', sameBytes: null })
   } else {
     report[before ? 'removed' : 'added'].push({ ...entry, ambiguous: file.suggestion?.ambiguous ?? false,
@@ -540,7 +556,9 @@ export async function compareSources(before, after, opts) {
     }
     if (source.entries.length > limits.maxEntries) throw bundleError('LIMIT_EXCEEDED')
   }
-  const [x, y] = bestRoots(before.entries, after.entries)
+  before = coverage(before)
+  after = coverage(after)
+  const [x, y] = bestRoots(before, after, opts)
   const left = prepare(before, x, opts.before, limits)
   const right = prepare(after, y, opts.after, limits)
   const report = {
@@ -571,15 +589,16 @@ export async function compareSources(before, after, opts) {
     if (file.paired || file.id || remaining < 0 || file.problem) file.doc = null
     if ((file.paired && !file.changed) || file.id || remaining < 0 || file.problem) file.text = null
   }
-  async function load(file, version, sameAs) {
-    const result = await readFile(file, version, opts, sameAs)
+  async function load(file, version, sameAs, peer) {
+    const result = await readFile(file, version, opts, sameAs, peer)
     done++
     await progress()
     return result
   }
   for (const { a, b, basis, candidate } of pairFiles(left, right)) {
-    const result = await load(a, 'before')
-    await load(b, 'after', a.key !== null && a.key === b.key ? result : undefined)
+    const equal = a.key !== null && a.key === b.key
+    const result = await load(a, 'before', undefined, equal ? b : undefined)
+    await load(b, 'after', equal ? result : undefined)
     await classify(report, a, b, basis, opts, candidate)
     release(a)
     release(b)
@@ -593,7 +612,7 @@ export async function compareSources(before, after, opts) {
   }
   if (remaining >= 0) await suggest(report, left, right, opts)
   for (const side of [left, right]) {
-    for (const file of side.files.values()) if (!file.paired) single(report, file, side === left)
+    for (const file of side.files.values()) if (!file.paired) single(report, file, side === left, side === left ? right : left)
   }
   signal?.throwIfAborted()
   for (const key of reportLists) report[key]?.sort(byPath)

@@ -24,6 +24,7 @@ const EXPECTED_FILES = [
   'example.mjs', 'index.d.ts', 'index.js', 'manifest.schema.json', 'package.json', 'spill.d.ts',
   ...['before', 'after'].flatMap((side) => ['reading-notes.md', 'release-notes.pdf', 'weather-log.xlsx', 'scanned-map.pdf']
     .map((name) => `examples/${side}/${name}`)),
+  'examples/before.zip', 'examples/after.zip',
   'examples/before/garden-plan.txt', 'examples/before/old-checklist.txt', 'examples/after/packing-list.txt', 'examples/after/plans/garden-plan.txt',
   'src/adapters/inflate.js', 'src/adapters/pdf-encodings.js', 'src/adapters/pdf-text.js', 'src/adapters/pdftotext.js', 'src/adapters/read.js',
   'src/adapters/xlsx-align.js', 'src/adapters/xlsx-cells.js', 'src/adapters/xlsx-formula.js', 'src/adapters/xml-stream.js',
@@ -193,6 +194,8 @@ const bytes = new Uint8Array()
 const folder = await openFolderBundle('before')
 const zip = openZipBundle(bytes, { name: 'sample.zip' })
 const bundle: BundleReport = await compareBundles(folder, zip, { includeUnchanged: true, pdfText: async () => ['Page'] })
+const renameChanged: boolean | null = bundle.renamed[0]?.contentChanged ?? null
+use(renameChanged, folder.rootDirectories?.[0], zip.rootDirectories?.[0], bundle.before.root, bundle.unread[0]?.unreadPages)
 use(bundle.unchanged?.[0]?.sameBytes, formatBundleReport(bundle, { format: 'markdown' }))
 use((await compareXlsxCells(bytes, bytes, { maxChanges: 10 })).cells[0]?.afterValue)
 // @ts-expect-error choose a supported output format

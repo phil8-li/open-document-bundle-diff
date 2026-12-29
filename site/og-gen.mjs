@@ -61,7 +61,7 @@ ${rows.map(([name, status, note, bg, accent], i) => `    <g transform="translate
     </g>`).join('\n')}
   </g>
   <g font-size="20" fill="#94a3b8">
-    <text x="64" y="583">${xml(facts.tests)} tests · ${xml(facts.dependencies)} runtime dependencies · ${xml(license)}</text>
+    <text x="64" y="583">${xml(facts.dependencies)} runtime dependencies · ${xml(license)}</text>
     <text x="1136" y="583" text-anchor="end">${xml(owner.name)} · ${xml(owner.githubHandle)}</text>
   </g>
 </svg>

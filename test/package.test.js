@@ -112,3 +112,79 @@ test('BD-25: example folders match the generator byte for byte', async () => {
   const { execFileSync } = await import('node:child_process')
   execFileSync(process.execPath, ['scripts/make-examples.mjs', '--check'], { cwd: root })
 })
+
+// Run the report views without a browser. Flatten element children to visible text.
+function reportViews(report) {
+  const app = read('demo/app.js')
+  const part = (start, end) => app.slice(app.indexOf(start), app.indexOf(end, app.indexOf(start)))
+  return vm.runInNewContext([
+    part('function bundlesView()', 'const unreadAdvice ='),
+    part('const unreadAdvice =', '// --- PDF pages tab'),
+    '({ bundlesView, bundleDetail })',
+  ].join('\n'), {
+    state: {}, plural: (n, word) => n + ' ' + word + (n === 1 ? '' : 's'), bundles: { report }, bundlePickers: [], sourcePicker: () => '', sides: ['before', 'after'],
+    groups: { changed: 'Changed', unread: 'Not read' }, visible: String, icon: () => '', button: () => '',
+    h: (_, attrs, ...children) => children.flat().filter(Boolean).join(' '), notice: (_, title, note) => title + ' ' + note,
+  })
+}
+
+test('demo discloses both ignored roots', () => {
+  for (const root of ['draft', 'one two', 'archive', '2026', 'March', 'a.b', 'old', 'spare', 'alpha', 'new', 'v1', 'v2']) {
+    const report = { complete: true, before: { root, skipped: [] }, after: { root: root + '-later', skipped: [] },
+      unchangedCount: 1, changed: [], unread: [] }
+    const text = reportViews(report).bundlesView().join(' ')
+    assert.match(text, /ignored/i)
+    assert.ok(text.includes(root + '-later') && text.replace(root + '-later', '').includes(root))
+  }
+})
+
+test('demo reads page numbers from unread entries', () => {
+  for (let page = 1; page <= 12; page++) {
+    const entry = { identity: {}, reason: 'scanned', side: 'both', sameBytes: true, afterPath: 'map.pdf',
+      unreadPages: { before: [page], after: [page + 1] } }
+    const report = { changed: [], unread: [entry], suggestions: [] }
+    const text = reportViews(report).bundleDetail(report, entry)
+    assert.ok(text.includes('Pages without readable text (before): ' + page))
+    assert.ok(text.includes('Pages without readable text (after): ' + (page + 1)))
+  }
+})
+
+test('public documentation omits test counts', () => {
+  for (const file of ['README.md', 'CHANGELOG.md', 'docs/REQUIREMENTS.md', 'docs/TESTING.md', 'docs/HANDOFF.md',
+    'docs/BENCHMARKS.md', 'docs/ABOUT.md', 'docs/ARCHITECTURE.md', 'docs/ROADMAP.md', 'docs/MIGRATION.md']) {
+    assert.doesNotMatch(read(file), /\b\d+ tests\b/i, file)
+  }
+})
+
+test('site and social card omit test counts', () => {
+  for (const file of ['entity.json', 'index.html', 'index.md', 'llms.txt', 'llms-full.txt', 'og.svg', 'og-gen.mjs', 'aeo-gen.mjs', 'compare/index.html', 'compare/index.md']) {
+    assert.doesNotMatch(read('site/' + file), /\b\d+ tests\b|"tests":\s*\d|facts\.tests/i, file)
+  }
+})
+
+test('demo counts unread files once across side-specific rows', () => {
+  for (let n = 1; n <= 12; n++) {
+    const unread = Array.from({ length: n }, (_, i) => {
+      const file = { identity: {}, beforePath: 'old/' + i, afterPath: 'new/' + i }
+      return [{ ...file, reason: 'scanned', side: 'before' },
+        ...(i % 2 ? [] : [{ ...file, reason: 'damaged', side: 'after' }])]
+    }).flat()
+    const report = { changed: [], unread, suggestions: [], before: { skipped: [] }, after: { skipped: [] }, unchangedCount: 0 }
+    const text = reportViews(report).bundlesView().join(' ')
+    assert.ok(text.includes(n + ' not read'), text)
+    assert.ok(text.includes('Not read · ' + n + ' file'), text)
+  }
+})
+
+test('demo limits saved unread page lists to the reported side', () => {
+  for (let page = 1; page <= 12; page++) {
+    for (const side of ['before', 'after']) {
+      const entry = { identity: {}, reason: 'scanned', side, afterPath: 'map.pdf',
+        unreadPages: { before: [page], after: [page + 1] } }
+      const report = { changed: [], unread: [entry], suggestions: [] }
+      const text = reportViews(report).bundleDetail(report, entry)
+      assert.ok(text.includes('Pages without readable text (' + side + ')'))
+      assert.equal(text.match(/Pages without readable text/g).length, 1)
+    }
+  }
+})

@@ -26,7 +26,7 @@
 
 For release engineers, compliance reviewers, and developers comparing versioned document packets across PDF, Word, Excel, shared folders, and paginated JSONL listings.
 
-The suite contains **328 tests**. Verified facts (2026-12-29): **0 runtime dependencies**, **195 MB peak RSS** in **8.44 s** for 1,000,000 JSONL rows per side (vs. 736 MB in memory), **16 core/browser exports**, **6 Node file-adapter exports**, and **2 Node disk-spill exports**.
+Verified facts (2026-12-29): **0 runtime dependencies**, **195 MB peak RSS** in **8.44 s** for 1,000,000 JSONL rows per side (vs. 736 MB in memory), **16 core/browser exports**, **6 Node file-adapter exports**, and **2 Node disk-spill exports**.
 
 ## Core capabilities
 

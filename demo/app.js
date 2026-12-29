@@ -551,12 +551,20 @@ function bundlesView() {
     const title = before ? 'Choose the later version' : after ? 'Choose the earlier version' : 'Choose two versions to compare'
     return [controls, notice('empty', title, 'Choose a folder or ZIP for each version. The comparison runs here on your device. Nothing is uploaded.')]
   }
-  const summary = Object.entries(groups).map(([key, label]) => `${report[key].length} ${label.toLowerCase()}`).join(', ')
+  const summary = Object.entries(groups).map(([key, label]) => `${fileCount(key, report[key])} ${label.toLowerCase()}`).join(', ')
   const empty = Object.keys(groups).every((key) => !report[key].length)
   const title = empty ? (report.complete ? 'No changes' : 'Some folders could not be listed') : summary
   const skipped = report.before.skipped.length + report.after.skipped.length
   const note = [`${report.unchangedCount} unchanged.`, skipped && `${skipped} skipped.`, !report.complete && 'Files not read may have changed.'].filter(Boolean)
+  for (const side of sides) {
+    if (report[side].root) note.push(`Ignored wrapper folder (${side}): ${visible(report[side].root)}.`)
+  }
   return [controls, notice(report.complete ? 'success' : 'partial', title, note.join(' ')), ...(!empty ? [bundleResults(report)] : [])]
+}
+
+function fileCount(key, entries) {
+  if (key !== 'unread') return entries.length
+  return new Set(entries.map(({ beforePath, afterPath }) => JSON.stringify([beforePath, afterPath]))).size
 }
 
 function bundleResults(report) {
@@ -576,7 +584,7 @@ function bundleResults(report) {
   const list = Object.entries(groups).map(([key, label]) => {
     const entries = report[key]
     if (!entries.length) return null
-    return h('section', { class: 'page-group' }, h('h2', {}, `${label} · ${plural(entries.length, 'file')}`),
+    return h('section', { class: 'page-group' }, h('h2', {}, `${label} · ${plural(fileCount(key, entries), 'file')}`),
       h('ul', { class: 'rows' }, entries.map((entry, i) => {
         const linked = entry.suggestedBy && byId.get(entry.suggestedBy)
         return h('li', {}, h('button', {
@@ -626,7 +634,8 @@ function bundleDetail(report, entry) {
       document.querySelector('.row[aria-current]')?.focus()
     }, { class: 'button back', id: 'back' }),
     h('header', { class: 'detail-head' }, h('h2', {}, visible(afterPath ?? beforePath)), h('p', {}, groups[key],
-      key === 'renamed' && (entry.contentChanged ? ' · Contents changed' : ' · Same contents')),
+      key === 'renamed' && (entry.contentChanged ? ' · Contents changed'
+        : report.unread.some((u) => u.beforePath === beforePath && u.afterPath === afterPath) ? ' · Not fully read' : ' · Same contents')),
     beforePath && afterPath && beforePath !== afterPath && h('p', {}, 'Previously: ', visible(beforePath)),
     identity.inferred && basis && h('p', { class: 'quiet' }, `Match inferred from ${basis}.`, entry.requiresConfirmation && ' Please confirm.'),
     entry.ambiguous && h('p', {}, 'Ambiguous match. ', entry.ambiguity?.explanation ?? 'Check the files to confirm.',
@@ -637,7 +646,13 @@ function bundleDetail(report, entry) {
     reason && h('div', { class: 'why' }, h('h3', {}, icon('circle-alert'), unreadWhere), h('p', {}, why),
       entry.sameBytes !== null && h('p', {}, entry.sameBytes ? 'The stored bytes are identical on both sides, but the contents could not be read.' : 'The stored bytes differ between versions.'),
       h('p', {}, h('strong', {}, 'Next step: '), next)),
+    unreadPageNotes(entry),
     details && bundleChanges(details))
+}
+
+function unreadPageNotes({ unreadPages, side: affected }) {
+  return sides.map((side) => (!affected || affected === 'both' || affected === side) && unreadPages?.[side]?.length > 0 &&
+    h('p', {}, `Pages without readable text (${side}): ${unreadPages[side].join(', ')}`))
 }
 
 function bundleChanges(details) {
@@ -676,7 +691,7 @@ function bundleChanges(details) {
   show(pages, pageText)
   show(otherParts, (part) => `Other part changed: ${visible(part)}`)
   return [!details.aligned && h('p', {}, 'The texts were too different to line up.'),
-    sides.map((side) => details.unreadPages?.[side]?.length > 0 && h('p', {}, `Pages without readable text (${side}): ${details.unreadPages[side].join(', ')}`)),
+    unreadPageNotes(details),
     items.length > 0 ? h('ol', { class: 'bundle-edits' }, items) : h('p', {}, 'Spacing or line breaks changed.'),
     omitted > 0 && h('p', {}, `${plural(omitted, 'more change')} not shown.`)]
 }

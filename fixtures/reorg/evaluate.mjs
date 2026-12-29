@@ -2,7 +2,7 @@
 // Independent scorer for the frozen BD-23 reorganization corpus.
 //
 // Scoring:
-//   - Candidate-level: right iff kind group (`oneToOne`, `split`, `merge`) and both sorted path sets
+//   - Candidate-level: right iff event kind, edit flag and both sorted path sets
 //     equal the truth.
 //   - Precision: right candidates among those with `ambiguous: false`. Reject-all (0 confident) fails.
 //   - Recall: known non-ambiguous positive events with a right `ambiguous: false` candidate.
@@ -51,24 +51,24 @@ export function verifyFrozenReorg() {
 
 const POSITIVE_FILE_KINDS = new Set(['rename', 'renameAndModify', 'split', 'merge', 'move', 'moveAndRename', 'moveAndEdit'])
 
+const eventKinds = new Map([
+  ['rename', 'renamed'], ['renameAndModify', 'renamed'], ['move', 'moved'],
+  ['moveAndEdit', 'moved'], ['moveAndRename', 'movedAndRenamed'], ['merge', 'merged'], ['split', 'split'],
+])
+const edited = (kind) => ['renameAndModify', 'moveAndEdit', 'merge', 'split'].includes(kind)
 export function kindGroupOf(kind) {
-  if (kind === 'split') return 'split'
-  if (kind === 'merge' || kind === 'merged') return 'merge'
-  if (['rename', 'renamed', 'renameAndModify', 'move', 'moved', 'moveAndRename', 'movedAndRenamed', 'moveAndEdit', 'oneToOne'].includes(kind)) {
-    return 'oneToOne'
-  }
-  return null
+  return eventKinds.get(kind) ?? kind
 }
 
 const candKey = (group, before, after) =>
-  `${group}|${[...before].sort().join('\0')}=>${[...after].sort().join('\0')}`
+  JSON.stringify([group, [...before].sort(), [...after].sort()])
 const pageKey = (doc, b, a) => `${doc}#${b}=>${a}`
 
 /**
  * Score candidate-level predictions against `expected.json`.
  *
  * `predictions` maps `caseId -> { candidates, pdfPageLinks }`:
- *   - `candidates`: `[{ kind, before: string[], after: string[], ambiguous: boolean, ambiguity?: { explanation?: string } | null }]`
+ *   - `candidates`: `[{ kind, contentChanged: boolean, before: string[], after: string[], ambiguous: boolean, ambiguity?: { explanation?: string } | null }]`
  *   - `pdfPageLinks`: `[{ document, beforePage, afterPage, ambiguous?: boolean, moved?: boolean }]`
  */
 export function scoreReorg(predictions, expected = loadExpected(), targets = TARGETS) {
@@ -103,7 +103,7 @@ export function scoreReorg(predictions, expected = loadExpected(), targets = TAR
 
     for (const ev of c.events) {
       if (POSITIVE_FILE_KINDS.has(ev.kind)) {
-        positiveByKey.set(candKey(kindGroupOf(ev.kind), ev.before, ev.after), ev)
+        positiveByKey.set(candKey([kindGroupOf(ev.kind), edited(ev.kind)], ev.before, ev.after), ev)
         bump(ev.kind, 'total')
       } else if (ev.kind === 'deleted') {
         for (const b of ev.before) deletedSet.add(b)
@@ -117,10 +117,9 @@ export function scoreReorg(predictions, expected = loadExpected(), targets = TAR
     const matchedKeys = new Set()
     const seenConf = new Set()
     for (const cand of confident) {
-      const group = kindGroupOf(cand.kind)
       const before = cand.before ?? []
       const after = cand.after ?? []
-      const key = candKey(group ?? String(cand.kind), before, after)
+      const key = candKey([cand.kind, cand.contentChanged], before, after)
       if (seenConf.has(key)) continue
       seenConf.add(key)
       const truth = positiveByKey.get(key)
@@ -157,7 +156,7 @@ export function scoreReorg(predictions, expected = loadExpected(), targets = TAR
       }
       const seenPdf = new Set()
       for (const l of predPdf) {
-        if (l.moved === false || l.beforePage === l.afterPage) continue
+        if (l.moved !== true || l.beforePage === l.afterPage) continue
         const key = pageKey(l.document, l.beforePage, l.afterPage)
         if (seenPdf.has(key)) continue
         seenPdf.add(key)
@@ -245,7 +244,7 @@ export function buildOraclePredictions(expected = loadExpected()) {
     const pdfPageLinks = []
     for (const ev of c.events) {
       if (POSITIVE_FILE_KINDS.has(ev.kind)) {
-        candidates.push({ kind: kindGroupOf(ev.kind), before: ev.before, after: ev.after, ambiguous: false, ambiguity: null })
+        candidates.push({ kind: kindGroupOf(ev.kind), contentChanged: edited(ev.kind), before: [...ev.before], after: [...ev.after], ambiguous: false, ambiguity: null })
       } else if (ev.kind === 'ambiguous') {
         candidates.push({
           kind: 'renamed',
@@ -291,7 +290,9 @@ export function runExactHashBaseline(expected = loadExpected()) {
       const as = aByHash.get(h) ?? []
       if (as.length === 0) continue
       if (bs.length === 1 && as.length === 1) {
-        candidates.push({ kind: 'renamed', before: [bs[0]], after: [as[0]], ambiguous: false, ambiguity: null })
+        const kind = path.dirname(bs[0]) === path.dirname(as[0]) ? 'renamed'
+          : path.basename(bs[0]) === path.basename(as[0]) ? 'moved' : 'movedAndRenamed'
+        candidates.push({ kind, contentChanged: false, before: [bs[0]], after: [as[0]], ambiguous: false, ambiguity: null })
       } else {
         candidates.push({
           kind: 'renamed',
@@ -315,14 +316,14 @@ export function runMatchEverythingBaseline(expected = loadExpected()) {
     const after = c.afterFiles.filter((f) => !(c.unchanged ?? []).includes(f))
     const n = Math.min(before.length, after.length)
     for (let i = 0; i < n; i += 1) {
-      candidates.push({ kind: 'renamed', before: [before[i]], after: [after[i]], ambiguous: false, ambiguity: null })
+      candidates.push({ kind: 'renamed', contentChanged: false, before: [before[i]], after: [after[i]], ambiguous: false, ambiguity: null })
     }
     out[c.id] = { candidates, pdfPageLinks: [] }
   }
   return out
 }
 
-function evaluatePdfPagesViaCore(expected) {
+function evaluatePdfPagesViaCore(expected, comparePages = comparePdfPages) {
   const out = {}
   let matchMovedEditedSupported = true
   for (const c of expected.cases) {
@@ -332,11 +333,11 @@ function evaluatePdfPagesViaCore(expected) {
     for (const [doc, { before, after }] of Object.entries(sets)) {
       let diff
       try {
-        diff = comparePdfPages(before, after, { matchEdited: true, matchMovedEdited: true })
+        diff = comparePages(before, after, { matchEdited: true, matchMovedEdited: true })
       } catch (err) {
         if (err?.message === 'invalid options') {
           matchMovedEditedSupported = false
-          diff = comparePdfPages(before, after, { matchEdited: true })
+          diff = comparePages(before, after, { matchEdited: true })
         } else {
           throw err
         }
@@ -348,7 +349,7 @@ function evaluatePdfPagesViaCore(expected) {
             beforePage: ch.beforeIndex,
             afterPage: ch.afterIndex,
             ambiguous: Boolean(ch.ambiguous),
-            moved: ch.moved ?? ch.beforeIndex !== ch.afterIndex,
+            moved: ch.moved === true,
           })
         }
       }
@@ -362,9 +363,9 @@ function evaluatePdfPagesViaCore(expected) {
  * Evaluate `proposeBundleReorganization` from `index.js` and `comparePdfPages` with
  * `matchMovedEdited: true` for moved+edited PDF page pairing.
  */
-export async function runRepositoryImplementation(expected = loadExpected()) {
+export async function runRepositoryImplementation(expected = loadExpected(), comparePages) {
   const core = await import('../../index.js')
-  const { predictions: out, matchMovedEditedSupported } = evaluatePdfPagesViaCore(expected)
+  const { predictions: out, matchMovedEditedSupported } = evaluatePdfPagesViaCore(expected, comparePages)
   if (typeof core.proposeBundleReorganization !== 'function') {
     return { available: false, matchMovedEditedSupported, predictions: out }
   }
@@ -426,7 +427,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         },
         baselines,
       }
-      if (impl.available && !report.implementation.passed) process.exitCode = 1
+      if (!impl.available || !report.implementation.passed) process.exitCode = 1
     }
   }
   const text = `${JSON.stringify(report, null, 2)}\n`

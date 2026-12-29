@@ -1,6 +1,6 @@
 # Handoff
 
-Version 0.6.0 implements BD-01 to BD-25. Run `npm test` for all 328 tests across 25 files. See [testing](TESTING.md) for recorded local results and check the `verify`, `performance` and browser jobs on GitHub Actions for the commit under review. Nothing has been published, and `docs/HANDOFF.md` is excluded from the npm tarball.
+Version 0.6.0 implements BD-01 to BD-25. Run `npm test`. See [testing](TESTING.md) for recorded local results and check the `verify`, `performance` and browser jobs on GitHub Actions for the commit under review. Nothing has been published, and `docs/HANDOFF.md` is excluded from the npm tarball.
 
 Read [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and [testing](TESTING.md) first.
 

@@ -69,12 +69,6 @@ function describe(details, write, show, limit) {
     add(`${name}   sheet ${sheet.kind === 'notAligned' ? 'could not be aligned' : sheet.kind}`)
   }
   for (const part of details.otherParts ?? []) add(`${show(part)}   part changed`)
-  if (details.unreadPages) {
-    for (const side of ['before', 'after']) {
-      const pages = details.unreadPages[side]
-      if (pages.length) write(`pages without readable text (${side}): ${pages.join(', ')}`, 2)
-    }
-  }
   if (omitted) write(`${omitted} ${omitted === 1 ? 'change' : 'changes'} omitted`, 2)
 }
 
@@ -108,6 +102,11 @@ export function formatBundleReport(report, options = {}) {
       if (row.reason) note += `   ${reasons[row.reason]} (${row.side})`
       write(name + note)
       if (row.details) describe(row.details, write, show, maxChangesPerFile)
+      const unreadPages = row.unreadPages ?? row.details?.unreadPages
+      for (const side of ['before', 'after']) {
+        const pages = unreadPages?.[side]
+        if (pages?.length) write(`pages without readable text (${side}): ${pages.join(', ')}`, 2)
+      }
     }
   }
   if (report.suggestions.length) {
@@ -116,7 +115,7 @@ export function formatBundleReport(report, options = {}) {
   }
   for (const side of [before, after]) {
     if (!side.complete) lines.push('', `Could not list every folder in ${show(side.name)}.`)
-    if (side.root) lines.push('', `Compared paths inside ${show(side.root)} in ${show(side.name)}.`)
+    if (side.root) lines.push('', `Ignored wrapper folder ${show(side.root)} in ${show(side.name)}.`)
     if (side.skipped.length) {
       heading(`SKIPPED in ${show(side.name)}`)
       for (const path of side.skipped) write(show(path))

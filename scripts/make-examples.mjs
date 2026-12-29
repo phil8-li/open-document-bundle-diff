@@ -41,6 +41,10 @@ function weatherLog(after) {
       <Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>
     </Types>`,
   })
+  return storedZip(files)
+}
+
+function storedZip(files) {
   // Store uncompressed so that regenerating with a different zlib yields the same bytes.
   const patch = Object.fromEntries(Object.keys(files).map((name) => [name, { method: 0 }]))
   const zip = makeZip(files, { patch })
@@ -111,6 +115,7 @@ for (const side of ['before', 'after']) {
   const after = side === 'after'
   sample(`${side}/reading-notes.md`, `# Reading notes\n\n## A walk through spring\n\nRead one chapter each week.\n\nThe second chapter takes ${after ? 'three' : 'two'} evenings.\n`)
   sample(`${side}/release-notes.pdf`, releaseNotes(after))
+  sample(`${side}.zip`, storedZip({ 'release-notes.pdf': releaseNotes(after) }))
   sample(`${side}/weather-log.xlsx`, weatherLog(after))
   sample(`${side}/${after ? 'plans/' : ''}garden-plan.txt`, 'Plant sage by the gate and thyme along the sunny path.\n')
   sample(`${side}/scanned-map.pdf`, scannedMap())

@@ -239,12 +239,15 @@ if(bundles.error)return[controls,notice('error','Can’t compare these versions'
 if(!report){if((before&&after)||(before&&!before.source)||(after&&!after.source)){return[controls,h('div',{'aria-busy':'true'},notice('loading',h('span',{id:'bundle-progress'},progress??'Reading files…'),'Files stay on this device.'))]}
 const title=before?'Choose the later version':after?'Choose the earlier version':'Choose two versions to compare'
 return[controls,notice('empty',title,'Choose a folder or ZIP for each version. The comparison runs here on your device. Nothing is uploaded.')]}
-const summary=Object.entries(groups).map(([key,label])=>`${report[key].length} ${label.toLowerCase()}`).join(', ')
+const summary=Object.entries(groups).map(([key,label])=>`${fileCount(key,report[key])} ${label.toLowerCase()}`).join(', ')
 const empty=Object.keys(groups).every((key)=>!report[key].length)
 const title=empty?(report.complete?'No changes':'Some folders could not be listed'):summary
 const skipped=report.before.skipped.length+report.after.skipped.length
 const note=[`${report.unchangedCount} unchanged.`,skipped&&`${skipped} skipped.`,!report.complete&&'Files not read may have changed.'].filter(Boolean)
+for(const side of sides){if(report[side].root)note.push(`Ignored wrapper folder (${side}): ${visible(report[side].root)}.`)}
 return[controls,notice(report.complete?'success':'partial',title,note.join(' ')),...(!empty?[bundleResults(report)]:[])]}
+function fileCount(key,entries){if(key!=='unread')return entries.length
+return new Set(entries.map(({beforePath,afterPath})=>JSON.stringify([beforePath,afterPath]))).size}
 function bundleResults(report){const current=bundles.selection??Object.keys(groups).map((key)=>report[key][0]).find(Boolean)
 if(!current)return null
 const byId=new Map(report.suggestions.map((s)=>[s.candidateId,s]))
@@ -256,7 +259,7 @@ if(next){event.preventDefault()
 next.focus()}}
 const list=Object.entries(groups).map(([key,label])=>{const entries=report[key]
 if(!entries.length)return null
-return h('section',{class:'page-group'},h('h2',{},`${label} · ${plural(entries.length,'file')}`),h('ul',{class:'rows'},entries.map((entry,i)=>{const linked=entry.suggestedBy&&byId.get(entry.suggestedBy)
+return h('section',{class:'page-group'},h('h2',{},`${label} · ${plural(fileCount(key,entries),'file')}`),h('ul',{class:'rows'},entries.map((entry,i)=>{const linked=entry.suggestedBy&&byId.get(entry.suggestedBy)
 return h('li',{},h('button',{type:'button',class:'row',id:`bundle-${key}-${i}`,'aria-current':entry===current?'true':null,onclick:()=>{bundles.selection=entry
 update({showDetail:true})
 if(matchMedia('(max-width: 860px)').matches)document.getElementById('back')?.focus()},},h('span',{class:'row-name'},visible(entry.afterPath??entry.beforePath)),entry.ambiguous&&h('span',{class:'row-folder'},'Ambiguous match'),entry.requiresConfirmation&&h('span',{class:'row-folder'},'Inferred · please confirm'),linked&&h('span',{class:'row-folder'},`Possible ${linked.kind==='split'?'split':'merge'} · please confirm`)))})))})
@@ -271,7 +274,9 @@ const basis={path:'the same path',sameBytes:'identical bytes',similarText:'simil
 const unreadWhere={before:'Not read in the earlier version',after:'Not read in the later version',both:'Not read in either version'}[entry.side]??'Not read'
 const alternatives=[...new Set([...(entry.ambiguity?.alternatives?.before??[]),...(entry.ambiguity?.alternatives?.after??[])])]
 return h('section',{class:'detail-pane','aria-label':'File details'},button([icon('arrow-left'),'All files'],()=>{update({showDetail:false})
-document.querySelector('.row[aria-current]')?.focus()},{class:'button back',id:'back'}),h('header',{class:'detail-head'},h('h2',{},visible(afterPath??beforePath)),h('p',{},groups[key],key==='renamed'&&(entry.contentChanged?' · Contents changed':' · Same contents')),beforePath&&afterPath&&beforePath!==afterPath&&h('p',{},'Previously: ',visible(beforePath)),identity.inferred&&basis&&h('p',{class:'quiet'},`Match inferred from ${basis}.`,entry.requiresConfirmation&&' Please confirm.'),entry.ambiguous&&h('p',{},'Ambiguous match. ',entry.ambiguity?.explanation??'Check the files to confirm.',alternatives.length>0&&` Other candidates: ${visible(alternatives.join(', '))}.`)),suggestions.map((s)=>h('p',{},`Possible ${s.kind==='split'?'split':'merge'}: `,visible(s.before.join(', ')),' → ',visible(s.after.join(', ')),'. Please confirm.',s.ambiguous&&` Ambiguous: ${s.ambiguity?.explanation??'multiple matches fit.'}`)),reason&&h('div',{class:'why'},h('h3',{},icon('circle-alert'),unreadWhere),h('p',{},why),entry.sameBytes!==null&&h('p',{},entry.sameBytes?'The stored bytes are identical on both sides, but the contents could not be read.':'The stored bytes differ between versions.'),h('p',{},h('strong',{},'Next step: '),next)),details&&bundleChanges(details))}
+document.querySelector('.row[aria-current]')?.focus()},{class:'button back',id:'back'}),h('header',{class:'detail-head'},h('h2',{},visible(afterPath??beforePath)),h('p',{},groups[key],key==='renamed'&&(entry.contentChanged?' · Contents changed'
+:report.unread.some((u)=>u.beforePath===beforePath&&u.afterPath===afterPath)?' · Not fully read':' · Same contents')),beforePath&&afterPath&&beforePath!==afterPath&&h('p',{},'Previously: ',visible(beforePath)),identity.inferred&&basis&&h('p',{class:'quiet'},`Match inferred from ${basis}.`,entry.requiresConfirmation&&' Please confirm.'),entry.ambiguous&&h('p',{},'Ambiguous match. ',entry.ambiguity?.explanation??'Check the files to confirm.',alternatives.length>0&&` Other candidates: ${visible(alternatives.join(', '))}.`)),suggestions.map((s)=>h('p',{},`Possible ${s.kind==='split'?'split':'merge'}: `,visible(s.before.join(', ')),' → ',visible(s.after.join(', ')),'. Please confirm.',s.ambiguous&&` Ambiguous: ${s.ambiguity?.explanation??'multiple matches fit.'}`)),reason&&h('div',{class:'why'},h('h3',{},icon('circle-alert'),unreadWhere),h('p',{},why),entry.sameBytes!==null&&h('p',{},entry.sameBytes?'The stored bytes are identical on both sides, but the contents could not be read.':'The stored bytes differ between versions.'),h('p',{},h('strong',{},'Next step: '),next)),unreadPageNotes(entry),details&&bundleChanges(details))}
+function unreadPageNotes({unreadPages,side:affected}){return sides.map((side)=>(!affected||affected==='both'||affected===side)&&unreadPages?.[side]?.length>0&&h('p',{},`Pages without readable text (${side}): ${unreadPages[side].join(', ')}`))}
 function bundleChanges(details){if(details.coverage==='bytes')return h('p',{},'The stored bytes differ. This format was not compared as text.')
 const{pages=[],sheets=[],rows=[],cells=[],textChanges,otherParts=[]}=details
 const renderText=(change)=>sides.map((side)=>{const at=change[`${side}At`]
@@ -296,7 +301,7 @@ show(rows,(r)=>visible(`${r.sheetName} · row ${r.afterRow??r.beforeRow} ${r.kin
 show(sheets,(s)=>visible(`Sheet ${s.beforeName??s.afterName} ${s.kind==='notAligned'?'could not be aligned':s.kind}${s.kind==='renamed'?` to ${s.afterName}`:''}`))
 show(pages,pageText)
 show(otherParts,(part)=>`Other part changed: ${visible(part)}`)
-return[!details.aligned&&h('p',{},'The texts were too different to line up.'),sides.map((side)=>details.unreadPages?.[side]?.length>0&&h('p',{},`Pages without readable text (${side}): ${details.unreadPages[side].join(', ')}`)),items.length>0?h('ol',{class:'bundle-edits'},items):h('p',{},'Spacing or line breaks changed.'),omitted>0&&h('p',{},`${plural(omitted,'more change')} not shown.`)]}
+return[!details.aligned&&h('p',{},'The texts were too different to line up.'),unreadPageNotes(details),items.length>0?h('ol',{class:'bundle-edits'},items):h('p',{},'Spacing or line breaks changed.'),omitted>0&&h('p',{},`${plural(omitted,'more change')} not shown.`)]}
 const pageNumber=(index)=>`page ${index+1}`
 const PAGE_CHANGES={moved:(c)=>`Moved from ${pageNumber(c.beforeIndex)} to ${pageNumber(c.afterIndex)}`,rotated:(c)=>`Turned from ${c.beforeRotation}° to ${c.afterRotation}°`,resized:()=>'Page size changed',replaced:()=>'Contents changed',removed:(c)=>(c.ambiguous?'One of several identical pages was removed':'Removed'),inserted:(c)=>(c.ambiguous?'Another copy of an identical page was added':'Added'),unknownAfter:()=>'Can’t confirm removal',unknownBefore:()=>'Can’t confirm it’s new',textChanged:()=>'Scanned text was read differently',textRecovered:()=>'Text can now be read',textLost:()=>'Text can no longer be read',extractorChanged:()=>'Read by a different tool',}
 function markWords(text,other,side){if(!text||!other)return text
@@ -2611,6 +2616,7 @@ const{extractXlsxText}=load("src/adapters/ooxml.js")
 const{extractDocument,extractPdf,isPasswordProtected}=load("src/adapters/read.js")
 const{compareCodeUnits,isNonEmptyString,isPlainObject}=load("src/validation.js")
 const{compareXlsxCells,movedPages,proposeBundleReorganization}=load("src/bundle/features.js")
+const{validateXlsxCells}=load("src/adapters/xlsx-cells.js")
 const{changedSentences,indexNumbering,stripNumberingPair}=load("src/bundle/sentences.js")
 const{bundleError,parseLimits}=load("src/bundle/source.js")
 const invalid=()=>new Error('invalid options')
@@ -2638,40 +2644,38 @@ if(Object.keys(rest).length||typeof includeUnchanged!=='boolean'||typeof suggest
 const before=parseIds(ids.before)
 const after=parseIds(ids.after)
 signal?.throwIfAborted()
-return{before,after,includeUnchanged,suggest,maxTextChanges,pdfText,limits:parseLimits(limits),signal,onProgress}}
-function commonRoot(entries){const name=entries[0]?.path.split('/')[0]
+return{before,after,hasIds:options.ids!==undefined,includeUnchanged,suggest,maxTextChanges,pdfText,limits:parseLimits(limits),signal,onProgress}}
+function coverage(source){const links=new Set(source.skipped)
+for(const entry of source.entries)if(entry.problem==='symlink')links.add(entry.path)
+return{...source,listingFailed:source.unlisted.some((path)=>!links.has(path))}}
+function commonRoot({entries,kind,listingFailed,rootDirectories=[]}){if(!['zip','folder'].includes(kind)||listingFailed)return null
+const name=entries[0]?.path.split('/')[0]
+if(rootDirectories.some((dir)=>dir!==name))return null
 return name&&entries.every(({path})=>path.startsWith(`${name}/`))?name:null}
 const relative=(path,root)=>root?path.slice(root.length+1):path
-function bestRoots(left,right){const a=commonRoot(left)
+function bestRoots(left,right,opts){const a=commonRoot(left)
 const b=commonRoot(right)
-let best=-1
-let roots
-for(const[x,y]of[[null,null],[a,null],[null,b],[a,b]]){const paths=new Set(left.map((entry)=>relative(entry.path,x)))
-const count=right.reduce((n,entry)=>n+Number(paths.has(relative(entry.path,y))),0)
-if(count>best){best=count
-roots=[x,y]}}
-return roots}
+if(opts.hasIds||!a||!b||a===b)return[null,null]
+const paths=new Set(left.entries.map(({path})=>relative(path,a)))
+return right.entries.some(({path})=>paths.has(relative(path,b)))?[a,b]:[null,null]}
 function prepare(source,root,ids,limits){const{name,kind,entries,unlisted,skipped}=source
 const info={name,kind,files:entries.length,complete:!unlisted.length,root,skipped:[...skipped].sort(compareCodeUnits)}
 const files=new Map()
-const claimedByOriginal=new Set()
-for(const entry of entries){if(ids.has(entry.path))claimedByOriginal.add(ids.get(entry.path))}
-const usedIds=new Set()
 let total=0
 for(const entry of entries){const path=relative(entry.path,root)
 total+=entry.size
 if(total>limits.maxTotalBytes||entry.path.split('/').length-1>limits.maxDepth)throw bundleError('LIMIT_EXCEEDED')
 if(files.has(path))throw bundleError('DUPLICATE_PATH')
 const problem=entry.problem??(entry.size>limits.maxFileBytes?'tooLarge':null)
-let id
-if(ids.has(entry.path)){id=ids.get(entry.path)}else if(root&&ids.has(path)){const fallback=ids.get(path)
-if(!claimedByOriginal.has(fallback))id=fallback}
-if(id!==undefined){if(usedIds.has(id))throw invalid()
-usedIds.add(id)}
+const id=ids.get(entry.path)
 const ext=extension(path)
 const format=officeOrPdf(ext)?ext:textExtension(ext)?'text':'other'
 files.set(path,{path,entry,ext,id,problem,format,key:null,paired:false,text:null})}
-return{info,files}}
+const hidden=new Set(unlisted.filter((path)=>!root||path.startsWith(root+'/')).map((path)=>relative(path,root)))
+function obscures(path){if(source.listingFailed||hidden.has(path))return true
+for(let i=path.indexOf('/');i!==-1;i=path.indexOf('/',i+1)){if(hidden.has(path.slice(0,i)))return true}
+return false}
+return{info,files,obscures}}
 async function readBytes(file){if(file.problem)return null
 try{const bytes=await file.entry.read()
 if(bytes.length!==file.entry.size)throw bundleError('damaged')
@@ -2681,10 +2685,11 @@ file.key=key
 return Buffer.from(bytes.buffer,bytes.byteOffset,bytes.byteLength)}catch(error){file.problem=['symlink','tooLarge','encrypted','unsupportedCompression','notPermitted'].includes(error?.code)
 ?error.code:'damaged'
 return null}}
-function decodedText(bytes){const encoding=bytes[0]===0xfe&&bytes[1]===0xff?'utf-16be'
+function decodedText(bytes,utf8Only=false){const encoding=utf8Only?'utf-8':bytes[0]===0xfe&&bytes[1]===0xff?'utf-16be'
 :bytes[0]===0xff&&bytes[1]===0xfe?'utf-16le':'utf-8'
 try{const text=new TextDecoder(encoding,{fatal:true}).decode(bytes)
-if(!/[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f]/.test(text))return text}catch{}
+const plain=utf8Only?text.replace(/PK(?:\x03\x04|\x05\x06|\x07\x08|\x01\x02)/g,''):text
+if(!/[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f]/.test(plain))return text}catch{}
 return null}
 async function readPdf(bytes,options,pdfText){const doc=extractPdf(bytes,{...options,fontKeys:'glyphs',pdfText:'builtin'})
 if(doc.unsupportedContent.some((u)=>u.kind==='encrypted'))return{format:'pdf',problem:'encrypted'}
@@ -2700,11 +2705,13 @@ page.text=value
 page.extractor=pdfText.extractorName??'custom'}else if(statuses[i]==='text'){statuses[i]='undecoded'
 page.text=null
 page.extractor=null}})}catch{return{format:'pdf',problem:'extractorFailed'}}}
-if(pdfText==='none'||!statuses.includes('text')){if(statuses.includes('image'))return{format:'pdf',problem:'scanned'}
-if(statuses.some((s)=>s!=='blank'))return{format:'pdf',problem:'textNotDecoded'}}
-const unreadPages=pages.filter((p)=>p.text===null).map((p)=>p.index+1)
-return{format:'pdf',doc,unreadPages,text:pages.map((p)=>p.text??'').join('\n')}}
-async function identify(file,bytes,version,opts){const options={scope:'bundle',bundle:'file',version,limits:opts.limits.document}
+const reason=statuses.includes('image')?'scanned':'textNotDecoded'
+if((pdfText==='none'||!statuses.includes('text'))&&statuses.some((s)=>s!=='blank')){const unreadPages=pages.filter((_,i)=>statuses[i]!=='blank').map((p)=>p.index+1)
+return{format:'pdf',problem:reason,unreadPages}}
+const unreadPages=pages.filter((p,i)=>p.text===null&&statuses[i]!=='blank').map((p)=>p.index+1)
+const partial=unreadPages.length?reason:null
+return{format:'pdf',doc,unreadPages,partial,text:pages.map((p)=>p.text??'').join('\n')}}
+async function identify(bytes,version,opts){const options={scope:'bundle',bundle:'file',version,limits:opts.limits.document}
 if(isPasswordProtected(bytes))return{problem:'encrypted'}
 const zip=bytes.length>=4&&bytes.readUInt32LE(0)===0x04034b50
 const pdf=!zip&&bytes.subarray(0,1024).includes('%PDF-')
@@ -2712,24 +2719,25 @@ try{if(pdf)return await readPdf(bytes,options,opts.pdfText)
 if(zip){const doc=extractDocument(bytes,options)
 const format=doc.provenance.format
 if(!doc.complete)return{format,problem:'damaged'}
+if(format==='xlsx')await validateXlsxCells(bytes,{limits:options.limits,signal:opts.signal})
 return{format,doc,text:doc.paragraphs?.map((p)=>p.text).join('\n')??null}}
 const text=decodedText(bytes)
 return text===null?{format:'other'}:{format:'text',text}}catch(error){if(large(error))return{problem:'tooLarge'}
-if(zip&&!officeOrPdf(file.ext)&&(error.message==='unsupported document format'||!bytes.includes('[Content_Types].xml'))){return{format:'other'}}
-return{format:pdf?'pdf':file.format,problem:'damaged'}}}
-function assign(file,result){const expected=file.format
-Object.assign(file,result)
-if(file.problem)return
-if(officeOrPdf(file.ext)&&file.ext!==file.format){file.format=file.ext
-file.problem='damaged'
-file.text=null
-file.doc=null}else if(file.format==='other'&&textExtension(file.ext)){file.format=expected
-file.problem='unknownEncoding'}}
-async function readFile(file,version,opts,sameAs){if(file.problem)return
+if(zip&&(error.message==='unsupported document format'||!bytes.includes('[Content_Types].xml'))){return{format:'other'}}
+return pdf?{format:'pdf',problem:'damaged'}:{problem:'damaged'}}}
+function resolveFormat(result,bytes,extensions){const declared=extensions.filter(officeOrPdf).sort()
+if(declared.length&&(!result.problem||result.problem==='damaged')){return declared.includes(result.format)?result:{format:declared[0],problem:'damaged'}}
+const failedProbe=result.problem==='damaged'||(result.format==='other'&&bytes.length>=4&&bytes.readUInt32LE(0)===0x04034b50)
+const namedText=result.format==='other'&&extensions.some(textExtension)
+if((failedProbe&&!extensions.includes('zip'))||namedText){const text=decodedText(bytes,true)
+if(text!==null)return{format:'text',text}}
+if(result.format==='other'&&extensions.some(textExtension))return{format:'text',problem:'unknownEncoding'}
+return result}
+async function readFile(file,version,opts,sameAs,peer){if(file.problem)return
 const bytes=sameAs?null:await readBytes(file)
 if(file.problem)return
-const result=sameAs??await identify(file,bytes,version,opts)
-assign(file,result)
+const result=sameAs??resolveFormat(await identify(bytes,version,opts),bytes,peer?[file.ext,peer.ext]:[file.ext])
+Object.assign(file,result)
 return result}
 function details(coverage='content'){return{textChanges:[],textChangesOmitted:0,aligned:true,coverage}}
 function addText(out,a,b,lines,opts,beforeAt,afterAt,cancelMoves=false){if(a===b)return false
@@ -2741,7 +2749,7 @@ for(const row of diff.textChanges){if(row.beforeAt&&beforeAt)row.beforeAt=before
 if(row.afterAt&&afterAt)row.afterAt=afterAt(row.afterAt.line)
 out.textChanges.push(row)}
 return diff.textChanges.length+diff.textChangesOmitted>0}
-function pagesNotRead(a,b){if(a.unreadPages?.length||b.unreadPages?.length)return{unreadPages:{before:a.unreadPages,after:b.unreadPages}}
+function pagesNotRead(a,b){if(a?.unreadPages?.length||b?.unreadPages?.length)return{unreadPages:{before:a?.unreadPages??[],after:b?.unreadPages??[]}}
 return{}}
 function pdfDiff(a,b,opts){const left=a.doc.pageSet
 const right=b.doc.pageSet
@@ -2846,18 +2854,24 @@ const{before,after}=ambiguity.alternatives
 if(before.length<=MAX_ALTERNATIVES&&after.length<=MAX_ALTERNATIVES)return ambiguity
 return{...ambiguity,alternatives:{before:before.slice(0,MAX_ALTERNATIVES),after:after.slice(0,MAX_ALTERNATIVES)}}}
 function base(a,b,basis){return{beforePath:a?.path??null,afterPath:b?.path??null,format:b?.format??a.format,identity:{basis,inferred:basis!=='id'}}}
-function unread(report,a,b,basis){const side=a?.problem?(b?.problem?'both':'before'):'after'
+function unread(report,a,b,basis){const before=a?.problem??a?.partial
+const after=b?.problem??b?.partial
 const sameBytes=a?.key&&b?.key?a.key===b.key:null
-report.unread.push({...base(a,b,basis),reason:a?.problem??b.problem,side,sameBytes})}
-async function classify(report,a,b,basis,opts,candidate){if(a.problem||b.problem)return unread(report,a,b,basis)
-let diff
-try{diff=await compareContent(a,b,opts)}catch(error){opts.signal?.throwIfAborted()
-a.problem=b.problem=large(error)?'tooLarge':'damaged'}
-if(a.problem||b.problem)return unread(report,a,b,basis)
+for(const reason of new Set([before,after])){if(!reason)continue
+const side=before===reason?(after===reason?'both':'before'):'after'
+const pages=pagesNotRead(before===reason?a:null,after===reason?b:null)
+report.unread.push({...base(a,b,basis),reason,side,sameBytes,...pages})}}
+async function classify(report,a,b,basis,opts,candidate){let diff=null
+if(!a.problem&&!b.problem){try{diff=await compareContent(a,b,opts)}catch(error){opts.signal?.throwIfAborted()
+a.problem=b.problem=large(error)?'tooLarge':'damaged'}}
+const sameBytes=a.key!==null&&a.key===b.key
+const unreadContent=a.problem||b.problem||a.partial||b.partial
+if(unreadContent){unread(report,a,b,basis)
+if(!diff&&(a.path===b.path||(!sameBytes&&basis!=='id')))return}
 const entry=base(a,b,basis)
-if(a.path!==b.path){report.renamed.push({...entry,moved:directory(a.path)!==directory(b.path),contentChanged:Boolean(diff),similarity:candidate?.similarity??(a.key===b.key?1:0),ambiguous:candidate?.ambiguous??false,ambiguity:capAmbiguity(candidate?.ambiguity),candidateId:candidate?.candidateId??null,requiresConfirmation:entry.identity.inferred,details:diff})}else if(diff){report.changed.push({...entry,details:diff})
+if(a.path!==b.path){report.renamed.push({...entry,moved:directory(a.path)!==directory(b.path),contentChanged:diff?true:unreadContent&&!sameBytes?null:false,similarity:candidate?.similarity??(a.key&&a.key===b.key?1:0),ambiguous:candidate?.ambiguous??false,ambiguity:capAmbiguity(candidate?.ambiguity),candidateId:candidate?.candidateId??null,requiresConfirmation:entry.identity.inferred,details:diff})}else if(diff){report.changed.push({...entry,details:diff})
 a.changed=b.changed=true}else{report.unchangedCount++
-report.unchanged?.push({...entry,sameBytes:a.key===b.key,...pagesNotRead(a,b)})}}
+report.unchanged?.push({...entry,sameBytes:a.key===b.key})}}
 function proposals(left,right,exact){function side({info,files}){const documents=[]
 for(const file of files.values()){if(file.id||!file.key||file.problem||(!exact&&file.paired&&!file.changed))continue
 documents.push({path:file.path,content:file.key,text:exact?null:file.text})}
@@ -2893,17 +2907,19 @@ const[b]=after
 if(a.paired||b.paired)continue
 a.paired=b.paired=true
 await classify(report,a,b,'similarText',opts,candidate)}}}
-function single(report,file,before){const[a,b]=before?[file,null]:[null,file]
+function single(report,file,before,opposite){const[a,b]=before?[file,null]:[null,file]
 const basis=file.id?'id':'none'
-if(file.problem)return unread(report,a,b,basis)
+if(file.problem||file.partial)return unread(report,a,b,basis)
 const entry=base(a,b,basis)
 const absent=before?'after':'before'
-if(!report[absent].complete){report.unread.push({...entry,side:absent,reason:'folderNotListed',sameBytes:null})}else{report[before?'removed':'added'].push({...entry,ambiguous:file.suggestion?.ambiguous??false,suggestedBy:file.suggestion?.candidateId??null})}}
+if(opposite.obscures(file.path)){report.unread.push({...entry,side:absent,reason:'folderNotListed',sameBytes:null})}else{report[before?'removed':'added'].push({...entry,ambiguous:file.suggestion?.ambiguous??false,suggestedBy:file.suggestion?.candidateId??null})}}
 async function compareSources(before,after,opts){const{limits,signal,onProgress}=opts
 signal?.throwIfAborted()
 for(const source of[before,after]){if(!Array.isArray(source?.entries)||!Array.isArray(source.unlisted)||!Array.isArray(source.skipped)){throw new Error('invalid bundle source')}
 if(source.entries.length>limits.maxEntries)throw bundleError('LIMIT_EXCEEDED')}
-const[x,y]=bestRoots(before.entries,after.entries)
+before=coverage(before)
+after=coverage(after)
+const[x,y]=bestRoots(before,after,opts)
 const left=prepare(before,x,opts.before,limits)
 const right=prepare(after,y,opts.after,limits)
 const report={schema:'open-document-bundle-diff/bundle-report@1',before:left.info,after:right.info,complete:left.info.complete&&right.info.complete,changed:[],added:[],removed:[],renamed:[],unread:[],unchangedCount:0,...(opts.includeUnchanged&&{unchanged:[]}),suggestions:[],}
@@ -2919,12 +2935,13 @@ let remaining=opts.suggest?50_000_000:-1
 function release(file){if(!file.paired&&!file.id||file.changed&&!file.id)remaining-=file.text?.length??0
 if(file.paired||file.id||remaining<0||file.problem)file.doc=null
 if((file.paired&&!file.changed)||file.id||remaining<0||file.problem)file.text=null}
-async function load(file,version,sameAs){const result=await readFile(file,version,opts,sameAs)
+async function load(file,version,sameAs,peer){const result=await readFile(file,version,opts,sameAs,peer)
 done++
 await progress()
 return result}
-for(const{a,b,basis,candidate}of pairFiles(left,right)){const result=await load(a,'before')
-await load(b,'after',a.key!==null&&a.key===b.key?result:undefined)
+for(const{a,b,basis,candidate}of pairFiles(left,right)){const equal=a.key!==null&&a.key===b.key
+const result=await load(a,'before',undefined,equal?b:undefined)
+await load(b,'after',equal?result:undefined)
 await classify(report,a,b,basis,opts,candidate)
 release(a)
 release(b)}
@@ -2932,7 +2949,7 @@ for(const[side,version]of[[left,'before'],[right,'after']]){for(const file of si
 await load(file,version)
 release(file)}}
 if(remaining>=0)await suggest(report,left,right,opts)
-for(const side of[left,right]){for(const file of side.files.values())if(!file.paired)single(report,file,side===left)}
+for(const side of[left,right]){for(const file of side.files.values())if(!file.paired)single(report,file,side===left,side===left?right:left)}
 signal?.throwIfAborted()
 for(const key of reportLists)report[key]?.sort(byPath)
 report.complete&&=report.unread.length===0
@@ -6641,6 +6658,12 @@ tryCompareMoved(movedAfter.get(row.index),row.index)}}}}finally{if(bReader)await
 if(aReader)await aReader.close()}
 if(hadMovedCellChange&&out.cells.length-cellsStart>1){const slice=out.cells.slice(cellsStart).sort((a,b)=>a.row-b.row||a.col-b.col)
 for(let i=0;i<slice.length;i+=1)out.cells[cellsStart+i]=slice[i]}}
+async function validateXlsxCells(bytes,options){const{limits,signal}=parseCompareOptions(options)
+const book=openWorkbook(asBufferView(bytes,limits),limits)
+const strings=await readSharedStringHashes(book.stringsEntry,signal)
+const cells={remaining:limits.maxCells}
+const formulas={remaining:limits.maxUncompressedBytes}
+for(const sheet of book.sheets)await scanSheetSummary(sheet.entry,strings,cells,formulas,signal)}
 async function compareXlsxCells(before,after,options){const{limits,maxChanges,signal}=parseCompareOptions(options)
 signal?.throwIfAborted()
 const beforeBytes=asBufferView(before,limits)
@@ -6710,7 +6733,7 @@ aStrings=null
 await fillSharedStrings(beforeBook.stringsEntry,neededBefore,signal)
 await fillSharedStrings(afterBook.stringsEntry,neededAfter,signal)
 return out}
-Object.assign(exports, { compareXlsxCells })
+Object.assign(exports, { validateXlsxCells, compareXlsxCells })
 },
 "demo/shims/inflate.js": (exports, load) => {
 const{inflateRawSync}=load("demo/shims/zlib.js")
@@ -8392,7 +8415,9 @@ class Listing{constructor(kind,name,limits){this.source={kind,name:name.normaliz
 this.limits=limits
 this.count=0
 this.total=0
-this.paths=new Set()}
+this.paths=new Set()
+this.directories=new Set()
+this.ignoredParents=new Set()}
 add(path,size,problem,read){const directory=!read
 const parts=path.split('/')
 const name=parts.at(-1)
@@ -8402,15 +8427,23 @@ const depth=directory?parts.length:parts.length-1
 if(depth>this.limits.maxDepth||this.count>this.limits.maxEntries||this.total>this.limits.maxTotalBytes){throw bundleError('LIMIT_EXCEEDED')}
 if(this.paths.has(path))throw bundleError('DUPLICATE_PATH')
 this.paths.add(path)
-if(parts.slice(0,-1).some(ignored)||(directory?ignored(name):['.DS_Store','Thumbs.db','desktop.ini'].includes(name)||name.startsWith('~$'))){this.source.skipped.push(directory?`${path}/`:path)
+if(problem==='symlink')this.source.unlisted.push(path)
+if(parts.slice(0,-1).some(ignored)||(directory?ignored(name):['.DS_Store','Thumbs.db','desktop.ini'].includes(name)||name.startsWith('~$'))){for(let i=path.indexOf('/');i!==-1;i=path.indexOf('/',i+1)){this.ignoredParents.add(path.slice(0,i))}
+this.source.skipped.push(directory?`${path}/`:path)
 return false}
-if(directory)return true
+if(directory){this.directories.add(path)
+return true}
 if(!problem&&size>this.limits.maxFileBytes)problem='tooLarge'
 this.source.entries.push({path,size,problem,async read(){if(problem)throw bundleError(problem)
 const bytes=await read()
 if(bytes.length!==size)throw bundleError('damaged')
 return bytes},})}
-finish(){this.source.entries.sort((a,b)=>compareCodeUnits(a.path,b.path))
+finish(){const roots=new Set()
+for(const path of this.directories)if(!this.ignoredParents.has(path))roots.add(path.split('/')[0])
+for(const{path}of this.source.entries){const root=path.split('/')[0]
+if(this.directories.has(root))roots.add(root)}
+if(roots.size)this.source.rootDirectories=[...roots].sort(compareCodeUnits)
+this.source.entries.sort((a,b)=>compareCodeUnits(a.path,b.path))
 this.source.skipped.sort(compareCodeUnits)
 this.source.unlisted.sort(compareCodeUnits)
 return this.source}}

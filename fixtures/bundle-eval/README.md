@@ -24,8 +24,10 @@ To keep the repository lightweight, document bytes are generated deterministical
 
 ## Acceptance targets
 
-- Change recall >= 95%
-- Change precision >= 95%
+- Exact sentence and file change recall >= 95%
+- Exact sentence and file change precision >= 95%
+- Match each before/after sentence pair in `test/expected-sentences.js` once per document, including renamed files. Count a wrong pair as both an extra report and a miss. Score whole-page and spreadsheet changes separately from sentence edits.
+- Match all four add/remove paths. Count unexpected removals even when linked to a suggestion.
 - False removals === 0
 - Unread classification recall === 100%
 - Security ZIP rejection === 100%
