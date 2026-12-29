@@ -7,7 +7,7 @@
 //   node scripts/bench-xlsx.mjs --verify-small  Run the 13 small fast unit-test oracle cases
 //   node scripts/bench-xlsx.mjs --from-files <before.xlsx> <after.xlsx> <ground-truth.json>
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -102,13 +102,21 @@ function normalizeDiffResult(raw) {
   }
 }
 
+const TIME_BIN = '/usr/bin/time'
+
+/** Parse `/usr/bin/time -v` stderr for `Maximum resident set size (kbytes)`. */
+function parseKernelMaxRssKb(stderr) {
+  const match = /Maximum resident set size \(kbytes\):\s*(\d+)/.exec(String(stderr ?? ''))
+  return match ? Number(match[1]) : null
+}
+
 /**
  * Measure true isolated kernel Max RSS in a fresh Node process without `--max-old-space-size` (§5.5).
  * Workbooks are serialized to disk first so the generator's RSS is NOT counted against `compareXlsxCells`.
+ * Uses `spawnSync` so `/usr/bin/time -v`'s `stderr` is captured on exit code 0 (`execFileSync` discards it).
  */
-function measureIsolatedKernelMaxRssKb(oracle) {
-  const timeBin = '/usr/bin/time'
-  if (!existsSync(timeBin)) return null
+function measureIsolatedKernelMaxRss(oracle, { allowShiftedFormulas = false } = {}) {
+  if (!existsSync(TIME_BIN)) return { available: false, kb: null, status: null, error: null }
   const dir = mkdtempSync(path.join(os.tmpdir(), 'odbd-xlsx-rss-'))
   try {
     const beforePath = path.join(dir, 'before.xlsx')
@@ -121,17 +129,14 @@ function measureIsolatedKernelMaxRssKb(oracle) {
       shiftedFormulas: oracle.groundTruth.shiftedFormulas,
     }))
     const script = fileURLToPath(import.meta.url)
-    try {
-      const stderr = execFileSync(
-        timeBin,
-        ['-v', process.execPath, script, '--from-files', beforePath, afterPath, gtPath],
-        { encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'] },
-      )
-      const match = /Maximum resident set size \(kbytes\):\s*(\d+)/.exec(stderr)
-      return match ? Number(match[1]) : null
-    } catch (err) {
-      const match = /Maximum resident set size \(kbytes\):\s*(\d+)/.exec(String(err.stderr ?? ''))
-      return match ? Number(match[1]) : null
+    const childArgs = ['-v', process.execPath, script, '--from-files', beforePath, afterPath, gtPath]
+    if (allowShiftedFormulas) childArgs.push('--allow-shifted')
+    const res = spawnSync(TIME_BIN, childArgs, { encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'] })
+    return {
+      available: true,
+      kb: parseKernelMaxRssKb(res.stderr),
+      status: res.status,
+      error: res.error ? res.error.message : null,
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -254,19 +259,33 @@ for (let r = 0; r < opts.rounds; r += 1) {
 const accuracy = scoreXlsxOracle(normalizeDiffResult(lastRaw), oracle.groundTruth, {
   allowShiftedFormulas: opts.allowShiftedFormulas,
 })
-const kernelMaxRssKb = opts.measureKernelRss ? measureIsolatedKernelMaxRssKb(oracle) : null
+const kernelRss = opts.measureKernelRss
+  ? measureIsolatedKernelMaxRss(oracle, { allowShiftedFormulas: opts.allowShiftedFormulas })
+  : { available: false, kb: null, status: null, error: null }
+const kernelMaxRssKb = kernelRss.kb
 const kernelMaxRssMb = kernelMaxRssKb === null ? null : round3(kernelMaxRssKb / 1024)
 const walls = samples.map((s) => s.wallMs)
 const cpus = samples.map((s) => s.cpuMs)
 
+const rssCheck = {
+  name: `isolated kernel Max RSS <= ${MAX_KERNEL_RSS_MB} MB`,
+  passed: !opts.measureKernelRss
+    ? true
+    : kernelRss.available
+      ? !kernelRss.error && kernelRss.status === 0 && kernelMaxRssMb !== null && kernelMaxRssMb <= MAX_KERNEL_RSS_MB
+      : true,
+  value: kernelMaxRssMb,
+}
+if (!opts.measureKernelRss) rssCheck.note = 'skipped (--no-kernel-rss)'
+else if (!kernelRss.available) rssCheck.note = `${TIME_BIN} not found`
+else if (kernelRss.error) rssCheck.error = kernelRss.error
+else if (kernelRss.status !== 0) rssCheck.childStatus = kernelRss.status
+else if (kernelMaxRssMb === null) rssCheck.error = `failed to parse Maximum resident set size from ${TIME_BIN} stderr`
+
 const checks = [
   { name: 'recall === 1.0', passed: accuracy.recall === 1, value: accuracy.recall },
   { name: 'falsePositives === 0', passed: accuracy.falsePositivesCount === 0, value: accuracy.falsePositivesCount },
-  {
-    name: `isolated kernel Max RSS <= ${MAX_KERNEL_RSS_MB} MB`,
-    passed: kernelMaxRssMb === null ? true : kernelMaxRssMb <= MAX_KERNEL_RSS_MB,
-    value: kernelMaxRssMb,
-  },
+  rssCheck,
 ]
 
 const report = {
