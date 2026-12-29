@@ -52,7 +52,7 @@ Replay previous examples. Compare expected JSON outputs and errors, including un
 
 - `index.test.js`: 9 tests covering BD-01..BD-04 (original 6 reference tests preserved verbatim + frozen-input/non-leakage hardening + 2 `0.1.0` compatibility regressions for class/cross-realm inputs and error precedence) and orchestrating all modular suites below.
 - `test/partitions.test.js`: 14 tests covering BD-05 acceptance scenarios, sealed boundaries, mid-transition unsealing, symmetric `unknownBefore`, top-level incomplete listings, combined moves, prototype-safe IDs, negative rejections, required `complete` regression, 10,000-partition near-linear scaling regression, and `isPartitionedManifest` guard regression.
-- `test/jsonl.test.js`: 11 tests covering BD-06 JSON Schema structure and contract parity, CRLF and split multi-byte UTF-8 streaming (sync + async), partitioned manifest import, shuffled 10,000-row paginated parity against batch output, 14+ atomic negative failure modes, interrupted-page/per-page `itemCount`/`pageIndex`/`totalItems` regressions, `maxPartitions` regression, `partitioned` format option regression, mixed `string`/`Uint8Array` + cross-realm `Uint8Array` regression, and consistent BOM rejection regression.
+- `test/jsonl.test.js`: 12 tests covering BD-06 JSON Schema structure and contract parity, CRLF and split multi-byte UTF-8 streaming (sync + async), every string split at and around `maxRowBytes` with pairs and lone surrogates, partitioned manifest import, shuffled 10,000-row paginated parity against batch output, 14+ atomic negative failure modes, interrupted-page/per-page `itemCount`/`pageIndex`/`totalItems` regressions, `maxPartitions` regression, `partitioned` format option regression, mixed `string`/`Uint8Array` + cross-realm `Uint8Array` regression, and consistent BOM rejection regression.
 - `test/version-chain.test.js`: 16 tests covering BD-07 access recovery, removal + reappearance, delayed removal confirmation, edits during gaps, partitioned chain moves vs isolated removals, no ID reassignment, initial/trailing unknowns, negative rejections, critical endpoint-sealed source/target/backward regressions, legal unsealed-middle move vs truly sealed boundary violation regressions, omitted `parentRevision` lineage regression, `added.lastAbsentVersion` regression, and 10,000-partition near-linear scaling regression.
 - `test/properties.test.js`: 4 seeded property + independent oracle suites covering BD-05 (50 random partitioned pairs vs soundness & naive complete oracle), BD-06 (40 random shuffled/chunked flat & partitioned streams vs canonical batch oracle), BD-07 flat (60 random multi-version chains vs timeline soundness invariants), and BD-07 partitioned ground-truth fuzz (1,500 random chains with per-snapshot `sealed`, `complete`, and listing-completeness flags vs hidden ground-truth trajectories).
 
@@ -71,7 +71,7 @@ Replay previous examples. Compare expected JSON outputs and errors, including un
 - `test/page-match.test.js`: 8 tests covering BD-15. Three show that misleading pages can't clear a review through `comparePdfPages` or `adjudicateCandidates`. Five cover the alignment prototype in `fixtures/alignment`, including its frozen inputs and recorded scores.
 - `test/package.test.js`: 5 tests covering packed links, Node-free core, the demo bundle and the demo server.
 
-**Total:** 212 tests across 18 files (`npm test`).
+**Total:** 213 tests across 18 files (`npm test`).
 
 ## What was checked for 0.5.0
 

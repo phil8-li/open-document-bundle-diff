@@ -148,6 +148,35 @@ test('BD-06: import flat manifest with lineage, CRLF, and split UTF-8 byte chunk
   assert.deepEqual(asyncResult, syncResult)
 })
 
+test('BD-06 regression: maxRowBytes counts split surrogate pairs once at every string boundary', async () => {
+  const end = '{"type":"end","revision":"r1","complete":true,"totalItems":0}'
+  // Insert the actual code units, since JSON.stringify escapes lone surrogates.
+  for (const scope of ['📄', 'é📄📄中', '\ud800', '\udc00', '\ud800x\udc00', '\ud800📄\udc00']) {
+    const header = '{"type":"header","scope":"' + scope + '","bundle":"b","version":"1","revision":"r1","parentRevision":null}'
+    const bytes = Buffer.byteLength(header)
+    const expected = importManifestJsonl([header, '\n', end], { maxRowBytes: bytes })
+    assert.equal(expected.scope, scope)
+    const tinyChunks = [...header.split(''), '\n', end]
+    assert.deepEqual(importManifestJsonl(tinyChunks, { maxRowBytes: bytes }), expected)
+    assert.deepEqual(await importManifestJsonlStream(tinyChunks, { maxRowBytes: bytes }), expected)
+    for (const newline of ['\n', '\r\n']) {
+      const text = header + newline + end
+      const gap = newline === '\n' ? [] : ['', new Uint8Array(), '']
+      for (let i = 0; i <= text.length; i += 1) {
+        const chunks = [text.slice(0, i), ...gap, text.slice(i)]
+        for (const maxRowBytes of [bytes, bytes + 1]) {
+          assert.deepEqual(importManifestJsonl(chunks, { maxRowBytes }), expected)
+          assert.deepEqual(await importManifestJsonlStream(chunks, { maxRowBytes }), expected)
+        }
+        const tooSmall = { maxRowBytes: bytes - 1 }
+        const error = { message: 'row exceeds maxRowBytes' }
+        assert.throws(() => importManifestJsonl(chunks, tooSmall), error)
+        await assert.rejects(importManifestJsonlStream(chunks, tooSmall), error)
+      }
+    }
+  }
+})
+
 test('BD-06: import partitioned manifest with sealed partition and compare with comparePartitions', () => {
   const beforeJsonl = toJsonl([
     {

@@ -46,6 +46,13 @@ const jsonl = ({ items, complete, ...header }) => [
   ...items.map((item) => ({ type: 'item', revision: header.revision, ...item })),
   { type: 'end', revision: header.revision, complete, totalItems: items.length },
 ].map((row) => JSON.stringify(row) + '\\n')
+const split = { ...before, scope: '📄' }
+const [header, ...rows] = jsonl(split)
+const boundary = header.indexOf('📄') + 1
+const chunks = [header.slice(0, boundary), '', header.slice(boundary), ...rows]
+const limits = { maxRowBytes: Buffer.byteLength(header) - 1 }
+assert.deepEqual(core.importManifestJsonl(chunks, limits), split)
+assert.deepEqual(await browser.importManifestJsonlStream(chunks, limits), split)
 const result = await compareJsonlStreams(jsonl(before), jsonl(after), { spill: createTempDirSpill({ parentDir: '.' }) })
 assert.equal(result.changes.length, 2)
 assert.ok(!(await readdir('.')).some((name) => name.includes('spill')))

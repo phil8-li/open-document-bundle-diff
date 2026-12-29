@@ -175,6 +175,8 @@ export function groupTransitions(
 ): VersionTransition<'endpoint'>[]
 
 export type ImportManifestJsonlOptions = {
+  /** UTF-8 bytes per row, excluding the line ending (default 65536).
+   * A surrogate pair counts as 4 bytes even across chunks, a lone surrogate as 3. */
   maxRowBytes?: number
   maxItems?: number
   maxPages?: number
