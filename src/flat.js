@@ -15,13 +15,16 @@ export function diffFlatItem(id, left, right, beforeComplete, afterComplete, cha
 }
 
 // Shared flat (non-partitioned) diff over two already-indexed snapshots.
-export function compareIndexedFlat(beforeSnapshot, beforeMap, afterSnapshot, afterMap) {
+export function compareIndexedFlat(beforeSnapshot, beforeMap, afterSnapshot, afterMap, includeUnchanged = false) {
   const { complete: beforeComplete } = beforeSnapshot
   const { complete: afterComplete } = afterSnapshot
   const changes = []
+  const unchanged = includeUnchanged ? [] : null
   const ids = [...new Set([...beforeMap.keys(), ...afterMap.keys()])].sort(compareCodeUnits)
   for (const id of ids) {
+    const previous = changes.length
     diffFlatItem(id, beforeMap.get(id), afterMap.get(id), beforeComplete, afterComplete, changes)
+    if (unchanged && changes.length === previous) unchanged.push({ id })
   }
-  return { complete: beforeComplete && afterComplete, changes }
+  return { complete: beforeComplete && afterComplete, changes, ...(unchanged && { unchanged }) }
 }

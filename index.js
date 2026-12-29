@@ -4,6 +4,7 @@ import {
   indexFlatManifest,
   isPartitionedManifest,
   isRecordObject,
+  parseCompareOptions,
 } from './src/validation.js'
 
 export { compareAdjacent, compareAdjacentPartitions } from './src/adjacent.js'
@@ -17,12 +18,13 @@ export { groupTransitions } from './src/transitions.js'
 export { summarizeVersionChain } from './src/version-chain.js'
 export { isPartitionedManifest }
 
-export function compare(before, after) {
+export function compare(before, after, options) {
   if (!isRecordObject(before) || !isRecordObject(after)) {
     throw new Error('invalid manifest')
   }
+  const includeUnchanged = parseCompareOptions(options)
   assertCompatiblePair(before, after)
   const beforeItems = indexFlatManifest(before)
   const afterItems = indexFlatManifest(after)
-  return compareIndexedFlat(before, beforeItems, after, afterItems)
+  return compareIndexedFlat(before, beforeItems, after, afterItems, includeUnchanged)
 }
