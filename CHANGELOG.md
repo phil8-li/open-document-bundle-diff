@@ -10,6 +10,12 @@
 - Count empty directories and hidden links when checking roots and coverage. Show ignored roots and unread pages in the demo.
 - Read prefixed PDFs and keep failed signature examples editable in text files. Preserve equal-byte renames, mark unknown content changes as null and report each unread side.
 - Report invalid cells as unread. Grade exact sentences, cell types, values, formulas and reported events independently of expected paths. Missing memory measurements no longer pass.
+- Site scripts also run on Node 22.12.
+
+### Changed
+
+- Paths in `ids` are matched as the source lists them. With a wrapper folder, write `v1/notes.md`, not `notes.md`.
+- `renamed[].contentChanged` is `null` when the content could not be read.
 
 ## 0.6.0
 
@@ -29,12 +35,6 @@ Adds folder/ZIP bundle comparison (`open-document-bundle-diff/bundle` and the `b
 ### Fixed
 
 - Both JSONL importers and `compareJsonlStreams` now count a surrogate pair split between string chunks as 4 UTF-8 bytes. Rows at the limit no longer fail because of the split. A lone surrogate still counts as 3 bytes.
-- Site scripts also run on Node 22.12.
-
-### Changed
-
-- Paths in `ids` are matched as the source lists them. With a wrapper folder, write `v1/notes.md`, not `notes.md`.
-- `renamed[].contentChanged` is `null` when the content could not be read.
 - `npm test` selects `index.test.js` and `test/*.test.js` once each and excludes helpers. Running `index.test.js` alone now runs only its own tests.
 
 ## 0.5.0
