@@ -148,7 +148,7 @@ const indexMD = `# ${name}
 
 ${entity.audience}
 
-Verified facts (${updatedDate}): **${facts.tests} passing tests**, **${facts.dependencies} runtime dependencies**, **${facts.jsonlMillionRowsPeakRss} peak RSS** in **${facts.jsonlMillionRowsTime}** for 1,000,000 JSONL rows per side (vs. ${facts.jsonlMillionRowsInMemoryRss} in memory), **${facts.exports} core/browser exports**, **${facts.adapterExports} Node file-adapter exports**, and **${facts.spillExports} Node disk-spill exports**.
+The suite contains **${facts.tests} tests**. Verified facts (${updatedDate}): **${facts.dependencies} runtime dependencies**, **${facts.jsonlMillionRowsPeakRss} peak RSS** in **${facts.jsonlMillionRowsTime}** for 1,000,000 JSONL rows per side (vs. ${facts.jsonlMillionRowsInMemoryRss} in memory), **${facts.exports} core/browser exports**, **${facts.adapterExports} Node file-adapter exports**, and **${facts.spillExports} Node disk-spill exports**.
 
 ## Core capabilities
 
@@ -240,7 +240,7 @@ const llmsTxt = `# ${name}
 
 > ${summary}
 
-Version ${pkg.version} (MIT, \`private: true\` — install from GitHub checkout or \`npm pack\` tarball; not published to npm). ${facts.tests} passing tests (${updatedDate}), ${facts.dependencies} runtime dependencies, Node.js ${facts.nodeEngine} and modern browsers.
+Version ${pkg.version} (MIT, \`private: true\` — install from GitHub checkout or \`npm pack\` tarball; not published to npm). ${facts.tests} tests, ${facts.dependencies} runtime dependencies, Node.js ${facts.nodeEngine} and modern browsers.
 
 Note on GitHub Pages: canonical URLs below target \`${url}\` (pending GitHub Pages enablement; all docs and demos also run locally from the repository checkout).
 

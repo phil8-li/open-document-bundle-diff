@@ -26,7 +26,7 @@
     "verifiedDate": "2026-12-25"
   },
   "facts": {
-    "tests": 212,
+    "tests": 213,
     "dependencies": 0,
     "nodeEngine": ">=22.12.0",
     "jsonlMillionRowsTime": "8.44 s",
@@ -50,7 +50,7 @@
     {
       "surface": "Node.js 24.x (macOS arm64)",
       "status": "Verified locally",
-      "source": "npm test 212/212 passing on 2026-12-25; BD-16/17/18 measurements"
+      "source": "npm test passed on 2026-12-25. See also BD-16/17/18 measurements."
     },
     {
       "surface": "Browsers: Chromium, Firefox, WebKit (./browser and demo/)",
