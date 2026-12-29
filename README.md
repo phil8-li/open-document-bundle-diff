@@ -44,6 +44,8 @@ RENAMED
 
 NOT READ (may or may not have changed)
   scanned-map.pdf   the pages are pictures without text (both)
+    pages without readable text (before): 1
+    pages without readable text (after): 1
 ```
 
 Compare your own folders or ZIP archives (or emit Markdown/JSON):
@@ -71,17 +73,19 @@ npx bundle-diff ./v1 ./v2
 Replaces hand-rolled directory walkers, SHA-256 hashers, ZIP traversal/bomb checks, PDF text extraction glue, and report formatters:
 
 ```js
-import { compareBundles, formatBundleReport } from 'open-document-bundle-diff/bundle'
+import { compareBundles, formatBundleReport, openFolderBundle } from 'open-document-bundle-diff/bundle'
 
 const before = new URL('./examples/before/', import.meta.resolve('open-document-bundle-diff/package.json'))
 const after = new URL('./examples/after/', import.meta.resolve('open-document-bundle-diff/package.json'))
 
-const report = await compareBundles(before, after, { includeUnchanged: true })
+const report = await compareBundles(await openFolderBundle(before), await openFolderBundle(after), { includeUnchanged: true })
 console.log(report.changed.length, report.renamed.length, report.unread.length, report.unchangedCount)
 console.log(formatBundleReport(report, { format: 'text' }))
 ```
 
 Supports PDF, DOCX, XLSX, and plain text. Content keys are computed automatically; when no caller IDs are supplied (`ids`), matches are inferred by path and content and marked `identity.inferred: true`. Encrypted files, damaged files, and image-only scans are reported under `unread` — never as `unchanged` or `removed`.
+
+With no `ids`, two complete folder or ZIP listings may ignore differently named single wrapper folders when relative paths match. Empty siblings prevent this. Ignored system files do not count toward roots. Both the report and the demo identify ignored roots. Supplied IDs preserve moves even when a file is unreadable. Equal bytes preserve renames. When content cannot be compared and byte equality is unconfirmed, `contentChanged` is `null`. Different unread reasons are listed separately by side. Mixed PDFs list unread page numbers under `unread` even when the bytes match. Readable edits can also appear under `changed`.
 
 ## Compare two manifest versions
 
@@ -192,7 +196,7 @@ console.log(diff.rows, diff.cells)
 // row 9 inserted, cell March!C5: 12.5 -> 13.5 (0 false changes on shifted rows)
 ```
 
-Streams ZIP decompression and XML parsing so 1,000,000 cells per workbook compare in ~5.5 s with 188 MB peak RSS (well below 256 MB), 100% edit recall, and 0 false positives across row insertions, duplicate rows, reordered shared strings, and Excel-shifted formulas. Formulas are compared without evaluation. See [benchmarks](docs/BENCHMARKS.md).
+Streams ZIP decompression and XML parsing so 1,000,000 cells per workbook compare with 100% exact edit precision and recall, and 0 false positives across row insertions, duplicate rows, reordered shared strings, and Excel-shifted formulas. Formulas are compared without evaluation. See [benchmarks](docs/BENCHMARKS.md).
 
 ## PDF pages and opt-in PDF text
 
@@ -239,16 +243,24 @@ Offsets count Unicode code points, not UTF-16 units. A number with separators is
 
 ## Read PDF, Word and Excel files
 
-```js
-import { extractDocument, extractPdf } from 'open-document-bundle-diff/adapters'
+The sample ZIPs contain two versions of the same PDF. This replaces manual unpacking and page-by-page comparison. It uses local `pdftotext` when available and the built-in reader otherwise.
 
-const bytes = new TextEncoder().encode(
-  '%PDF-1.4 1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj 2 0 obj <</Type/Pages/Count 1/Kids[3 0 R]>> endobj ' +
-    '3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]>> endobj trailer <</Root 1 0 R>>',
-)
-const manifest = extractDocument(bytes, { scope: 'school', bundle: 'form.pdf', version: '1' })
-const withText = extractPdf(bytes, { scope: 'school', bundle: 'form.pdf', version: '1', pdfText: 'builtin' })
-console.log(manifest.provenance, withText.textStatus)
+```js
+import { readFile } from 'node:fs/promises'
+import { spawnSync } from 'node:child_process'
+import { createPdftotextExtractor, extractDocument, extractPdf } from 'open-document-bundle-diff/adapters'
+import { compareBundles, openZipBundle } from 'open-document-bundle-diff/bundle'
+
+const samples = new URL('./examples/', import.meta.resolve('open-document-bundle-diff/package.json'))
+const before = openZipBundle(await readFile(new URL('before.zip', samples)))
+const after = openZipBundle(await readFile(new URL('after.zip', samples)))
+const pdfText = spawnSync('pdftotext', ['-v']).status === 0 ? createPdftotextExtractor() : 'builtin'
+const bytes = await readFile(new URL('before/release-notes.pdf', samples))
+const identity = { scope: 'notes', bundle: 'guide', version: '1' }
+console.log(extractDocument(bytes, identity).provenance, extractPdf(bytes, { ...identity, pdfText }).textStatus)
+const report = await compareBundles(before, after, { pdfText })
+const [edit] = report.changed[0].details.textChanges
+console.log(edit.before, '->', edit.after) // last five routes -> last ten routes
 ```
 
 The Node-only adapters turn a file into a manifest you can pass to `compare` or `compareAdjacent`, plus `provenance`, `unsupportedContent` (`coverage`: `content`, `address`, `bytes`, `none`), `outcome` (`full`, `partial`, `unsupported`), and format-specific data (`pageSet`, `paragraphs`, `sheets`).
@@ -302,7 +314,7 @@ Full contracts are in [index.d.ts](index.d.ts), [adapters.d.ts](adapters.d.ts), 
 Run in a local checkout with Node.js 22.12+ or 24:
 
 ```sh
-npm test                        # 328 tests across 25 files
+npm test
 node example.mjs                # core manifest API walkthrough
 npm run bench:perf              # serial N/2N/4N scaling and quadratic control checks
 npm run bench:xlsx              # 1,000,000-cell XLSX memory & accuracy benchmark
@@ -319,7 +331,7 @@ npm run demo                    # local revision explorer at http://127.0.0.1:41
 
 ## Maturity and limitations
 
-Version `0.6.0` is a reference implementation with 0 runtime dependencies (`v0.1.0` tagged, BD-01 to BD-25 implemented on `main`, `"private": true`). Run `npm test` for all 328 tests across 25 files.
+Version `0.6.0` is a reference implementation with 0 runtime dependencies (`v0.1.0` tagged, BD-01 to BD-25 implemented on `main`, `"private": true`). Run `npm test`.
 
 - No OCR is performed: scanned image-only PDFs, encrypted files, and damaged files are classified as `unread`, never as `unchanged` or `removed`.
 - PDF page keys decode Flate streams only (optional PDF text extraction also decodes ASCII85, ASCIIHex, RunLength, and LZW streams). Annotation and form-field text are not extracted.

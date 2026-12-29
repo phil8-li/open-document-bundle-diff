@@ -1,6 +1,6 @@
 // Generates JSON-LD inside site/index.html plus static Markdown, comparison,
 // llms.txt, llms-full.txt, robots.txt, and sitemap.xml from site/entity.json.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync, realpathSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import entity from './entity.json' with { type: 'json' }
 import pkg from '../package.json' with { type: 'json' }
@@ -148,7 +148,7 @@ const indexMD = `# ${name}
 
 ${entity.audience}
 
-The suite contains **${facts.tests} tests**. Verified facts (${updatedDate}): **${facts.dependencies} runtime dependencies**, **${facts.jsonlMillionRowsPeakRss} peak RSS** in **${facts.jsonlMillionRowsTime}** for 1,000,000 JSONL rows per side (vs. ${facts.jsonlMillionRowsInMemoryRss} in memory), **${facts.exports} core/browser exports**, **${facts.adapterExports} Node file-adapter exports**, and **${facts.spillExports} Node disk-spill exports**.
+Verified facts (${updatedDate}): **${facts.dependencies} runtime dependencies**, **${facts.jsonlMillionRowsPeakRss} peak RSS** in **${facts.jsonlMillionRowsTime}** for 1,000,000 JSONL rows per side (vs. ${facts.jsonlMillionRowsInMemoryRss} in memory), **${facts.exports} core/browser exports**, **${facts.adapterExports} Node file-adapter exports**, and **${facts.spillExports} Node disk-spill exports**.
 
 ## Core capabilities
 
@@ -240,7 +240,7 @@ const llmsTxt = `# ${name}
 
 > ${summary}
 
-Version ${pkg.version} (MIT, \`private: true\` — install from GitHub checkout or \`npm pack\` tarball; not published to npm). ${facts.tests} tests, ${facts.dependencies} runtime dependencies, Node.js ${facts.nodeEngine} and modern browsers.
+Version ${pkg.version} (MIT, \`private: true\` — install from GitHub checkout or \`npm pack\` tarball; not published to npm). ${facts.dependencies} runtime dependencies, Node.js ${facts.nodeEngine} and modern browsers.
 
 Note on GitHub Pages: canonical URLs below target \`${url}\` (pending GitHub Pages enablement; all docs and demos also run locally from the repository checkout).
 
@@ -431,7 +431,7 @@ export function generatedPages() {
   }
 }
 
-if (import.meta.main) {
+if (realpathSync(process.argv[1] || '.') === import.meta.filename) {
   const { values } = parseArgs({ options: { check: { type: 'boolean' } } })
   for (const [rel, body] of Object.entries(generatedPages())) {
     const target = file(rel)

@@ -10,6 +10,7 @@
 //   node test/acceptance-bundle-oracle.js --write-frozen    Write fixtures/bundle-eval/{expected,FROZEN}.json
 //   node test/acceptance-bundle-oracle.js --oracle-check    Run scorer against perfect/empty/noisy controls
 //   node test/acceptance-bundle-oracle.js [--out file.json] Run compareBundles on folders AND ZIPs
+import { sentences } from './expected-sentences.js'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
@@ -1473,6 +1474,32 @@ export function materializeAcceptanceCorpus(dir, corpus = buildAcceptanceCorpus(
 
 const ratio = (num, den) => (den === 0 ? 0 : Number((num / den).toFixed(4)))
 
+// Match each exact pair once within its document. A wrong replacement is both
+// a missed edit and an extra prediction, even if it includes the right word.
+export function scoreSentences(predictions, pairs, truth = sentences) {
+  const remaining = new Map(pairs.map(({ id }) => [id, [...(truth[id] ?? [])]]))
+  let tp = 0, fp = 0, fn = 0
+  const misses = []
+  for (const { id, textChanges = [] } of predictions) {
+    const rows = remaining.get(id) ?? []
+    for (const { before, after } of textChanges) {
+      const index = rows.findIndex(([a, b]) => a === before && b === after)
+      if (index < 0) {
+        fp++
+        misses.push({ id, kind: 'fp-sentence', before, after })
+      } else {
+        rows.splice(index, 1)
+        tp++
+      }
+    }
+  }
+  for (const [id, rows] of remaining) for (const [before, after] of rows) {
+    fn++
+    misses.push({ id, kind: 'fn-sentence', before, after })
+  }
+  return { tp, fp, fn, precision: ratio(tp, tp + fp), recall: ratio(tp, tp + fn), misses }
+}
+
 /** Score normalized predictions against the frozen ground-truth manifest. */
 export function scoreAcceptancePredictions(predictions, expected, targets = TARGETS) {
   const pairMap = new Map((predictions.pairs ?? []).map((p) => [p.id, p]))
@@ -1512,7 +1539,10 @@ export function scoreAcceptancePredictions(predictions, expected, targets = TARG
   for (const exp of expected.unreadCases) {
     const pred = unreadMap.get(exp.id) ?? { classifiedUnread: false, falseRemoved: false }
     const bucket = (unreadByKind[exp.kind] ??= { tp: 0, fn: 0, falseRemovals: 0 })
-    if (pred.classifiedUnread) { unreadTp += 1; bucket.tp += 1 }
+    const correct = pred.classifiedUnread && pred.side === exp.expectUnreadSide
+      && (exp.expectSameBytes === null || pred.sameBytes === exp.expectSameBytes)
+      && (!exp.expectedReasons || exp.expectedReasons.includes(pred.reason))
+    if (correct) { unreadTp += 1; bucket.tp += 1 }
     else { unreadFn += 1; bucket.fn += 1; misses.push({ id: exp.id, kind: 'fn-unread', subkind: exp.kind }) }
     const removed = Number(pred.removedCount ?? (pred.falseRemoved ? 1 : 0))
     if (removed > 0) {
@@ -1527,9 +1557,10 @@ export function scoreAcceptancePredictions(predictions, expected, targets = TARG
     const pred = secMap.get(exp.id) ?? {}
     let ok = false
     if (exp.expectBehavior === 'reject') {
-      ok = Boolean(pred.rejected) && (!exp.expectedCodes || !pred.code || exp.expectedCodes.includes(pred.code))
+      ok = Boolean(pred.rejected) && (!exp.expectedCodes || exp.expectedCodes.includes(pred.code))
     } else if (exp.expectBehavior === 'entryUnread') {
-      ok = Boolean(pred.entryUnread && pred.restCompared !== false && (!exp.expectedReasons || !pred.reason || exp.expectedReasons.includes(pred.reason)))
+      ok = Boolean(pred.entryUnread && pred.restCompared && pred.path === exp.expectedEntryPath
+        && (!exp.expectedReasons || exp.expectedReasons.includes(pred.reason)))
     }
     if (ok) secPassed += 1
     else misses.push({ id: exp.id, kind: 'fn-security-zip', subkind: exp.kind, expected: exp.expectBehavior, got: pred })
@@ -1540,10 +1571,30 @@ export function scoreAcceptancePredictions(predictions, expected, targets = TARG
   const renameRecall = ratio(renTp, renTp + renFn)
   const renamePrecision = renTp + renFp === 0 ? 0 : ratio(renTp, renTp + renFp)
   const unreadRecall = ratio(unreadTp, unreadTp + unreadFn)
+  const unreadCount = predictions.unreadCount ?? (predictions.unread ?? []).filter((u) => u.classifiedUnread).length
+  const unreadPrecision = ratio(unreadTp, unreadCount)
   const securityRejection = ratio(secPassed, expected.securityZips.length)
   const folderZipParity = predictions.folderZipParity ?? true
 
+  const sentenceDetection = scoreSentences(predictions.pairs ?? [], expected.pairs)
+  const controls = (predictions.controls ?? []).map(({ kind, path }) => [kind, path])
+  let matchedControls = 0
+  for (const { kind, path } of expected.bundleControls) {
+    const index = controls.findIndex(([k, p]) => k === kind && p === path)
+    if (index < 0) misses.push({ kind: 'missing-control', path })
+    else {
+      controls.splice(index, 1)
+      matchedControls++
+    }
+  }
+  for (const [kind, path] of controls) {
+    if (kind === 'removed') falseRemovals++
+    misses.push({ kind: 'unexpected-' + kind, path })
+  }
   const checks = [
+    { name: 'sentence recall', passed: sentenceDetection.recall >= targets.minRecall, value: sentenceDetection.recall },
+    { name: 'sentence precision', passed: sentenceDetection.precision >= targets.minPrecision, value: sentenceDetection.precision },
+    { name: 'add/remove controls', passed: matchedControls === expected.bundleControls.length && !controls.length, value: matchedControls },
     { name: 'change recall', passed: recall >= targets.minRecall, value: recall, target: `>= ${targets.minRecall}` },
     { name: 'change precision', passed: tp > 0 && precision >= targets.minPrecision, value: precision, target: `>= ${targets.minPrecision}` },
     { name: 'false removals', passed: falseRemovals <= targets.maxFalseRemovals, value: falseRemovals, target: `<= ${targets.maxFalseRemovals}` },
@@ -1554,10 +1605,11 @@ export function scoreAcceptancePredictions(predictions, expected, targets = TARG
   return {
     passed: checks.every((c) => c.passed),
     checks,
+    sentenceDetection, matchedControls,
     changeDetection: { tp, fp, fn, tn, precision, recall },
     renameDetection: { tp: renTp, fp: renFp, fn: renFn, precision: renamePrecision, recall: renameRecall },
     falseRemovals,
-    unreadClassification: { tp: unreadTp, fn: unreadFn, recall: unreadRecall, byKind: unreadByKind },
+    unreadClassification: { tp: unreadTp, fp: unreadCount - unreadTp, fn: unreadFn, precision: unreadPrecision, recall: unreadRecall, byKind: unreadByKind },
     securityZips: { passed: secPassed, total: expected.securityZips.length, rate: securityRejection },
     folderZipParity: Boolean(folderZipParity),
     byCategory,
@@ -1568,12 +1620,15 @@ export function scoreAcceptancePredictions(predictions, expected, targets = TARG
 export function buildOraclePredictions(expected) {
   return {
     folderZipParity: true,
-    pairs: expected.pairs.map((p) => ({ id: p.id, changed: p.changed, renamed: p.renamed, falseRemoved: false })),
-    unread: expected.unreadCases.map((u) => ({ id: u.id, classifiedUnread: true, falseRemoved: false })),
+    controls: buildBundleControls(false),
+    pairs: expected.pairs.map((p) => ({ id: p.id, changed: p.changed, renamed: p.renamed, falseRemoved: false,
+      textChanges: (sentences[p.id] ?? []).map(([before, after]) => ({ before, after })) })),
+    unread: expected.unreadCases.map((u) => ({ id: u.id, classifiedUnread: true, falseRemoved: false,
+      side: u.expectUnreadSide, sameBytes: u.expectSameBytes, reason: u.expectedReasons[0] })),
     securityZips: expected.securityZips.map((s) =>
       s.expectBehavior === 'reject'
         ? { id: s.id, rejected: true, code: s.expectedCodes[0] }
-        : { id: s.id, entryUnread: true, restCompared: true, reason: s.expectedReasons[0] },
+        : { id: s.id, entryUnread: true, restCompared: true, path: s.expectedEntryPath, reason: s.expectedReasons[0] },
     ),
   }
 }
@@ -1653,54 +1708,42 @@ export async function evaluateRepository(corpus = buildAcceptanceCorpus({ includ
       if (u.beforePath) unreadByPath.set(u.beforePath, u)
       if (u.afterPath) unreadByPath.set(u.afterPath, u)
     }
-    // A split source in `removed` with `suggestedBy !== null` is NOT a false removal.
-    const unlinkedRemoved = new Set(
-      (folderReport.removed ?? []).filter((r) => r.suggestedBy === null || r.suggestedBy === undefined).map((r) => r.beforePath),
-    )
-
-    const predictions = { folderZipParity, pairs: [], unread: [], securityZips: [] }
+    const controls = [
+      ...folderReport.added.map((r) => ({ kind: 'added', path: r.afterPath })),
+      ...folderReport.removed.map((r) => ({ kind: 'removed', path: r.beforePath })),
+    ]
+    const predictions = { folderZipParity, controls, unreadCount: folderReport.unread.length, pairs: [], unread: [], securityZips: [] }
+    const details = new Map()
+    for (const row of [...folderReport.changed, ...folderReport.renamed]) {
+      const key = JSON.stringify([row.beforePath, row.afterPath])
+      if (!details.has(key)) details.set(key, [])
+      details.get(key).push(...(row.details?.textChanges ?? []))
+    }
     for (const p of corpus.pairs) {
       const ren = renamedByBefore.get(p.beforePath) ?? renamedByAfter.get(p.afterPath)
       const chg = changedByPath.get(p.beforePath) ?? changedByPath.get(p.afterPath)
       const isRenamed = Boolean(ren && ren.beforePath === p.beforePath && ren.afterPath === p.afterPath)
       const isChanged = isRenamed ? Boolean(ren.contentChanged) : Boolean(chg)
-      const falseRemoved = unlinkedRemoved.has(p.beforePath)
-      predictions.pairs.push({ id: p.id, changed: isChanged, renamed: isRenamed, falseRemoved })
+      const key = JSON.stringify([p.beforePath, p.afterPath])
+      predictions.pairs.push({ id: p.id, changed: isChanged, renamed: isRenamed, textChanges: details.get(key) })
+      details.delete(key)
+    }
+    for (const [id, textChanges] of details) {
+      predictions.pairs.push({ id, textChanges })
     }
     for (const u of corpus.unreadCases) {
       const entry = unreadByPath.get(u.beforePath) ?? unreadByPath.get(u.afterPath)
-      const sameBytesOk = u.expectSameBytes === null || entry?.sameBytes === u.expectSameBytes
-      const classifiedUnread = Boolean(entry) && sameBytesOk
-      const falseRemoved = unlinkedRemoved.has(u.beforePath)
-      predictions.unread.push({ id: u.id, classifiedUnread, falseRemoved, reason: entry?.reason ?? null })
+      predictions.unread.push({ id: u.id, classifiedUnread: Boolean(entry), side: entry?.side,
+        sameBytes: entry?.sameBytes, reason: entry?.reason })
     }
     for (const s of corpus.securityZips) {
-      if (s.expectBehavior === 'reject') {
-        let rejected = false
-        let code = null
-        let message = null
-        try {
-          await compareBundles(mat.safeZip, mat.securityPaths[s.id])
-        } catch (err) {
-          rejected = true
-          code = err?.code ?? null
-          message = err?.message ?? null
-        }
-        predictions.securityZips.push({ id: s.id, rejected, code, message })
-      } else {
-        try {
-          const res = await compareBundles(mat.safeZip, mat.securityPaths[s.id])
-          const entry = (res.unread ?? []).find((u) => u.afterPath === s.expectedEntryPath || u.beforePath === s.expectedEntryPath)
-          const restCompared = res.unchangedCount >= 1
-          predictions.securityZips.push({
-            id: s.id,
-            entryUnread: Boolean(entry),
-            restCompared,
-            reason: entry?.reason ?? null,
-          })
-        } catch (err) {
-          predictions.securityZips.push({ id: s.id, entryUnread: false, restCompared: false, code: err?.code ?? null })
-        }
+      try {
+        const res = await compareBundles(mat.safeZip, mat.securityPaths[s.id])
+        const entry = res.unread[0]
+        predictions.securityZips.push({ id: s.id, entryUnread: Boolean(entry), restCompared: res.unchangedCount >= 1,
+          path: entry?.afterPath ?? entry?.beforePath, reason: entry?.reason })
+      } catch (err) {
+        predictions.securityZips.push({ id: s.id, rejected: true, code: err?.code, message: err?.message })
       }
     }
     return scoreAcceptancePredictions(predictions, corpus)

@@ -57,6 +57,8 @@ export class Listing {
     this.count = 0
     this.total = 0
     this.paths = new Set()
+    this.directories = new Set()
+    this.ignoredParents = new Set()
   }
 
   add(path, size, problem, read) {
@@ -71,12 +73,20 @@ export class Listing {
     }
     if (this.paths.has(path)) throw bundleError('DUPLICATE_PATH')
     this.paths.add(path)
+    // Even a link with a temporary filename may hide a directory.
+    if (problem === 'symlink') this.source.unlisted.push(path)
     if (parts.slice(0, -1).some(ignored) || (directory ? ignored(name) :
       ['.DS_Store', 'Thumbs.db', 'desktop.ini'].includes(name) || name.startsWith('~$'))) {
+      for (let i = path.indexOf('/'); i !== -1; i = path.indexOf('/', i + 1)) {
+        this.ignoredParents.add(path.slice(0, i))
+      }
       this.source.skipped.push(directory ? `${path}/` : path)
       return false
     }
-    if (directory) return true
+    if (directory) {
+      this.directories.add(path)
+      return true
+    }
     if (!problem && size > this.limits.maxFileBytes) problem = 'tooLarge'
     this.source.entries.push({
       path, size, problem,
@@ -90,6 +100,15 @@ export class Listing {
   }
 
   finish() {
+    // Preserve explicit empty siblings. A directory containing only skipped
+    // entries contributes no root, even if its ZIP record precedes its children.
+    const roots = new Set()
+    for (const path of this.directories) if (!this.ignoredParents.has(path)) roots.add(path.split('/')[0])
+    for (const { path } of this.source.entries) {
+      const root = path.split('/')[0]
+      if (this.directories.has(root)) roots.add(root)
+    }
+    if (roots.size) this.source.rootDirectories = [...roots].sort(compareCodeUnits)
     this.source.entries.sort((a, b) => compareCodeUnits(a.path, b.path))
     this.source.skipped.sort(compareCodeUnits)
     this.source.unlisted.sort(compareCodeUnits)

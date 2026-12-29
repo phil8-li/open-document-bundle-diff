@@ -167,7 +167,7 @@ for (const [q, a] of visibleFaq) {
 
 // 4. Home content, verified facts, and non-npm install truth
 const mainText = text(home.match(/<main\b[^>]*>(.*?)<\/main>/s)[1])
-for (const term of [name, entity.owner.name, 'MIT', `${facts.tests} tests`, `${facts.dependencies} runtime dependencies`, 'private', `${packageName}-${pkg.version}.tgz`]) {
+for (const term of [name, entity.owner.name, 'MIT', `${facts.dependencies} runtime dependencies`, 'private', `${packageName}-${pkg.version}.tgz`]) {
   assert(mainText.includes(term), `Home content missing required fact: ${term}`)
 }
 for (const corpus of [mainText, pages['index.md'], pages['llms.txt'], pages['llms-full.txt'], readme]) {
@@ -197,7 +197,7 @@ for (const [, , lastmod] of sitemapMatches) {
   assert.equal(lastmod, entity.updatedDate)
 }
 
-console.log(`SEO/AEO audit passed: ${sitemapMatches.length} sitemap URLs, ${visibleFaq.length} FAQs, v${pkg.version}, ${facts.tests} tests.`)
+console.log(`SEO/AEO audit passed: ${sitemapMatches.length} sitemap URLs, ${visibleFaq.length} FAQs, v${pkg.version}.`)
 
 // 6. Optional live HTTP check against staged build
 if (values['base-url'] !== undefined) {

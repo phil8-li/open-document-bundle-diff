@@ -25,7 +25,7 @@ Public, redistributable ground-truth corpus for evaluating file-reorganization d
 
 ## Ground-truth rules and targets
 
-- **Candidate-level matching**: a candidate is right when its kind group (`oneToOne`, `split`, `merge`) and both sorted `before` and `after` path sets equal the truth.
+- **Candidate-level matching**: a candidate is right when its exact event kind, `contentChanged` flag and both sorted `before` and `after` path sets equal the truth.
 - **Precision**: right confident candidates (`ambiguous: false`) divided by all confident candidates (`>= 95%`).
 - **Recall**: known non-ambiguous positive events with a right `ambiguous: false` candidate (`>= 90%`).
 - **Reject-all disallowed**: predicting zero confident candidates (`TP === 0 && FP === 0`) is marked `rejectedAll: true` and fails regardless of `FP === 0`.

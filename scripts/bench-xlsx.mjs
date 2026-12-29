@@ -87,6 +87,8 @@ function normalizeDiffResult(raw) {
     beforeRef: c.beforeRef ?? c.afterRef,
     afterRef: c.afterRef ?? c.beforeRef,
     kind: c.kind,
+    beforeType: c.beforeType,
+    afterType: c.afterType,
     beforeValue: c.beforeValue,
     afterValue: c.afterValue,
     beforeFormula: c.beforeFormula,
@@ -116,7 +118,8 @@ function parseKernelMaxRssKb(stderr) {
  * Uses `spawnSync` so `/usr/bin/time -v`'s `stderr` is captured on exit code 0 (`execFileSync` discards it).
  */
 function measureIsolatedKernelMaxRss(oracle, { allowShiftedFormulas = false } = {}) {
-  if (!existsSync(TIME_BIN)) return { available: false, kb: null, status: null, error: null }
+  const native = process.platform === 'darwin'
+  if (!native && !existsSync(TIME_BIN)) return { available: false, kb: null, status: null, error: null }
   const dir = mkdtempSync(path.join(os.tmpdir(), 'odbd-xlsx-rss-'))
   try {
     const beforePath = path.join(dir, 'before.xlsx')
@@ -129,12 +132,16 @@ function measureIsolatedKernelMaxRss(oracle, { allowShiftedFormulas = false } = 
       shiftedFormulas: oracle.groundTruth.shiftedFormulas,
     }))
     const script = fileURLToPath(import.meta.url)
-    const childArgs = ['-v', process.execPath, script, '--from-files', beforePath, afterPath, gtPath]
+    const childArgs = [script, '--from-files', beforePath, afterPath, gtPath]
     if (allowShiftedFormulas) childArgs.push('--allow-shifted')
-    const res = spawnSync(TIME_BIN, childArgs, { encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'] })
+    // macOS time lacks GNU -v. Read the isolated child's kernel high-water mark in KiB.
+    const res = native
+      ? spawnSync(process.execPath, childArgs, { encoding: 'utf8' })
+      : spawnSync(TIME_BIN, ['-v', process.execPath, ...childArgs], { encoding: 'utf8' })
+    const kb = native ? Number(res.stdout) : parseKernelMaxRssKb(res.stderr)
     return {
       available: true,
-      kb: parseKernelMaxRssKb(res.stderr),
+      kb: Number.isFinite(kb) && kb > 0 ? kb : null,
       status: res.status,
       error: res.error ? res.error.message : null,
     }
@@ -192,6 +199,7 @@ if (opts.fromFiles) {
     process.stderr.write(`${JSON.stringify(score)}\n`)
     process.exitCode = 1
   }
+  if (process.platform === 'darwin') console.log(process.resourceUsage().maxRSS)
   process.exit()
 }
 
@@ -269,18 +277,15 @@ const cpus = samples.map((s) => s.cpuMs)
 
 const rssCheck = {
   name: `isolated kernel Max RSS <= ${MAX_KERNEL_RSS_MB} MB`,
-  passed: !opts.measureKernelRss
-    ? true
-    : kernelRss.available
-      ? !kernelRss.error && kernelRss.status === 0 && kernelMaxRssMb !== null && kernelMaxRssMb <= MAX_KERNEL_RSS_MB
-      : true,
+  passed: opts.measureKernelRss && kernelRss.available && !kernelRss.error && kernelRss.status === 0
+    && kernelMaxRssKb !== null && kernelMaxRssKb <= MAX_KERNEL_RSS_MB * 1024,
   value: kernelMaxRssMb,
 }
 if (!opts.measureKernelRss) rssCheck.note = 'skipped (--no-kernel-rss)'
 else if (!kernelRss.available) rssCheck.note = `${TIME_BIN} not found`
 else if (kernelRss.error) rssCheck.error = kernelRss.error
 else if (kernelRss.status !== 0) rssCheck.childStatus = kernelRss.status
-else if (kernelMaxRssMb === null) rssCheck.error = `failed to parse Maximum resident set size from ${TIME_BIN} stderr`
+else if (kernelMaxRssMb === null) rssCheck.error = `missing isolated maximum resident set size`
 
 const checks = [
   { name: 'recall === 1.0', passed: accuracy.recall === 1, value: accuracy.recall },

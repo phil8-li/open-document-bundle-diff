@@ -2177,6 +2177,16 @@ async function emitSheetDiff(plan, bStrings, aStrings, bFormulaBudget, aFormulaB
   }
 }
 
+// Validate each input independently, including workbooks that never reach alignment.
+export async function validateXlsxCells(bytes, options) {
+  const { limits, signal } = parseCompareOptions(options)
+  const book = openWorkbook(asBufferView(bytes, limits), limits)
+  const strings = await readSharedStringHashes(book.stringsEntry, signal)
+  const cells = { remaining: limits.maxCells }
+  const formulas = { remaining: limits.maxUncompressedBytes }
+  for (const sheet of book.sheets) await scanSheetSummary(sheet.entry, strings, cells, formulas, signal)
+}
+
 /** Compares two XLSX/XLSM workbooks cell by cell using bounded streaming passes without evaluating formulas. */
 export async function compareXlsxCells(before, after, options) {
   const { limits, maxChanges, signal } = parseCompareOptions(options)

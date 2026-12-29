@@ -3,7 +3,7 @@
 // that generated synthetic OOXML/PDF/ZIP containers are structurally valid.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -48,6 +48,7 @@ test('BD-19 oracle: FROZEN.json matches deterministic 100-pair + unread + securi
   assert.equal(oracle.changeDetection.precision, 1)
   assert.equal(oracle.falseRemovals, 0)
   assert.equal(oracle.unreadClassification.recall, 1)
+  assert.equal(oracle.unreadClassification.precision, 1)
   assert.equal(oracle.securityZips.rate, 1)
 
   // Empty predictions ("reject all") and all-changed predictions must fail.
@@ -119,14 +120,7 @@ test('BD-19 oracle: unread fixtures never report removed pages/parts', () => {
       assert.equal(pdf.outcome, 'partial', u.id)
       continue
     }
-    try {
-      const a = extractDocument(u.afterBytes, opt('2'))
-      if (u.expectUnreadSide === 'after' || u.expectUnreadSide === 'both') {
-        assert.equal(a.complete, false, `${u.id} expected incomplete`)
-      }
-    } catch {
-      // Throwing on corrupt/truncated ZIP/PDF is expected; bundle diff must catch and report unread.
-    }
+    checkUnread(u, extractDocument)
   }
 })
 
@@ -219,6 +213,169 @@ test('Public-repo hygiene: frozen manifests contain no local paths, emails, or i
     const text = readFileSync(file, 'utf8')
     for (const pattern of forbidden) {
       assert.doesNotMatch(text, pattern, `${file} matched forbidden pattern ${pattern}`)
+    }
+  }
+})
+
+function checkUnread(u, read) {
+  for (const side of ['before', 'after']) {
+    if (u.expectUnreadSide !== side && u.expectUnreadSide !== 'both') continue
+    let doc
+    try {
+      doc = read(u[side + 'Bytes'], opt(side))
+    } catch (error) {
+      assert.match(error.message, /^(unsupported document format|invalid zip archive|invalid office document)$/)
+      continue
+    }
+    assert.equal(doc.complete, false, `${u.id} expected incomplete ${side}`)
+  }
+}
+
+test('unread assertions reject a complete corrupt document', () => {
+  assert.throws(() => checkUnread({ kind: 'corrupt', expectUnreadSide: 'after' }, () => ({ complete: true })), assert.AssertionError)
+})
+
+test('sentence scoring rejects missing details and missing controls', () => {
+  const { expected } = verifyFrozenAcceptance()
+  const pred = buildAcceptanceOracle(expected)
+  pred.pairs[0].textChanges[0].after = 'Wrong sentence.'
+  const score = scoreAcceptancePredictions(pred, expected).sentenceDetection
+  assert.deepEqual([score.tp, score.fp, score.fn], [67, 1, 1])
+  const extra = { kind: 'removed', path: expected.pairs[0].beforePath, suggestedBy: 'split' }
+  assert.equal(scoreAcceptancePredictions({ ...pred, controls: [...pred.controls, extra] }, expected).falseRemovals, 1)
+  for (const p of pred.pairs) p.textChanges = []
+  assert.equal(scoreAcceptancePredictions(pred, expected).passed, false)
+  assert.equal(scoreAcceptancePredictions({ ...buildAcceptanceOracle(expected), controls: [] }, expected).passed, false)
+})
+
+test('cell scores reject wrong values and formulas at correct coordinates', () => {
+  const edit = { sheet: 'March', beforeRef: 'C5', afterRef: 'C5', before: 12.5, after: 13.5 }
+  for (const wrong of [{ after: 999 }, { afterFormula: 'A1+B1' }]) {
+    const result = scoreXlsxOracle({ cellEdits: [{ ...edit, ...wrong }] }, { cellEdits: [edit] })
+    assert.deepEqual([result.passed, result.recall, result.falsePositivesCount], [false, 0, 1])
+  }
+})
+
+test('reorganization rejects wrong events at correct paths', () => {
+  const expected = loadReorgExpected()
+  const mislabeled = buildReorgOracle(expected)
+  const first = Object.values(mislabeled).flatMap((c) => c.candidates).find((c) => c.kind === 'renamed' && !c.contentChanged)
+  first.kind = 'renameAndModify'
+  assert.equal(scoreReorg(mislabeled, expected).fp, 1)
+  for (const field of ['kind', 'contentChanged']) {
+    const pred = buildReorgOracle(expected)
+    for (const { candidates } of Object.values(pred)) {
+      for (const c of candidates) c[field] = field === 'kind' ? 'moved' : !c.contentChanged
+    }
+    assert.equal(scoreReorg(pred, expected).passed, false)
+  }
+})
+
+test('README runs folder, ZIP and PDF sentence examples', () => {
+  const readme = readFileSync(path.join(ROOT, 'README.md'), 'utf8')
+  const blocks = [...readme.matchAll(/```js\n([\s\S]*?)```/g)].map((m) => m[1])
+  for (const name of ['openFolderBundle', 'openZipBundle', 'createPdftotextExtractor']) {
+    const code = blocks.find((block) => block.includes(name + '('))
+    assert.ok(code, name)
+    const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { cwd: ROOT, encoding: 'utf8' })
+    assert.match(out, /last five routes.*last ten routes/s)
+  }
+})
+
+test('PDF experiment scores ten file pairs', () => {
+  const result = JSON.parse(execFileSync(process.execPath, ['scripts/bench-pdf.mjs'], { cwd: ROOT, encoding: 'utf8' }))
+  assert.equal(result.pairs, 10)
+  assert.equal(result.builtin.tp + result.builtin.fn, 15)
+  assert.equal(result.builtin.passed, result.builtin.precision >= 0.95 && result.builtin.recall >= 0.95 && !result.builtin.unread)
+  assert.ok(result.builtin.tp > 0)
+  assert.ok(result.pdftotext.skipped || result.pdftotext.tp > 0)
+})
+
+test('unmeasured RSS cannot pass the memory limit', () => {
+  const result = spawnSync(process.execPath, ['scripts/bench-xlsx.mjs', '--cells', '10000', '--rounds', '1', '--warmup', '0', '--no-kernel-rss'], { cwd: ROOT, encoding: 'utf8' })
+  assert.equal(JSON.parse(result.stdout).checks.at(-1).passed, false)
+  assert.equal(result.status, 1)
+})
+
+test('control predictions and answers are independent', () => {
+  const { expected } = verifyFrozenAcceptance()
+  for (let i = 0; i < 12; i++) {
+    for (const changeAnswer of [true, false]) {
+      const truth = structuredClone(expected)
+      const pred = buildAcceptanceOracle(truth)
+      const rows = changeAnswer ? truth.bundleControls : pred.controls
+      const index = i % rows.length
+      if (i < 4) rows.splice(index, 1)
+      else rows[index].path = 'wrong/' + i + '.txt'
+      assert.equal(scoreAcceptancePredictions(pred, truth).passed, false)
+      if (changeAnswer) assert.deepEqual(buildAcceptanceOracle(truth).controls, pred.controls)
+    }
+  }
+})
+
+test('only reported moves count', async () => {
+  const { runRepositoryImplementation } = await import('../fixtures/reorg/evaluate.mjs')
+  const expected = loadReorgExpected()
+  expected.cases = expected.cases.filter((c) => c.isPdfPageCase)
+  const original = (await runRepositoryImplementation(expected)).predictions
+  for (let i = 0; i < 12; i++) {
+    const altered = structuredClone(expected)
+    altered.cases[0].events[i % altered.cases[0].events.length].afterPage = 100 + i
+    assert.deepEqual((await runRepositoryImplementation(altered)).predictions, original)
+    const { predictions } = await runRepositoryImplementation(expected, (...args) => {
+      const output = comparePdfPages(...args)
+      for (const row of output.contentChanges) {
+        if (i === 0 || row.beforeIndex % 11 === i - 1) delete row.moved
+      }
+      return output
+    })
+    const links = Object.values(predictions).flatMap((p) => p.pdfPageLinks)
+    assert.ok(links.every((l) => i && l.beforePage % 11 !== i - 1 || l.moved !== true))
+    if (!i) assert.equal(scoreReorg(predictions, expected).tp, 0)
+  }
+})
+
+test('unread scoring compares observed reasons and sides against answers', () => {
+  const { expected } = verifyFrozenAcceptance()
+  const pred = buildAcceptanceOracle(expected)
+  for (const [i, u] of expected.unreadCases.entries()) {
+    const row = pred.unread[i]
+    const prior = u.expectUnreadSide
+    u.expectUnreadSide = prior === 'after' ? 'before' : 'after'
+    assert.equal(scoreAcceptancePredictions(pred, expected).unreadClassification.tp, 19)
+    u.expectUnreadSide = prior
+    const reason = row.reason
+    row.reason = 'unexpected'
+    assert.equal(scoreAcceptancePredictions(pred, expected).unreadClassification.tp, 19)
+    row.reason = reason
+  }
+  assert.equal(scoreAcceptancePredictions(pred, expected).unreadClassification.tp, 20)
+})
+
+for (const field of ['type', 'kind']) {
+  test('cell scores require matching ' + field, () => {
+    for (let i = 0; i < 12; i++) {
+      const error = i % 2 === 0
+      const type = error ? 'error' : 'number'
+      const edit = { sheet: 'Grid', beforeRef: 'C' + (i + 1), afterRef: 'C' + (i + 1), kind: 'value',
+        beforeType: type, afterType: type, beforeValue: error ? '#N/A' : 11.5 + i, afterValue: error ? '#REF!' : 12.5 + i }
+      const score = (p) => scoreXlsxOracle({ cellEdits: [p] }, { cellEdits: [edit] })
+      assert.equal(score(edit).passed, true)
+      const wrong = field === 'kind' ? { kind: 'formula' } : { [i % 3 ? 'beforeType' : 'afterType']: 'text' }
+      const result = score({ ...edit, ...wrong })
+      assert.deepEqual([result.passed, result.precision, result.recall], [false, 0, 0])
+    }
+  })
+}
+
+test('cell scores reject incomplete predictions', () => {
+  for (let i = 1; i <= 12; i++) {
+    const edit = { sheet: 'Grid', beforeRef: 'B' + i, afterRef: 'B' + i, kind: 'value',
+      beforeType: 'number', afterType: 'number', beforeValue: i, afterValue: i + 1 }
+    for (const field of ['beforeType', 'afterType', 'kind']) {
+      const prediction = { ...edit }
+      delete prediction[field]
+      assert.equal(scoreXlsxOracle({ cellEdits: [prediction] }, { cellEdits: [edit] }).passed, false, field)
     }
   }
 })

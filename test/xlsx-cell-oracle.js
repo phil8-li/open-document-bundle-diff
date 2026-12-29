@@ -750,8 +750,8 @@ export function buildSmallXlsxOracleCases() {
       after: buildXlsxBuffer([{ id: 1, name: 'Types', rows: after }]),
       expectedEdits: [
         { sheet: 'Types', beforeRef: 'B1', afterRef: 'B1', before: true, after: false },
-        { sheet: 'Types', beforeRef: 'C6', afterRef: 'C6', before: '#DIV/0!', after: '#N/A' },
-        { sheet: 'Types', beforeRef: 'D11', afterRef: 'D11', before: '#VALUE!', after: '#REF!' },
+        { sheet: 'Types', beforeRef: 'C6', afterRef: 'C6', before: '#DIV/0!', after: '#N/A', beforeType: 'error', afterType: 'error' },
+        { sheet: 'Types', beforeRef: 'D11', afterRef: 'D11', before: '#VALUE!', after: '#REF!', beforeType: 'error', afterType: 'error' },
       ],
       expectedRowInserts: [], expectedRowDeletes: [], expectedSheetRenames: [], expectedSheetAdds: [], expectedSheetRemoves: [],
     })
@@ -860,7 +860,7 @@ export function buildSmallXlsxOracleCases() {
       before: buildXlsxBuffer([{ id: 1, name: 'Shift', rows: base }]),
       after: buildXlsxBuffer([{ id: 1, name: 'Shift', rows: after }]),
       expectedEdits: [
-        { sheet: 'Shift', beforeRef: 'D12', afterRef: 'D13', expectedKind: 'value', before: 60, after: 65 },
+        { sheet: 'Shift', beforeRef: 'D12', afterRef: 'D13', expectedKind: 'value', before: 60, after: 65, beforeFormula: 'SUM(B12:C12)', afterFormula: 'SUM(B13:C13)' },
         { sheet: 'Shift', beforeRef: 'D16', afterRef: 'D17', expectedKind: 'valueAndFormula', before: { f: 'B16+C16', v: 80 }, after: { f: 'B17*C17', v: 1536 } },
       ],
       expectedRowInserts: [{ sheet: 'Shift', afterRow: 5 }],
@@ -872,8 +872,43 @@ export function buildSmallXlsxOracleCases() {
   return cases
 }
 
+function cellFields(edit, side) {
+  const cell = edit[side]
+  const value = Object.hasOwn(edit, side + 'Value') ? edit[side + 'Value']
+    : cell && typeof cell === 'object' ? (Object.hasOwn(cell, 'value') ? cell.value : cell.v) : cell
+  const formula = Object.hasOwn(edit, side + 'Formula') ? edit[side + 'Formula'] : cell?.formula ?? cell?.f ?? null
+  // Fixture cells describe storage. The public API types the cached value.
+  const inferred = value === null ? 'empty' : typeof value === 'string' ? 'text' : typeof value
+  const type = Object.hasOwn(edit, side + 'Type') ? edit[side + 'Type']
+    : ['string', 'inlineString'].includes(cell?.type) ? 'text'
+    : cell?.type === 'formula' ? inferred : cell?.type ?? inferred
+  return { type, value, formula }
+}
+
+function editKind(edit) {
+  if (['value', 'formula', 'valueAndFormula', 'added', 'removed'].includes(edit.kind)) return edit.kind
+  if (edit.kind === 'cached-value-only') return 'value'
+  if (edit.kind === 'formula-only') return 'formula'
+  if (edit.kind === 'formula-and-value') return 'valueAndFormula'
+  if (edit.before === null) return 'added'
+  if (edit.after === null) return 'removed'
+  return edit.expectedKind ?? edit.kind ?? 'value'
+}
+
+function sameEdit(actual, expected) {
+  const flat = Object.hasOwn(actual, 'beforeValue') || Object.hasOwn(actual, 'afterValue')
+  if (flat && (!actual.beforeType || !actual.afterType)) return false
+  const kind = flat ? actual.kind : editKind(actual)
+  if (kind !== editKind(expected)) return false
+  return ['before', 'after'].every((side) => {
+    const a = cellFields(actual, side)
+    const b = cellFields(expected, side)
+    return a.type === b.type && a.value === b.value && a.formula === b.formula
+  })
+}
+
 /**
- * Score predicted cell edits `{ sheet, beforeRef, afterRef, kind }` against `groundTruth`.
+ * Score both coordinates, typed values and formulas against the ground truth.
  * Exact recall must be 1.0 and false positives on unchanged cells must be 0.
  * Excel-shifted formulas with unchanged cached values are NOT changes.
  */
@@ -890,10 +925,8 @@ export function scoreXlsxOracle(predicted, groundTruth, { allowShiftedFormulas =
   let shiftedReported = 0
 
   for (const p of predicted.cellEdits ?? []) {
-    const key = `${p.sheet}!${p.beforeRef}->${p.afterRef}`
-    const altKey = `${p.sheet}!${p.ref ?? p.beforeRef}->${p.ref ?? p.afterRef}`
-    if (expectedByKey.has(key)) matched.add(key)
-    else if (expectedByKey.has(altKey)) matched.add(altKey)
+    const key = `${p.sheet}!${p.beforeRef ?? p.ref}->${p.afterRef ?? p.ref}`
+    if (!matched.has(key) && expectedByKey.has(key) && sameEdit(p, expectedByKey.get(key))) matched.add(key)
     else if (shiftedKeys.has(key)) {
       shiftedReported += 1
       if (!allowShiftedFormulas) falsePositives.push(p)
@@ -907,6 +940,7 @@ export function scoreXlsxOracle(predicted, groundTruth, { allowShiftedFormulas =
     passed: recall === 1 && falsePositives.length === 0,
     expectedEdits: expectedByKey.size,
     detectedEdits: matched.size,
+    precision: matched.size / Math.max(1, matched.size + falsePositives.length),
     recall,
     falsePositivesCount: falsePositives.length,
     falsePositives: falsePositives.slice(0, 20),

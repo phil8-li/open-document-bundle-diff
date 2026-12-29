@@ -36,7 +36,9 @@ Reproduce with `npm run bench:jsonl` in a checkout. It needs about 400 MB of tem
 
 ## 1,000,000-cell spreadsheet diff (BD-21)
 
-Measured on Linux x64 (AMD EPYC 7B13, 64 CPUs), Node.js `v24.23.0` (no `--max-old-space-size`), commit `0.6.0` integration, via `node scripts/bench-xlsx.mjs` (seed `20261230`, 1 warm-up + 5 measured rounds, plus an isolated fresh-process `/usr/bin/time -v` Max RSS run from serialized `.xlsx` files so generator memory is excluded):
+On macOS arm64 (Apple M5 Max), Node.js v26.8.2, working tree based on `ab2e808`, `node scripts/bench-xlsx.mjs` measured 6.17 s median and 7.73 s p95 over five runs after one warm-up. The isolated child reported 141.42 MiB peak RSS via `process.resourceUsage().maxRSS`. Exact edit kinds, before/after types, values and formulas matched 80/80 edits with zero false positives (100% precision and recall). A missing or skipped memory measurement fails the limit check. No same-machine baseline was measured.
+
+Historical coordinate-only results on Linux x64 (AMD EPYC 7B13, 64 CPUs), Node.js `v24.23.0` (no `--max-old-space-size`), commit `0.6.0` integration, via `node scripts/bench-xlsx.mjs` (seed `20261230`, 1 warm-up + 5 measured rounds, plus an isolated fresh-process `/usr/bin/time -v` Max RSS run from serialized `.xlsx` files so generator memory is excluded):
 
 | Dataset | Cells per side | Median wall | p95 wall | Median CPU | Isolated Max RSS (`/usr/bin/time -v`) | Edit recall | Unchanged cell FPs |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
