@@ -1,0 +1,484 @@
+import { compare, comparePdfPages } from '../../index.js'
+import { sha256 } from '../adapters/common.js'
+import { extractDocument, extractPdf, isPasswordProtected } from '../adapters/read.js'
+import { compareCodeUnits, isNonEmptyString, isPlainObject } from '../validation.js'
+import { compareXlsxCells, movedPages, proposeBundleReorganization } from './features.js'
+import { changedSentences, indexNumbering, stripNumberingPair } from './sentences.js'
+import { bundleError, parseLimits } from './source.js'
+
+const invalid = () => new Error('invalid options')
+const extension = (path) => /\.([^./]+)$/.exec(path)?.[1].toLowerCase() ?? ''
+const directory = (path) => path.slice(0, path.lastIndexOf('/') + 1)
+const officeOrPdf = (ext) => ['pdf', 'docx', 'xlsx'].includes(ext)
+const textExtension = (ext) => /^(?:txt|md|csv|tsv|json|jsonl|yaml|yml|xml|html|log)$/.test(ext)
+const byPath = (a, b) => compareCodeUnits(a.beforePath ?? a.afterPath, b.beforePath ?? b.afterPath)
+const large = (err) => err?.message?.startsWith('document exceeds ')
+const reportLists = ['changed', 'added', 'removed', 'renamed', 'unread', 'unchanged']
+
+function parseIds(ids) {
+  if (!isPlainObject(ids)) throw invalid()
+  const map = new Map(Object.entries(ids))
+  if (new Set(map.values()).size !== map.size) throw invalid()
+  for (const [path, id] of map) if (!path || !isNonEmptyString(id)) throw invalid()
+  return map
+}
+
+export function parseBundleOptions(options = {}) {
+  if (!isPlainObject(options)) throw invalid()
+  const { ids = { before: {}, after: {} }, includeUnchanged = false, suggest = true, maxTextChanges = 1000,
+    pdfText = 'builtin', limits, signal, onProgress, ...rest } = options
+  if (Object.keys(rest).length || typeof includeUnchanged !== 'boolean' || typeof suggest !== 'boolean'
+    || !Number.isSafeInteger(maxTextChanges) || maxTextChanges < 0
+    || (!['builtin', 'none'].includes(pdfText) && typeof pdfText !== 'function')
+    || (signal !== undefined && !(signal instanceof AbortSignal))
+    || (onProgress !== undefined && typeof onProgress !== 'function')
+    || !isPlainObject(ids) || Object.keys(ids).some((k) => k !== 'before' && k !== 'after')) throw invalid()
+  const before = parseIds(ids.before)
+  const after = parseIds(ids.after)
+  signal?.throwIfAborted()
+  return { before, after, includeUnchanged, suggest, maxTextChanges, pdfText, limits: parseLimits(limits), signal, onProgress }
+}
+
+// ZIP tools commonly insert a wrapper directory. Remove one only when that increases
+// exact path matches; the order of trials breaks ties in favour of fewer removals.
+function commonRoot(entries) {
+  const name = entries[0]?.path.split('/')[0]
+  return name && entries.every(({ path }) => path.startsWith(`${name}/`)) ? name : null
+}
+const relative = (path, root) => root ? path.slice(root.length + 1) : path
+function bestRoots(left, right) {
+  const a = commonRoot(left)
+  const b = commonRoot(right)
+  let best = -1
+  let roots
+  for (const [x, y] of [[null, null], [a, null], [null, b], [a, b]]) {
+    const paths = new Set(left.map((entry) => relative(entry.path, x)))
+    const count = right.reduce((n, entry) => n + Number(paths.has(relative(entry.path, y))), 0)
+    if (count > best) {
+      best = count
+      roots = [x, y]
+    }
+  }
+  return roots
+}
+
+function prepare(source, root, ids, limits) {
+  const { name, kind, entries, unlisted, skipped } = source
+  const info = { name, kind, files: entries.length, complete: !unlisted.length, root, skipped: [...skipped].sort(compareCodeUnits) }
+  const files = new Map()
+  let total = 0
+  for (const entry of entries) {
+    const path = relative(entry.path, root)
+    total += entry.size
+    if (total > limits.maxTotalBytes || entry.path.split('/').length - 1 > limits.maxDepth) throw bundleError('LIMIT_EXCEEDED')
+    if (files.has(path)) throw bundleError('DUPLICATE_PATH')
+    const problem = entry.problem ?? (entry.size > limits.maxFileBytes ? 'tooLarge' : null)
+    const id = ids.get(entry.path) ?? ids.get(path)
+    const ext = extension(path)
+    const format = officeOrPdf(ext) ? ext : textExtension(ext) ? 'text' : 'other'
+    files.set(path, { path, entry, ext, id, problem, format, key: null, paired: false, text: null })
+  }
+  return { info, files }
+}
+
+// Hash first without retaining a bundle's bytes. Check the hash on reread, too:
+// a file replaced while comparing cannot safely be assigned its old identity.
+async function readBytes(file) {
+  if (file.problem) return null
+  try {
+    const bytes = await file.entry.read()
+    if (bytes.length !== file.entry.size) throw bundleError('damaged')
+    const key = sha256(bytes)
+    if (file.key !== null && key !== file.key) throw bundleError('damaged')
+    file.key = key
+    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  } catch (error) {
+    file.problem = ['symlink', 'tooLarge', 'encrypted', 'unsupportedCompression', 'notPermitted'].includes(error?.code)
+      ? error.code : 'damaged'
+    return null
+  }
+}
+
+function decodedText(bytes) {
+  const encoding = bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be'
+    : bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : 'utf-8'
+  try {
+    const text = new TextDecoder(encoding, { fatal: true }).decode(bytes)
+    if (!/[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f]/.test(text)) return text
+  } catch { /* Not a text encoding we know. */ }
+  return null
+}
+
+async function readPdf(bytes, options, pdfText) {
+  const doc = extractPdf(bytes, { ...options, fontKeys: 'glyphs', pdfText: 'builtin' })
+  if (doc.unsupportedContent.some((u) => u.kind === 'encrypted')) return { format: 'pdf', problem: 'encrypted' }
+  const { pages, complete } = doc.pageSet
+  if (!complete || pages.some((p) => p.content === null)) return { format: 'pdf', problem: 'damaged' }
+  const statuses = doc.textStatus.pages
+  if (typeof pdfText === 'function') {
+    // Run the callback only after checking encryption and document limits. The
+    // scanner's statuses still distinguish blank pages from image-only pages.
+    try {
+      const supplied = await pdfText(Buffer.from(bytes))
+      if (!Array.isArray(supplied) || supplied.length !== pages.length) throw invalid()
+      pages.forEach((page, i) => {
+        const value = supplied[i]
+        if (value !== null && (typeof value !== 'string' || !value.isWellFormed())) throw invalid()
+        if (value?.trim()) {
+          statuses[i] = 'text'
+          page.text = value
+          page.extractor = pdfText.extractorName ?? 'custom'
+        } else if (statuses[i] === 'text') {
+          statuses[i] = 'undecoded'
+          page.text = null
+          page.extractor = null
+        }
+      })
+    } catch { return { format: 'pdf', problem: 'extractorFailed' } }
+  }
+  if (pdfText === 'none' || !statuses.includes('text')) {
+    if (statuses.includes('image')) return { format: 'pdf', problem: 'scanned' }
+    if (statuses.some((s) => s !== 'blank')) return { format: 'pdf', problem: 'textNotDecoded' }
+  }
+  const unreadPages = pages.filter((p) => p.text === null).map((p) => p.index + 1)
+  return { format: 'pdf', doc, unreadPages, text: pages.map((p) => p.text ?? '').join('\n') }
+}
+
+async function identify(file, bytes, version, opts) {
+  const options = { scope: 'bundle', bundle: 'file', version, limits: opts.limits.document }
+  if (isPasswordProtected(bytes)) return { problem: 'encrypted' }
+  const zip = bytes.length >= 4 && bytes.readUInt32LE(0) === 0x04034b50
+  const pdf = !zip && bytes.subarray(0, 1024).includes('%PDF-')
+  try {
+    if (pdf) return await readPdf(bytes, options, opts.pdfText)
+    if (zip) {
+      const doc = extractDocument(bytes, options)
+      const format = doc.provenance.format
+      if (!doc.complete) return { format, problem: 'damaged' }
+      return { format, doc, text: doc.paragraphs?.map((p) => p.text).join('\n') ?? null }
+    }
+    const text = decodedText(bytes)
+    return text === null ? { format: 'other' } : { format: 'text', text }
+  } catch (error) {
+    if (large(error)) return { problem: 'tooLarge' }
+    if (zip && !officeOrPdf(file.ext) && (error.message === 'unsupported document format' || !bytes.includes('[Content_Types].xml'))) {
+      return { format: 'other' }
+    }
+    return { format: pdf ? 'pdf' : file.format, problem: 'damaged' }
+  }
+}
+
+function assign(file, result) {
+  const expected = file.format
+  Object.assign(file, result)
+  if (file.problem) return
+  if (officeOrPdf(file.ext) && file.ext !== file.format) {
+    file.format = file.ext
+    file.problem = 'damaged'
+    file.text = null
+    file.doc = null
+  } else if (file.format === 'other' && textExtension(file.ext)) {
+    file.format = expected
+    file.problem = 'unknownEncoding'
+  }
+}
+
+async function readFile(file, version, opts, sameAs) {
+  if (file.problem) return
+  const bytes = sameAs ? null : await readBytes(file)
+  if (file.problem) return
+  const result = sameAs ?? await identify(file, bytes, version, opts)
+  assign(file, result)
+  return result
+}
+
+function details(coverage = 'content') {
+  return { textChanges: [], textChangesOmitted: 0, aligned: true, coverage }
+}
+
+function addText(out, a, b, lines, opts, beforeAt, afterAt, cancelMoves = false) {
+  if (a === b) return false
+  const limit = opts.maxTextChanges - out.textChanges.length
+  const diff = changedSentences(a, b, { lines, limit, cancelMoves })
+  out.aligned &&= diff.aligned
+  out.textChangesOmitted += diff.textChangesOmitted
+  for (const row of diff.textChanges) {
+    if (row.beforeAt && beforeAt) row.beforeAt = beforeAt(row.beforeAt.line)
+    if (row.afterAt && afterAt) row.afterAt = afterAt(row.afterAt.line)
+    out.textChanges.push(row)
+  }
+  return diff.textChanges.length + diff.textChangesOmitted > 0
+}
+
+function pagesNotRead(a, b) {
+  if (a.unreadPages?.length || b.unreadPages?.length) return { unreadPages: { before: a.unreadPages, after: b.unreadPages } }
+  return {}
+}
+
+function pdfDiff(a, b, opts) {
+  const left = a.doc.pageSet
+  const right = b.doc.pageSet
+  const { layoutChanges, contentChanges } = comparePdfPages(left, right, { matchEdited: true, ...movedPages })
+  if (!layoutChanges.length && !contentChanges.length) return null
+  const out = { ...details(), pages: [], ...pagesNotRead(a, b) }
+  const leftNum = left.complete && right.complete ? indexNumbering(left) : null
+  const rightNum = leftNum ? indexNumbering(right) : null
+  for (const row of [...layoutChanges, ...contentChanges]) {
+    const { beforeIndex: i, afterIndex: j, ambiguous } = row
+    const beforePage = i === null ? null : i + 1
+    const afterPage = j === null ? null : j + 1
+    let kind = row.kind
+    if (kind === 'replaced') {
+      const rawX = left.pages[i].text
+      const rawY = right.pages[j].text
+      if (row.numberingOnly) {
+        kind = 'renumbered'
+      } else if (rawX !== null && rawY !== null) {
+        const [x, y] = leftNum ? stripNumberingPair(leftNum, i, rightNum, j, rawX, rawY) : [rawX, rawY]
+        kind = addText(out, x, y, 'soft', opts, () => ({ page: beforePage }), () => ({ page: afterPage }), true)
+          ? 'edited' : 'otherContent'
+      } else {
+        kind = 'otherContent'
+      }
+    } else if (kind.startsWith('unknown')) kind = 'unknown'
+    out.pages.push({ kind, beforePage, afterPage, moved: kind === 'moved' || Boolean(row.moved), ambiguous })
+  }
+  return out
+}
+
+function wordPart(paragraphs = []) {
+  const positions = []
+  for (const { index, text } of paragraphs) {
+    positions.push(index + 1)
+    for (const _ of text.matchAll(/\r\n?|\n/g)) positions.push(index + 1)
+  }
+  return { text: paragraphs.map((p) => p.text).join('\n'), positions }
+}
+
+const volatile = new Set(['part:docProps/core.xml', 'part:docProps/app.xml', 'part:[Content_Types].xml'])
+async function officeDiff(a, b, opts) {
+  const changes = compare(a.doc, b.doc).changes.filter((c) => !volatile.has(c.id))
+  if (!changes.length) return null
+  const out = details()
+  const other = new Set(changes.filter((c) => c.id.startsWith('part:')).map((c) => c.id.slice(5)))
+  if (a.format === 'docx') {
+    const left = Map.groupBy(a.doc.paragraphs, (p) => p.part)
+    const right = Map.groupBy(b.doc.paragraphs, (p) => p.part)
+    for (const part of [...other].sort(compareCodeUnits)) {
+      const x = wordPart(left.get(part))
+      const y = wordPart(right.get(part))
+      const at = (side) => (line) => ({ part, paragraph: side.positions[line - 1] })
+      if (addText(out, x.text, y.text, 'hard', opts, at(x), at(y))) other.delete(part)
+    }
+  } else {
+    const touched = new Set()
+    if (compareXlsxCells) {
+      const left = await readBytes(a)
+      const right = await readBytes(b)
+      if (!left || !right) return null
+      const { cells, rows, sheets, changesOmitted } = await compareXlsxCells(left, right, {
+        limits: opts.limits.document, signal: opts.signal,
+      })
+      Object.assign(out, { cells, rows, sheets, cellChangesOmitted: changesOmitted })
+      for (const list of [cells, rows, sheets]) for (const row of list) touched.add(row.sheetId)
+      if (sheets.some((s) => s.kind === 'notAligned')) out.aligned = false
+    }
+    const parts = new Map([...a.doc.sheets, ...b.doc.sheets].map((s) => [s.sheetId, s.part]))
+    for (const { id } of changes) {
+      if (id.startsWith('sheet:') && !touched.has(id.slice(6))) other.add(parts.get(id.slice(6)))
+    }
+  }
+  if (other.size) out.otherParts = [...other].sort(compareCodeUnits)
+  return out
+}
+
+async function compareContent(a, b, opts) {
+  if (a.key === b.key) return null
+  if (a.format !== b.format || a.format === 'other') return details('bytes')
+  if (a.format === 'pdf') return pdfDiff(a, b, opts)
+  if (a.format !== 'text') return officeDiff(a, b, opts)
+  const out = details()
+  const soft = [a.ext, b.ext].every((ext) => ['md', 'txt', ''].includes(ext))
+  const strict = [a.ext, b.ext].some((ext) => ['py', 'yaml', 'yml', 'csv', 'tsv'].includes(ext))
+  const changed = addText(out, a.text, b.text, soft ? 'soft' : 'hard', opts)
+  return changed || (strict && a.text !== b.text) ? out : null
+}
+
+function base(a, b, basis) {
+  return { beforePath: a?.path ?? null, afterPath: b?.path ?? null, format: b?.format ?? a.format,
+    identity: { basis, inferred: basis !== 'id' } }
+}
+
+function unread(report, a, b, basis) {
+  const side = a?.problem ? (b?.problem ? 'both' : 'before') : 'after'
+  const sameBytes = a?.key && b?.key ? a.key === b.key : null
+  report.unread.push({ ...base(a, b, basis), reason: a?.problem ?? b.problem, side, sameBytes })
+}
+
+async function classify(report, a, b, basis, opts, candidate) {
+  if (a.problem || b.problem) return unread(report, a, b, basis)
+  let diff
+  try {
+    diff = await compareContent(a, b, opts)
+  } catch (error) {
+    opts.signal?.throwIfAborted()
+    // A finer-grained reader may discover damage that the part keys did not.
+    a.problem = b.problem = large(error) ? 'tooLarge' : 'damaged'
+  }
+  if (a.problem || b.problem) return unread(report, a, b, basis)
+  const entry = base(a, b, basis)
+  if (a.path !== b.path) {
+    report.renamed.push({ ...entry, moved: directory(a.path) !== directory(b.path), contentChanged: Boolean(diff),
+      similarity: candidate?.similarity ?? (a.key === b.key ? 1 : 0), ambiguous: candidate?.ambiguous ?? false,
+      ambiguity: candidate?.ambiguity ?? null, candidateId: candidate?.candidateId ?? null,
+      requiresConfirmation: entry.identity.inferred, details: diff })
+  } else if (diff) {
+    report.changed.push({ ...entry, details: diff })
+    a.changed = b.changed = true
+  } else {
+    report.unchangedCount++
+    report.unchanged?.push({ ...entry, sameBytes: a.key === b.key, ...pagesNotRead(a, b) })
+  }
+}
+
+// The exact pass includes all copies (even those that stayed put). For the second
+// pass only unpaired files and changed same-path pairs can contribute text.
+function proposals(left, right, exact) {
+  function side({ info, files }) {
+    const documents = []
+    for (const file of files.values()) {
+      if (file.id || !file.key || file.problem || (!exact && file.paired && !file.changed)) continue
+      documents.push({ path: file.path, content: file.key, text: exact ? null : file.text })
+    }
+    return { complete: info.complete, documents }
+  }
+  return proposeBundleReorganization(side(left), side(right)).candidates
+}
+
+function pairFiles(left, right) {
+  const pairs = []
+  function pair(a, b, basis, candidate) {
+    if (!a || !b || a.paired || b.paired) return
+    a.paired = b.paired = true
+    pairs.push({ a, b, basis, candidate })
+  }
+  const byId = new Map()
+  for (const file of right.files.values()) if (file.id) byId.set(file.id, file)
+  for (const file of left.files.values()) {
+    const match = right.files.get(file.path)
+    if (file.id) pair(file, byId.get(file.id), 'id')
+    else if (!match?.id) pair(file, match, 'path')
+  }
+  for (const candidate of proposals(left, right, true)) {
+    const a = left.files.get(candidate.before[0])
+    const b = right.files.get(candidate.after[0])
+    if (a.key === b.key) pair(a, b, 'sameBytes', candidate)
+  }
+  return pairs
+}
+
+async function suggest(report, left, right, opts) {
+  for (const candidate of proposals(left, right, false)) {
+    opts.signal?.throwIfAborted()
+    const before = candidate.before.map((path) => left.files.get(path))
+    const after = candidate.after.map((path) => right.files.get(path))
+    if (candidate.kind === 'split' || candidate.kind === 'merged') {
+      report.suggestions.push(candidate)
+      for (const file of [...before, ...after]) file.suggestion = candidate
+    } else {
+      const [a] = before
+      const [b] = after
+      if (a.paired || b.paired) continue
+      a.paired = b.paired = true
+      await classify(report, a, b, 'similarText', opts, candidate)
+    }
+  }
+}
+
+function single(report, file, before) {
+  const [a, b] = before ? [file, null] : [null, file]
+  const basis = file.id ? 'id' : 'none'
+  if (file.problem) return unread(report, a, b, basis)
+  const entry = base(a, b, basis)
+  const absent = before ? 'after' : 'before'
+  if (!report[absent].complete) {
+    report.unread.push({ ...entry, side: absent, reason: 'folderNotListed', sameBytes: null })
+  } else {
+    report[before ? 'removed' : 'added'].push({ ...entry, ambiguous: file.suggestion?.ambiguous ?? false,
+      suggestedBy: file.suggestion?.candidateId ?? null })
+  }
+}
+
+export async function compareSources(before, after, opts) {
+  const { limits, signal, onProgress } = opts
+  signal?.throwIfAborted()
+  for (const source of [before, after]) {
+    if (!Array.isArray(source?.entries) || !Array.isArray(source.unlisted) || !Array.isArray(source.skipped)) {
+      throw new Error('invalid bundle source')
+    }
+    if (source.entries.length > limits.maxEntries) throw bundleError('LIMIT_EXCEEDED')
+  }
+  const [x, y] = bestRoots(before.entries, after.entries)
+  const left = prepare(before, x, opts.before, limits)
+  const right = prepare(after, y, opts.after, limits)
+  const report = {
+    schema: 'open-document-bundle-diff/bundle-report@1', before: left.info, after: right.info,
+    complete: left.info.complete && right.info.complete, changed: [], added: [], removed: [], renamed: [], unread: [],
+    unchangedCount: 0, ...(opts.includeUnchanged && { unchanged: [] }), suggestions: [],
+  }
+  const total = left.info.files + right.info.files
+  let done = 0
+  async function progress() {
+    await onProgress?.(done, total)
+    signal?.throwIfAborted()
+  }
+  await progress()
+  for (const side of [left, right]) {
+    for (const file of side.files.values()) {
+      await readBytes(file)
+      if (typeof window !== 'undefined') await new Promise((resolve) => setTimeout(resolve, 0))
+      signal?.throwIfAborted()
+    }
+  }
+
+  // The reorganization search bounds its input to 50M characters. Don't retain
+  // extra text (or parsed document objects) once it cannot use them.
+  let remaining = opts.suggest ? 50_000_000 : -1
+  function release(file) {
+    if (!file.paired && !file.id || file.changed && !file.id) remaining -= file.text?.length ?? 0
+    if (file.paired || file.id || remaining < 0 || file.problem) file.doc = null
+    if ((file.paired && !file.changed) || file.id || remaining < 0 || file.problem) file.text = null
+  }
+  async function load(file, version, sameAs) {
+    const result = await readFile(file, version, opts, sameAs)
+    done++
+    await progress()
+    return result
+  }
+  for (const { a, b, basis, candidate } of pairFiles(left, right)) {
+    const result = await load(a, 'before')
+    await load(b, 'after', a.key !== null && a.key === b.key ? result : undefined)
+    await classify(report, a, b, basis, opts, candidate)
+    release(a)
+    release(b)
+  }
+  for (const [side, version] of [[left, 'before'], [right, 'after']]) {
+    for (const file of side.files.values()) {
+      if (file.paired) continue
+      await load(file, version)
+      release(file)
+    }
+  }
+  if (remaining >= 0) await suggest(report, left, right, opts)
+  for (const side of [left, right]) {
+    for (const file of side.files.values()) if (!file.paired) single(report, file, side === left)
+  }
+  signal?.throwIfAborted()
+  for (const key of reportLists) report[key]?.sort(byPath)
+  report.complete &&= report.unread.length === 0
+  return report
+}
+
+export async function compareBundles(before, after, options) {
+  return compareSources(before, after, parseBundleOptions(options))
+}
