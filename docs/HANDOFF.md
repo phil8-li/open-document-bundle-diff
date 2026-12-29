@@ -1,6 +1,6 @@
 # Handoff
 
-Version 0.5.0 implements BD-01 to BD-18. All 212 tests pass on Node.js 24.22.3 on a clean clone. Node.js 22.12.0 and 22.23.5 passed all tests before the fixes of the last review and were not run again. GitHub Actions passed for 0.4.0 at `b7ab7d0` on 2026-12-24, with the `verify`, `performance` and browser jobs. 0.5.0 has not run there yet. Nothing has been published.
+Version 0.5.0 implements BD-01 to BD-18. Run `npm test` for all 213 tests. See [testing](TESTING.md) for recorded local results and check the `verify`, `performance` and browser jobs on GitHub Actions for the commit under review. Nothing has been published.
 
 Read [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and [testing](TESTING.md) first.
 
@@ -15,7 +15,7 @@ node scripts/check-package.mjs
 npm run demo
 ```
 
-These run in a checkout. The [tests](https://github.com/phil8-li/open-document-bundle-diff/blob/main/index.test.js), [benchmark](https://github.com/phil8-li/open-document-bundle-diff/blob/main/bench.mjs) and [package check](https://github.com/phil8-li/open-document-bundle-diff/blob/main/scripts/check-package.mjs) are not part of the installed package.
+These run in a checkout. The tests (`index.test.js` and `test/*.test.js`), [benchmark](https://github.com/phil8-li/open-document-bundle-diff/blob/main/bench.mjs) and [package check](https://github.com/phil8-li/open-document-bundle-diff/blob/main/scripts/check-package.mjs) are not part of the installed package.
 
 ## Rules worth knowing
 

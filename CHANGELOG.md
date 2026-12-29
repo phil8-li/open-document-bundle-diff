@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Both JSONL importers and `compareJsonlStreams` now count a surrogate pair split between string chunks as 4 UTF-8 bytes. Rows at the limit no longer fail because of the split. A lone surrogate still counts as 3 bytes.
+- `npm test` selects `index.test.js` and `test/*.test.js` once each and excludes helpers. Running `index.test.js` alone now runs only its nine tests.
+
 ## 0.5.0
 
 `comparePdfPages` takes an optional third argument, `extractPdf` a new option, and `compareText` is new. Without the argument, `comparePdfPages` gives the same result as before, except for very long documents with many equal pages. Some page keys and manifests from the adapters change, because the old ones hid an edit or a loss. See [upgrading](docs/MIGRATION.md).

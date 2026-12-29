@@ -26,7 +26,7 @@
 
 For release engineers, compliance reviewers, and developers comparing versioned document packets across PDF, Word, Excel, shared folders, and paginated JSONL listings.
 
-Verified facts (2026-12-25): **212 passing tests**, **0 runtime dependencies**, **195 MB peak RSS** in **8.44 s** for 1,000,000 JSONL rows per side (vs. 736 MB in memory), **14 core/browser exports**, **4 Node file-adapter exports**, and **2 Node disk-spill exports**.
+The suite contains **213 tests**. Verified facts (2026-12-25): **0 runtime dependencies**, **195 MB peak RSS** in **8.44 s** for 1,000,000 JSONL rows per side (vs. 736 MB in memory), **14 core/browser exports**, **4 Node file-adapter exports**, and **2 Node disk-spill exports**.
 
 ## Core capabilities
 
@@ -78,7 +78,7 @@ const { transitions } = compareAdjacent(march, april)
 | Surface | Support status | Verification source |
 | --- | --- | --- |
 | Node.js 22.12.0, 22.x, 24.x (Ubuntu Linux) | Verified | CI matrix (22.12.0, 22, 24) and serial perf job on ubuntu-24.04 Node 24.22.3 |
-| Node.js 24.x (macOS arm64) | Verified locally | npm test 212/212 passing on 2026-12-25; BD-16/17/18 measurements |
+| Node.js 24.x (macOS arm64) | Verified locally | npm test passed on 2026-12-25. See also BD-16/17/18 measurements. |
 | Browsers: Chromium, Firefox, WebKit (./browser and demo/) | Verified on Linux | Browser CI workflow with Playwright 1.53.0 and axe-core 4.10.3 |
 | Windows | Untested in CI | Not included in .github/workflows/ci.yml |
 | JSON Schema validator (ajv >= 8, ajv/dist/2020) | Compatible (optional) | manifest.schema.json Draft 2020-12 checked by scripts/check-package.mjs |

@@ -3,24 +3,6 @@ import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { compare } from './index.js'
 
-import './test/partitions.test.js'
-import './test/transitions.test.js'
-import './test/jsonl.test.js'
-import './test/external.test.js'
-import './test/version-chain.test.js'
-import './test/properties.test.js'
-import './test/pdf-pages.test.js'
-import './test/compare-text.test.js'
-import './test/edited-pages.test.js'
-import './test/identity.test.js'
-import './test/adapters.test.js'
-import './test/real-files.test.js'
-import './test/unread.test.js'
-import './test/font-subsets.test.js'
-import './test/page-match.test.js'
-import './test/performance.test.js'
-import './test/package.test.js'
-
 const item = { id: 'a', label: 'x', content: 'v1' }
 const a = { scope: 's', bundle: 'b', version: '1', complete: true, items: [item] }
 const b = { ...a, version: '2', items: [] }

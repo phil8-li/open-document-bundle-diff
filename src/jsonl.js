@@ -131,6 +131,7 @@ export class JsonlManifestAccumulator {
     this.decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
     this.pending = ''
     this.pendingBytes = 0
+    this.pendingHighSurrogate = false
 
     this.header = null
     this.end = null
@@ -140,6 +141,21 @@ export class JsonlManifestAccumulator {
     this.partitions = new Map()
     this.items = new Map()
     this.itemCount = 0
+  }
+
+  appendSegment(text) {
+    if (text.length === 0) return
+    this.pendingBytes += utf8ByteLength(text)
+    // Each half was counted as 3 bytes. Together they take 4.
+    const first = text.charCodeAt(0)
+    if (this.pendingHighSurrogate && first >= 0xdc00 && first < 0xe000) {
+      this.pendingBytes -= 2
+    }
+    const last = text.charCodeAt(text.length - 1)
+    this.pendingHighSurrogate = last >= 0xd800 && last < 0xdc00
+    // Allow one extra byte for a possible trailing \r before \n.
+    if (this.pendingBytes > this.maxRowBytes + 1) throw new Error('row exceeds maxRowBytes')
+    this.pending += text
   }
 
   pushChunk(chunk) {
@@ -165,32 +181,9 @@ export class JsonlManifestAccumulator {
     let start = 0
     while (start < text.length) {
       const nl = text.indexOf('\n', start)
-      if (nl === -1) {
-        const tail = text.slice(start)
-        const tailBytes = utf8ByteLength(tail)
-        // Allow up to maxRowBytes + 1 bytes while waiting for a possible trailing \r before \n
-        if (this.pendingBytes + tailBytes > this.maxRowBytes + 1) {
-          throw new Error('row exceeds maxRowBytes')
-        }
-        this.pending += tail
-        this.pendingBytes += tailBytes
-        return
-      }
-
-      const segment = text.slice(start, nl)
-      const segmentBytes = utf8ByteLength(segment)
-      if (this.pendingBytes + segmentBytes > this.maxRowBytes + 1) {
-        throw new Error('row exceeds maxRowBytes')
-      }
-
-      let line = this.pending + segment
-      this.pending = ''
-      this.pendingBytes = 0
-
-      if (line.endsWith('\r')) {
-        line = line.slice(0, -1)
-      }
-      this.processLine(line)
+      if (nl === -1) return this.appendSegment(text.slice(start))
+      this.appendSegment(text.slice(start, nl))
+      this.processLine()
       start = nl + 1
     }
   }
@@ -203,24 +196,8 @@ export class JsonlManifestAccumulator {
     } catch {
       throw new Error('invalid utf-8 sequence')
     }
-    if (tail.length > 0) {
-      const tailBytes = utf8ByteLength(tail)
-      if (this.pendingBytes + tailBytes > this.maxRowBytes + 1) {
-        throw new Error('row exceeds maxRowBytes')
-      }
-      this.pending += tail
-      this.pendingBytes += tailBytes
-    }
-
-    if (this.pending.length > 0) {
-      let line = this.pending
-      this.pending = ''
-      this.pendingBytes = 0
-      if (line.endsWith('\r')) {
-        line = line.slice(0, -1)
-      }
-      this.processLine(line)
-    }
+    this.appendSegment(tail)
+    if (this.pending.length > 0) this.processLine()
 
     if (!this.header) throw new Error('missing manifest header')
     if (!this.end) throw new Error('missing manifest end marker')
@@ -334,8 +311,16 @@ export class JsonlManifestAccumulator {
     }
   }
 
-  processLine(line) {
-    const byteLength = utf8ByteLength(line)
+  processLine() {
+    let line = this.pending
+    let byteLength = this.pendingBytes
+    this.pending = ''
+    this.pendingBytes = 0
+    this.pendingHighSurrogate = false
+    if (line.endsWith('\r')) {
+      line = line.slice(0, -1)
+      byteLength -= 1
+    }
     if (byteLength === 0) throw new Error('malformed jsonl row')
     if (byteLength > this.maxRowBytes) throw new Error('row exceeds maxRowBytes')
 
