@@ -335,7 +335,7 @@ Version `0.6.0` is a reference implementation with 0 runtime dependencies (`v0.1
 | [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Ticket contracts BD-01 through BD-25 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Design decisions, boundaries, and reuse assessment |
 | [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | 1M-row JSONL, 1M-cell XLSX, and scaling measurements |
-| [docs/TESTING.md](docs/TESTING.md) | Verification suites, Day-1 PDF study, and acceptance scores |
+| [docs/TESTING.md](docs/TESTING.md) | Verification suites, PDF extraction study, and acceptance scores |
 | [docs/MIGRATION.md](docs/MIGRATION.md) | Version upgrade notes |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Completed tickets and possible next work |
 | [docs/HANDOFF.md](https://github.com/phil8-li/open-document-bundle-diff/blob/main/docs/HANDOFF.md) | Maintainer handoff notes (repository only, not packed) |

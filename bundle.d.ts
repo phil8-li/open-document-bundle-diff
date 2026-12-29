@@ -5,7 +5,7 @@ type SourceEntry = {
   path: string                 // relative, '/', NFC
   size: number                 // declared or stat size
   problem: UnreadReason | null // set when the listing already shows it can't be read
-  read(): Promise<Uint8Array>  // throws an Error with `code` as in 3.3
+  read(): Promise<Uint8Array>  // rejects with an Error carrying a machine-readable `code`
 }
 export type BundleSource = {
   kind: 'folder' | 'zip' | 'files'

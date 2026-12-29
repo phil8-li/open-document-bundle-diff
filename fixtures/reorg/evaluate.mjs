@@ -1,7 +1,7 @@
 // Evaluator for the frozen public synthetic reorganization corpus (fixtures/reorg/).
-// Aligned with ARCHITECTURE_SPEC.md §6, §7.1, and §7.3.
+// Independent scorer for the frozen BD-23 reorganization corpus.
 //
-// Scoring (§7.3):
+// Scoring:
 //   - Candidate-level: right iff kind group (`oneToOne`, `split`, `merge`) and both sorted path sets
 //     equal the truth.
 //   - Precision: right candidates among those with `ambiguous: false`. Reject-all (0 confident) fails.
@@ -65,7 +65,7 @@ const candKey = (group, before, after) =>
 const pageKey = (doc, b, a) => `${doc}#${b}=>${a}`
 
 /**
- * Score candidate-level predictions against `expected.json` per §7.3.
+ * Score candidate-level predictions against `expected.json`.
  *
  * `predictions` maps `caseId -> { candidates, pdfPageLinks }`:
  *   - `candidates`: `[{ kind, before: string[], after: string[], ambiguous: boolean, ambiguity?: { explanation?: string } | null }]`
@@ -178,7 +178,7 @@ export function scoreReorg(predictions, expected = loadExpected(), targets = TAR
       }
     }
 
-    // Score ambiguity groups (§7.3): needs `ambiguous: true`, a pair inside the group, and a non-empty explanation,
+    // Score ambiguity groups: needs `ambiguous: true`, a pair inside the group, and a non-empty explanation,
     // plus zero confident non-ambiguous guesses picking any pair inside the group.
     for (const ev of ambGroups) {
       ambTotal += 1
@@ -360,7 +360,7 @@ function evaluatePdfPagesViaCore(expected) {
 
 /**
  * Evaluate `proposeBundleReorganization` from `index.js` and `comparePdfPages` with
- * `matchMovedEdited: true` per ARCHITECTURE_SPEC.md §7.1.
+ * `matchMovedEdited: true` for moved+edited PDF page pairing.
  */
 export async function runRepositoryImplementation(expected = loadExpected()) {
   const core = await import('../../index.js')

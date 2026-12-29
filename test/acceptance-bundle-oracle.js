@@ -1,5 +1,5 @@
-// Frozen, independent Goal 1 acceptance oracle for open-document-bundle-diff.
-// Aligned with ARCHITECTURE_SPEC.md §3.2, §4, and §7.
+// Frozen, independent BD-19 bundle acceptance oracle for open-document-bundle-diff.
+// Verifies folder/ZIP bundle comparison, unread handling, and ZIP archive hardening.
 //
 // Generates 100 deterministic synthetic document pairs (25 text/md/json/csv, 25 DOCX, 25 XLSX, 25 PDF)
 // plus 20 unread/damaged/scanned cases, 16 ZIP security attack fixtures, and 4 bundle add/remove controls.
@@ -1293,7 +1293,7 @@ function buildUnreadCases(includeBytes) {
   add({ id: 'unread-17', kind: 'scanned-image-only', format: 'pdf', description: 'Three-page scanned image-only PDF replacing text PDF', beforePath: 'unread/scan-17.pdf', afterPath: 'unread/scan-17.pdf', beforeBytes: intactPdf, afterBytes: scan3, expectUnreadSide: 'after', expectedReasons: ['scanned'] })
   add({ id: 'unread-18', kind: 'scanned-image-only', format: 'pdf', description: 'Two-page scanned image-only PDF on both sides (equal bytes must still be unread)', beforePath: 'unread/scan-18.pdf', afterPath: 'unread/scan-18.pdf', beforeBytes: scanEqual, afterBytes: scanEqual, expectUnreadSide: 'both', expectSameBytes: true, expectedReasons: ['scanned'] })
 
-  // Renamed unread files with equal bytes (2 — per §7.2: unread with both paths, sameBytes: true)
+  // Renamed unread files with equal bytes (2: unread with both paths, sameBytes: true)
   add({ id: 'unread-19', kind: 'encrypted', format: 'pdf', description: 'Encrypted PDF renamed with equal bytes', beforePath: 'unread/enc-old-19.pdf', afterPath: 'unread/enc-new-19.pdf', beforeBytes: encPdfRenamed, afterBytes: encPdfRenamed, expectUnreadSide: 'both', expectSameBytes: true, expectedReasons: ['encrypted'] })
   add({ id: 'unread-20', kind: 'scanned-image-only', format: 'pdf', description: 'Scanned image-only PDF renamed with equal bytes', beforePath: 'unread/scan-old-20.pdf', afterPath: 'unread/scan-new-20.pdf', beforeBytes: scanRenamed, afterBytes: scanRenamed, expectUnreadSide: 'both', expectSameBytes: true, expectedReasons: ['scanned'] })
 
@@ -1306,14 +1306,14 @@ function buildSecurityZips(includeBytes) {
   const crc16m = crc32(zeros16m)
   const baseSafe = { name: 'readme.txt', data: 'Synthetic harmless note.\n' }
 
-  // Nested zip bomb inside a DOCX (per §7.2: outer bundle continues; nested file is unread with tooLarge).
+  // Nested zip bomb inside a DOCX (outer bundle continues; nested file is unread with tooLarge).
   const nestedBombDocx = makeRawZip([
     { name: '[Content_Types].xml', data: '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>' },
     { name: 'word/bomb.xml', data: Buffer.alloc(0), packed: packed16m, size: zeros16m.length, crc: crc16m, method: 8 },
   ])
 
   const specs = [
-    // Whole-archive refusals (§3.2)
+    // Whole-archive refusals
     { id: 'sec-01', kind: 'path-traversal', description: 'Relative parent traversal ../evil.txt', expectBehavior: 'reject', expectedCodes: ['UNSAFE_PATH'],
       zipBytes: makeRawZip([baseSafe, { name: '../evil.txt', data: 'traversal payload' }]) },
     { id: 'sec-02', kind: 'path-traversal', description: 'Absolute path /etc/passwd', expectBehavior: 'reject', expectedCodes: ['UNSAFE_PATH'],
@@ -1346,7 +1346,7 @@ function buildSecurityZips(includeBytes) {
       zipBytes: makeRawZip([baseSafe, { name: 'notes\0.txt', data: 'nul payload' }]) },
     { id: 'sec-13', kind: 'trailing-data', description: 'ZIP archive with unexpected trailing bytes after EOCD', expectBehavior: 'reject', expectedCodes: ['INVALID_ARCHIVE'],
       zipBytes: makeRawZip([baseSafe], { trailing: Buffer.from('APPENDED-GARBAGE', 'latin1') }) },
-    // Per-entry unread (archive continues comparing harmless entries — per §3.2 & §7.2)
+    // Per-entry unread (archive continues comparing harmless entries)
     { id: 'sec-14', kind: 'symlink', description: 'Unix symlink entry pointing outside archive (entry unread, rest compared)', expectBehavior: 'entryUnread', expectedEntryPath: 'link.txt', expectedReasons: ['symlink'],
       zipBytes: makeRawZip([baseSafe, { name: 'link.txt', data: '../outside.txt', method: 0, versionMadeBy: (3 << 8) | 20, externalAttr: (0o120777 << 16) >>> 0 }]) },
     { id: 'sec-15', kind: 'encrypted-entry', description: 'ZIP entry with general-purpose encryption bit set (entry unread, rest compared)', expectBehavior: 'entryUnread', expectedEntryPath: 'locked.txt', expectedReasons: ['encrypted'],
@@ -1616,12 +1616,12 @@ function fiveLists(report) {
 
 /**
  * Evaluate `compareBundles` from `src/bundle.js` against the frozen corpus,
- * running once on folders and once on ZIPs of the exact same files (§7.1).
+ * running once on folders and once on ZIPs of the exact same files.
  */
 export async function evaluateRepository(corpus = buildAcceptanceCorpus({ includeBytes: true })) {
   const bundleModPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/bundle.js')
   if (!existsSync(bundleModPath)) {
-    throw new Error('src/bundle.js not yet present (implement BD-19 per ARCHITECTURE_SPEC.md §4)')
+    throw new Error('src/bundle.js is not available')
   }
   const { compareBundles } = await import('../src/bundle.js')
   const dir = mkdtempSync(path.join(os.tmpdir(), 'odbd-acceptance-'))
@@ -1653,7 +1653,7 @@ export async function evaluateRepository(corpus = buildAcceptanceCorpus({ includ
       if (u.beforePath) unreadByPath.set(u.beforePath, u)
       if (u.afterPath) unreadByPath.set(u.afterPath, u)
     }
-    // Per §7.2: a split source in `removed` with `suggestedBy !== null` is NOT a false removal.
+    // A split source in `removed` with `suggestedBy !== null` is NOT a false removal.
     const unlinkedRemoved = new Set(
       (folderReport.removed ?? []).filter((r) => r.suggestedBy === null || r.suggestedBy === undefined).map((r) => r.beforePath),
     )

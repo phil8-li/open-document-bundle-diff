@@ -35,7 +35,7 @@ import {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const opt = (version) => ({ scope: 'oracle', bundle: 'check', version })
 
-test('Goal 1 oracle: FROZEN.json matches deterministic 100-pair + unread + security manifest', () => {
+test('BD-19 oracle: FROZEN.json matches deterministic 100-pair + unread + security manifest', () => {
   const { expected } = verifyFrozenAcceptance()
   assert.equal(expected.counts.pairs, 100)
   assert.deepEqual(expected.counts.byCategory, { text: 25, docx: 25, xlsx: 25, pdf: 25 })
@@ -61,7 +61,7 @@ test('Goal 1 oracle: FROZEN.json matches deterministic 100-pair + unread + secur
   assert.ok(allChanged.changeDetection.precision < 0.95)
 })
 
-test('Goal 1 oracle: synthetic DOCX, XLSX, and PDF pairs parse cleanly and materializer writes folders + ZIPs', () => {
+test('BD-19 oracle: synthetic DOCX, XLSX, and PDF pairs parse cleanly and materializer writes folders + ZIPs', () => {
   const corpus = buildAcceptanceCorpus({ includeBytes: true })
   for (const p of corpus.pairs) {
     if (p.format === 'docx' || p.format === 'xlsx') {
@@ -110,7 +110,7 @@ test('Goal 1 oracle: synthetic DOCX, XLSX, and PDF pairs parse cleanly and mater
   }
 })
 
-test('Goal 1 oracle: unread fixtures never report removed pages/parts', () => {
+test('BD-19 oracle: unread fixtures never report removed pages/parts', () => {
   const corpus = buildAcceptanceCorpus({ includeBytes: true })
   for (const u of corpus.unreadCases) {
     if (u.kind === 'scanned-image-only') {
@@ -130,7 +130,7 @@ test('Goal 1 oracle: unread fixtures never report removed pages/parts', () => {
   }
 })
 
-test('Goal 2 oracle: scaled workbook & 13 small edge-case workbooks are deterministic and valid XLSX', () => {
+test('BD-21 oracle: scaled workbook & 13 small edge-case workbooks are deterministic and valid XLSX', () => {
   const a = buildMillionCellOracle({ seed: XLSX_ORACLE_SEED, totalCells: 10_000 })
   const b = buildMillionCellOracle({ seed: XLSX_ORACLE_SEED, totalCells: 10_000 })
   assert.equal(a.beforeSha256, b.beforeSha256)
@@ -176,7 +176,7 @@ test('Goal 2 oracle: scaled workbook & 13 small edge-case workbooks are determin
   }
 })
 
-test('Goal 3 oracle: fixtures/reorg FROZEN.json matches committed files and >= 40 events', () => {
+test('BD-23 oracle: fixtures/reorg FROZEN.json matches committed files and >= 40 events', () => {
   const verified = verifyFrozenReorg()
   assert.equal(verified.verified, true)
   const expected = loadReorgExpected()

@@ -1,4 +1,4 @@
-// Frozen, independent Goal 2 spreadsheet oracle generator for open-document-bundle-diff.
+// Frozen, independent BD-21 spreadsheet oracle generator for open-document-bundle-diff.
 // Produces:
 //   1. A deterministic 1,000,000-cell multi-sheet XLSX pair with row inserts, row deletes,
 //      duplicate rows, deliberately reordered sharedStrings.xml, formulas (unchanged, shifted,
@@ -832,7 +832,7 @@ export function buildSmallXlsxOracleCases() {
     })
   }
 
-  // 13. Excel-shifted formulas + static same-text formulas after a row insertion (§5.3 & §7.3)
+  // 13. Excel-shifted formulas + static same-text formulas after a row insertion
   {
     const base = Array.from({ length: 20 }, (_, i) => {
       const r = i + 1
@@ -841,7 +841,7 @@ export function buildSmallXlsxOracleCases() {
       let d = nCell(b + c)
       if (r === 10) d = fCell('SUM(B10:C10)', b + c) // will shift to SUM(B11:C11), same cached -> unchanged
       else if (r === 12) d = fCell('SUM(B12:C12)', b + c) // will shift to SUM(B13:C13), cached +5 -> value change
-      else if (r === 14) d = fCell('B14+C14', b + c) // text stays B14+C14 verbatim -> unchanged per §5.3
+      else if (r === 14) d = fCell('B14+C14', b + c) // text stays B14+C14 verbatim -> unchanged
       else if (r === 15) d = fCell('ABS(-5)+$B$1', 7) // absolute ref stays verbatim -> unchanged
       else if (r === 16) d = fCell('B16+C16', b + c) // edited to B17*C17 -> valueAndFormula change
       return [iCell(`F${r}`), nCell(b), nCell(c), d]
@@ -875,7 +875,7 @@ export function buildSmallXlsxOracleCases() {
 /**
  * Score predicted cell edits `{ sheet, beforeRef, afterRef, kind }` against `groundTruth`.
  * Exact recall must be 1.0 and false positives on unchanged cells must be 0.
- * Per ARCHITECTURE_SPEC.md §5.3, Excel-shifted formulas with unchanged cached values are NOT changes.
+ * Excel-shifted formulas with unchanged cached values are NOT changes.
  */
 export function scoreXlsxOracle(predicted, groundTruth, { allowShiftedFormulas = false } = {}) {
   const expectedByKey = new Map()

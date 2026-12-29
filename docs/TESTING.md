@@ -82,7 +82,7 @@ Replay previous examples. Compare expected JSON outputs and errors, including un
 - `test/xlsx-cells.test.js`: 35 tests covering BD-21 streaming cell/formula/row/sheet diffs, row inserts/deletes, duplicate rows, reordered shared strings, shared-formula expansion bounds, renamed sheets, chartsheet handling, spill operators, whole-row ranges, external refs, and chunk-border XML streaming.
 - `test/moved-edited-pages.test.js`: 9 tests covering BD-22 `matchMovedEdited` option validation, crossing pairs, `moved` flags, and a 250-trial randomized property test.
 - `test/reorganize.test.js`: 12 tests covering BD-23 renames, rename+modify, splits, merges, moves, identical-template ambiguity, form-instance rejection, adjudication, tampering, and 3,000-short-file bounds.
-- `test/oracles.test.js`: 6 tests covering frozen oracle hashes and scorer negative controls across Goal 1, Goal 2, and Goal 3.
+- `test/oracles.test.js`: 6 tests covering frozen oracle hashes and scorer negative controls across BD-19, BD-21, and BD-23.
 
 **Total:** 328 tests across 25 files. `npm test` runs `index.test.js` and `test/*.test.js` once each. Helpers in `test/` are excluded.
 
@@ -91,15 +91,15 @@ Replay previous examples. Compare expected JSON outputs and errors, including un
 Measured on Linux x64 (AMD EPYC 7B13, 64 CPUs), Node.js `v24.23.0`, on 2026-12-29:
 
 - **Full test suite (`npm test`):** 328 / 328 passed across 25 files (all 213 pre-existing tests untouched and passing + 115 new tests).
-- **Day-1 10-pair PDF experiment (4 repo fixtures + 6 synthetic Chrome/raw-PDF pairs, 15 injected edits):**
+- **BD-20 10-pair PDF extraction study (4 repo fixtures + 6 synthetic Chrome/raw-PDF pairs, 15 injected edits):**
   - *Before mitigations (naive `pdftotext` default + raw `compareText`):* 15/15 recall (100%), 13 FPs (9 reading-order FPs on 2-column reflow, wrapped table row growth, and rotated zero-edit page + 4 shifted page-number FPs on edited pages), 59.4% precision.
   - *After mitigations (`extractPdf({ fontKeys: 'glyphs', pdfText })` + `comparePdfPages({ matchEdited: true })` + `stripNumberingPair` + `changedSentences(..., { lines: 'soft', cancelMoves: true })`):*
     - `builtin` zero-dep extractor: **15/15 recall (100%), 0 FPs (100% precision)** in 591 ms total.
     - `createPdftotextExtractor()` (`raw: true`): **15/15 recall (100%), 0 FPs (100% precision)** in 945 ms total.
-- **Goal 1 independent acceptance oracle (`node test/acceptance-bundle-oracle.js`):** 100 synthetic document pairs (25 text, 25 DOCX, 25 XLSX, 25 PDF) + 20 unread cases + 16 ZIP security fixtures + 4 add/remove controls: **77/77 change recall (100%)**, **77/77 change precision (100%)**, **15/15 rename recall & precision (100%)**, **0 false removals**, **20/20 unread recall (100%: encrypted, corrupt, truncated, scanned)**, **16/16 ZIP security checks passed**, **100% folder/ZIP parity**.
-- **Goal 2 independent 1M-cell XLSX oracle (`node scripts/bench-xlsx.mjs`):** 13/13 small edge-case workbooks passed; 1,000,000-cell 4-sheet workbook pair: **80/80 recall (100%)**, **0 false positives** (of 999,706 unchanged cells), **0/14 shifted-formula FPs**, **5.51 s median / 6.34 s p95 wall**, **188.48 MB isolated kernel Max RSS (`/usr/bin/time -v`, no `--max-old-space-size`) <= 256 MB**.
-- **Goal 3 independent public reorganization corpus (`node fixtures/reorg/evaluate.mjs`):** 9 cases, 62 events: **42/42 precision (100% >= 95%)**, **42/43 recall (97.67% >= 90%)**, **7/7 ambiguity accuracy (100%, 6/6 identical templates)**, **0/12 negative-control false matches**.
-- **Browser explorer (`node scripts/browser-check.mjs --playwright /tmp/osa-tools --browsers chromium`):** 10/10 checks passed in Chromium 138 (including light/dark, 320/390/1280 px, reduced motion, keyboard-only navigation, axe WCAG 2.2 AA, and `file://` disk opening). Screenshots visually inspected. Firefox and WebKit were not installed on this Linux machine (untested locally; covered by `.github/workflows/browsers.yml`).
+- **BD-19 independent bundle acceptance oracle (`node test/acceptance-bundle-oracle.js`):** 100 synthetic document pairs (25 text, 25 DOCX, 25 XLSX, 25 PDF) + 20 unread cases + 16 ZIP security fixtures + 4 add/remove controls: **77/77 change recall (100%)**, **77/77 change precision (100%)**, **15/15 rename recall & precision (100%)**, **0 false removals**, **20/20 unread recall (100%: encrypted, corrupt, truncated, scanned)**, **16/16 ZIP security checks passed**, **100% folder/ZIP parity**.
+- **BD-21 independent 1M-cell XLSX oracle (`node scripts/bench-xlsx.mjs`):** 13/13 small edge-case workbooks passed; 1,000,000-cell 4-sheet workbook pair: **80/80 recall (100%)**, **0 false positives** (of 999,706 unchanged cells), **0/14 shifted-formula FPs**, **5.51 s median / 6.34 s p95 wall**, **188.48 MB isolated kernel Max RSS (`/usr/bin/time -v`, no `--max-old-space-size`) <= 256 MB**.
+- **BD-23 independent public reorganization corpus (`node fixtures/reorg/evaluate.mjs`):** 9 cases, 62 events: **42/42 precision (100% >= 95%)**, **42/43 recall (97.67% >= 90%)**, **7/7 ambiguity accuracy (100%, 6/6 identical templates)**, **0/12 negative-control false matches**.
+- **Browser explorer (`node scripts/browser-check.mjs --playwright /tmp/browsers --browsers chromium`):** 10/10 checks passed in Chromium 138 (including light/dark, 320/390/1280 px, reduced motion, keyboard-only navigation, axe WCAG 2.2 AA, and `file://` disk opening). Screenshots visually inspected. Firefox and WebKit were not installed on this Linux machine (untested locally; covered by `.github/workflows/browsers.yml`).
 - **Package, site, and OG checks:** `node scripts/check-package.mjs`, `node site/aeo-gen.mjs --check`, `node site/aeo-audit.mjs`, `node site/og-gen.mjs --check`, and `node site/check.mjs` (< 700 KiB staged site budget) all passed.
 
 ## What was checked for 0.5.0

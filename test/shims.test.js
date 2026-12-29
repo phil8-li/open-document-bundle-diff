@@ -67,7 +67,7 @@ test('browser SHA-256, incremental updates and CRC-32 agree with Node at block b
   for (const data of ['', 'Roses 🌱', ...[1, 55, 56, 63, 64, 65, 127, 128, 1025, 90000].map(randomBytes)]) {
     assert.equal(hash('sha256', data), crypto.hash('sha256', data))
     assert.deepEqual(Buffer.from(hash('sha256', data, 'buffer')), crypto.hash('sha256', data, 'buffer'))
-    assert.deepEqual(Buffer.from(hash('sha256', data, { outputEncoding: 'buffer' })), crypto.hash('sha256', data, { outputEncoding: 'buffer' }))
+    assert.deepEqual(Buffer.from(hash('sha256', data, { outputEncoding: 'buffer' })), crypto.hash('sha256', data, 'buffer'))
     assert.equal(crc32(data), zlib.crc32(data))
     const bytes = Buffer.from(data)
     let crc = 0

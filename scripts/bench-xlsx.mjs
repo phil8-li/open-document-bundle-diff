@@ -1,5 +1,5 @@
-// Frozen Goal 2 1M-cell spreadsheet diff benchmark & oracle verification suite.
-// Aligned with ARCHITECTURE_SPEC.md §5 and §7.
+// Frozen BD-21 1M-cell spreadsheet diff benchmark & oracle verification suite.
+// Verifies `compareXlsxCells` against deterministic ground truth and <= 256 MB Max RSS.
 //
 // Usage:
 //   node scripts/bench-xlsx.mjs [--cells 1000000] [--rounds 5] [--warmup 1] [--out report.json]
@@ -71,16 +71,16 @@ const percentile = (vals, p) => {
   return s[Math.min(s.length - 1, Math.max(0, Math.ceil((p / 100) * s.length) - 1))]
 }
 
-/** Load `compareXlsxCells` from `src/adapters.js` (§7.1). */
+/** Load `compareXlsxCells` from `src/adapters.js`. */
 async function loadDiffFn() {
   const adapters = await import('../src/adapters.js')
   if (typeof adapters.compareXlsxCells !== 'function') {
-    throw new Error('compareXlsxCells is not yet exported from src/adapters.js (implement BD-21 per ARCHITECTURE_SPEC.md §5)')
+    throw new Error('compareXlsxCells is not exported from src/adapters.js')
   }
   return adapters.compareXlsxCells
 }
 
-/** Normalize `XlsxCellDiff` (§5.1) into scorer format. */
+/** Normalize `XlsxCellDiff` into scorer format. */
 function normalizeDiffResult(raw) {
   const cellEdits = (raw.cells ?? []).map((c) => ({
     sheet: c.sheetName ?? c.beforeSheetName,
@@ -111,7 +111,7 @@ function parseKernelMaxRssKb(stderr) {
 }
 
 /**
- * Measure true isolated kernel Max RSS in a fresh Node process without `--max-old-space-size` (§5.5).
+ * Measure true isolated kernel Max RSS in a fresh Node process without `--max-old-space-size`.
  * Workbooks are serialized to disk first so the generator's RSS is NOT counted against `compareXlsxCells`.
  * Uses `spawnSync` so `/usr/bin/time -v`'s `stderr` is captured on exit code 0 (`execFileSync` discards it).
  */
