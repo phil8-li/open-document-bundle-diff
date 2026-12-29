@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Both JSONL importers and `compareJsonlStreams` now count a surrogate pair split between string chunks as 4 UTF-8 bytes. Rows at the limit no longer fail because of the split. A lone surrogate still counts as 3 bytes.
+- `npm test` selects `index.test.js` and `test/*.test.js` once each and excludes helpers. Running `index.test.js` alone now runs only its nine tests.
 
 ## 0.5.0
 

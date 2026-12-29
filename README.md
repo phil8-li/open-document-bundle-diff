@@ -235,7 +235,7 @@ Full contracts are in [index.d.ts](index.d.ts), [adapters.d.ts](adapters.d.ts), 
 
 ## Maturity and limitations
 
-Version `0.5.0` reference implementation (`v0.1.0` tagged; BD-01 to BD-18 implemented on `main`; `"private": true`, verified 2026-12-25 with 212 passing tests and 0 runtime dependencies).
+Version `0.5.0` is a reference implementation with 0 runtime dependencies (`v0.1.0` tagged, BD-01 to BD-18 implemented on `main`, `"private": true`). Run `npm test` for all 213 tests across 18 files.
 
 - PDF text is not extracted (only Word paragraphs); PDF manifests are `partial` at best and need host-supplied page `text` for `matchEdited: true`.
 - The PDF adapter decodes Flate streams only (other filters compare encoded bytes), and password-protected PDF or Office files return incomplete manifests.

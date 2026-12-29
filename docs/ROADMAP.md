@@ -12,7 +12,7 @@ BD-01 to BD-18 are implemented. The page alignment part of BD-15 was tested and 
 
 ## Before a public release
 
-1. Run the workflows on GitHub for 0.5.0. For 0.4.0 the `verify`, `performance` and browser jobs all passed there at `b7ab7d0` on 2026-12-24.
+1. Check the GitHub workflow results for the 0.5.0 release commit. For 0.4.0 the `verify`, `performance` and browser jobs all passed there at `b7ab7d0` on 2026-12-24.
 2. Try the adapters on files saved by Microsoft Office and LibreOffice. BD-15 covered 14 other tools.
 3. Have a person review the package contents, the [known limits](ARCHITECTURE.md#known-limits) and the license notices.
 4. Remove `private: true` only when the maintainer approves.
