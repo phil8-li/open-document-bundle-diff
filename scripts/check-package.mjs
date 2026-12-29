@@ -46,7 +46,7 @@ function checkQuickStart(readme) {
   const repo = mkdtempSync(path.join(dir, 'snapshot-'))
   const empty = mkdtempSync(path.join(dir, 'reader-'))
   const files = run('git', ['ls-files', '-co', '--exclude-standard', '-z'], root).split('\0').filter(Boolean)
-  for (const file of files) cpSync(path.join(root, file), path.join(repo, file))
+  for (const file of files) if (existsSync(path.join(root, file))) cpSync(path.join(root, file), path.join(repo, file))
   run('git', ['init', '-q'], repo)
   run('git', ['add', '.'], repo)
   run('git', ['-c', 'user.name=Reader', '-c', 'user.email=reader.invalid', 'commit', '-qm', 'Example'], repo)
