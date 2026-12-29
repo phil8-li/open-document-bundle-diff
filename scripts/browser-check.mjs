@@ -10,6 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createDemoServer } from '../demo/serve.mjs'
+import { makeZip } from '../test/document-fixtures.js'
 
 const args = process.argv.slice(2)
 const flag = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback)
@@ -87,7 +88,7 @@ async function run(name) {
 
   await check('axe finds nothing in any view, in light and dark', async () => {
     for (const colorScheme of ['light', 'dark']) {
-      for (const [state, hash] of [['changes', '#changes/1/2'], ['unknown', '#changes/2/3'], ['lineage', '#changes/1/3'], ['same', '#changes/1/1'], ['pages', '#pages'], ['matches', '#matches'], ['files', '#files']]) {
+      for (const [state, hash] of [['changes', '#changes/1/2'], ['unknown', '#changes/2/3'], ['lineage', '#changes/1/3'], ['same', '#changes/1/1'], ['pages', '#pages'], ['matches', '#matches'], ['files', '#files'], ['bundles', '#bundles']]) {
         const page = await open(hash, { colorScheme })
         await audit(page, `${state}-${colorScheme}`)
         await page.close()
@@ -289,6 +290,101 @@ async function run(name) {
     const page = await open('', { url: `${pathToFileURL(path.resolve(import.meta.dirname, '../demo/index.html'))}#matches` })
     assert.equal(await page.getAttribute('#tab-matches', 'aria-selected'), 'true')
     await page.close()
+  })
+  await check('folders and ZIPs: compare locally, review with the keyboard, recover and replace a slow choice', async () => {
+    const example = (side) => path.resolve(import.meta.dirname, `../examples/${side}`)
+    const archive = (name, files) => ({ name, mimeType: 'application/zip', buffer: makeZip(files) })
+    for (const width of [390, 1280]) {
+      for (const colorScheme of ['light', 'dark']) {
+        const page = await open(width === 390 ? '#bundles' : '', { viewport: { width, height: 850 }, colorScheme })
+        const requests = []
+        page.on('request', (request) => requests.push(`${request.method()} ${request.url()}`))
+        if (width === 1280) {
+          await tabTo(page, 'source-sample')
+          await page.keyboard.press('ArrowRight')
+          await page.keyboard.press('ArrowRight')
+          assert.equal(await focus(page), 'source-bundles')
+        }
+        assert.ok(await page.isChecked('#source-bundles'))
+        await page.evaluate(() => {
+          window.spoken = []
+          new MutationObserver(() => window.spoken.push(document.getElementById('live').textContent))
+            .observe(document.getElementById('live'), { childList: true })
+        })
+        await tabTo(page, 'folder-before')
+        await page.setInputFiles('#folder-before', example('before'))
+        await page.locator('.notice', { hasText: 'Choose the later' }).waitFor()
+        await tabTo(page, 'folder-after')
+        await page.setInputFiles('#folder-after', example('after'))
+        await page.waitForSelector('.row')
+        const announcements = await page.evaluate(() => window.spoken)
+        assert.ok(announcements.some((text) => /^Reading files: \d+ of \d+/.test(text)), 'progress was announced in #live')
+        assert.match(await live(page), /3 changed, 1 added, 1 removed, 1 renamed, 1 not read/)
+        assert.equal(await page.locator('.row').count(), 7)
+        assert.match(await page.locator('.row', { hasText: 'garden-plan.txt' }).textContent(), /Inferred/)
+        await audit(page, `folders-${width}-${colorScheme}`)
+        const scan = page.locator('.row', { hasText: 'scanned-map.pdf' })
+        const scanId = await scan.getAttribute('id')
+        await tabTo(page, scanId)
+        await page.keyboard.press('Enter')
+        assert.equal(await focus(page), width === 390 ? 'back' : scanId)
+        assert.match(await page.textContent('.why'), /pictures[\s\S]+Next step:/)
+        if (width === 390) {
+          await page.keyboard.press('Enter')
+          assert.equal(await focus(page), scanId)
+        }
+        assert.ok((await page.evaluate(() => document.getElementById('folder-before').files.length)) > 0, 'the chosen folder survives a redraw')
+        await page.setInputFiles('#zip-after', archive('notes.zip', { '../notes.txt': 'bad path' }))
+        await page.waitForSelector('.notice-error')
+        assert.match(await page.textContent('.notice-error'), /unsafe/i)
+        assert.equal(await page.locator('.row').count(), 0)
+        assert.equal(await page.inputValue('#zip-after'), '')
+        assert.equal(await page.evaluate(() => document.getElementById('folder-after').files.length), 0)
+        const before = archive('before.zip', { 'notes.txt': 'Read two chapters.' })
+        await page.setInputFiles('#zip-before', before)
+        await page.setInputFiles('#zip-after', before)
+        await page.locator('.notice', { hasText: 'No changes' }).waitFor()
+        await page.evaluate(() => {
+          const { arrayBuffer } = Blob.prototype
+          Blob.prototype.arrayBuffer = function () {
+            if (this.name !== 'slow.zip') return arrayBuffer.call(this)
+            return new Promise((done) => { window.finishZip = () => done(arrayBuffer.call(this)) })
+          }
+        })
+        await page.setInputFiles('#zip-after', { ...before, name: 'slow.zip' })
+        await page.waitForSelector('.notice-loading')
+        await page.setInputFiles('#zip-after', archive('new.zip', { 'notes.txt': 'Read three chapters.' }))
+        await page.waitForSelector('.row')
+        await page.evaluate(() => window.finishZip())
+        await page.waitForTimeout(50)
+        await page.locator('.row').press('Enter')
+        assert.equal(await page.textContent('.detail-pane del'), 'Taken out: two')
+        assert.equal(await page.textContent('.detail-pane ins'), 'Put in: three')
+        await audit(page, `zips-${width}-${colorScheme}`)
+        await page.setInputFiles('#zip-before', archive('copies-a.zip', { 'copy-1.txt': 'Same note.', 'copy-2.txt': 'Same note.' }))
+        await page.setInputFiles('#zip-after', archive('copies-b.zip', { 'copy-1.txt': 'Same note.', 'copy-3.txt': 'Same note.' }))
+        await page.waitForSelector('.row')
+        assert.match(await page.textContent('.row'), /Ambiguous match/)
+        assert.deepEqual(requests, [], 'selecting files must not contact a server')
+        await page.close()
+      }
+    }
+    // Also compare folders and ZIPs when opened directly from disk, without a server.
+    const disk = await open('', { url: `${pathToFileURL(path.resolve(import.meta.dirname, '../demo/index.html'))}#bundles` })
+    const diskRequests = []
+    disk.on('request', (request) => diskRequests.push(`${request.method()} ${request.url()}`))
+    await disk.setInputFiles('#folder-before', example('before'))
+    await disk.setInputFiles('#folder-after', example('after'))
+    await disk.waitForSelector('.row')
+    assert.match(await live(disk), /3 changed, 1 added, 1 removed, 1 renamed, 1 not read/)
+    await disk.setInputFiles('#zip-before', archive('a.zip', { 'notes.txt': 'Read two chapters.' }))
+    await disk.setInputFiles('#zip-after', archive('b.zip', { 'notes.txt': 'Read three chapters.' }))
+    await disk.waitForSelector('.row')
+    await disk.locator('.row').press('Enter')
+    assert.equal(await disk.textContent('.detail-pane del'), 'Taken out: two')
+    assert.equal(await disk.textContent('.detail-pane ins'), 'Put in: three')
+    assert.deepEqual(diskRequests, [], 'disk mode must not contact a server')
+    await disk.close()
   })
   await browser.close()
 }

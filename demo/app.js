@@ -11,6 +11,9 @@ import {
   proposeIdentityCandidates,
   summarizeVersionChain,
 } from '../browser.js'
+import { compareBundles } from '../src/bundle/engine.js'
+import { openFilesBundle } from '../src/bundle/files.js'
+import { openZipBundle } from '../src/bundle/zip.js'
 import { sample } from './sample.js'
 
 const REASONS = {
@@ -152,7 +155,7 @@ function sourcePicker() {
         },
       }), h('span', {}, label))
   return h('fieldset', { class: 'segments' }, h('legend', { class: 'visually-hidden' }, 'What to compare'),
-    option('sample', 'Sample packet'), option('files', 'Your lists'))
+    option('sample', 'Sample packet'), option('files', 'Your lists'), option('bundles', 'Folders or ZIPs'))
 }
 
 function versionPicker(side) {
@@ -221,6 +224,7 @@ function filePicker(side) {
 }
 
 function changesView() {
+  if (state.source === 'bundles') return bundlesView()
   const controls = h('div', { class: 'toolbar' }, sourcePicker(),
     state.source === 'sample' ? [versionPicker('before'), versionPicker('after')] : [filePicker('before'), filePicker('after')])
 
@@ -444,6 +448,239 @@ function detailPane(result, { before, after }) {
     history(t.id), folderTable(result))
 }
 
+// --- Local folders and ZIPs ------------------------------------------------
+
+const bundles = { before: null, after: null, controller: null, report: null, selection: null }
+const sides = ['before', 'after']
+const groups = { changed: 'Changed', added: 'Added', removed: 'Removed', renamed: 'Renamed', unread: 'Not read' }
+const visible = (text) => text.replace(/[\p{Cc}\p{Cf}]/gu, (c) => `\\u{${c.codePointAt(0).toString(16)}}`)
+const showingBundles = () => state.tab === 'changes' && state.source === 'bundles'
+function redrawBundles() {
+  if (!showingBundles()) return
+  update({ showDetail: false })
+  announceResult()
+}
+
+const refusal = {
+  UNSAFE_PATH: 'This ZIP contains an unsafe path. Choose a different archive.',
+  DUPLICATE_PATH: 'Two paths overlap or look alike. Give each file a distinct name and try again.',
+  INVALID_ARCHIVE: 'The ZIP looks damaged. Create a fresh archive and try again.',
+  UNSUPPORTED_ARCHIVE: 'Choose a single, standard ZIP instead of a split or ZIP64 archive.',
+  LIMIT_EXCEEDED: 'This selection exceeds the size or complexity limits. Try a smaller folder.',
+}
+
+// Each side can finish independently. Only the two most recent choices may start a comparison.
+async function chooseBundle(side, kind, input) {
+  const [file] = input.files
+  if (!file) return
+  bundleInputs[side][kind === 'zip' ? 'folder' : 'zip'].value = ''
+  bundles.controller?.abort()
+  const choice = {}
+  Object.assign(bundles, { [side]: choice, report: null, selection: null, error: null, progress: null })
+  try {
+    if (kind === 'folder') choice.source = openFilesBundle(input.files)
+    else {
+      redrawBundles()
+      const bytes = await file.arrayBuffer()
+      if (bundles[side] !== choice) return
+      choice.source = openZipBundle(new Uint8Array(bytes), { name: file.name })
+    }
+  } catch (error) {
+    if (bundles[side] !== choice) return
+    input.value = '' // Let the same file be chosen again after fixing it.
+    choice.error = refusal[error.code] ?? 'Check that the files are available and choose again.'
+  }
+  const { before, after } = bundles
+  if (!before?.source || !after?.source) return redrawBundles()
+  const controller = new AbortController()
+  bundles.controller = controller
+  const { signal } = controller
+  const onProgress = async (done, total) => {
+    if (signal.aborted) return
+    bundles.progress = `Reading files: ${done} of ${total}`
+    if (showingBundles()) {
+      const status = document.getElementById('bundle-progress')
+      if (status) status.textContent = bundles.progress
+      announce(bundles.progress)
+    }
+    // ZIP entries can resolve in the same turn. Let the page paint and accept another choice.
+    if (globalThis.scheduler?.yield) await scheduler.yield()
+    else await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  redrawBundles()
+  try {
+    const report = await compareBundles(before.source, after.source, { signal, onProgress })
+    if (!signal.aborted) bundles.report = report
+  } catch (error) {
+    if (!signal.aborted) bundles.error = refusal[error.code] ?? 'Check both selections and choose again.'
+  }
+  if (!signal.aborted) redrawBundles()
+}
+
+// Keep native controls mounted across redraws, including their selected files and keyboard focus.
+const bundleInputs = { before: {}, after: {} }
+function bundlePicker(side) {
+  const title = side === 'before' ? 'Earlier version' : 'Later version'
+  const pick = (kind, label, glyph, attributes) => {
+    const input = h('input', {
+      type: 'file', id: `${kind}-${side}`, 'aria-label': `${label} for ${title.toLowerCase()}`,
+      onchange: (event) => chooseBundle(side, kind, event.target), ...attributes,
+    })
+    bundleInputs[side][kind] = input
+    return h('label', { class: 'button bundle-input' }, icon(glyph), label, input)
+  }
+  return h('fieldset', { class: 'bundle-picker' }, h('legend', {}, title),
+    pick('folder', 'Folder', 'folder', { webkitdirectory: true, multiple: true }),
+    pick('zip', 'ZIP', 'file-text', { accept: '.zip' }))
+}
+const bundlePickers = sides.map(bundlePicker)
+
+function bundlesView() {
+  const controls = h('div', { class: 'toolbar bundle-toolbar' }, sourcePicker(), bundlePickers.map((picker, i) => {
+    const source = bundles[sides[i]]?.source
+    return h('div', {}, picker, source && h('p', { class: 'file-name' }, icon('check'), visible(source.name), ` · ${plural(source.entries.length, 'file')}`))
+  }))
+  const { before, after, report, progress } = bundles
+  const failed = sides.find((side) => bundles[side]?.error)
+  if (failed) return [controls, notice('error', `Can’t open the ${failed === 'before' ? 'earlier' : 'later'} version`, bundles[failed].error)]
+  if (bundles.error) return [controls, notice('error', 'Can’t compare these versions', bundles.error)]
+  if (!report) {
+    if ((before && after) || (before && !before.source) || (after && !after.source)) {
+      return [controls, h('div', { 'aria-busy': 'true' }, notice('loading', h('span', { id: 'bundle-progress' }, progress ?? 'Reading files…'), 'Files stay on this device.'))]
+    }
+    const title = before ? 'Choose the later version' : after ? 'Choose the earlier version' : 'Choose two versions to compare'
+    return [controls, notice('empty', title, 'Choose a folder or ZIP for each version. The comparison runs here on your device. Nothing is uploaded.')]
+  }
+  const summary = Object.entries(groups).map(([key, label]) => `${report[key].length} ${label.toLowerCase()}`).join(', ')
+  const empty = Object.keys(groups).every((key) => !report[key].length)
+  const title = empty ? (report.complete ? 'No changes' : 'Some folders could not be listed') : summary
+  const skipped = report.before.skipped.length + report.after.skipped.length
+  const note = [`${report.unchangedCount} unchanged.`, skipped && `${skipped} skipped.`, !report.complete && 'Files not read may have changed.'].filter(Boolean)
+  return [controls, notice(report.complete ? 'success' : 'partial', title, note.join(' ')), ...(!empty ? [bundleResults(report)] : [])]
+}
+
+function bundleResults(report) {
+  const current = bundles.selection ?? Object.keys(groups).map((key) => report[key][0]).find(Boolean)
+  if (!current) return null
+  const byId = new Map(report.suggestions.map((s) => [s.candidateId, s]))
+  const move = (event) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+    if (!step) return
+    const items = [...event.currentTarget.querySelectorAll('button.row')]
+    const next = items[items.indexOf(document.activeElement) + step]
+    if (next) {
+      event.preventDefault()
+      next.focus()
+    }
+  }
+  const list = Object.entries(groups).map(([key, label]) => {
+    const entries = report[key]
+    if (!entries.length) return null
+    return h('section', { class: 'page-group' }, h('h2', {}, `${label} · ${plural(entries.length, 'file')}`),
+      h('ul', { class: 'rows' }, entries.map((entry, i) => {
+        const linked = entry.suggestedBy && byId.get(entry.suggestedBy)
+        return h('li', {}, h('button', {
+          type: 'button', class: 'row', id: `bundle-${key}-${i}`, 'aria-current': entry === current ? 'true' : null,
+          onclick: () => {
+            bundles.selection = entry
+            update({ showDetail: true })
+            if (matchMedia('(max-width: 860px)').matches) document.getElementById('back')?.focus()
+          },
+        }, h('span', { class: 'row-name' }, visible(entry.afterPath ?? entry.beforePath)),
+        entry.ambiguous && h('span', { class: 'row-folder' }, 'Ambiguous match'),
+        entry.requiresConfirmation && h('span', { class: 'row-folder' }, 'Inferred · please confirm'),
+        linked && h('span', { class: 'row-folder' }, `Possible ${linked.kind === 'split' ? 'split' : 'merge'} · please confirm`)))
+      })))
+  })
+  return h('div', { class: `split bundle-results ${state.showDetail ? 'show-detail' : ''}` },
+    h('div', { class: 'list-pane', onkeydown: move }, list), bundleDetail(report, current))
+}
+
+const unreadAdvice = {
+  encrypted: ['This file is locked.', 'Choose an unlocked copy.'],
+  damaged: ['The file is damaged or incomplete.', 'Save a fresh copy.'],
+  scanned: ['The pages are pictures without readable text.', 'Use text recognition and compare again.'],
+  textNotDecoded: ['The text could not be decoded.', 'Export a searchable PDF.'],
+  unknownEncoding: ['The text encoding is unknown.', 'Save the text as UTF-8.'],
+  tooLarge: ['The file exceeds the reading limits.', 'Compare smaller files.'],
+  symlink: ['This is a symbolic link.', 'Choose the file itself.'],
+  unsupportedCompression: ['The compression method is not supported.', 'Use a standard ZIP with Deflate.'],
+  notPermitted: ['The file could not be opened.', 'Check access and choose it again.'],
+  folderNotListed: ['A folder could not be listed.', 'Compare two complete folders.'],
+  extractorFailed: ['Text extraction failed.', 'Export a searchable PDF.'],
+}
+
+function bundleDetail(report, entry) {
+  const { beforePath, afterPath, identity, reason, details } = entry
+  const key = Object.keys(groups).find((group) => report[group].includes(entry))
+  const [why, next] = unreadAdvice[reason] ?? ['This file could not be read.', 'Check the file and compare again.']
+  const suggestions = report.suggestions.filter((s) =>
+    (entry.suggestedBy && s.candidateId === entry.suggestedBy) ||
+    (beforePath && s.before.includes(beforePath)) || (afterPath && s.after.includes(afterPath)))
+  const basis = { path: 'the same path', sameBytes: 'identical bytes', similarText: 'similar text' }[identity.basis]
+  const unreadWhere = { before: 'Not read in the earlier version', after: 'Not read in the later version', both: 'Not read in either version' }[entry.side] ?? 'Not read'
+  const alternatives = [...new Set([...(entry.ambiguity?.alternatives?.before ?? []), ...(entry.ambiguity?.alternatives?.after ?? [])])]
+  return h('section', { class: 'detail-pane', 'aria-label': 'File details' },
+    button([icon('arrow-left'), 'All files'], () => {
+      update({ showDetail: false })
+      document.querySelector('.row[aria-current]')?.focus()
+    }, { class: 'button back', id: 'back' }),
+    h('header', { class: 'detail-head' }, h('h2', {}, visible(afterPath ?? beforePath)), h('p', {}, groups[key],
+      key === 'renamed' && (entry.contentChanged ? ' · Contents changed' : ' · Same contents')),
+    beforePath && afterPath && beforePath !== afterPath && h('p', {}, 'Previously: ', visible(beforePath)),
+    identity.inferred && basis && h('p', { class: 'quiet' }, `Match inferred from ${basis}.`, entry.requiresConfirmation && ' Please confirm.'),
+    entry.ambiguous && h('p', {}, 'Ambiguous match. ', entry.ambiguity?.explanation ?? 'Check the files to confirm.',
+      alternatives.length > 0 && ` Other candidates: ${visible(alternatives.join(', '))}.`)),
+    suggestions.map((s) => h('p', {}, `Possible ${s.kind === 'split' ? 'split' : 'merge'}: `,
+      visible(s.before.join(', ')), ' → ', visible(s.after.join(', ')), '. Please confirm.',
+      s.ambiguous && ` Ambiguous: ${s.ambiguity?.explanation ?? 'multiple matches fit.'}`)),
+    reason && h('div', { class: 'why' }, h('h3', {}, icon('circle-alert'), unreadWhere), h('p', {}, why),
+      entry.sameBytes !== null && h('p', {}, entry.sameBytes ? 'The stored bytes are identical on both sides, but the contents could not be read.' : 'The stored bytes differ between versions.'),
+      h('p', {}, h('strong', {}, 'Next step: '), next)),
+    details && bundleChanges(details))
+}
+
+function bundleChanges(details) {
+  if (details.coverage === 'bytes') return h('p', {}, 'The stored bytes differ. This format was not compared as text.')
+  const { pages = [], sheets = [], rows = [], cells = [], textChanges, otherParts = [] } = details
+  const renderText = (change) => sides.map((side) => {
+    const at = change[`${side}At`]
+    if (change[side] == null) return null
+    const place = [side === 'before' ? 'Before' : 'After', at?.part, at?.page && `page ${at.page}`, at?.line && `line ${at.line}`, at?.paragraph && `paragraph ${at.paragraph}`]
+    return h('div', {}, h('strong', {}, visible(place.filter(Boolean).join(' · '))),
+      h('p', {}, markRanges(change[side], change.marks[side], side, visible)))
+  })
+  const value = (cell, side) => [cell[`${side}Formula`] && `=${cell[`${side}Formula`]}`, cell[`${side}Value`]].filter((v) => v != null).join(' ') || 'empty'
+  const pageLabels = { otherContent: 'other content changed', unknown: 'change not known' }
+  const pageText = (p) => {
+    const where = p.beforePage && p.afterPage && p.beforePage !== p.afterPage
+      ? `Pages ${p.beforePage} → ${p.afterPage}`
+      : `Page ${p.beforePage ?? p.afterPage}`
+    const what = p.kind === 'moved' ? 'moved' : `${pageLabels[p.kind] ?? p.kind}${p.moved ? ' (moved)' : ''}`
+    return `${where}: ${what}${p.ambiguous ? ' (ambiguous)' : ''}`
+  }
+  // Bound the size of the DOM even for a report with thousands of edits.
+  const items = []
+  let omitted = details.textChangesOmitted + (details.cellChangesOmitted ?? 0)
+  function show(changes, describe) {
+    const shown = changes.slice(0, 100 - items.length)
+    omitted += changes.length - shown.length
+    for (const c of shown) items.push(h('li', {}, describe(c)))
+  }
+  show(textChanges, renderText)
+  show(cells, (c) => [visible(`${c.sheetName}!${c.afterRef ?? c.beforeRef} `),
+    h('del', {}, h('span', { class: 'visually-hidden' }, 'Taken out: '), visible(value(c, 'before'))), ' → ',
+    h('ins', {}, h('span', { class: 'visually-hidden' }, 'Put in: '), visible(value(c, 'after')))])
+  show(rows, (r) => visible(`${r.sheetName} · row ${r.afterRow ?? r.beforeRow} ${r.kind}${r.ambiguous ? ' (ambiguous)' : ''}`))
+  show(sheets, (s) => visible(`Sheet ${s.beforeName ?? s.afterName} ${s.kind === 'notAligned' ? 'could not be aligned' : s.kind}${s.kind === 'renamed' ? ` to ${s.afterName}` : ''}`))
+  show(pages, pageText)
+  show(otherParts, (part) => `Other part changed: ${visible(part)}`)
+  return [!details.aligned && h('p', {}, 'The texts were too different to line up.'),
+    sides.map((side) => details.unreadPages?.[side]?.length > 0 && h('p', {}, `Pages without readable text (${side}): ${details.unreadPages[side].join(', ')}`)),
+    items.length > 0 ? h('ol', { class: 'bundle-edits' }, items) : h('p', {}, 'Spacing or line breaks changed.'),
+    omitted > 0 && h('p', {}, `${plural(omitted, 'more change')} not shown.`)]
+}
+
 // --- PDF pages tab --------------------------------------------------------
 
 const pageNumber = (index) => `page ${index + 1}`
@@ -466,15 +703,19 @@ const PAGE_CHANGES = {
 function markWords(text, other, side) {
   if (!text || !other) return text
   const { hunks } = side === 'before' ? compareText(text, other) : compareText(other, text)
+  return markRanges(text, hunks.map((hunk) => hunk[side]), side)
+}
+
+function markRanges(text, ranges, side, escape = (s) => s) {
   const points = Array.from(text)
   let at = 0
-  const nodes = hunks.flatMap(({ [side]: { start, end } }) => {
-    const same = points.slice(at, start).join('')
+  const nodes = ranges.flatMap(({ start, end }) => {
+    const same = escape(points.slice(at, start).join(''))
     at = end
     return [same, end > start && h(side === 'before' ? 'del' : 'ins', {},
-      h('span', { class: 'visually-hidden' }, side === 'before' ? 'Taken out: ' : 'Put in: '), points.slice(start, end).join(''))]
+      h('span', { class: 'visually-hidden' }, side === 'before' ? 'Taken out: ' : 'Put in: '), escape(points.slice(start, end).join('')))]
   })
-  return [...nodes, points.slice(at).join('')]
+  return [...nodes, escape(points.slice(at).join(''))]
 }
 
 function miniPage(page, other, side, label, current) {
@@ -628,5 +869,5 @@ const [tab, from, to] = location.hash.slice(1).split('/')
 if (TABS.some((t) => t.id === tab)) state.tab = tab
 const inRange = (n) => sample.versions[Number(n) - 1] !== undefined
 if (inRange(from) && inRange(to)) Object.assign(state, { beforeIndex: from - 1, afterIndex: to - 1 })
-if (tab === 'files') state.source = 'files'
+if (tab === 'files' || tab === 'bundles') state.source = tab
 render()
