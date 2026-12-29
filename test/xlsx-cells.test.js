@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { compareXlsxCells } from '../src/adapters.js'
 import { alignRows, pairRows } from '../src/adapters/xlsx-align.js'
+import { createXmlParser } from '../src/adapters/xml-stream.js'
 import { inflateRawChunks } from '../src/adapters/inflate.js'
 import { expandFormula, formulaSkeleton, formulaSkeletonText, parseFormula, sameFormula } from '../src/adapters/xlsx-formula.js'
 import { makeZip, rels, xlsxFiles } from './document-fixtures.js'
@@ -538,4 +539,162 @@ test('BD-21: fast formula skeleton, lowercase column ranges and >16 XML attribut
   nothing(await diff(ok, ok))
   const dup = makeZip({ ...files, 'xl/worksheets/sheet1.xml': xml.replace('urn:19"', 'urn:19" xmlns:x0="urn:dup"') })
   await assert.rejects(diff(dup, ok), { message: 'invalid xml' })
+})
+
+test('BD-21: large shared formulas hash to a fixed digest and obey an expanded-formula budget', async () => {
+  const pad = '"'.concat('x'.repeat(20_000), '"')
+  const master = `<f t="shared" ref="B1:B600" si="0">IF(A1=0,0,LEN(${pad})+A1)</f>`
+  const rows = (editRow) => {
+    const out = []
+    for (let r = 1; r <= 600; r += 1) {
+      const f = r === 1 ? master : '<f t="shared" si="0"/>'
+      const v = r === editRow ? r + 1 : r
+      out.push(`<row r="${r}"><c r="A${r}"><v>${r}</v></c><c r="B${r}">${f}<v>${20_000 + v}</v></c></row>`)
+    }
+    return out.join('')
+  }
+  const before = book({ Log: rows(0) })
+  const after = book({ Log: rows(300) })
+  // Within budget (~12 MB expanded per side): finds the single cached-value edit without blowing up rowWriter.
+  const result = await diff(before, after, { limits: { maxUncompressedBytes: 32 * 1024 * 1024 } })
+  assert.deepEqual(cellsOf(result), [['value', 'B300', 'B300', 20_300, 20_301]])
+  // Tight budget catches shared-formula expansion amplification in Pass 2 and across columns in Pass 1.
+  await assert.rejects(diff(before, after, { limits: { maxUncompressedBytes: 1_000_000 } }), { message: 'document exceeds maxUncompressedBytes' })
+  const wideRow = ['<row r="1">']
+  for (let c = 1; c <= 100; c += 1) {
+    wideRow.push(`<c r="${letters(c)}1">${c === 1 ? `<f t="shared" ref="A1:CV1" si="0">LEN(${pad})</f>` : '<f t="shared" si="0"/>'}<v>20000</v></c>`)
+  }
+  wideRow.push('</row>')
+  const wideBook = book({ Log: wideRow.join('') })
+  await assert.rejects(diff(wideBook, wideBook, { limits: { maxUncompressedBytes: 1_000_000 } }), { message: 'document exceeds maxUncompressedBytes' })
+})
+
+test('BD-21: a large renamed sheet rescanned after pairing is not charged against maxCells twice', async () => {
+  const count = 55_000
+  const make = (edit) => {
+    const parts = new Array(count)
+    for (let r = 1; r <= count; r += 1) parts[r - 1] = `<row r="${r}"><c r="A${r}"><v>${r === edit ? 999_999 : r}</v></c></row>`
+    return parts.join('')
+  }
+  const before = book([['Old', 1, make(0)]])
+  const after = book([['New', 1, make(25_000)]])
+  const result = await diff(before, after, { limits: { maxCells: count } })
+  assert.deepEqual(result.sheets, [{ kind: 'renamed', beforeName: 'Old', afterName: 'New', sheetId: '1', cellCount: count }])
+  assert.deepEqual(cellsOf(result), [['value', 'A25000', 'A25000', 25_000, 999_999]])
+  await assert.rejects(diff(before, after, { limits: { maxCells: count - 1 } }), { message: 'document exceeds maxCells' })
+})
+
+test('BD-21: chartsheets are ignored and non-worksheet relationships or roots are rejected', async () => {
+  const good = book({ Log: [['Day', 'Rain'], ['Mon', 2]] })
+  const S = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+  const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+  const withChart = makeZip({
+    '[Content_Types].xml': '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+    '_rels/.rels': rels([['rId1', 'officeDocument', 'xl/workbook.xml']]),
+    'xl/workbook.xml': `<workbook xmlns="${S}" xmlns:r="${REL}"><sheets><sheet name="Log" sheetId="1" r:id="rId1"/><sheet name="Chart1" sheetId="2" r:id="rId2"/></sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': rels([['rId1', 'worksheet', 'worksheets/sheet1.xml'], ['rId2', 'chartsheet', 'chartsheets/sheet1.xml']]),
+    'xl/worksheets/sheet1.xml': `<worksheet xmlns="${S}"><sheetData>${rowsXml([['Day', 'Rain'], ['Mon', 2]])}</sheetData></worksheet>`,
+    'xl/chartsheets/sheet1.xml': `<chartsheet xmlns="${S}"><drawing/></chartsheet>`,
+  })
+  nothing(await diff(good, withChart))
+
+  const badRel = makeZip({
+    '[Content_Types].xml': '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+    '_rels/.rels': rels([['rId1', 'officeDocument', 'xl/workbook.xml']]),
+    'xl/workbook.xml': `<workbook xmlns="${S}" xmlns:r="${REL}"><sheets><sheet name="Styles" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': rels([['rId1', 'styles', 'styles.xml']]),
+    'xl/styles.xml': `<styleSheet xmlns="${S}"/>`,
+  })
+  await assert.rejects(diff(badRel, good), { message: 'invalid office document' })
+
+  const badRoot = makeZip({
+    ...xlsxFiles([{ id: 1, name: 'Log', rows: '' }]),
+    'xl/worksheets/sheet1.xml': `<styleSheet xmlns="${S}"/>`,
+  })
+  await assert.rejects(diff(badRoot, good), { message: 'invalid office document' })
+})
+
+test('BD-21: unquoted renamed sheets, spill operator, whole-row ranges and external refs', async () => {
+  const ctx = {
+    sheet: (name) =>
+      name === null
+        ? { name: null, matches: (x, y) => y === x + 1 }
+        : name === 'OldSheet'
+          ? { name: 'NewSheet', matches: (x, y) => y === x + 1 }
+          : { name, matches: (x, y) => x === y },
+  }
+  assert.equal(sameFormula('OldSheet!A1', 'NewSheet!A2', ctx), true)
+  assert.equal(sameFormula('OldSheet!A1', 'NewSheet!A5', ctx), false)
+  assert.equal(sameFormula('A1#+B1', 'A2#+B2', ctx), true)
+  assert.equal(sameFormula('A1#+B1', 'A2+B2', ctx), false)
+  assert.equal(expandFormula(parseFormula('A1#+B1'), 2, 1), 'B3#+C3')
+  assert.equal(sameFormula('SUM(10:15)', 'SUM(11:16)', ctx), true)
+  assert.equal(sameFormula('SUM(10:15)', 'SUM(11:17)', ctx), false)
+  assert.equal(sameFormula('SUM($10:$15)', 'SUM($11:$16)', ctx), true)
+  assert.equal(sameFormula('[1]OldSheet!A1+A1', '[1]OldSheet!A1+A2', ctx), true)
+  assert.equal(sameFormula('[1]OldSheet!A1', '[1]OldSheet!A2', ctx), false)
+  // End-to-end unquoted renamed-sheet cross-reference with shift and external ref.
+  const before = book([
+    ['OldSheet', 1, weather(5)],
+    ['Summary', 2, [[{ f: 'OldSheet!B4+[1]OldSheet!B4', v: 1 }, 'x', 'y']]],
+  ])
+  const after = book([
+    ['NewSheet', 1, insertAt(weather(5), 1, ['Extra', 99, 'fog', 9, 'n'])],
+    ['Summary', 2, [[{ f: 'NewSheet!B5+[1]OldSheet!B4', v: 1 }, 'x', 'y']]],
+  ])
+  const res = await diff(before, after)
+  assert.deepEqual(res.cells, [])
+  assert.deepEqual(res.sheets.map((s) => [s.kind, s.beforeName, s.afterName]), [['renamed', 'OldSheet', 'NewSheet']])
+})
+
+test('BD-21: sparse ambiguous duplicate runs, pairRows bounds, duplicate sheet names and strict numbers', async () => {
+  // Sparse duplicate rows at 2, 10, 20 -> 2, 5, 10, 20: x=2 may map to 2 or 5 (not 3 or 10).
+  const dupRow = (r) => `<row r="${r}"><c r="A${r}" t="inlineStr"><is><t>Rest</t></is></c><c r="B${r}"><v>0</v></c></row>`
+  const fRow = (r, ref) => `<row r="${r}"><c r="A${r}" t="inlineStr"><is><t>Total</t></is></c><c r="B${r}"><f>${ref}</f><v>0</v></c></row>`
+  const sb = book({ Log: dupRow(2) + dupRow(10) + dupRow(20) + fRow(30, 'B2+B20') })
+  const saOk = book({ Log: dupRow(2) + dupRow(5) + dupRow(10) + dupRow(20) + fRow(30, 'B5+B20') })
+  const saBad = book({ Log: dupRow(2) + dupRow(5) + dupRow(10) + dupRow(20) + fRow(30, 'B3+B20') })
+  assert.deepEqual((await diff(sb, saOk)).cells, [])
+  assert.deepEqual((await diff(sb, saBad)).cells.map((c) => c.kind), ['formula'])
+
+  // pairRows rejects oversized gaps directly without allocating a DP table.
+  const row = { cols: [1], keys: ['k'] }
+  assert.deepEqual(pairRows(Array(2001).fill(row), Array(2001).fill(row)), [])
+  const bigRow = { cols: new Int32Array(2000), keys: Array(2000).fill('k') }
+  assert.deepEqual(pairRows(Array(100).fill(bigRow), Array(100).fill(bigRow)), [])
+
+  // Duplicate case-insensitive sheet names and JS-only numeric literals are rejected.
+  const good = book({ Log: [[1]] })
+  await assert.rejects(diff(book([['Log', 1, [[1]]], ['log', 2, [[2]]]]), good), { message: 'invalid office document' })
+  for (const lit of ['0x10', '0b10', '0o10', '1_000', 'NaN', 'Infinity', '1e999']) {
+    const bad = book({ Log: `<row r="1"><c r="A1"><v>${lit}</v></c></row>` })
+    await assert.rejects(diff(bad, good), { message: 'invalid office document' }, lit)
+  }
+})
+
+test('BD-21 xml-stream: large multi-chunk tag is linear, CDATA shares text limit and self-closing obeys depth', () => {
+  const parser = createXmlParser({ onOpen() {}, onClose() {}, onText() {} })
+  const enc = new TextEncoder()
+  parser.pushBytes(enc.encode('<root a="'))
+  const chunk = enc.encode('x'.repeat(32_768))
+  for (let i = 0; i < 60; i += 1) parser.pushBytes(chunk)
+  parser.pushBytes(enc.encode('"/>'))
+  parser.end()
+
+  // Text + CDATA exceeding 4M combined fails immediately.
+  const pText = createXmlParser({ onOpen() {}, onClose() {}, onText() {} })
+  pText.pushBytes(enc.encode('<root>'))
+  assert.throws(() => {
+    for (let i = 0; i < 65; i += 1) pText.pushBytes(chunk)
+    pText.pushBytes(enc.encode('<![CDATA['))
+    for (let i = 0; i < 65; i += 1) pText.pushBytes(chunk)
+    pText.pushBytes(enc.encode(']]></root>'))
+  }, { message: 'document exceeds text limit' })
+
+  // 256 open parents + 1 self-closing child (depth 257 > 256) throws nesting limit.
+  const pDepth = createXmlParser({ onOpen() {}, onClose() {}, onText() {} })
+  assert.throws(() => {
+    pDepth.pushBytes(enc.encode('<a>'.repeat(256) + '<b/>' + '</a>'.repeat(256)))
+    pDepth.end()
+  }, { message: 'document exceeds nesting limit' })
 })

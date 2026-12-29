@@ -9,6 +9,7 @@ const DATA = 0
 const COMMENT = 1
 const CDATA = 2
 const PI = 3
+const TAG = 4
 
 const invalid = () => new Error('invalid xml')
 const tooLong = () => new Error('document exceeds text limit')
@@ -120,6 +121,76 @@ export function createXmlParser(handlers) {
   let modeLen = 0
   let textLen = 0
   let rootSeen = false
+  let tagParts = []
+  let tagLen = 0
+  let tagQuote = 0
+
+  function parseCompleteTag(src, start, end) {
+    if (end - start > MAX_TEXT) throw tooLong()
+    let p = start + 1
+    if (p >= end) throw invalid()
+    if (src.charCodeAt(p) === 47) {
+      p += 1
+      const nStart = p
+      while (p < end && isNameChar(src.charCodeAt(p))) p += 1
+      if (p === nStart) throw invalid()
+      const name = internShortName(src, nStart, p)
+      while (p < end && isWs(src.charCodeAt(p))) p += 1
+      if (p !== end - 1 || src.charCodeAt(p) !== 62) throw invalid()
+      if (stack.length === 0 || stack.pop() !== name) throw invalid()
+      textLen = 0
+      onClose(name)
+      return
+    }
+    const nStart = p
+    while (p < end && isNameChar(src.charCodeAt(p))) p += 1
+    if (p === nStart) throw invalid()
+    const name = internShortName(src, nStart, p)
+    if (attrs.size > 0) attrs.clear()
+    let selfClose = false
+    while (true) {
+      const wsStart = p
+      while (p < end && isWs(src.charCodeAt(p))) p += 1
+      if (p >= end) throw invalid()
+      const ch = src.charCodeAt(p)
+      if (ch === 62) {
+        if (p !== end - 1) throw invalid()
+        break
+      }
+      if (ch === 47) {
+        if (p !== end - 2 || src.charCodeAt(p + 1) !== 62) throw invalid()
+        selfClose = true
+        break
+      }
+      if (p === wsStart) throw invalid()
+      const aStart = p
+      while (p < end && isNameChar(src.charCodeAt(p))) p += 1
+      if (p === aStart || p >= end) throw invalid()
+      const aName = internShortName(src, aStart, p)
+      while (p < end && isWs(src.charCodeAt(p))) p += 1
+      if (p >= end || src.charCodeAt(p) !== 61) throw invalid()
+      p += 1
+      while (p < end && isWs(src.charCodeAt(p))) p += 1
+      if (p >= end) throw invalid()
+      const quote = src.charCodeAt(p)
+      if (quote !== 34 && quote !== 39) throw invalid()
+      const vStart = p + 1
+      const vEnd = src.indexOf(quote === 34 ? '"' : "'", vStart)
+      if (vEnd === -1 || vEnd >= end) throw invalid()
+      const rawVal = src.slice(vStart, vEnd)
+      if (rawVal.includes('<')) throw invalid()
+      if (attrs.has(aName)) throw invalid()
+      attrs.set(aName, rawVal.includes('&') ? decodeText(rawVal) : rawVal)
+      p = vEnd + 1
+    }
+    if (stack.length === 0 && rootSeen) throw invalid()
+    if (stack.length + 1 > MAX_DEPTH) throw new Error('document exceeds nesting limit')
+    rootSeen = true
+    textLen = 0
+    onOpen(name, attrs)
+    if (selfClose) onClose(name)
+    else stack.push(detach(name))
+  }
 
   function consume(text, final) {
     const buf = carry ? carry + text : text
@@ -164,6 +235,54 @@ export function createXmlParser(handlers) {
         mode = DATA
         continue
       }
+      if (mode === TAG) {
+        const scanStart = at
+        let foundEnd = -1
+        while (at < len) {
+          if (tagQuote !== 0) {
+            const qEnd = buf.indexOf(tagQuote === 34 ? '"' : "'", at)
+            if (qEnd === -1) {
+              if (buf.indexOf('<', at) !== -1) throw invalid()
+              at = len
+              break
+            }
+            const lt = buf.indexOf('<', at)
+            if (lt !== -1 && lt < qEnd) throw invalid()
+            tagQuote = 0
+            at = qEnd + 1
+            continue
+          }
+          const ch = buf.charCodeAt(at)
+          if (ch === 34 || ch === 39) {
+            tagQuote = ch
+            at += 1
+          } else if (ch === 60) {
+            throw invalid()
+          } else if (ch === 62) {
+            foundEnd = at + 1
+            at = foundEnd
+            break
+          } else {
+            at += 1
+          }
+        }
+        const slice = buf.slice(scanStart, at)
+        tagLen += slice.length
+        if (tagLen > MAX_TEXT) throw tooLong()
+        if (foundEnd === -1) {
+          if (final) throw invalid()
+          if (slice.length > 0) tagParts.push(detach(slice))
+          return
+        }
+        tagParts.push(slice)
+        const fullTag = tagParts.join('')
+        tagParts = []
+        tagLen = 0
+        tagQuote = 0
+        mode = DATA
+        parseCompleteTag(fullTag, 0, fullTag.length)
+        continue
+      }
       if (mode === PI) {
         const end = buf.indexOf('?>', at)
         if (end === -1) {
@@ -204,7 +323,6 @@ export function createXmlParser(handlers) {
         continue
       }
 
-      textLen = 0
       if (at + 1 === len) {
         if (final) throw invalid()
         carry = '<'
@@ -240,6 +358,7 @@ export function createXmlParser(handlers) {
         modeLen = 0
         continue
       }
+      textLen = 0
       if (c1 === 47) {
         const tagStart = at
         at += 2
@@ -247,7 +366,10 @@ export function createXmlParser(handlers) {
         while (at < len && isNameChar(buf.charCodeAt(at))) at += 1
         if (at === len && !final) {
           if (len - tagStart > MAX_TEXT) throw tooLong()
-          carry = detach(buf.slice(tagStart))
+          tagParts = [detach(buf.slice(tagStart))]
+          tagLen = len - tagStart
+          tagQuote = 0
+          mode = TAG
           return
         }
         if (at === nStart) throw invalid()
@@ -255,7 +377,10 @@ export function createXmlParser(handlers) {
         while (at < len && isWs(buf.charCodeAt(at))) at += 1
         if (at === len && !final) {
           if (len - tagStart > MAX_TEXT) throw tooLong()
-          carry = detach(buf.slice(tagStart))
+          tagParts = [detach(buf.slice(tagStart))]
+          tagLen = len - tagStart
+          tagQuote = 0
+          mode = TAG
           return
         }
         if (at === len || buf.charCodeAt(at) !== 62) throw invalid()
@@ -272,7 +397,10 @@ export function createXmlParser(handlers) {
       while (at < len && isNameChar(buf.charCodeAt(at))) at += 1
       if (at === len && !final) {
         if (len - tagStart > MAX_TEXT) throw tooLong()
-        carry = detach(buf.slice(tagStart))
+        tagParts = [detach(buf.slice(tagStart))]
+        tagLen = len - tagStart
+        tagQuote = 0
+        mode = TAG
         return
       }
       if (at === nStart) throw invalid()
@@ -280,6 +408,7 @@ export function createXmlParser(handlers) {
       if (attrs.size > 0) attrs.clear()
       let selfClose = false
       let incomplete = false
+      let openQuote = 0
       while (true) {
         const wsStart = at
         while (at < len && isWs(buf.charCodeAt(at))) at += 1
@@ -333,8 +462,10 @@ export function createXmlParser(handlers) {
         const vStart = at + 1
         const vEnd = buf.indexOf(quote === 34 ? '"' : "'", vStart)
         if (vEnd === -1) {
+          if (buf.indexOf('<', vStart) !== -1) throw invalid()
           if (final) throw invalid()
           incomplete = true
+          openQuote = quote
           break
         }
         const rawVal = buf.slice(vStart, vEnd)
@@ -345,18 +476,21 @@ export function createXmlParser(handlers) {
       }
       if (incomplete) {
         if (len - tagStart > MAX_TEXT) throw tooLong()
-        carry = detach(buf.slice(tagStart))
+        tagParts = [detach(buf.slice(tagStart))]
+        tagLen = len - tagStart
+        tagQuote = openQuote
+        mode = TAG
         return
       }
       if (at - tagStart > MAX_TEXT) throw tooLong()
       if (stack.length === 0 && rootSeen) throw invalid()
+      if (stack.length + 1 > MAX_DEPTH) throw new Error('document exceeds nesting limit')
       rootSeen = true
       onOpen(name, attrs)
       if (selfClose) {
         onClose(name)
       } else {
         stack.push(detach(name))
-        if (stack.length > MAX_DEPTH) throw new Error('document exceeds nesting limit')
       }
     }
   }

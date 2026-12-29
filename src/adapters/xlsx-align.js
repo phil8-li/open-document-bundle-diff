@@ -9,6 +9,8 @@ export const MAX_GAP_CELLS = 250_000
 
 const MYERS_MAX_D = 1000
 const MYERS_MAX_STEPS = 20_000_000
+const ANCHOR_MAX_STEPS = 20_000_000
+const MAX_SPARSE_SPAN_ROWS = 16_384
 const MAX_TABLE_CAP = 1 << 22
 const SCORE_EPS = 1e-12
 
@@ -377,10 +379,39 @@ function findAmbiguousSpans(bIds, aIds, bRowNum, aRowNum, matchA, bCount, aCount
 
   const rowAt = (rn, i) => (rn ? rn[i] : i + 1)
   const flush = () => {
-    if (runId > 0 && rB1 > rB0 && rA1 > rA0 && rB1 - rB0 !== rA1 - rA0) {
-      const s1 = rowAt(aRowNum, rA0) - rowAt(bRowNum, rB0)
-      const s2 = rowAt(aRowNum, rA1 - 1) - rowAt(bRowNum, rB1 - 1)
-      spans.push({ bLo: rowAt(bRowNum, rB0), bHi: rowAt(bRowNum, rB1 - 1), minShift: s1 < s2 ? s1 : s2, maxShift: s1 > s2 ? s1 : s2 })
+    const bLen = rB1 - rB0
+    const aLen = rA1 - rA0
+    if (runId > 0 && bLen > 0 && aLen > 0 && bLen !== aLen) {
+      const bLo = rowAt(bRowNum, rB0)
+      const bHi = rowAt(bRowNum, rB1 - 1)
+      const aLo = rowAt(aRowNum, rA0)
+      const aHi = rowAt(aRowNum, rA1 - 1)
+      const dense = bHi - bLo === bLen - 1 && aHi - aLo === aLen - 1
+      if (dense) {
+        const s1 = aLo - bLo
+        const s2 = aHi - bHi
+        spans.push({ bLo, bHi, minShift: s1 < s2 ? s1 : s2, maxShift: s1 > s2 ? s1 : s2, bRows: null, aRows: null })
+      } else if (bLen + aLen <= MAX_SPARSE_SPAN_ROWS) {
+        const bRows = new Int32Array(bLen)
+        const aRows = new Int32Array(aLen)
+        for (let k = 0; k < bLen; k += 1) bRows[k] = rowAt(bRowNum, rB0 + k)
+        for (let k = 0; k < aLen; k += 1) aRows[k] = rowAt(aRowNum, rA0 + k)
+        spans.push({ bLo, bHi, minShift: 0, maxShift: 0, bRows, aRows })
+      } else {
+        const diff = aLen - bLen
+        let minShift = Infinity
+        let maxShift = -Infinity
+        for (let k = 0; k < bLen; k += 1) {
+          const br = rowAt(bRowNum, rB0 + k)
+          const jLo = Math.max(0, k + (diff < 0 ? diff : 0))
+          const jHi = Math.min(aLen - 1, k + (diff > 0 ? diff : 0))
+          const sLo = rowAt(aRowNum, rA0 + jLo) - br
+          const sHi = rowAt(aRowNum, rA0 + jHi) - br
+          if (sLo < minShift) minShift = sLo
+          if (sHi > maxShift) maxShift = sHi
+        }
+        spans.push({ bLo, bHi, minShift, maxShift, bRows: null, aRows: null })
+      }
     }
     runId = 0
   }
@@ -547,8 +578,9 @@ export function alignRows(before, after, signal) {
   }
   signal?.throwIfAborted()
 
-  // Step 3: per-gap equal ends, unique-in-gap whole-row anchors, then bounded Myers.
+  // Step 3: per-gap equal ends, unique-in-gap whole-row anchors (budgeted), then bounded Myers.
   const myersBudget = { steps: MYERS_MAX_STEPS }
+  let anchorSteps = ANCHOR_MAX_STEPS
   const stack = collectGaps(matchA, bCount, aCount)
   while (stack.length > 0) {
     signal?.throwIfAborted()
@@ -567,7 +599,8 @@ export function alignRows(before, after, signal) {
     }
     if (b0 >= b1 || a0 >= a1) continue
 
-    const anchors = uniqueSliceAnchors(bIds, aIds, 1, b0, b1, a0, a1, null, null, 0)
+    const gapWork = b1 - b0 + (a1 - a0)
+    const anchors = anchorSteps >= gapWork ? ((anchorSteps -= gapWork), uniqueSliceAnchors(bIds, aIds, 1, b0, b1, a0, a1, null, null, 0)) : []
     if (anchors.length > 0) {
       let cb = b0
       let ca = a0
@@ -723,7 +756,16 @@ export function alignRows(before, after, signal) {
 export function pairRows(beforeRows, afterRows, fixed = [], allowPosition = true) {
   const p = beforeRows.length
   const q = afterRows.length
-  if (p === 0 || q === 0) return []
+  if (p === 0 || q === 0 || p * q > MAX_GAP_PAIRS) return []
+  let totalCells = 0
+  for (let i = 0; i < p; i += 1) {
+    totalCells += beforeRows[i].cols.length
+    if (totalCells > MAX_GAP_CELLS) return []
+  }
+  for (let j = 0; j < q; j += 1) {
+    totalCells += afterRows[j].cols.length
+    if (totalCells > MAX_GAP_CELLS) return []
+  }
   if (fixed.length > 0) {
     const sorted = [...fixed].sort((a, b) => a[0] - b[0] || a[1] - b[1])
     const out = []

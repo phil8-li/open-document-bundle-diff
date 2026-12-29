@@ -190,19 +190,49 @@ export function parseFormula(text) {
           at += 1
         }
       }
+      // Unquoted external workbook reference, e.g. [1]Sheet1!A1 or [1]Sheet1:Sheet3!A1.
+      if (depth === 0 && at < len && isSheetStart(text.charCodeAt(at))) {
+        let p = at + 1
+        while (p < len && isSheetChar(text.charCodeAt(p))) p += 1
+        let sheetEnd = p
+        if (p < len && text.charCodeAt(p) === 58 && p + 1 < len && isSheetStart(text.charCodeAt(p + 1))) {
+          let q = p + 2
+          while (q < len && isSheetChar(text.charCodeAt(q))) q += 1
+          if (q < len && text.charCodeAt(q) === 33) sheetEnd = q
+        }
+        if (sheetEnd < len && text.charCodeAt(sheetEnd) === 33) {
+          const sheetName = text.slice(start, sheetEnd)
+          const rawSheet = text.slice(start, sheetEnd + 1)
+          const ref = tryReadRef(text, sheetEnd + 1, sheetName, rawSheet, start)
+          if (ref) {
+            tokens.push(ref.token)
+            at = ref.end
+            continue
+          }
+          pushRaw(tokens, rawSheet)
+          at = sheetEnd + 1
+          continue
+        }
+      }
       pushRaw(tokens, text.slice(start, at))
       continue
     }
     if (ch === 35) {
-      const start = at
-      at += 1
-      while (at < len) {
-        const c = text.charCodeAt(at)
-        if (isLetter(c) || isDigit(c) || c === 95 || c === 47) at += 1
-        else break
+      // Dynamic-array spill operator immediately after a cell reference, e.g. A1#+B1.
+      const prev = tokens.length > 0 ? tokens[tokens.length - 1] : null
+      if (prev && prev.type === 'cell') {
+        pushRaw(tokens, '#')
+        at += 1
+        continue
       }
-      if (at < len && (text.charCodeAt(at) === 33 || text.charCodeAt(at) === 63)) at += 1
-      pushRaw(tokens, text.slice(start, at))
+      const errMatch = /^#(?:REF!|DIV\/0!|VALUE!|NAME\?|N\/A|NUM!|NULL!|SPILL!|CALC!|GETTING_DATA|FIELD!|CONNECT!|BLOCKED!|UNKNOWN!)/i.exec(text.slice(at, at + 14))
+      if (errMatch) {
+        pushRaw(tokens, errMatch[0])
+        at += errMatch[0].length
+      } else {
+        pushRaw(tokens, '#')
+        at += 1
+      }
       continue
     }
     if (ch === 58) {
@@ -450,6 +480,7 @@ export function formulaSkeletonText(text) {
 }
 
 function sameSimpleFormula(before, after, matches) {
+  if (before.includes('!') || after.includes('!')) return -1
   const bl = before.length
   const al = after.length
   let i = 0
@@ -507,8 +538,11 @@ function sameSimpleFormula(before, after, matches) {
           }
         }
       }
-      if (colAbs) { i += 1; j += 1 }
-      else {
+      if (colAbs) {
+        if ((bi < bl && isDigit(before.charCodeAt(bi))) || (aj < al && isDigit(after.charCodeAt(aj)))) return -1
+        i += 1
+        j += 1
+      } else {
         while (bi < bl && isIdentChar(before.charCodeAt(bi))) bi += 1
         while (aj < al && isIdentChar(after.charCodeAt(aj))) aj += 1
         if (bi === i || aj === j) return -1
@@ -519,15 +553,16 @@ function sameSimpleFormula(before, after, matches) {
       continue
     }
     if (isDigit(bc) && bc === ac) {
-      while (i < bl && isDigit(before.charCodeAt(i))) {
-        if (j >= al || before.charCodeAt(i) !== after.charCodeAt(j)) return 0
-        i += 1
-        j += 1
-      }
-      if (j < al && isDigit(after.charCodeAt(j))) return 0
-      const bn = i < bl ? before.charCodeAt(i) : 0
-      const an = j < al ? after.charCodeAt(j) : 0
+      let bi = i
+      let aj = j
+      while (bi < bl && isDigit(before.charCodeAt(bi))) bi += 1
+      while (aj < al && isDigit(after.charCodeAt(aj))) aj += 1
+      const bn = bi < bl ? before.charCodeAt(bi) : 0
+      const an = aj < al ? after.charCodeAt(aj) : 0
       if (bn === 58 || an === 58 || bn === 46 || an === 46 || bn === 69 || bn === 101 || an === 69 || an === 101) return -1
+      if (bi - i !== aj - j || before.slice(i, bi) !== after.slice(j, aj)) return 0
+      i = bi
+      j = aj
       continue
     }
     if (bc !== ac) return isDigit(bc) || isDigit(ac) ? -1 : 0
