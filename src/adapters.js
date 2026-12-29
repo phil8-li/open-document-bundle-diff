@@ -54,3 +54,5 @@ export function extractDocument(input, options) {
   }
   return detectOfficeFormat(bytes, opts.limits) === 'docx' ? readDocx(bytes, opts) : readXlsx(bytes, opts)
 }
+
+export { compareXlsxCells } from './adapters/xlsx-cells.js'

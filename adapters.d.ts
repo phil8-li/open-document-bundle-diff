@@ -166,3 +166,63 @@ export function extractDocument(
   input: Uint8Array,
   options: AdapterOptions,
 ): PdfManifest | DocxManifest | XlsxManifest
+
+export type CellValue = string | number | boolean | null
+export type CellType = 'number' | 'text' | 'boolean' | 'error' | 'date' | 'empty'
+
+export type CompareXlsxOptions = {
+  limits?: AdapterLimits
+  /** Cell changes listed. Default 100_000. The rest are counted. */
+  maxChanges?: number
+  signal?: AbortSignal
+}
+
+export type XlsxCellChange = {
+  kind: 'value' | 'formula' | 'valueAndFormula' | 'added' | 'removed'
+  sheetId: string
+  sheetName: string
+  beforeSheetName: string
+  beforeRef: string | null
+  afterRef: string | null
+  row: number
+  col: number
+  beforeValue: CellValue
+  afterValue: CellValue
+  beforeType: CellType
+  afterType: CellType
+  beforeFormula: string | null
+  afterFormula: string | null
+  /** `sameRow`: the rest of the row or its first cell fits. `samePosition`: paired by place only. */
+  basis: 'sameRow' | 'samePosition'
+}
+
+export type XlsxRowChange = {
+  kind: 'inserted' | 'removed' | 'moved'
+  sheetId: string
+  sheetName: string
+  beforeRow: number | null
+  afterRow: number | null
+  cellCount: number
+  /** The first 50 cells, for display. */
+  cells: { col: number; value: CellValue; formula: string | null }[]
+  /** Equal rows stand next to it, so which one was added or removed is not known. */
+  ambiguous: boolean
+}
+
+export type XlsxSheetChange = {
+  kind: 'added' | 'removed' | 'renamed' | 'notAligned'
+  beforeName: string | null
+  afterName: string | null
+  sheetId: string
+  cellCount: number
+}
+
+export type XlsxCellDiff = {
+  sheets: XlsxSheetChange[]
+  rows: XlsxRowChange[]
+  cells: XlsxCellChange[]
+  changesOmitted: number
+  stats: { beforeCells: number; afterCells: number; unchangedCells: number }
+}
+
+export function compareXlsxCells(before: Uint8Array, after: Uint8Array, options?: CompareXlsxOptions): Promise<XlsxCellDiff>
