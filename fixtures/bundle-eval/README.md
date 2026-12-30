@@ -2,7 +2,9 @@
 
 Independent ground-truth acceptance suite for folder and ZIP bundle comparison. All files are synthetic, generic (reading notes, weather logs, travel itineraries, release notes, library catalogs, gardening logs), and redistributable under the repository MIT license.
 
-To keep the repository lightweight, document bytes are generated deterministically into a temporary directory by `test/acceptance-bundle-oracle.js` using a frozen seed (`20261229`). Every generated file's SHA-256 and exact injected ground truth are frozen in `expected.json`, whose SHA-256 is recorded in `FROZEN.json`.
+`test/acceptance-bundle-oracle.js` generates the documents from seed `20261229`. `FROZEN.json` pins the SHA-256 of both `expected.json` (answers and original file hashes) and `fingerprints.json` (container structure, decoded content and byte relationships).
+
+`--verify` checks both committed files before regenerating the corpus. Different zlib builds can encode the same data differently. The check allows those differences and the resulting checksums, sizes and offsets, but still checks ZIP entry order, security flags, compression-ratio limits and PDF content. Truncated samples must be the exact first half of the intact file. Files without DEFLATE data still require the original raw hashes.
 
 ## Contents
 

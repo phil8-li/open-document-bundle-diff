@@ -151,6 +151,7 @@ export function buildXrefPdf(
   {
     firstObject = 1,
     flate = true,
+    level,
     encrypt = false,
     compress = false,
     extraObjects = {},
@@ -264,7 +265,7 @@ export function buildXrefPdf(
       push(body)
       push('\nendstream\nendobj\n')
     } else if (obj.flate !== false && flate) {
-      const body = deflateSync(obj.data)
+      const body = deflateSync(obj.data, level === undefined ? undefined : { level })
       const dict = obj.dict.replace(/>>$/, ` /Length ${body.length} /Filter /FlateDecode >>`)
       push(`${id} 0 obj\n${dict}\nstream\n`)
       push(body)

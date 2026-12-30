@@ -38,12 +38,12 @@ export function loadExpected() {
   return JSON.parse(readFileSync(path.join(ROOT, 'expected.json'), 'utf8'))
 }
 
-export function verifyFrozenReorg() {
-  const frozen = JSON.parse(readFileSync(path.join(ROOT, 'FROZEN.json'), 'utf8'))
-  const expBytes = readFileSync(path.join(ROOT, 'expected.json'))
+export function verifyFrozenReorg(root = ROOT) {
+  const frozen = JSON.parse(readFileSync(path.join(root, 'FROZEN.json'), 'utf8'))
+  const expBytes = readFileSync(path.join(root, 'expected.json'))
   assert.equal(sha256(expBytes), frozen['expected.json'], 'expected.json SHA-256 mismatch')
   for (const [rel, expectedSha] of Object.entries(frozen.files)) {
-    const actual = sha256(readFileSync(path.join(ROOT, rel)))
+    const actual = sha256(readFileSync(path.join(root, rel)))
     assert.equal(actual, expectedSha, `${rel} SHA-256 mismatch`)
   }
   return { verified: true, date: frozen.date, seed: frozen.seed, fileCount: Object.keys(frozen.files).length }
