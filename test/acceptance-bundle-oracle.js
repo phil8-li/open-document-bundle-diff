@@ -6,10 +6,11 @@
 // All ground truth is derived strictly from the generator's injected mutations, never from an implementation.
 //
 // Usage:
-//   node test/acceptance-bundle-oracle.js --verify          Verify FROZEN.json and byte-level determinism
-//   node test/acceptance-bundle-oracle.js --write-frozen    Write fixtures/bundle-eval/{expected,FROZEN}.json
+//   node test/acceptance-bundle-oracle.js --verify          Verify frozen files and a regenerated corpus
+//   node test/acceptance-bundle-oracle.js --write-frozen    Write fixtures/bundle-eval/{expected,fingerprints,FROZEN}.json
 //   node test/acceptance-bundle-oracle.js --oracle-check    Run scorer against perfect/empty/noisy controls
 //   node test/acceptance-bundle-oracle.js [--out file.json] Run compareBundles on folders AND ZIPs
+import { fingerprint, fingerprintPair } from './container-fingerprint.js'
 import { sentences } from './expected-sentences.js'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1633,25 +1634,104 @@ export function buildOraclePredictions(expected) {
   }
 }
 
-export function verifyFrozenAcceptance(frozenDir = DEFAULT_FROZEN_DIR) {
+/** Check the committed files against the digests in FROZEN.json. Nothing is generated here. */
+export function loadFrozenAcceptance(frozenDir = DEFAULT_FROZEN_DIR) {
   const frozen = JSON.parse(readFileSync(path.join(frozenDir, 'FROZEN.json'), 'utf8'))
-  const expectedRaw = readFileSync(path.join(frozenDir, 'expected.json'), 'utf8')
-  assert.equal(sha256(expectedRaw), frozen['expected.json'], 'fixtures/bundle-eval/expected.json SHA-256 mismatch')
-  const regen = `${JSON.stringify(buildAcceptanceCorpus({ seed: frozen.seed, includeBytes: false }), null, 2)}\n`
-  assert.equal(sha256(regen), frozen['expected.json'], 'regenerated acceptance oracle differs from frozen expected.json')
-  return { frozen, expected: JSON.parse(expectedRaw) }
+  const checked = (name) => {
+    const bytes = readFileSync(path.join(frozenDir, name))
+    assert.equal(sha256(bytes), frozen[name], `fixtures/bundle-eval/${name} SHA-256 mismatch`)
+    return JSON.parse(bytes)
+  }
+  const expected = checked('expected.json')
+  assert.equal(frozen.seed, expected.seed, 'FROZEN.json seed mismatch')
+  assert.equal(frozen.version, expected.version, 'FROZEN.json version mismatch')
+  assert.deepEqual(frozen.counts, expected.counts, 'FROZEN.json counts mismatch')
+  return { frozen, expected, fingerprints: checked('fingerprints.json') }
+}
+
+/** Split a corpus made with bytes into the manifest, fingerprints and the sides that hold DEFLATE data. */
+function describeCorpus(corpus) {
+  const fingerprints = {}
+  const compressed = new Set()
+  for (const { id, beforeBytes, afterBytes } of [...corpus.pairs, ...corpus.unreadCases]) {
+    const { relation, before, after } = fingerprintPair(beforeBytes, afterBytes)
+    fingerprints[id] = { relation, before: before.digest, after: after.digest }
+    if (before.deflated) compressed.add(`${id} before`)
+    if (after.deflated) compressed.add(`${id} after`)
+  }
+  for (const { id, zipBytes } of corpus.securityZips) {
+    const { digest, deflated } = fingerprint(zipBytes)
+    fingerprints[id] = { zip: digest }
+    if (deflated) compressed.add(`${id} zip`)
+  }
+  // Drop only the generated buffers, not similarly named fields inside the answers.
+  const pair = ({ beforeBytes, afterBytes, ...metadata }) => metadata
+  const manifest = {
+    ...corpus,
+    pairs: corpus.pairs.map(pair),
+    unreadCases: corpus.unreadCases.map(pair),
+    securityZips: corpus.securityZips.map(({ zipBytes, ...metadata }) => metadata),
+    bundleControls: corpus.bundleControls.map(({ bytes, ...metadata }) => {
+      assert.equal(sha256(bytes), metadata.sha256, `${metadata.id} SHA-256 mismatch`)
+      assert.equal(bytes.length, metadata.byteLength, `${metadata.id} length mismatch`)
+      return metadata
+    }),
+  }
+  return { manifest, fingerprints, compressed }
+}
+
+/**
+ * Check a generated corpus against the frozen one. Fingerprints must match for every file. The raw
+ * digest and length of a file may differ only if it holds DEFLATE data, whose form depends on zlib.
+ */
+export function verifyRegeneratedAcceptance({ expected, fingerprints }, corpus) {
+  const actual = describeCorpus(corpus)
+  assert.deepEqual(actual.fingerprints, fingerprints, 'regenerated acceptance files differ from frozen fingerprints.json')
+  for (const list of ['pairs', 'unreadCases', 'securityZips']) {
+    actual.manifest[list].forEach((item, i) => {
+      const reference = expected[list][i]
+      assert.equal(item.id, reference?.id, `unexpected ${list} item ${item.id}`)
+      const checkSide = (side, digest, length) => {
+        const key = `${item.id} ${side}`
+        const bytes = corpus[list][i][`${side}Bytes`]
+        assert.equal(item[digest], sha256(bytes), `${key} SHA-256 mismatch`)
+        if (length in reference) assert.equal(item[length], bytes.length, `${key} length mismatch`)
+        // Only after checking the generated metadata against its own bytes may we
+        // substitute the original encoding's raw fields for the answer comparison.
+        if (actual.compressed.has(key)) {
+          item[digest] = reference[digest]
+          if (length in reference) item[length] = reference[length]
+        }
+      }
+      if (list === 'securityZips') checkSide('zip', 'sha256', 'byteLength')
+      else {
+        checkSide('before', 'beforeSha256', 'beforeByteLength')
+        checkSide('after', 'afterSha256', 'afterByteLength')
+      }
+    })
+  }
+  assert.deepEqual(actual.manifest, expected, 'regenerated acceptance oracle differs from frozen expected.json')
+}
+
+export function verifyFrozenAcceptance(frozenDir = DEFAULT_FROZEN_DIR) {
+  const loaded = loadFrozenAcceptance(frozenDir)
+  verifyRegeneratedAcceptance(loaded, buildAcceptanceCorpus({ seed: loaded.frozen.seed }))
+  return loaded
 }
 
 function writeFrozenAcceptance(frozenDir = DEFAULT_FROZEN_DIR) {
   mkdirSync(frozenDir, { recursive: true })
-  const manifest = buildAcceptanceCorpus({ seed: ORACLE_SEED, includeBytes: false })
+  const { manifest, fingerprints } = describeCorpus(buildAcceptanceCorpus({ seed: ORACLE_SEED }))
   const expectedJson = `${JSON.stringify(manifest, null, 2)}\n`
+  const fingerprintsJson = `${JSON.stringify(fingerprints, null, 2)}\n`
   writeFileSync(path.join(frozenDir, 'expected.json'), expectedJson)
+  writeFileSync(path.join(frozenDir, 'fingerprints.json'), fingerprintsJson)
   const frozen = {
     date: '2026-12-29',
     seed: ORACLE_SEED,
     version: ORACLE_VERSION,
     'expected.json': sha256(expectedJson),
+    'fingerprints.json': sha256(fingerprintsJson),
     counts: manifest.counts,
   }
   writeFileSync(path.join(frozenDir, 'FROZEN.json'), `${JSON.stringify(frozen, null, 2)}\n`)

@@ -3,6 +3,7 @@
   "seed": 20261229,
   "version": 2,
   "expected.json": "748146ec8b9bf1009c42db887c93b0028807b42ea994a0238202e60b04850257",
+  "fingerprints.json": "57e5e795f247675b0243c65d1ab6eb68aed78ce84996d5edbfdd574ba8a1402b",
   "counts": {
     "pairs": 100,
     "byCategory": {

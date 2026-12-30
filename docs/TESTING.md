@@ -15,6 +15,8 @@ npm run bench:xlsx                # 1,000,000 cells/side, isolated <= 256 MB Max
 node scripts/bench-pdf.mjs             # add --check to enforce both 95% thresholds
 node test/acceptance-bundle-oracle.js  # 100 pairs + 20 unread + 16 ZIP security checks
 node fixtures/reorg/evaluate.mjs       # frozen synthetic reorganization corpus
+node test/acceptance-bundle-oracle.js --verify
+node fixtures/reorg/generate.mjs --check
 ```
 
 `check-package.mjs` checks the exact file list, every relative link, each README example, every entry point, strict TypeScript 5.8.3 (`NodeNext`, `exactOptionalPropertyTypes`) and the schema in strict Ajv 8. It downloads TypeScript and Ajv; pass `--offline` to skip those two. Continuous integration runs the same script on Node 22.12.0, 22 and 24.
@@ -84,6 +86,7 @@ Replay previous examples. Compare expected JSON outputs and errors, including un
 - `test/moved-edited-pages.test.js`: BD-22 `matchMovedEdited` option validation, crossing pairs, `moved` flags, and a 250-trial randomized property test.
 - `test/reorganize.test.js`: BD-23 renames, rename+modify, splits, merges, moves, identical-template ambiguity, form-instance rejection, adjudication, tampering, and 3,000-short-file bounds.
 - `test/oracles.test.js`: frozen oracle hashes and scorer negative controls across BD-19, BD-21, and BD-23.
+- `test/oracle-integrity.test.js`: regenerate with different DEFLATE settings, reject changed content and corrupt fixtures, and check ordinary bundle edits and resaves. `--verify` and `--check` pin committed bytes by SHA-256 and compare regenerated ZIP and PDF streams after decompression. Do not rewrite the frozen answers to accommodate a different zlib build.
 
 `npm test` runs `index.test.js` and `test/*.test.js` once each. Helpers in `test/` are excluded.
 

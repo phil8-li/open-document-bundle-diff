@@ -34,6 +34,8 @@ Public, redistributable ground-truth corpus for evaluating file-reorganization d
 
 ## Running
 
+`--verify-frozen` checks the raw SHA-256 of the committed files. The generator's `--check` also compares a fresh build against them: exact bytes for the answers and 138 uncompressed files, container structure and decoded content for the four DOCX and eight PDF files. Files with identical bytes must still form the same groups, even when zlib produces different compressed bytes.
+
 ```bash
 node fixtures/reorg/evaluate.mjs
 node fixtures/reorg/evaluate.mjs --baselines

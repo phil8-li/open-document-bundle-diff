@@ -11,6 +11,7 @@
 - Read prefixed PDFs and keep failed signature examples editable in text files. Preserve equal-byte renames, mark unknown content changes as null and report each unread side.
 - Report invalid cells as unread. Grade exact sentences, cell types, values, formulas and reported events independently of expected paths. Missing memory measurements no longer pass.
 - Site scripts also run on Node 22.12.
+- Bundle and reorganization fixture checks now accept equivalent DEFLATE output across zlib builds while still checking committed hashes, container structure and decoded content.
 
 ### Changed
 

@@ -13,6 +13,7 @@ import { extractDocument, extractPdf } from '../src/adapters.js'
 import {
   buildAcceptanceCorpus,
   buildOraclePredictions as buildAcceptanceOracle,
+  loadFrozenAcceptance,
   materializeAcceptanceCorpus,
   scoreAcceptancePredictions,
   verifyFrozenAcceptance,
@@ -177,7 +178,7 @@ test('BD-23 oracle: fixtures/reorg FROZEN.json matches committed files and >= 40
   assert.equal(expected.counts.totalEvents, 62)
   assert.ok(expected.counts.totalEvents >= 40)
 
-  // Generator --check matches committed files byte-for-byte.
+  // Check regeneration separately from the committed file hashes.
   execFileSync(process.execPath, [path.join(ROOT, 'fixtures/reorg/generate.mjs'), '--check'], { stdio: 'pipe' })
 
   // Oracle passes 100%; rejectAll and matchEverything fail; exactHashOnly achieves 100% precision & identical ambiguity but misses non-exact events.
@@ -204,6 +205,9 @@ test('BD-23 oracle: fixtures/reorg FROZEN.json matches committed files and >= 40
 test('Public-repo hygiene: frozen manifests contain no local paths, emails, or internal markers', () => {
   const files = [
     path.join(ROOT, 'fixtures/bundle-eval/expected.json'),
+    path.join(ROOT, 'fixtures/bundle-eval/fingerprints.json'),
+    path.join(ROOT, 'fixtures/bundle-eval/FROZEN.json'),
+    path.join(ROOT, 'fixtures/reorg/FROZEN.json'),
     path.join(ROOT, 'fixtures/reorg/expected.json'),
     path.join(ROOT, 'fixtures/reorg/README.md'),
     path.join(ROOT, 'fixtures/bundle-eval/README.md'),
@@ -236,7 +240,7 @@ test('unread assertions reject a complete corrupt document', () => {
 })
 
 test('sentence scoring rejects missing details and missing controls', () => {
-  const { expected } = verifyFrozenAcceptance()
+  const { expected } = loadFrozenAcceptance()
   const pred = buildAcceptanceOracle(expected)
   pred.pairs[0].textChanges[0].after = 'Wrong sentence.'
   const score = scoreAcceptancePredictions(pred, expected).sentenceDetection
@@ -298,7 +302,7 @@ test('unmeasured RSS cannot pass the memory limit', () => {
 })
 
 test('control predictions and answers are independent', () => {
-  const { expected } = verifyFrozenAcceptance()
+  const { expected } = loadFrozenAcceptance()
   for (let i = 0; i < 12; i++) {
     for (const changeAnswer of [true, false]) {
       const truth = structuredClone(expected)
@@ -336,7 +340,7 @@ test('only reported moves count', async () => {
 })
 
 test('unread scoring compares observed reasons and sides against answers', () => {
-  const { expected } = verifyFrozenAcceptance()
+  const { expected } = loadFrozenAcceptance()
   const pred = buildAcceptanceOracle(expected)
   for (const [i, u] of expected.unreadCases.entries()) {
     const row = pred.unread[i]
