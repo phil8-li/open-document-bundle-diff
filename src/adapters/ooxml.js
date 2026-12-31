@@ -4,6 +4,7 @@ import { decodeXml, localName, skimXml, skipElements, xmlEvents } from './xml.js
 import { openZip } from './zip.js'
 
 const invalid = () => new Error('invalid office document')
+const OPENDOCUMENT_MIME_PREFIX = 'application/vnd.oasis.opendocument.'
 
 // Word and Excel rewrite these on every save. Leaving them in would make unchanged parts look edited.
 const VOLATILE_ELEMENTS = new Set(['proofErr', 'lastRenderedPageBreak', 'rsids', 'selection'])
@@ -68,7 +69,14 @@ export class OfficePackage {
   constructor(bytes, limits) {
     this.entries = openZip(bytes, limits, new ByteBudget(limits))
     this.contents = new Map()
-    if (!this.find('[Content_Types].xml')) throw invalid()
+    if (!this.find('[Content_Types].xml')) {
+      const mimeEntry = this.entries.get('mimetype')
+      if (mimeEntry && mimeEntry.size <= 256) {
+        const mime = mimeEntry.read().toString('utf8').trim()
+        if (mime.startsWith(OPENDOCUMENT_MIME_PREFIX)) throw new Error('unsupported document format')
+      }
+      throw invalid()
+    }
   }
 
   matches(target) {
@@ -189,7 +197,7 @@ function reportUnsupported(pkg, unsupported) {
   for (const [name, kind] of kindByPart) unsupported.add(kind, name)
 }
 
-function* stableEvents(events) {
+export function* stableEvents(events) {
   for (const event of skipElements(events, VOLATILE_ELEMENTS)) {
     if (event.type !== 'open') {
       yield event.type === 'text' ? event.text : 0

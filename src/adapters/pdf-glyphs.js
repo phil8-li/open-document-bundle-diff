@@ -30,10 +30,113 @@ const UNSURE = {
 const isStandard = (code) => code >= 32 && code < 127 && code !== 39 && code !== 96
 const DECODERS = { WinAnsiEncoding: 'windows-1252', MacRomanEncoding: 'macintosh' }
 
+// Exact bounded dyadic rational arithmetic for cancelling axis-aligned `cm` translations
+// (e.g. Chrome/Skia page-offset `cm` paired with cancelling `Tm` or path coordinates).
+// Every accepted value is exact in IEEE-754 float32 and float64 (`den` power of 2 <= 1024, |num| <= 2^24, |val| <= 1e5).
+const MAX_RAT_DIGITS = 16
+const MAX_RAT_VAL = 100_000n
+const MAX_RAT_DEN = 1024n
+const MAX_F32_INT = 1n << 24n
+const RAT_ZERO = { num: 0n, den: 1n }
+const RAT_ONE = { num: 1n, den: 1n }
+const NUMBER_TOKEN = /^[+-]?(?:\d+\.?\d*|\.\d+)$/
+const POINT_OPS = new Map([['m', 2], ['l', 2], ['v', 4], ['y', 4], ['c', 6]])
+const CTM_ARITY = new Map([['cm', 6], ['Tm', 6], ['re', 4], ...POINT_OPS])
+const UNCANCELLABLE = Symbol('uncancellable')
+
+function gcdBig(a, b) {
+  a = a < 0n ? -a : a
+  b = b < 0n ? -b : b
+  while (b !== 0n) {
+    const t = a % b
+    a = b
+    b = t
+  }
+  return a
+}
+
+function makeRat(num, den) {
+  if (den === 0n) return null
+  if (num === 0n) return RAT_ZERO
+  if (den < 0n) { num = -num; den = -den }
+  const g = gcdBig(num, den)
+  num /= g
+  den /= g
+  const absNum = num < 0n ? -num : num
+  if (den > MAX_RAT_DEN || (den & (den - 1n)) !== 0n) return null
+  if (absNum > MAX_F32_INT || absNum > MAX_RAT_VAL * den) return null
+  return { num, den }
+}
+
+function parseRat(token) {
+  if (typeof token !== 'string' || token.length === 0 || token.length > MAX_RAT_DIGITS) return null
+  let s = token
+  let neg = false
+  if (s[0] === '-') { neg = true; s = s.slice(1) }
+  else if (s[0] === '+') s = s.slice(1)
+  const dot = s.indexOf('.')
+  if (dot === -1) {
+    if (!/^\d+$/.test(s)) return null
+    const n = BigInt(s)
+    return n === 0n ? RAT_ZERO : makeRat(neg ? -n : n, 1n)
+  }
+  const intPart = s.slice(0, dot)
+  const fracPart = s.slice(dot + 1)
+  if (!/^\d*$/.test(intPart) || !/^\d*$/.test(fracPart) || (intPart.length === 0 && fracPart.length === 0)) return null
+  const n = BigInt(intPart + fracPart)
+  if (n === 0n) return RAT_ZERO
+  return makeRat(neg ? -n : n, 10n ** BigInt(fracPart.length))
+}
+
+function addRat(a, b) {
+  if (a.num === 0n) return b
+  if (b.num === 0n) return a
+  return makeRat(a.num * b.den + b.num * a.den, a.den * b.den)
+}
+
+function mulRat(a, b) {
+  if (a.num === 0n || b.num === 0n) return RAT_ZERO
+  return makeRat(a.num * b.num, a.den * b.den)
+}
+
+function divRat(a, b) {
+  if (b.num === 0n) return null
+  if (a.num === 0n) return RAT_ZERO
+  return makeRat(a.num * b.den, a.den * b.num)
+}
+
+function formatDec(r) {
+  if (r.den === 1n) return r.num.toString()
+  let k = 0
+  let d = r.den
+  while (d > 1n) { d >>= 1n; k += 1 }
+  const neg = r.num < 0n
+  const abs = neg ? -r.num : r.num
+  const scaled = (abs * (5n ** BigInt(k))).toString().padStart(k + 1, '0')
+  const intPart = scaled.slice(0, -k)
+  const fracPart = scaled.slice(-k).replace(/0+$/, '')
+  return `${neg ? '-' : ''}${intPart}${fracPart ? `.${fracPart}` : ''}`
+}
+
+function isNumberToken(token) {
+  return typeof token === 'string' && NUMBER_TOKEN.test(token)
+}
+
+function shiftCoord(token, offset, scale) {
+  if (offset.num === 0n) return token
+  const r = parseRat(token)
+  if (!r) return null
+  const shifted = addRat(r, offset)
+  if (!shifted) return null
+  if (!mulRat(scale, r) || !mulRat(scale, shifted)) return null
+  return formatDec(shifted)
+}
+
 export class GlyphKeys {
   /** `types` are the classes of `pdf.js` that stand for PDF values, and its parser. */
-  constructor(pdf, types) {
+  constructor(pdf, types, normalizeOffsets = false) {
     this.pdf = pdf
+    this.normalizeOffsets = normalizeOffsets
     this.types = types
     this.work = MAX_WORK
     this.spend = (amount) => {
@@ -48,24 +151,28 @@ export class GlyphKeys {
   }
 
   summary() {
-    return { kind: 'glyphs', fonts: this.fonts.size, fontsByBytes: [...this.fonts.values()].filter((byBytes) => byBytes).length, pagesByBytes: this.pagesByBytes }
+    return { kind: 'glyphs', fonts: this.fonts.size, fontsByBytes: [...this.fonts.values()].filter((byBytes) => byBytes).length, pagesByBytes: this.pagesByBytes, ...(this.normalizeOffsets && { normalizeOffsets: true }) }
   }
 
   /**
    * The key of a page that was read. `parts` is its decoded content, or null, and `bytes` what the page is compared by
-   * if any of it is not understood.
+   * if any of it is not understood. `drawn` covers the same without the annotations, which `drawnBytes` leaves out too.
    */
-  page({ parts, resources, annotations, group, place, bytes }) {
+  page({ parts, resources, annotations, group, place, bytes, drawnBytes }) {
     let facts
+    let drawn = ['bytes', ...drawnBytes]
     try {
       need(parts !== null)
-      facts = ['glyphs', this.draw(parts, this.resolve(resources)).digest, this.annotations(annotations)]
+      const look = this.draw(parts, this.resolve(resources)).digest
+      drawn = ['glyphs', look]
+      facts = ['glyphs', look, this.annotations(annotations)]
     } catch {
       // A damaged font can fail in any reader, and each failure has the same answer.
       this.pagesByBytes += 1
       facts = ['bytes', ...bytes]
     }
-    return `glyphs:sha256:${digest(1, ...facts, this.hash(group), place)}`
+    const rest = [this.hash(group), place]
+    return { content: `glyphs:sha256:${digest(1, ...facts, ...rest)}`, drawn: digest('drawn', ...drawn, ...rest) }
   }
 
   resolve(value) {
@@ -136,6 +243,17 @@ export class GlyphKeys {
 
   /** What a list of operators draws. `first` is its first operator, for the glyphs of a Type 3 font. */
   draw(parts, resources, isGlyph = false) {
+    // Without the option, every key stays as it was before offsets were looked at, so stored keys still fit.
+    if (!this.normalizeOffsets) return this.drawPass(parts, resources, isGlyph, false)
+    try {
+      return this.drawPass(parts, resources, isGlyph, true)
+    } catch (error) {
+      if (error === UNCANCELLABLE) return this.drawPass(parts, resources, isGlyph, false)
+      throw error
+    }
+  }
+
+  drawPass(parts, resources, isGlyph, cancelOffsets) {
     need(resources === null || resources instanceof Map)
     const source = parts.join('\n')
     need(source.length <= MAX_CONTENT)
@@ -152,7 +270,28 @@ export class GlyphKeys {
     let first = null
     let font = null
     let inText = false
+    let ox = RAT_ZERO
+    let oy = RAT_ZERO
+    let sx = RAT_ONE
+    let sy = RAT_ONE
+    let offsetUsed = false
+    let needInitTm = false
     const saved = []
+    const hasOffset = () => ox.num !== 0n || oy.num !== 0n
+    const flushOffset = () => {
+      if (!hasOffset()) return
+      out.push('1', '0', '0', '1', formatDec(ox), formatDec(oy), 'cm')
+      ox = RAT_ZERO
+      oy = RAT_ZERO
+      sx = RAT_ONE
+      sy = RAT_ONE
+    }
+    const flushInitTm = () => {
+      if (!needInitTm) return
+      out.push('1', '0', '0', '1', formatDec(ox), formatDec(oy), 'Tm')
+      needInitTm = false
+    }
+    const rawOp = (part) => (part.text === undefined ? part : `(${Buffer.from(part.text, 'latin1').toString('hex')})`)
     for (let at = 0; at < source.length;) {
       TOKEN.lastIndex = at
       const match = TOKEN.exec(source) ?? fail()
@@ -179,22 +318,123 @@ export class GlyphKeys {
       if (operator === 'Tf') {
         need(operands.length === 2 && operands[0][0] === '/' && Number.isFinite(Number(operands[1])))
         font = this.font(this.named(resources, 'Font', operands[0]) ?? fail())
-        out.push(`{${font.frame}}`, operands[1])
+        out.push(`{${font.frame}}`, operands[1], operator)
       } else if (['Tj', 'TJ', "'", '"'].includes(operator)) {
         // Without a font of its own, this text has the font of whatever draws it.
         need(font !== null)
+        if (hasOffset() || offsetUsed) need(inText)
         checkText(operator, operands)
+        flushInitTm()
         for (const part of operands) out.push(part.text === undefined ? part : font.show(part.plain ? part.text : fail()))
+        out.push(operator)
+      } else if (cancelOffsets && operator === 'cm' && !inText && operands.length === 6) {
+        const parsed = operands.map(parseRat)
+        const pending = hasOffset()
+        if (pending && !operands.every(isNumberToken)) fail()
+        const e1 = parsed[4] && addRat(parsed[4], ox)
+        const f1 = parsed[5] && addRat(parsed[5], oy)
+        const scaleExact = !pending || Boolean(
+          parsed[4] && parsed[5] && e1 && f1
+          && mulRat(sx, parsed[4]) && mulRat(sx, e1)
+          && mulRat(sy, parsed[5]) && mulRat(sy, f1),
+        )
+        if (parsed.every(Boolean) && e1 && f1 && scaleExact) {
+          const [a, b, c, d] = parsed
+          if (b.num === 0n && c.num === 0n && a.num !== 0n && d.num !== 0n && (pending || e1.num !== 0n || f1.num !== 0n)) {
+            const newOx = divRat(e1, a)
+            const newOy = divRat(f1, d)
+            const newSx = pending ? mulRat(sx, a) : a
+            const newSy = pending ? mulRat(sy, d) : d
+            if (newOx && newOy && newSx && newSy) {
+              ox = newOx
+              oy = newOy
+              sx = newSx
+              sy = newSy
+              offsetUsed = true
+              if (a.num !== a.den || d.num !== d.den) {
+                out.push(formatDec(a), '0', '0', formatDec(d), '0', '0', 'cm')
+              }
+              operands = []
+              continue
+            }
+          }
+          if (pending) {
+            out.push(formatDec(a), formatDec(b), formatDec(c), formatDec(d), formatDec(e1), formatDec(f1), 'cm')
+            ox = RAT_ZERO
+            oy = RAT_ZERO
+            sx = RAT_ONE
+            sy = RAT_ONE
+            operands = []
+            continue
+          }
+        }
+        flushOffset()
+        out.push(...operands.map(rawOp), operator)
+      } else if (cancelOffsets && hasOffset() && operator === 'Tm' && operands.length === 6) {
+        need(inText)
+        need(operands.every(isNumberToken))
+        needInitTm = false
+        const e1 = shiftCoord(operands[4], ox, sx)
+        const f1 = shiftCoord(operands[5], oy, sy)
+        if (e1 === null || f1 === null) throw UNCANCELLABLE
+        out.push(operands[0], operands[1], operands[2], operands[3], e1, f1, 'Tm')
+      } else if (cancelOffsets && hasOffset() && operator === 're' && operands.length === 4) {
+        need(operands.every(isNumberToken))
+        const x1 = shiftCoord(operands[0], ox, sx)
+        const y1 = shiftCoord(operands[1], oy, sy)
+        if (x1 === null || y1 === null) throw UNCANCELLABLE
+        out.push(x1, y1, operands[2], operands[3], 're')
+      } else if (cancelOffsets && hasOffset() && POINT_OPS.has(operator) && operands.length === POINT_OPS.get(operator)) {
+        need(operands.every(isNumberToken))
+        const shifted = []
+        for (let i = 0; i < operands.length; i += 2) {
+          const sx1 = shiftCoord(operands[i], ox, sx)
+          const sy1 = shiftCoord(operands[i + 1], oy, sy)
+          if (sx1 === null || sy1 === null) throw UNCANCELLABLE
+          shifted.push(sx1, sy1)
+        }
+        out.push(...shifted, operator)
       } else {
-        if (operator === 'q') saved.push(font)
-        else if (operator === 'Q') font = saved.length > 0 ? saved.pop() : fail()
-        else if (operator === 'BT' || operator === 'ET') inText = inText === (operator === 'ET') ? !inText : fail()
-        else if (!NAMED.has(operator)) need(PLAIN.has(operator))
+        if (operator === 'q') {
+          if (hasOffset() || offsetUsed) need(operands.length === 0)
+          saved.push({ font, ox, oy, sx, sy })
+        } else if (operator === 'Q') {
+          if (hasOffset() || offsetUsed) need(operands.length === 0)
+          ;({ font, ox, oy, sx, sy } = saved.length > 0 ? saved.pop() : fail())
+        } else if (operator === 'BT' || operator === 'ET') {
+          if (hasOffset() || offsetUsed) need(operands.length === 0)
+          inText = inText === (operator === 'ET') ? !inText : fail()
+          needInitTm = operator === 'BT' && hasOffset()
+        } else if (!NAMED.has(operator)) need(PLAIN.has(operator))
         need(!inText || (operator !== 'q' && operator !== 'Q'))
+        if (hasOffset() || offsetUsed) {
+          if (CTM_ARITY.has(operator)) {
+            need(!hasOffset())
+            need(operands.length === CTM_ARITY.get(operator))
+            if (operator === 'cm') need(!inText)
+            if (operator === 'Tm') need(inText)
+          } else if (operator === 'Td' || operator === 'TD') {
+            need(inText && operands.length === 2)
+          } else if (operator === 'T*') {
+            need(inText && operands.length === 0)
+          }
+        }
+        if (operator === 'Td' || operator === 'TD' || operator === 'T*') flushInitTm()
         const target = NAMED.has(operator) ? this.target(operator, operands, resources) : null
-        out.push(...operands.map((part, i) => (target?.at === i ? target.digest : part.text === undefined ? part : `(${Buffer.from(part.text, 'latin1').toString('hex')})`)))
+        if ((hasOffset() || offsetUsed) && (operator === 'scn' || operator === 'SCN') && target === null) {
+          need(!operands.some((part) => typeof part === 'string' && part[0] === '/'))
+        }
+        if (hasOffset()) {
+          if (operator === 'Do' || operator === 'sh' || ((operator === 'scn' || operator === 'SCN') && target !== null)) {
+            need(!inText)
+            flushOffset()
+          } else if (operator === 'gs' && target?.needsCtm) {
+            need(!inText)
+            flushOffset()
+          }
+        }
+        out.push(...operands.map((part, i) => (target?.at === i ? target.digest : rawOp(part))), operator)
       }
-      out.push(operator)
       operands = []
     }
     need(operands.length === 0 && !inText)
@@ -227,7 +467,8 @@ export class GlyphKeys {
     const found = this.named(resources, list, name)
     const usual = list === 'ColorSpace' && DEVICE_COLORS.includes(name) ? name : ''
     need(found !== null || usual)
-    return { at, digest: `{${usual} ${found === null ? '' : this.resource(list, found)}}` }
+    const needsCtm = list === 'ExtGState' && found instanceof Map && (found.has('SMask') || found.has('HT'))
+    return { at, digest: `{${usual} ${found === null ? '' : this.resource(list, found)}}`, needsCtm }
   }
 
   resource(list, value) {

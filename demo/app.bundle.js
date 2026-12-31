@@ -8,142 +8,117 @@ const load = (name) => {
 }
 const modules = {
 "demo/app.js": (exports, load) => {
-const{adjudicateCandidates,compare,compareAdjacent,comparePartitions,comparePdfPages,compareText,groupTransitions,importManifestJsonl,isPartitionedManifest,proposeIdentityCandidates,summarizeVersionChain}=load("browser.js")
-const{compareBundles}=load("src/bundle/engine.js")
-const{openFilesBundle}=load("src/bundle/files.js")
-const{openZipBundle}=load("src/bundle/zip.js")
-const{sample}=load("demo/sample.js")
-const REASONS={replaced:{label:'Contents changed',icon:'file-pen'},renamed:{label:'Renamed',icon:'pencil'},moved:{label:'Moved',icon:'arrow-right'},added:{label:'Added',icon:'plus'},removed:{label:'Removed',icon:'trash-2'},unknownAfter:{label:'Can’t confirm removal',icon:'circle-alert'},unknownBefore:{label:'Can’t confirm it’s new',icon:'circle-alert'},}
-const TABS=[{id:'changes',label:'Changes',icon:'columns-2'},{id:'pages',label:'PDF pages',icon:'file-text'},{id:'matches',label:'Possible matches',icon:'list-checks'},]
-const state={tab:'changes',source:'sample',beforeIndex:0,afterIndex:1,endpointOk:false,files:{before:null,after:null},loading:new Set(),view:'grouped',hidden:new Set(),selected:null,selectedRow:null,showDetail:false,pageChange:null,decisions:new Map(),checkedCopies:new Set(),}
-function h(tag,props={},...children){const node=document.createElement(tag)
-for(const[key,value]of Object.entries(props)){if(value===undefined||value===null||value===false)continue
-if(key.startsWith('on'))node.addEventListener(key.slice(2),value)
-else if(value===true)node.setAttribute(key,'')
-else node.setAttribute(key,value)}
-node.append(...children.flat(Infinity).filter((child)=>child!==null&&child!==undefined&&child!==false))
-return node}
-function icon(name){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
-svg.setAttribute('class','icon')
-svg.setAttribute('aria-hidden','true')
-const use=document.createElementNS('http://www.w3.org/2000/svg','use')
-use.setAttribute('href',`#icon-${name}`)
-svg.append(use)
-return svg}
-const plural=(n,one,many=`${one}s`)=>`${n} ${n===1?one:many}`
-const tag=(reason)=>h('span',{class:`tag tag-${reason}`},icon(REASONS[reason].icon),REASONS[reason].label)
-const button=(label,onclick,props={})=>h('button',{type:'button',class:'button',onclick,...props},label)
-function notice(kind,title,body,...actions){const icons={error:'triangle-alert',partial:'circle-alert',success:'circle-check',empty:'upload-cloud',loading:'loader-circle'}
-return h('section',{class:`notice notice-${kind}`,role:kind==='error'?'alert':null},icon(icons[kind]),h('div',{},h('h2',{},title),body&&h('p',{},body),actions.length>0&&h('div',{class:'actions'},actions)))}
-function announce(message){const live=document.getElementById('live')
+const{adjudicateCandidates:af,compare:aK,compareAdjacent:aB,comparePartitions:S,comparePdfPages,compareText:au,groupTransitions:X,importManifestJsonl:ai,isPartitionedManifest:L,proposeIdentityCandidates:T,summarizeVersionChain}=load("browser.js"),{compareBundles}=load("src/bundle/engine.js"),{aspectLabels}=load("src/bundle/aspects.js"),{openFilesBundle}=load("src/bundle/files.js"),{openZipBundle}=load("src/bundle/zip.js"),{sample}=load("demo/sample.js"),ac={replaced:{label:'Contents changed',icon:'file-pen'},renamed:{label:'Renamed',icon:'pencil'},moved:{label:'Moved',icon:'arrow-right'},added:{label:'Added',icon:'plus'},removed:{label:'Removed',icon:'trash-2'},unknownAfter:{label:'Can’t confirm removal',icon:'circle-alert'},unknownBefore:{label:'Can’t confirm it’s new',icon:'circle-alert'},},az=[{id:'changes',label:'Changes',icon:'columns-2'},{id:'pages',label:'PDF pages',icon:'file-text'},{id:'matches',label:'Possible matches',icon:'list-checks'},],state={tab:'changes',source:'sample',beforeIndex:0,afterIndex:1,endpointOk:false,files:{before:null,after:null},loading:new Set(),view:'grouped',hidden:new Set(),selected:null,selectedRow:null,showDetail:false,pageChange:null,decisions:new Map(),checkedCopies:new Set(),}
+function h(b2,bB={},...bR){const a2=document.createElement(b2)
+for(const[key,value]of Object.entries(bB)){if(value===undefined||value===null||value===false)continue
+if(key.startsWith('on'))a2.addEventListener(key.slice(2),value)
+else if(value===true)a2.setAttribute(key,'')
+else a2.setAttribute(key,value)}
+a2.append(...bR.flat(Infinity).filter((bs)=>bs!==null&&bs!==undefined&&bs!==false))
+return a2}
+function B(name){const b1=document.createElementNS('http://www.w3.org/2000/svg','svg')
+b1.setAttribute('class','icon')
+b1.setAttribute('aria-hidden','true')
+const cw=document.createElementNS('http://www.w3.org/2000/svg','use')
+cw.setAttribute('href',`#icon-${name}`)
+b1.append(cw)
+return b1}
+const H=(n,cv,cD=`${cv}s`)=>`${n} ${n===1?cv:cD}`,b2=(k)=>h('span',{class:`tag tag-${k}`},B(ac[k].icon),ac[k].label),W=(D,onclick,bB={})=>h('button',{type:'button',class:'button',onclick,...bB},D)
+function q(_,title,cd,...bh){const icons={error:'triangle-alert',partial:'circle-alert',success:'circle-check',empty:'upload-cloud',loading:'loader-circle'}
+return h('section',{class:`notice notice-${_}`,role:_==='error'?'alert':null},B(icons[_]),h('div',{},h('h2',{},title),cd&&h('p',{},cd),bh.length>0&&h('div',{class:'actions'},bh)))}
+function J(message){const live=document.getElementById('live')
 live.textContent=live.textContent===message?`${message}\u00a0`:message}
-const announceResult=()=>announce(document.querySelector('.notice h2')?.textContent??'')
-const announceRows=()=>announce(document.getElementById('shown')?.textContent??'')
-function update(change,focusId){if(change)Object.assign(state,change)
-const id=focusId??document.activeElement?.id
-render()
-if(id)document.getElementById(id)?.focus({preventScroll:focusId===undefined})}
-const ADVICE={'incompatible manifests':'The lists cover different bundles, or are the same version. Choose two versions of one bundle.','partition boundary violation':'A file moved in or out of a locked folder. Check that the lists mark the right folders as locked.','duplicate item id':'One list has the same ID twice. Fix the list, then open it again.','invalid item':'A file entry is missing its ID, name or content key, or an ID appears twice.',}
+const M=()=>J(document.querySelector('.notice h2')?.textContent??''),ak=()=>J(document.getElementById('shown')?.textContent??'')
+function update(G,bj){if(G)Object.assign(state,G)
+const id=bj??document.activeElement?.id
+bK()
+if(id)document.getElementById(id)?.focus({preventScroll:bj===undefined})}
+const bH={'incompatible manifests':'The lists cover different bundles, or are the same version. Choose two versions of one bundle.','partition boundary violation':'A file moved in or out of a locked folder. Check that the lists mark the right folders as locked.','duplicate item id':'One list has the same ID twice. Fix the list, then open it again.','invalid item':'A file entry is missing its ID, name or content key, or an ID appears twice.',}
 function selectedVersions(){if(state.source==='files'){const{before,after}=state.files
 return before?.manifest&&after?.manifest?{before,after}:null}
 return{before:sample.versions[state.beforeIndex],after:sample.versions[state.afterIndex]}}
-const revisionOf=(manifest)=>manifest.revision!==undefined&&manifest.parentRevision!==undefined
-function runComparison({before,after}){const left=before.manifest
-const right=after.manifest
-const adjacent=!state.endpointOk&&revisionOf(left)&&revisionOf(right)
-try{if(adjacent){const result=compareAdjacent(left,right)
+const aI=(g)=>g.revision!==undefined&&g.parentRevision!==undefined
+function runComparison({before,after}){const aa=before.manifest,U=after.manifest,bP=!state.endpointOk&&aI(aa)&&aI(U)
+try{if(bP){const result=aB(aa,U)
 return{...result,relation:'adjacent'}}
-const diff=isPartitionedManifest(left)?comparePartitions(left,right):compare(left,right)
-return{...diff,relation:'endpoint',transitions:groupTransitions(diff,{before:left,after:right})}}catch(error){const lineage=/revision/.test(error.message)
-return{error:error.message,lineage}}}
+const diff=L(aa)?S(aa,U):aK(aa,U)
+return{...diff,relation:'endpoint',transitions:X(diff,{before:aa,after:U})}}catch(Z){const b8=/revision/.test(Z.message)
+return{error:Z.message,lineage:b8}}}
 const folderName=(id)=>(state.source==='sample'?sample.folders[id]??id:id)
-function sourcePicker(){const option=(value,label)=>
+function an(){const a4=(value,D)=>
 h('label',{class:'segment'},h('input',{type:'radio',name:'source',id:`source-${value}`,checked:state.source===value,onchange:()=>{update({source:value,selected:null,showDetail:false,endpointOk:false})
-announceResult()},}),h('span',{},label))
-return h('fieldset',{class:'segments'},h('legend',{class:'visually-hidden'},'What to compare'),option('sample','Sample packet'),option('files','Your lists'),option('bundles','Folders or ZIPs'))}
-function versionPicker(side){const key=`${side}Index`
-const select=h('select',{id:`pick-${side}`,onchange:(event)=>{update({[key]:Number(event.target.value),selected:null,showDetail:false,endpointOk:false})
-announceResult()},},sample.versions.map((v,i)=>h('option',{value:i,selected:state[key]===i},v.name)))
-return h('label',{class:'field'},h('span',{},side==='before'?'Before':'After'),select)}
-const latestFile={before:null,after:null}
-async function openFile(side,file){if(!file)return
-latestFile[side]=file
-state.files[side]=null
-state.loading.add(side)
+M()},}),h('span',{},D))
+return h('fieldset',{class:'segments'},h('legend',{class:'visually-hidden'},'What to compare'),a4('sample','Sample packet'),a4('files','Your lists'),a4('bundles','Folders or ZIPs'))}
+function ah(d){const key=`${d}Index`,select=h('select',{id:`pick-${d}`,onchange:(w)=>{update({[key]:Number(w.target.value),selected:null,showDetail:false,endpointOk:false})
+M()},},sample.versions.map((v,i)=>h('option',{value:i,selected:state[key]===i},v.name)))
+return h('label',{class:'field'},h('span',{},d==='before'?'Before':'After'),select)}
+const aE={before:null,after:null}
+async function bV(d,N){if(!N)return
+aE[d]=N
+state.files[d]=null
+state.loading.add(d)
 update({selected:null,showDetail:false})
-announce(`Reading ${file.name}`)
+J(`Reading ${N.name}`)
 let entry
-try{const text=await file.text()
-let manifest
-try{manifest=JSON.parse(text)}catch{manifest=importManifestJsonl(text)}
-if(manifest===null||typeof manifest!=='object')throw new Error('invalid manifest')
-const copy={...manifest,version:`${manifest.version} copy`}
-if(isPartitionedManifest(manifest))comparePartitions(manifest,copy)
-else compare(manifest,copy)
-entry={name:file.name,manifest}}catch(error){entry={name:file.name,error:ADVICE[error.message]??'It isn’t a version list. Choose a .json or .jsonl list of files.'}}
-if(latestFile[side]!==file)return
-state.files[side]=entry
-if(entry.error)fileInputs[side].value=''
-state.loading.delete(side)
+try{const R=await N.text()
+let g
+try{g=JSON.parse(R)}catch{g=ai(R)}
+if(g===null||typeof g!=='object')throw new Error('invalid manifest')
+const ce={...g,version:`${g.version} copy`}
+if(L(g))S(g,ce)
+else aK(g,ce)
+entry={name:N.name,manifest:g}}catch(Z){entry={name:N.name,error:bH[Z.message]??'It isn’t a version list. Choose a .json or .jsonl list of files.'}}
+if(aE[d]!==N)return
+state.files[d]=entry
+if(entry.error)aC[d].value=''
+state.loading.delete(d)
 update({endpointOk:false})
-announce(entry.error?`Couldn’t open ${file.name}`:`Opened ${file.name}`)}
-const fileInputs=Object.fromEntries(['before','after'].map((side)=>[side,h('input',{type:'file',id:`file-${side}`,accept:'.json,.jsonl,application/json',onchange:(event)=>openFile(side,event.target.files[0]),})]))
-function filePicker(side){const entry=state.files[side]
-return h('div',{class:'file-picker'},h('label',{class:'field'},h('span',{},side==='before'?'Earlier list':'Later list'),fileInputs[side]),entry&&h('p',{class:'file-name'},icon(entry.error?'triangle-alert':'check'),entry.error?'Couldn’t open this file':'Ready to compare'))}
-function changesView(){if(state.source==='bundles')return bundlesView()
-const controls=h('div',{class:'toolbar'},sourcePicker(),state.source==='sample'?[versionPicker('before'),versionPicker('after')]:[filePicker('before'),filePicker('after')])
-if(state.source==='files'&&state.loading.size>0){return[controls,h('div',{'aria-busy':'true'},notice('loading','Reading the list…','Your file stays on this device.'))]}
-const failed=state.source==='files'&&['before','after'].find((side)=>state.files[side]?.error)
+J(entry.error?`Couldn’t open ${N.name}`:`Opened ${N.name}`)}
+const aC=Object.fromEntries(['before','after'].map((d)=>[d,h('input',{type:'file',id:`file-${d}`,accept:'.json,.jsonl,application/json',onchange:(w)=>bV(d,w.target.files[0]),})]))
+function aD(d){const entry=state.files[d]
+return h('div',{class:'file-picker'},h('label',{class:'field'},h('span',{},d==='before'?'Earlier list':'Later list'),aC[d]),entry&&h('p',{class:'file-name'},B(entry.error?'triangle-alert':'check'),entry.error?'Couldn’t open this file':'Ready to compare'))}
+function bc(){if(state.source==='bundles')return bundlesView()
+const controls=h('div',{class:'toolbar'},an(),state.source==='sample'?[ah('before'),ah('after')]:[aD('before'),aD('after')])
+if(state.source==='files'&&state.loading.size>0){return[controls,h('div',{'aria-busy':'true'},q('loading','Reading the list…','Your file stays on this device.'))]}
+const failed=state.source==='files'&&['before','after'].find((d)=>state.files[d]?.error)
 if(failed){const entry=state.files[failed]
-return[controls,notice('error',`${entry.name} can’t be read`,entry.error,button('Choose another file',()=>document.getElementById(`file-${failed}`).click(),{id:'retry'}))]}
+return[controls,q('error',`${entry.name} can’t be read`,entry.error,W('Choose another file',()=>document.getElementById(`file-${failed}`).click(),{id:'retry'}))]}
 const pair=selectedVersions()
-if(!pair){return[controls,notice('empty','Open two lists to compare','Choose an earlier and a later version of the same bundle. Files stay on this device.',button('Show the sample instead',()=>update({source:'sample'},'source-sample'),{id:'use-sample'})),h('details',{class:'example'},h('summary',{},'What a list looks like'),h('pre',{tabindex:'0'},JSON.stringify({scope:'school',bundle:'packet',version:'1',complete:true,items:[{id:'enroll',label:'Enrollment form.pdf',content:'sha256:…'}]},null,2)))]}
+if(!pair){return[controls,q('empty','Open two lists to compare','Choose an earlier and a later version of the same bundle. Files stay on this device.',W('Show the sample instead',()=>update({source:'sample'},'source-sample'),{id:'use-sample'})),h('details',{class:'example'},h('summary',{},'What a list looks like'),h('pre',{tabindex:'0'},JSON.stringify({scope:'school',bundle:'packet',version:'1',complete:true,items:[{id:'enroll',label:'Enrollment form.pdf',content:'sha256:…'}]},null,2)))]}
 const result=runComparison(pair)
-if(result.error)return[controls,failureNotice(result,pair)]
-return[controls,resultSummary(result,pair),h('div',{class:`split ${state.showDetail?'show-detail':''}`},changeList(result),detailPane(result,pair))]}
-function failureNotice(result,{before,after}){const same=before===after
-if(same)return notice('error','Choose two different versions',`Both sides are set to ${before.name}.`)
-if(!result.lineage)return notice('error','These lists can’t be compared',ADVICE[result.error]??'Check both lists, then open them again.')
-return notice('error',`${after.name} doesn’t directly follow ${before.name}`,'Other versions may sit between them, so changes can’t be traced to one step.',button('Compare the two versions anyway',()=>{update({endpointOk:true},'main')
-announce('Comparing the two versions without their history')},{id:'compare-anyway'}))}
-function resultSummary(result,{before,after}){const unknown=result.transitions.filter((t)=>t.status==='unknown').length
-const known=result.transitions.length-unknown
-const unread=(result.partitions??[]).filter((p)=>!p.complete).map((p)=>folderName(p.id))
-const span=`from ${before.name} to ${after.name}`
-const endpoint=result.relation==='endpoint'&&'This compares two versions only. It says nothing about versions between them.'
-if(unread.length>0||!result.complete){const where=unread.length>0?`The ${unread.join(' and ')} folder wasn’t fully read in one version.`:'One list isn’t complete.'
-const title=unknown>0
-?`${plural(known,'file')} changed ${span}. ${plural(unknown,'file')} can’t be confirmed.`
-:`${plural(known,'file')} changed ${span}.`
-return notice('partial',title,[where,endpoint].filter(Boolean).join(' '))}
-const title=known===0?`No changes ${span}`:`${plural(known,'file')} changed ${span}`
-return notice('success',title,[result.partitions?'Every folder was read.':'Both lists are complete.',endpoint].filter(Boolean).join(' '))}
-function rowsOf(result){if(state.view==='grouped')return result.transitions.map((t)=>({key:t.id,t,reasons:t.reasons}))
+if(result.error)return[controls,aT(result,pair)]
+return[controls,aV(result,pair),h('div',{class:`split ${state.showDetail?'show-detail':''}`},br(result),bt(result,pair))]}
+function aT(result,{before,after}){const bX=before===after
+if(bX)return q('error','Choose two different versions',`Both sides are set to ${before.name}.`)
+if(!result.lineage)return q('error','These lists can’t be compared',bH[result.error]??'Check both lists, then open them again.')
+return q('error',`${after.name} doesn’t directly follow ${before.name}`,'Other versions may sit between them, so changes can’t be traced to one step.',W('Compare the two versions anyway',()=>{update({endpointOk:true},'main')
+J('Comparing the two versions without their history')},{id:'compare-anyway'}))}
+function aV(result,{before,after}){const P=result.transitions.filter((t)=>t.status==='unknown').length,known=result.transitions.length-P,unread=(result.partitions??[]).filter((p)=>!p.complete).map((p)=>folderName(p.id)),bD=`from ${before.name} to ${after.name}`,a_=result.relation==='endpoint'&&'This compares two versions only. It says nothing about versions between them.'
+if(unread.length>0||!result.complete){const bF=unread.length>0?`The ${unread.join(' and ')} folder wasn’t fully read in one version.`:'One list isn’t complete.',title=P>0
+?`${H(known,'file')} changed ${bD}. ${H(P,'file')} can’t be confirmed.`
+:`${H(known,'file')} changed ${bD}.`
+return q('partial',title,[bF,a_].filter(Boolean).join(' '))}
+const title=known===0?`No changes ${bD}`:`${H(known,'file')} changed ${bD}`
+return q('success',title,[result.partitions?'Every folder was read.':'Both lists are complete.',a_].filter(Boolean).join(' '))}
+function bL(result){if(state.view==='grouped')return result.transitions.map((t)=>({key:t.id,t,reasons:t.reasons}))
 const byId=new Map(result.transitions.map((t)=>[t.id,t]))
 return result.changes.map((c)=>({key:`${c.id}:${c.kind}`,t:byId.get(c.id),reasons:[c.kind]}))}
-function changeList(result){const counts={}
-for(const change of result.changes)counts[change.kind]=(counts[change.kind]??0)+1
-const present=Object.keys(REASONS).filter((reason)=>counts[reason])
-const every=rowsOf(result)
-const rows=every.filter((row)=>row.reasons.some((reason)=>!state.hidden.has(reason)))
-const selected=rows.find((row)=>row.key===state.selectedRow&&row.t.id===state.selected)??rows.find((row)=>row.t.id===state.selected)??rows[0]
-const filters=present.length>0&&h('fieldset',{class:'filters'},h('legend',{},'Show'),present.map((reason)=>h('label',{class:'filter'},h('input',{type:'checkbox',id:`filter-${reason}`,checked:!state.hidden.has(reason),onchange:()=>{if(!state.hidden.delete(reason))state.hidden.add(reason)
+function br(result){const E={}
+for(const G of result.changes)E[G.kind]=(E[G.kind]??0)+1
+const bl=Object.keys(ac).filter((k)=>E[k]),bv=bL(result),Y=bv.filter((row)=>row.reasons.some((k)=>!state.hidden.has(k))),bY=Y.find((row)=>row.key===state.selectedRow&&row.t.id===state.selected)??Y.find((row)=>row.t.id===state.selected)??Y[0],b7=bl.length>0&&h('fieldset',{class:'filters'},h('legend',{},'Show'),bl.map((k)=>h('label',{class:'filter'},h('input',{type:'checkbox',id:`filter-${k}`,checked:!state.hidden.has(k),onchange:()=>{if(!state.hidden.delete(k))state.hidden.add(k)
 update()
-announceRows()},}),icon(REASONS[reason].icon),h('span',{},REASONS[reason].label),h('span',{class:'count'},counts[reason]))))
-const viewOption=(value,label)=>h('label',{class:'segment'},h('input',{type:'radio',name:'view',id:`view-${value}`,checked:state.view===value,onchange:()=>{update({view:value})
-announceRows()}}),h('span',{},label))
-const move=(event)=>{const step={ArrowDown:1,ArrowUp:-1}[event.key]
-if(!step)return
-const items=[...event.currentTarget.querySelectorAll('button')]
-const next=items[items.indexOf(document.activeElement)+step]
-if(next){event.preventDefault()
-next.focus()}}
-return h('section',{class:'list-pane','aria-label':'Changed files'},result.changes.length>0&&h('fieldset',{class:'segments wide'},h('legend',{class:'visually-hidden'},'How to list changes'),viewOption('grouped','One row per file'),viewOption('raw','Every change')),filters,every.length>0&&h('p',{class:'visually-hidden',id:'shown'},`${rows.length} of ${plural(every.length,state.view==='grouped'?'file':'change')} shown`),rows.length===0
+ak()},}),B(ac[k].icon),h('span',{},ac[k].label),h('span',{class:'count'},E[k])))),aJ=(value,D)=>h('label',{class:'segment'},h('input',{type:'radio',name:'view',id:`view-${value}`,checked:state.view===value,onchange:()=>{update({view:value})
+ak()}}),h('span',{},D)),move=(w)=>{const a9={ArrowDown:1,ArrowUp:-1}[w.key]
+if(!a9)return
+const Q=[...w.currentTarget.querySelectorAll('button')],ab=Q[Q.indexOf(document.activeElement)+a9]
+if(ab){w.preventDefault()
+ab.focus()}}
+return h('section',{class:'list-pane','aria-label':'Changed files'},result.changes.length>0&&h('fieldset',{class:'segments wide'},h('legend',{class:'visually-hidden'},'How to list changes'),aJ('grouped','One row per file'),aJ('raw','Every change')),b7,bv.length>0&&h('p',{class:'visually-hidden',id:'shown'},`${Y.length} of ${H(bv.length,state.view==='grouped'?'file':'change')} shown`),Y.length===0
 ?h('p',{class:'quiet'},result.changes.length===0?'Nothing to list.':'Every change is hidden. Turn on a filter to see files.')
-:h('ul',{class:'rows',onkeydown:move},rows.map((row)=>{const known=row.t.after??row.t.before
-return h('li',{},h('button',{type:'button',id:`row-${row.key}`,class:'row','aria-current':row===selected?'true':null,onclick:()=>{update({selected:row.t.id,selectedRow:row.key,showDetail:true})
-if(matchMedia('(max-width: 860px)').matches)document.getElementById('back')?.focus()},},h('span',{class:'row-name'},known.label),known.partition&&h('span',{class:'row-folder'},folderName(known.partition)),h('span',{class:'tags'},row.reasons.map(tag))))})))}
-function alignLines(before,after){const table=Array.from({length:before.length+1},()=>Array(after.length+1).fill(0))
+:h('ul',{class:'rows',onkeydown:move},Y.map((row)=>{const known=row.t.after??row.t.before
+return h('li',{},h('button',{type:'button',id:`row-${row.key}`,class:'row','aria-current':row===bY?'true':null,onclick:()=>{update({selected:row.t.id,selectedRow:row.key,showDetail:true})
+if(matchMedia('(max-width: 860px)').matches)document.getElementById('back')?.focus()},},h('span',{class:'row-name'},known.label),known.partition&&h('span',{class:'row-folder'},folderName(known.partition)),h('span',{class:'tags'},row.reasons.map(b2))))})))}
+function bp(before,after){const table=Array.from({length:before.length+1},()=>Array(after.length+1).fill(0))
 for(let i=before.length-1;i>=0;i-=1){for(let j=after.length-1;j>=0;j-=1){table[i][j]=before[i]===after[j]?table[i+1][j+1]+1:Math.max(table[i+1][j],table[i][j+1])}}
 const kept={before:new Set(),after:new Set()}
 for(let i=0,j=0;i<before.length&&j<after.length;){if(before[i]===after[j]){kept.before.add(i)
@@ -152,245 +127,188 @@ i+=1
 j+=1}else if(table[i+1][j]>=table[i][j+1])i+=1
 else j+=1}
 return kept}
-function versionCard(side,name,item,t,kept){const title=side==='before'?'Before':'After'
-if(!item){const unknown=t.status==='unknown'
-return h('section',{class:`version ${unknown?'version-unknown':'version-absent'}`},h('h3',{},title,h('span',{class:'quiet'},name)),h('p',{class:'absent'},icon(unknown?'circle-alert':'x'),unknown?'Not seen, but it may still exist':side==='before'?'Did not exist':'No longer in the bundle'))}
-const lines=state.source==='sample'?sample.text[item.content]:null
-return h('section',{class:'version'},h('h3',{},title,h('span',{class:'quiet'},name)),h('dl',{},h('dt',{},'Name'),h('dd',{},item.label),item.partition&&[h('dt',{},'Folder'),h('dd',{},folderName(item.partition))],h('dt',{},'Content key'),h('dd',{class:'mono'},item.content)),lines&&h('ol',{class:'preview','aria-label':`${title} text`},lines.map((line,i)=>{const changed=kept&&!kept[side].has(i)
-return h('li',{class:changed?`line-${side}`:null},h('span',{class:'marker','aria-hidden':'true'},changed?(side==='before'?'−':'+'):''),changed&&h('span',{class:'visually-hidden'},side==='before'?'Taken out: ':'Put in: '),line)})))}
-function whyUnknown(t,result){const seen=t.before??t.after
-const home=seen.partition&&folderName(seen.partition)
-const missingSide=t.before?'later':'earlier'
-const unread=(result.partitions??[]).filter((p)=>(t.before?!p.afterComplete:!p.beforeComplete)).map((p)=>folderName(p.id))
-const outcome=t.before?'removed':'new'
-const why={partitionIncomplete:`The ${home} folder wasn’t fully read in the ${missingSide} version. The file could be there, so it isn’t marked as ${outcome}.`,possibleCrossPartitionMove:`${home} was fully read and the file isn’t there. It could have moved ${t.before?'to':'from'} ${unread.join(' or ')||'another folder'}, which wasn’t fully read.`,listingIncomplete:`The ${missingSide} list isn’t complete, so a missing file proves nothing.`,}[t.unknownCause]
-return h('section',{class:'why'},h('h3',{},icon('circle-alert'),'Why this isn’t settled'),h('p',{},why),h('p',{},h('strong',{},'Next step: '),`get a full ${missingSide} list${unread.length>0?` with ${unread.join(' and ')} included`:''}, then compare again.`))}
-function folderTable(result){if(!result.partitions)return null
-const{before,after}=selectedVersions()
-const sealed=(manifest,id)=>manifest.partitions.find((p)=>p.id===id)?.sealed===true
-const read=(ok)=>[icon(ok?'check':'circle-alert'),ok?'Fully read':'Not fully read']
-return h('details',{class:'folders',open:!result.complete},h('summary',{},'What was read in each folder'),h('div',{class:'table-scroll',tabindex:'0',role:'group','aria-label':'Folder coverage'},h('table',{},h('thead',{},h('tr',{},['Folder','Before','After'].map((name)=>h('th',{scope:'col'},name)))),h('tbody',{},result.partitions.map((p)=>h('tr',{},h('th',{scope:'row'},folderName(p.id),sealed(before.manifest,p.id)&&sealed(after.manifest,p.id)&&h('span',{class:'sealed'},icon('lock'),'Locked')),h('td',{},read(p.beforeComplete)),h('td',{},read(p.afterComplete))))))),h('p',{class:'quiet'},'Files can’t move in or out of a locked folder. A file missing from a fully read locked folder was removed.'))}
+function ay(d,name,K,t,kept){const title=d==='before'?'Before':'After'
+if(!K){const P=t.status==='unknown'
+return h('section',{class:`version ${P?'version-unknown':'version-absent'}`},h('h3',{},title,h('span',{class:'quiet'},name)),h('p',{class:'absent'},B(P?'circle-alert':'x'),P?'Not seen, but it may still exist':d==='before'?'Did not exist':'No longer in the bundle'))}
+const ag=state.source==='sample'?sample.text[K.content]:null
+return h('section',{class:'version'},h('h3',{},title,h('span',{class:'quiet'},name)),h('dl',{},h('dt',{},'Name'),h('dd',{},K.label),K.partition&&[h('dt',{},'Folder'),h('dd',{},folderName(K.partition))],h('dt',{},'Content key'),h('dd',{class:'mono'},K.content)),ag&&h('ol',{class:'preview','aria-label':`${title} text`},ag.map((cC,i)=>{const changed=kept&&!kept[d].has(i)
+return h('li',{class:changed?`line-${d}`:null},h('span',{class:'marker','aria-hidden':'true'},changed?(d==='before'?'−':'+'):''),changed&&h('span',{class:'visually-hidden'},d==='before'?'Taken out: ':'Put in: '),cC)})))}
+function bG(t,result){const seen=t.before??t.after,home=seen.partition&&folderName(seen.partition),missingSide=t.before?'later':'earlier',unread=(result.partitions??[]).filter((p)=>(t.before?!p.afterComplete:!p.beforeComplete)).map((p)=>folderName(p.id)),outcome=t.before?'removed':'new',why={partitionIncomplete:`The ${home} folder wasn’t fully read in the ${missingSide} version. The file could be there, so it isn’t marked as ${outcome}.`,possibleCrossPartitionMove:`${home} was fully read and the file isn’t there. It could have moved ${t.before?'to':'from'} ${unread.join(' or ')||'another folder'}, which wasn’t fully read.`,listingIncomplete:`The ${missingSide} list isn’t complete, so a missing file proves nothing.`,}[t.unknownCause]
+return h('section',{class:'why'},h('h3',{},B('circle-alert'),'Why this isn’t settled'),h('p',{},why),h('p',{},h('strong',{},'Next step: '),`get a full ${missingSide} list${unread.length>0?` with ${unread.join(' and ')} included`:''}, then compare again.`))}
+function av(result){if(!result.partitions)return null
+const{before,after}=selectedVersions(),bM=(g,id)=>g.partitions.find((p)=>p.id===id)?.sealed===true,cj=(ok)=>[B(ok?'check':'circle-alert'),ok?'Fully read':'Not fully read']
+return h('details',{class:'folders',open:!result.complete},h('summary',{},'What was read in each folder'),h('div',{class:'table-scroll',tabindex:'0',role:'group','aria-label':'Folder coverage'},h('table',{},h('thead',{},h('tr',{},['Folder','Before','After'].map((name)=>h('th',{scope:'col'},name)))),h('tbody',{},result.partitions.map((p)=>h('tr',{},h('th',{scope:'row'},folderName(p.id),bM(before.manifest,p.id)&&bM(after.manifest,p.id)&&h('span',{class:'sealed'},B('lock'),'Locked')),h('td',{},cj(p.beforeComplete)),h('td',{},cj(p.afterComplete))))))),h('p',{class:'quiet'},'Files can’t move in or out of a locked folder. A file missing from a fully read locked folder was removed.'))}
 function history(id){if(state.source!=='sample')return null
-const timeline=summarizeVersionChain(sample.versions.map((v)=>v.manifest)).items.find((item)=>item.id===id)
+const timeline=summarizeVersionChain(sample.versions.map((v)=>v.manifest)).items.find((K)=>K.id===id)
 if(!timeline)return null
 const words={present:['check','Seen'],absent:['x','Not there'],unknown:['circle-alert','Not known']}
-return h('section',{class:'history'},h('h3',{},icon('history'),'Across every version'),h('ol',{},timeline.observations.map((o,i)=>h('li',{},h('span',{class:'quiet'},sample.versions[i].name),h('span',{},icon(words[o.state][0]),words[o.state][1])))),timeline.accessRecoveryCount>0&&h('p',{},'The file was seen again once the folder could be read. It was never shown to be removed.'))}
-function detailPane(result,{before,after}){const rows=rowsOf(result).filter((row)=>row.reasons.some((reason)=>!state.hidden.has(reason)))
-const t=(rows.find((row)=>row.t.id===state.selected)??rows[0])?.t
-if(!t)return h('section',{class:'detail-pane','aria-label':'Details'},folderTable(result))
-const lines=[t.before,t.after].map((item)=>(item&&state.source==='sample'?sample.text[item.content]:null))
-const kept=lines[0]&&lines[1]?alignLines(lines[0],lines[1]):null
-const note=t.metadataOnly
+return h('section',{class:'history'},h('h3',{},B('history'),'Across every version'),h('ol',{},timeline.observations.map((o,i)=>h('li',{},h('span',{class:'quiet'},sample.versions[i].name),h('span',{},B(words[o.state][0]),words[o.state][1])))),timeline.accessRecoveryCount>0&&h('p',{},'The file was seen again once the folder could be read. It was never shown to be removed.'))}
+function bt(result,{before,after}){const Y=bL(result).filter((row)=>row.reasons.some((k)=>!state.hidden.has(k))),t=(Y.find((row)=>row.t.id===state.selected)??Y[0])?.t
+if(!t)return h('section',{class:'detail-pane','aria-label':'Details'},av(result))
+const ag=[t.before,t.after].map((K)=>(K&&state.source==='sample'?sample.text[K.content]:null)),kept=ag[0]&&ag[1]?bp(ag[0],ag[1]):null,a3=t.metadataOnly
 ?'Only the name or folder changed. The contents are the same.'
 :t.contentChanged?'The contents are different. Check anything that depends on them.':null
 return h('section',{class:'detail-pane','aria-label':'Details'},h('button',{type:'button',class:'button back',id:'back',onclick:()=>{update({showDetail:false})
-document.querySelector('.row[aria-current]')?.focus()}},icon('arrow-left'),'All files'),h('header',{class:'detail-head'},h('h2',{},(t.after??t.before).label),h('div',{class:'tags'},t.reasons.map(tag)),note&&h('p',{},note)),t.status==='unknown'&&whyUnknown(t,result),h('div',{class:'versions'},versionCard('before',before.name,t.before,t,kept),versionCard('after',after.name,t.after,t,kept)),history(t.id),folderTable(result))}
-const bundles={before:null,after:null,controller:null,report:null,selection:null}
-const sides=['before','after']
-const groups={changed:'Changed',added:'Added',removed:'Removed',renamed:'Renamed',unread:'Not read'}
-const visible=(text)=>text.replace(/[\p{Cc}\p{Cf}]/gu,(c)=>`\\u{${c.codePointAt(0).toString(16)}}`)
-const showingBundles=()=>state.tab==='changes'&&state.source==='bundles'
-function redrawBundles(){if(!showingBundles())return
+document.querySelector('.row[aria-current]')?.focus()}},B('arrow-left'),'All files'),h('header',{class:'detail-head'},h('h2',{},(t.after??t.before).label),h('div',{class:'tags'},t.reasons.map(b2)),a3&&h('p',{},a3)),t.status==='unknown'&&bG(t,result),h('div',{class:'versions'},ay('before',before.name,t.before,t,kept),ay('after',after.name,t.after,t,kept)),history(t.id),av(result))}
+const bundles={before:null,after:null,controller:null,report:null,selection:null},aq=['before','after'],groups={changed:'Changed',added:'Added',removed:'Removed',renamed:'Renamed',unread:'Not read'},e=(R)=>R.replace(/[\p{Cc}\p{Cf}]/gu,(c)=>`\\u{${c.codePointAt(0).toString(16)}}`),ae=()=>state.tab==='changes'&&state.source==='bundles'
+function I(){if(!ae())return
 update({showDetail:false})
-announceResult()}
-const refusal={UNSAFE_PATH:'This ZIP contains an unsafe path. Choose a different archive.',DUPLICATE_PATH:'Two paths overlap or look alike. Give each file a distinct name and try again.',INVALID_ARCHIVE:'The ZIP looks damaged. Create a fresh archive and try again.',UNSUPPORTED_ARCHIVE:'Choose a single, standard ZIP instead of a split or ZIP64 archive.',LIMIT_EXCEEDED:'This selection exceeds the size or complexity limits. Try a smaller folder.',}
-async function chooseBundle(side,kind,input){const[file]=input.files
-if(!file)return
-bundleInputs[side][kind==='zip'?'folder':'zip'].value=''
+M()}
+const bm={UNSAFE_PATH:'This ZIP contains an unsafe path. Choose a different archive.',DUPLICATE_PATH:'Two paths overlap or look alike. Give each file a distinct name and try again.',INVALID_ARCHIVE:'The ZIP looks damaged. Create a fresh archive and try again.',UNSUPPORTED_ARCHIVE:'Choose a single, standard ZIP instead of a split or ZIP64 archive.',LIMIT_EXCEEDED:'This selection exceeds the size or complexity limits. Try a smaller folder.',}
+async function aZ(d,_,ao){const[N]=ao.files
+if(!N)return
+al[d][_==='zip'?'folder':'zip'].value=''
 bundles.controller?.abort()
-const choice={}
-Object.assign(bundles,{[side]:choice,report:null,selection:null,error:null,progress:null})
-try{if(kind==='folder')choice.source=openFilesBundle(input.files)
-else{redrawBundles()
-const bytes=await file.arrayBuffer()
-if(bundles[side]!==choice)return
-choice.source=openZipBundle(new Uint8Array(bytes),{name:file.name})}}catch(error){if(bundles[side]!==choice)return
-input.value=''
-choice.error=refusal[error.code]??'Check that the files are available and choose again.'}
+const ad={}
+Object.assign(bundles,{[d]:ad,report:null,selection:null,error:null,progress:null})
+try{if(_==='folder')ad.source=openFilesBundle(ao.files)
+else{I()
+const cm=await N.arrayBuffer()
+if(bundles[d]!==ad)return
+ad.source=openZipBundle(new Uint8Array(cm),{name:N.name})}}catch(Z){if(bundles[d]!==ad)return
+ao.value=''
+ad.error=bm[Z.code]??'Check that the files are available and choose again.'}
 const{before,after}=bundles
-if(!before?.source||!after?.source)return redrawBundles()
+if(!before?.source||!after?.source)return I()
 const controller=new AbortController()
 bundles.controller=controller
-const{signal}=controller
-const onProgress=async(done,total)=>{if(signal.aborted)return
-bundles.progress=`Reading files: ${done} of ${total}`
-if(showingBundles()){const status=document.getElementById('bundle-progress')
-if(status)status.textContent=bundles.progress
-announce(bundles.progress)}
+const{signal:C}=controller,by=async(cy,ct)=>{if(C.aborted)return
+bundles.progress=`Reading files: ${cy} of ${ct}`
+if(ae()){const bN=document.getElementById('bundle-progress')
+if(bN)bN.textContent=bundles.progress
+J(bundles.progress)}
 if(globalThis.scheduler?.yield)await scheduler.yield()
-else await new Promise((resolve)=>setTimeout(resolve,0))}
-redrawBundles()
-try{const report=await compareBundles(before.source,after.source,{signal,onProgress})
-if(!signal.aborted)bundles.report=report}catch(error){if(!signal.aborted)bundles.error=refusal[error.code]??'Check both selections and choose again.'}
-if(!signal.aborted)redrawBundles()}
-const bundleInputs={before:{},after:{}}
-function bundlePicker(side){const title=side==='before'?'Earlier version':'Later version'
-const pick=(kind,label,glyph,attributes)=>{const input=h('input',{type:'file',id:`${kind}-${side}`,'aria-label':`${label} for ${title.toLowerCase()}`,onchange:(event)=>chooseBundle(side,kind,event.target),...attributes,})
-bundleInputs[side][kind]=input
-return h('label',{class:'button bundle-input'},icon(glyph),label,input)}
+else await new Promise((ca)=>setTimeout(ca,0))}
+I()
+try{const report=await compareBundles(before.source,after.source,{signal:C,onProgress:by})
+if(!C.aborted)bundles.report=report}catch(Z){if(!C.aborted)bundles.error=bm[Z.code]??'Check both selections and choose again.'}
+if(!C.aborted)I()}
+const al={before:{},after:{}}
+function aY(d){const title=d==='before'?'Earlier version':'Later version',pick=(_,D,cn,bq)=>{const ao=h('input',{type:'file',id:`${_}-${d}`,'aria-label':`${D} for ${title.toLowerCase()}`,onchange:(w)=>aZ(d,_,w.target),...bq,})
+al[d][_]=ao
+return h('label',{class:'button bundle-input'},B(cn),D,ao)}
 return h('fieldset',{class:'bundle-picker'},h('legend',{},title),pick('folder','Folder','folder',{webkitdirectory:true,multiple:true}),pick('zip','ZIP','file-text',{accept:'.zip'}))}
-const bundlePickers=sides.map(bundlePicker)
-function bundlesView(){const controls=h('div',{class:'toolbar bundle-toolbar'},sourcePicker(),bundlePickers.map((picker,i)=>{const source=bundles[sides[i]]?.source
-return h('div',{},picker,source&&h('p',{class:'file-name'},icon('check'),visible(source.name),` · ${plural(source.entries.length,'file')}`))}))
-const{before,after,report,progress}=bundles
-const failed=sides.find((side)=>bundles[side]?.error)
-if(failed)return[controls,notice('error',`Can’t open the ${failed==='before'?'earlier':'later'} version`,bundles[failed].error)]
-if(bundles.error)return[controls,notice('error','Can’t compare these versions',bundles.error)]
-if(!report){if((before&&after)||(before&&!before.source)||(after&&!after.source)){return[controls,h('div',{'aria-busy':'true'},notice('loading',h('span',{id:'bundle-progress'},progress??'Reading files…'),'Files stay on this device.'))]}
+const aR=aq.map(aY)
+function bundlesView(){const controls=h('div',{class:'toolbar bundle-toolbar'},an(),aR.map((ch,i)=>{const source=bundles[aq[i]]?.source
+return h('div',{},ch,source&&h('p',{class:'file-name'},B('check'),e(source.name),` · ${H(source.entries.length,'file')}`))})),{before,after,report,progress}=bundles,failed=aq.find((d)=>bundles[d]?.error)
+if(failed)return[controls,q('error',`Can’t open the ${failed==='before'?'earlier':'later'} version`,bundles[failed].error)]
+if(bundles.error)return[controls,q('error','Can’t compare these versions',bundles.error)]
+if(!report){if((before&&after)||(before&&!before.source)||(after&&!after.source)){return[controls,h('div',{'aria-busy':'true'},q('loading',h('span',{id:'bundle-progress'},progress??'Reading files…'),'Files stay on this device.'))]}
 const title=before?'Choose the later version':after?'Choose the earlier version':'Choose two versions to compare'
-return[controls,notice('empty',title,'Choose a folder or ZIP for each version. The comparison runs here on your device. Nothing is uploaded.')]}
-const summary=Object.entries(groups).map(([key,label])=>`${fileCount(key,report[key])} ${label.toLowerCase()}`).join(', ')
-const empty=Object.keys(groups).every((key)=>!report[key].length)
-const title=empty?(report.complete?'No changes':'Some folders could not be listed'):summary
-const skipped=report.before.skipped.length+report.after.skipped.length
-const note=[`${report.unchangedCount} unchanged.`,skipped&&`${skipped} skipped.`,!report.complete&&'Files not read may have changed.'].filter(Boolean)
-for(const side of sides){if(report[side].root)note.push(`Ignored wrapper folder (${side}): ${visible(report[side].root)}.`)}
-return[controls,notice(report.complete?'success':'partial',title,note.join(' ')),...(!empty?[bundleResults(report)]:[])]}
-function fileCount(key,entries){if(key!=='unread')return entries.length
-return new Set(entries.map(({beforePath,afterPath})=>JSON.stringify([beforePath,afterPath]))).size}
-function bundleResults(report){const current=bundles.selection??Object.keys(groups).map((key)=>report[key][0]).find(Boolean)
+return[controls,q('empty',title,'Choose a folder or ZIP for each version. The comparison runs here on your device. Nothing is uploaded.')]}
+const cb=Object.entries(groups).map(([key,D])=>`${aN(key,report[key])} ${D.toLowerCase()}`).join(', '),b$=Object.keys(groups).every((key)=>!report[key].length),title=b$?(report.complete?'No changes':'Some folders could not be listed'):cb,bo=report.before.skipped.length+report.after.skipped.length,a3=[`${report.unchangedCount} unchanged.`,bo&&`${bo} skipped.`,!report.complete&&'Files not read may have changed.'].filter(Boolean)
+for(const d of aq){if(report[d].root)a3.push(`Ignored wrapper folder (${d}): ${e(report[d].root)}.`)}
+return[controls,q(report.complete?'success':'partial',title,a3.join(' ')),...(!b$?[aS(report)]:[])]}
+function aN(key,V){if(key!=='unread')return V.length
+return new Set(V.map(({beforePath:l,afterPath:A})=>JSON.stringify([l,A]))).size}
+function aS(report){const current=bundles.selection??Object.keys(groups).map((key)=>report[key][0]).find(Boolean)
 if(!current)return null
-const byId=new Map(report.suggestions.map((s)=>[s.candidateId,s]))
-const move=(event)=>{const step={ArrowDown:1,ArrowUp:-1}[event.key]
-if(!step)return
-const items=[...event.currentTarget.querySelectorAll('button.row')]
-const next=items[items.indexOf(document.activeElement)+step]
-if(next){event.preventDefault()
-next.focus()}}
-const list=Object.entries(groups).map(([key,label])=>{const entries=report[key]
-if(!entries.length)return null
-return h('section',{class:'page-group'},h('h2',{},`${label} · ${plural(fileCount(key,entries),'file')}`),h('ul',{class:'rows'},entries.map((entry,i)=>{const linked=entry.suggestedBy&&byId.get(entry.suggestedBy)
+const byId=new Map(report.suggestions.map((s)=>[s.candidateId,s])),move=(w)=>{const a9={ArrowDown:1,ArrowUp:-1}[w.key]
+if(!a9)return
+const Q=[...w.currentTarget.querySelectorAll('button.row')],ab=Q[Q.indexOf(document.activeElement)+a9]
+if(ab){w.preventDefault()
+ab.focus()}},aL=Object.entries(groups).map(([key,D])=>{const V=report[key]
+if(!V.length)return null
+return h('section',{class:'page-group'},h('h2',{},`${D} · ${H(aN(key,V),'file')}`),h('ul',{class:'rows'},V.map((entry,i)=>{const linked=entry.suggestedBy&&byId.get(entry.suggestedBy)
 return h('li',{},h('button',{type:'button',class:'row',id:`bundle-${key}-${i}`,'aria-current':entry===current?'true':null,onclick:()=>{bundles.selection=entry
 update({showDetail:true})
-if(matchMedia('(max-width: 860px)').matches)document.getElementById('back')?.focus()},},h('span',{class:'row-name'},visible(entry.afterPath??entry.beforePath)),entry.ambiguous&&h('span',{class:'row-folder'},'Ambiguous match'),entry.requiresConfirmation&&h('span',{class:'row-folder'},'Inferred · please confirm'),linked&&h('span',{class:'row-folder'},`Possible ${linked.kind==='split'?'split':'merge'} · please confirm`)))})))})
-return h('div',{class:`split bundle-results ${state.showDetail?'show-detail':''}`},h('div',{class:'list-pane',onkeydown:move},list),bundleDetail(report,current))}
-const unreadAdvice={encrypted:['This file is locked.','Choose an unlocked copy.'],damaged:['The file is damaged or incomplete.','Save a fresh copy.'],scanned:['The pages are pictures without readable text.','Use text recognition and compare again.'],textNotDecoded:['The text could not be decoded.','Export a searchable PDF.'],unknownEncoding:['The text encoding is unknown.','Save the text as UTF-8.'],tooLarge:['The file exceeds the reading limits.','Compare smaller files.'],symlink:['This is a symbolic link.','Choose the file itself.'],unsupportedCompression:['The compression method is not supported.','Use a standard ZIP with Deflate.'],notPermitted:['The file could not be opened.','Check access and choose it again.'],folderNotListed:['A folder could not be listed.','Compare two complete folders.'],extractorFailed:['Text extraction failed.','Export a searchable PDF.'],}
-function bundleDetail(report,entry){const{beforePath,afterPath,identity,reason,details}=entry
-const key=Object.keys(groups).find((group)=>report[group].includes(entry))
-const[why,next]=unreadAdvice[reason]??['This file could not be read.','Check the file and compare again.']
-const suggestions=report.suggestions.filter((s)=>
-(entry.suggestedBy&&s.candidateId===entry.suggestedBy)||(beforePath&&s.before.includes(beforePath))||(afterPath&&s.after.includes(afterPath)))
-const basis={path:'the same path',sameBytes:'identical bytes',similarText:'similar text'}[identity.basis]
-const unreadWhere={before:'Not read in the earlier version',after:'Not read in the later version',both:'Not read in either version'}[entry.side]??'Not read'
-const alternatives=[...new Set([...(entry.ambiguity?.alternatives?.before??[]),...(entry.ambiguity?.alternatives?.after??[])])]
-return h('section',{class:'detail-pane','aria-label':'File details'},button([icon('arrow-left'),'All files'],()=>{update({showDetail:false})
-document.querySelector('.row[aria-current]')?.focus()},{class:'button back',id:'back'}),h('header',{class:'detail-head'},h('h2',{},visible(afterPath??beforePath)),h('p',{},groups[key],key==='renamed'&&(entry.contentChanged?' · Contents changed'
-:report.unread.some((u)=>u.beforePath===beforePath&&u.afterPath===afterPath)?' · Not fully read':' · Same contents')),beforePath&&afterPath&&beforePath!==afterPath&&h('p',{},'Previously: ',visible(beforePath)),identity.inferred&&basis&&h('p',{class:'quiet'},`Match inferred from ${basis}.`,entry.requiresConfirmation&&' Please confirm.'),entry.ambiguous&&h('p',{},'Ambiguous match. ',entry.ambiguity?.explanation??'Check the files to confirm.',alternatives.length>0&&` Other candidates: ${visible(alternatives.join(', '))}.`)),suggestions.map((s)=>h('p',{},`Possible ${s.kind==='split'?'split':'merge'}: `,visible(s.before.join(', ')),' → ',visible(s.after.join(', ')),'. Please confirm.',s.ambiguous&&` Ambiguous: ${s.ambiguity?.explanation??'multiple matches fit.'}`)),reason&&h('div',{class:'why'},h('h3',{},icon('circle-alert'),unreadWhere),h('p',{},why),entry.sameBytes!==null&&h('p',{},entry.sameBytes?'The stored bytes are identical on both sides, but the contents could not be read.':'The stored bytes differ between versions.'),h('p',{},h('strong',{},'Next step: '),next)),unreadPageNotes(entry),details&&bundleChanges(details))}
-function unreadPageNotes({unreadPages,side:affected}){return sides.map((side)=>(!affected||affected==='both'||affected===side)&&unreadPages?.[side]?.length>0&&h('p',{},`Pages without readable text (${side}): ${unreadPages[side].join(', ')}`))}
-function bundleChanges(details){if(details.coverage==='bytes')return h('p',{},'The stored bytes differ. This format was not compared as text.')
-const{pages=[],sheets=[],rows=[],cells=[],textChanges,otherParts=[]}=details
-const renderText=(change)=>sides.map((side)=>{const at=change[`${side}At`]
-if(change[side]==null)return null
-const place=[side==='before'?'Before':'After',at?.part,at?.page&&`page ${at.page}`,at?.line&&`line ${at.line}`,at?.paragraph&&`paragraph ${at.paragraph}`]
-return h('div',{},h('strong',{},visible(place.filter(Boolean).join(' · '))),h('p',{},markRanges(change[side],change.marks[side],side,visible)))})
-const value=(cell,side)=>[cell[`${side}Formula`]&&`=${cell[`${side}Formula`]}`,cell[`${side}Value`]].filter((v)=>v!=null).join(' ')||'empty'
-const pageLabels={otherContent:'other content changed',unknown:'change not known'}
-const pageText=(p)=>{const where=p.beforePage&&p.afterPage&&p.beforePage!==p.afterPage
+if(matchMedia('(max-width: 860px)').matches)document.getElementById('back')?.focus()},},h('span',{class:'row-name'},e(entry.afterPath??entry.beforePath)),entry.ambiguous&&h('span',{class:'row-folder'},'Ambiguous match'),entry.requiresConfirmation&&h('span',{class:'row-folder'},'Inferred · please confirm'),linked&&h('span',{class:'row-folder'},`Possible ${linked.kind==='split'?'split':'merge'} · please confirm`)))})))})
+return h('div',{class:`split bundle-results ${state.showDetail?'show-detail':''}`},h('div',{class:'list-pane',onkeydown:move},aL),aX(report,current))}
+const ba={encrypted:['This file is locked.','Choose an unlocked copy.'],damaged:['The file is damaged or incomplete.','Save a fresh copy.'],scanned:['The pages are pictures without readable text.','Use text recognition and compare again.'],textNotDecoded:['The text could not be decoded.','Export a searchable PDF.'],unknownEncoding:['The text encoding is unknown.','Save the text as UTF-8.'],tooLarge:['The file exceeds the reading limits.','Compare smaller files.'],symlink:['This is a symbolic link.','Choose the file itself.'],unsupportedCompression:['The compression method is not supported.','Use a standard ZIP with Deflate.'],notPermitted:['The file could not be opened.','Check access and choose it again.'],folderNotListed:['A folder could not be listed.','Compare two complete folders.'],extractorFailed:['Text extraction failed.','Export a searchable PDF.'],unsupportedFormat:['OpenDocument files are not read. Only the stored bytes were compared.','Save a copy as Word, Excel or PDF.'],}
+function aX(report,entry){const{beforePath:l,afterPath:A,identity:a0,reason:k,details:F}=entry,key=Object.keys(groups).find((co)=>report[co].includes(entry)),[why,ab]=ba[k]??['This file could not be read.','Check the file and compare again.'],be=report.suggestions.filter((s)=>
+(entry.suggestedBy&&s.candidateId===entry.suggestedBy)||(l&&s.before.includes(l))||(A&&s.after.includes(A))),bZ={path:'the same path',sameBytes:'identical bytes',similarText:'similar text'}[a0.basis],bg={before:'Not read in the earlier version',after:'Not read in the later version',both:'Not read in either version'}[entry.side]??'Not read',aj=[...new Set([...(entry.ambiguity?.alternatives?.before??[]),...(entry.ambiguity?.alternatives?.after??[])])]
+return h('section',{class:'detail-pane','aria-label':'File details'},W([B('arrow-left'),'All files'],()=>{update({showDetail:false})
+document.querySelector('.row[aria-current]')?.focus()},{class:'button back',id:'back'}),h('header',{class:'detail-head'},h('h2',{},e(A??l)),h('p',{},groups[key],key==='renamed'&&(entry.contentChanged?' · Contents changed'
+:report.unread.some((u)=>u.beforePath===l&&u.afterPath===A)?' · Not fully read':' · Same contents')),l&&A&&l!==A&&h('p',{},'Previously: ',e(l)),a0.inferred&&bZ&&h('p',{class:'quiet'},`Match inferred from ${bZ}.`,entry.requiresConfirmation&&' Please confirm.'),entry.ambiguous&&h('p',{},'Ambiguous match. ',entry.ambiguity?.explanation??'Check the files to confirm.',aj.length>0&&` Other candidates: ${e(aj.join(', '))}.`)),be.map((s)=>h('p',{},`Possible ${s.kind==='split'?'split':'merge'}: `,e(s.before.join(', ')),' → ',e(s.after.join(', ')),'. Please confirm.',s.ambiguous&&` Ambiguous: ${s.ambiguity?.explanation??'multiple matches fit.'}`)),k&&h('div',{class:'why'},h('h3',{},B('circle-alert'),bg),h('p',{},why),entry.sameBytes!==null&&h('p',{},entry.sameBytes?'The stored bytes are identical on both sides, but the contents could not be read.':'The stored bytes differ between versions.'),h('p',{},h('strong',{},'Next step: '),ab)),$(entry),F&&aQ(F))}
+function $({unreadPages:ax,side:aA}){return aq.map((d)=>(!aA||aA==='both'||aA===d)&&ax?.[d]?.length>0&&h('p',{},`Pages without readable text (${d}): ${ax[d].join(', ')}`))}
+function aQ(F){if(F.coverage==='bytes')return h('p',{},'The stored bytes differ. This format was not compared as text.')
+const{pages=[],annotations:bb=[],formFields:bw=[],sheets:ck=[],columns:b6=[],rows:Y=[],cells=[],textChanges:bf,otherParts:bz=[],mixedParts:aG=[],notes=[],lineEndings:aw,formattingChanged:ar}=F,bC=(G)=>aq.map((d)=>{const at=G[`${d}At`]
+if(G[d]==null)return null
+const cs=[d==='before'?'Before':'After',at?.part,at?.page&&`page ${at.page}`,at?.line&&`line ${at.line}`,at?.paragraph&&`paragraph ${at.paragraph}`]
+return h('div',{},h('strong',{},e(cs.filter(Boolean).join(' · '))),h('p',{},aF(G[d],G.marks[d],d,e)))}),value=(bQ,d)=>[bQ[`${d}Formula`]&&`=${bQ[`${d}Formula`]}`,bQ[`${d}Value`]].filter((v)=>v!=null).join(' ')||'empty',bA={annotations:'notes or form fields changed',otherContent:'other content changed',textNotRead:'changed, but its text could not be read',unknown:'change not known'},bW=(p)=>{const bF=p.beforePage&&p.afterPage&&p.beforePage!==p.afterPage
 ?`Pages ${p.beforePage} → ${p.afterPage}`
-:`Page ${p.beforePage??p.afterPage}`
-const what=p.kind==='moved'?'moved':`${pageLabels[p.kind]??p.kind}${p.moved?' (moved)':''}`
-return`${where}: ${what}${p.ambiguous?' (ambiguous)':''}`}
-const items=[]
-let omitted=details.textChangesOmitted+(details.cellChangesOmitted??0)
-function show(changes,describe){const shown=changes.slice(0,100-items.length)
-omitted+=changes.length-shown.length
-for(const c of shown)items.push(h('li',{},describe(c)))}
-show(textChanges,renderText)
-show(cells,(c)=>[visible(`${c.sheetName}!${c.afterRef??c.beforeRef} `),h('del',{},h('span',{class:'visually-hidden'},'Taken out: '),visible(value(c,'before'))),' → ',h('ins',{},h('span',{class:'visually-hidden'},'Put in: '),visible(value(c,'after')))])
-show(rows,(r)=>visible(`${r.sheetName} · row ${r.afterRow??r.beforeRow} ${r.kind}${r.ambiguous?' (ambiguous)':''}`))
-show(sheets,(s)=>visible(`Sheet ${s.beforeName??s.afterName} ${s.kind==='notAligned'?'could not be aligned':s.kind}${s.kind==='renamed'?` to ${s.afterName}`:''}`))
-show(pages,pageText)
-show(otherParts,(part)=>`Other part changed: ${visible(part)}`)
-return[!details.aligned&&h('p',{},'The texts were too different to line up.'),unreadPageNotes(details),items.length>0?h('ol',{class:'bundle-edits'},items):h('p',{},'Spacing or line breaks changed.'),omitted>0&&h('p',{},`${plural(omitted,'more change')} not shown.`)]}
-const pageNumber=(index)=>`page ${index+1}`
-const PAGE_CHANGES={moved:(c)=>`Moved from ${pageNumber(c.beforeIndex)} to ${pageNumber(c.afterIndex)}`,rotated:(c)=>`Turned from ${c.beforeRotation}° to ${c.afterRotation}°`,resized:()=>'Page size changed',replaced:()=>'Contents changed',removed:(c)=>(c.ambiguous?'One of several identical pages was removed':'Removed'),inserted:(c)=>(c.ambiguous?'Another copy of an identical page was added':'Added'),unknownAfter:()=>'Can’t confirm removal',unknownBefore:()=>'Can’t confirm it’s new',textChanged:()=>'Scanned text was read differently',textRecovered:()=>'Text can now be read',textLost:()=>'Text can no longer be read',extractorChanged:()=>'Read by a different tool',}
-function markWords(text,other,side){if(!text||!other)return text
-const{hunks}=side==='before'?compareText(text,other):compareText(other,text)
-return markRanges(text,hunks.map((hunk)=>hunk[side]),side)}
-function markRanges(text,ranges,side,escape=(s)=>s){const points=Array.from(text)
+:`Page ${p.beforePage??p.afterPage}`,cF=p.kind==='moved'?'moved':`${bA[p.kind]??p.kind}${p.moved?' (moved)':''}`
+return`${bF}: ${cF}${p.alsoChanged?` (${p.alsoChanged.join(' and ')} also changed)`:''}${p.ambiguous?' (ambiguous)':''}`},Q=[]
+let aM=F.textChangesOmitted+(F.cellChangesOmitted??0)
+function O(bi,bS){const b0=bi.slice(0,100-Q.length)
+aM+=bi.length-b0.length
+for(const c of b0)Q.push(h('li',{},bS(c)))}
+const bu=(before,after,b4=' → ')=>[before!=null&&h('del',{},h('span',{class:'visually-hidden'},'Taken out: '),e(before)),before!=null&&after!=null&&b4,after!=null&&h('ins',{},h('span',{class:'visually-hidden'},'Put in: '),e(after))],aU=(c)=>c.beforeRef&&c.afterRef&&c.beforeRef.replace(/\d+/,'')!==c.afterRef.replace(/\d+/,'')
+O(bf,bC)
+O(b6,(c)=>e(`${c.sheetName} · column ${c.afterCol??c.beforeCol}${c.header===null?'':` (${c.header.slice(0,80)})`} ${c.kind}${c.ambiguous?' (ambiguous)':''}`))
+O(cells,(c)=>[e(`${c.sheetName}!${c.afterRef??c.beforeRef} ${aU(c)?`(was ${c.beforeRef}) `:''}`),...bu(value(c,'before'),value(c,'after'))])
+O(Y,(r)=>e(`${r.sheetName} · row ${r.afterRow??r.beforeRow} ${r.kind}${r.ambiguous?' (ambiguous)':''}`))
+O(ck,(s)=>e(`Sheet ${s.beforeName??s.afterName} ${s.kind==='notAligned'?'could not be aligned':s.kind}${s.kind==='renamed'?` to ${s.afterName}`:''}`))
+O(pages.filter((p)=>p.kind!=='annotations'||p.moved||p.ambiguous),bW)
+O(bb,(n)=>[e(`Page ${n.afterPage??n.beforePage} note ${n.kind}${n.afterAuthor??n.beforeAuthor?` (${n.afterAuthor??n.beforeAuthor})`:''}: `),...bu(n.before===n.after?null:n.before,n.after,' ')])
+O(bw,(f)=>{const own=f.beforeValue===f.afterValue?'State':'Value',page=f.afterPage??f.beforePage
+return[e(`${page===null?'Form':`Page ${page}`} field ${f.name||'(no name)'} ${f.kind}: `),...bu(f[`before${own}`],f[`after${own}`])]})
+O(notes,(n)=>[e(`${n.sheetName}!${n.afterCell??n.beforeCell} note ${n.kind}${n.afterAuthor??n.beforeAuthor?` (${n.afterAuthor??n.beforeAuthor})`:''}: `),...bu(n.before===n.after?null:n.before,n.after,' ')])
+O(aG,(m)=>`${e(m.sheetName??m.part)} also changed: ${m.aspects.map((cc)=>aspectLabels[cc]).join(', ')}`)
+const cq=new Set(aG.map(({part:a5})=>a5))
+O(bz.filter((a5)=>!cq.has(a5)),(a5)=>`Other part changed: ${e(a5)}`)
+O(aw?[aw]:[],({before,after})=>`Line endings changed from ${before} to ${after}`)
+O(ar?[true]:[],()=>'Formatting or other content without text changed')
+return[!F.aligned&&h('p',{},'The texts were too different to line up.'),$(F),Q.length>0?h('ol',{class:'bundle-edits'},Q):h('p',{},'Spacing or line breaks changed.'),aM>0&&h('p',{},`${H(aM,'more change')} not shown.`)]}
+const aH=(cp)=>`page ${cp+1}`,aW={moved:(c)=>`Moved from ${aH(c.beforeIndex)} to ${aH(c.afterIndex)}`,rotated:(c)=>`Turned from ${c.beforeRotation}° to ${c.afterRotation}°`,resized:()=>'Page size changed',replaced:()=>'Contents changed',removed:(c)=>(c.ambiguous?'One of several identical pages was removed':'Removed'),inserted:(c)=>(c.ambiguous?'Another copy of an identical page was added':'Added'),unknownAfter:()=>'Can’t confirm removal',unknownBefore:()=>'Can’t confirm it’s new',textChanged:()=>'Scanned text was read differently',textRecovered:()=>'Text can now be read',textLost:()=>'Text can no longer be read',extractorChanged:()=>'Read by a different tool',}
+function aP(R,ap,d){if(!R||!ap)return R
+const{hunks}=d==='before'?au(R,ap):au(ap,R)
+return aF(R,hunks.map((cB)=>cB[d]),d)}
+function aF(R,ci,d,escape=(s)=>s){const a6=Array.from(R)
 let at=0
-const nodes=ranges.flatMap(({start,end})=>{const same=escape(points.slice(at,start).join(''))
+const cr=ci.flatMap(({start:bE,end})=>{const bX=escape(a6.slice(at,bE).join(''))
 at=end
-return[same,end>start&&h(side==='before'?'del':'ins',{},h('span',{class:'visually-hidden'},side==='before'?'Taken out: ':'Put in: '),escape(points.slice(start,end).join('')))]})
-return[...nodes,escape(points.slice(at).join(''))]}
-function miniPage(page,other,side,label,current){if(!page)return h('div',{class:'mini mini-gap'},h('span',{class:'quiet'},'No page'))
-return h('figure',{class:`mini ${current?'mini-current':''}`},h('div',{class:'sheet',style:page.rotation?`transform: rotate(${page.rotation}deg) scale(0.77)`:null},h('strong',{},markWords(page.title,other?.title,side)||'Blank page'),page.title&&h('span',{class:'ink'}),page.title&&h('span',{class:'ink short'}),page.text&&h('q',{},markWords(page.text,other?.text,side))),h('figcaption',{},label,current&&h('span',{class:'visually-hidden'},', selected')))}
-function pagesView(){const{before,after,name}=sample.handbook
-const diff=comparePdfPages(before,after)
-const groups=[['Contents','What a page says or shows',diff.contentChanges],['Layout','Order, rotation and size',diff.layoutChanges],['Scanned text','What a tool read from the page. The page itself is the same.',diff.extractionChanges],]
-const all=groups.flatMap(([,,list])=>list)
-const keyOf=(c)=>`${c.kind}-${c.beforeIndex}-${c.afterIndex}`
-const current=all.find((c)=>keyOf(c)===state.pageChange)??all[0]
-const pairs=diff.alignment.map((p)=>[p.beforeIndex,p.afterIndex])
+return[bX,end>bE&&h(d==='before'?'del':'ins',{},h('span',{class:'visually-hidden'},d==='before'?'Taken out: ':'Put in: '),escape(a6.slice(bE,end).join('')))]})
+return[...cr,escape(a6.slice(at).join(''))]}
+function a1(page,ap,d,D,current){if(!page)return h('div',{class:'mini mini-gap'},h('span',{class:'quiet'},'No page'))
+return h('figure',{class:`mini ${current?'mini-current':''}`},h('div',{class:'sheet',style:page.rotation?`transform: rotate(${page.rotation}deg) scale(0.77)`:null},h('strong',{},aP(page.title,ap?.title,d)||'Blank page'),page.title&&h('span',{class:'ink'}),page.title&&h('span',{class:'ink short'}),page.text&&h('q',{},aP(page.text,ap?.text,d))),h('figcaption',{},D,current&&h('span',{class:'visually-hidden'},', selected')))}
+function bJ(){const{before,after,name}=sample.handbook,diff=comparePdfPages(before,after),groups=[['Contents','What a page says or shows',diff.contentChanges],['Layout','Order, rotation and size',diff.layoutChanges],['Scanned text','What a tool read from the page. The page itself is the same.',diff.extractionChanges],],all=groups.flatMap(([,,aL])=>aL),keyOf=(c)=>`${c.kind}-${c.beforeIndex}-${c.afterIndex}`,current=all.find((c)=>keyOf(c)===state.pageChange)??all[0],pairs=diff.alignment.map((p)=>[p.beforeIndex,p.afterIndex])
 for(const c of diff.contentChanges)pairs.push([c.beforeIndex,c.afterIndex])
 pairs.sort((x,y)=>(x[1]??x[0]-0.5)-(y[1]??y[0]-0.5))
-return[notice('success',`${plural(all.length,'change')} in ${name}`,`${diff.beforePageCount} pages before, ${diff.afterPageCount} pages after. Pages are matched by what they show, so an added page doesn’t shift the rest.`),h('div',{class:'split'},h('section',{class:'list-pane','aria-label':'Page changes'},groups.map(([title,help,list])=>h('section',{class:'page-group'},h('h2',{},title),h('p',{class:'quiet'},help),list.length===0?h('p',{class:'quiet'},'No changes'):h('ul',{class:'rows'},list.map((c)=>{const title=(c.afterIndex!==null?after.pages[c.afterIndex]:before.pages[c.beforeIndex]).title||'Blank page'
+return[q('success',`${H(all.length,'change')} in ${name}`,`${diff.beforePageCount} pages before, ${diff.afterPageCount} pages after. Pages are matched by what they show, so an added page doesn’t shift the rest.`),h('div',{class:'split'},h('section',{class:'list-pane','aria-label':'Page changes'},groups.map(([title,cA,aL])=>h('section',{class:'page-group'},h('h2',{},title),h('p',{class:'quiet'},cA),aL.length===0?h('p',{class:'quiet'},'No changes'):h('ul',{class:'rows'},aL.map((c)=>{const title=(c.afterIndex!==null?after.pages[c.afterIndex]:before.pages[c.beforeIndex]).title||'Blank page'
 return h('li',{},h('button',{type:'button',class:'row',id:`page-${keyOf(c)}`,'aria-current':c===current?'true':null,onclick:()=>{update({pageChange:keyOf(c)})
-document.querySelector('.mini-current')?.scrollIntoView({block:'nearest'})},},h('span',{class:'row-name'},title),h('span',{class:'row-folder'},PAGE_CHANGES[c.kind](c))))}))))),h('section',{class:'detail-pane','aria-label':'Pages side by side'},h('div',{class:'page-columns'},h('h3',{},'Before'),h('h3',{},'After'),pairs.map(([b,a])=>{const isCurrent=current&&((b!==null&&b===current.beforeIndex)||(a!==null&&a===current.afterIndex))
-const[left,right]=[before.pages[b],after.pages[a]]
-return[miniPage(left,right,'before',left&&`Page ${b+1}`,isCurrent),miniPage(right,left,'after',right&&`Page ${a+1}`,isCurrent)]}))))]}
-function evidence(candidate){const signal=Object.fromEntries(candidate.signals.map((s)=>[s.signal,s]))
-const{copies}=signal
-const more=Math.max(copies.before,copies.after)
-return[[signal.content.match,signal.content.match?'Same contents':'Different contents'],[signal.label.similarity===1,signal.label.similarity===1?'Same name':`Names ${Math.round(signal.label.similarity*100)}% alike`],[!candidate.ambiguous,candidate.ambiguous?`${more} files share these ${copies.of==='content'?'contents':'names'}`:'No other file fits'],]}
-function matchesView(){const{before,after}=sample.imported
-const proposal=proposeIdentityCandidates(before,after)
-const decisions=[...state.decisions].map(([candidateId,decision])=>({candidateId,decision,decidedBy:'you',acknowledgeAmbiguity:state.checkedCopies.has(candidateId),}))
-const result=adjudicateCandidates(proposal,decisions)
-const ruledOut=new Set(result.unresolved.filter((c)=>c.ruledOut).map((c)=>c.candidateId))
-const open=result.unresolved.length-ruledOut.size
-const alias=new Map(result.accepted.map((pair)=>[pair.afterId,pair.beforeId]))
-const matched=compare(before,{...after,items:after.items.map((item)=>({...item,id:alias.get(item.id)??item.id}))})
-const counts=groupTransitions(matched).reduce((map,t)=>({...map,[t.status]:(map[t.status]??0)+1}),{})
-const decide=({candidateId:id,before,after},decision)=>{if(decision)state.decisions.set(id,decision)
+document.querySelector('.mini-current')?.scrollIntoView({block:'nearest'})},},h('span',{class:'row-name'},title),h('span',{class:'row-folder'},aW[c.kind](c))))}))))),h('section',{class:'detail-pane','aria-label':'Pages side by side'},h('div',{class:'page-columns'},h('h3',{},'Before'),h('h3',{},'After'),pairs.map(([b,a])=>{const aO=current&&((b!==null&&b===current.beforeIndex)||(a!==null&&a===current.afterIndex)),[aa,U]=[before.pages[b],after.pages[a]]
+return[a1(aa,U,'before',aa&&`Page ${b+1}`,aO),a1(U,aa,'after',U&&`Page ${a+1}`,aO)]}))))]}
+function bT(am){const C=Object.fromEntries(am.signals.map((s)=>[s.signal,s])),{copies}=C,cE=Math.max(copies.before,copies.after)
+return[[C.content.match,C.content.match?'Same contents':'Different contents'],[C.label.similarity===1,C.label.similarity===1?'Same name':`Names ${Math.round(C.label.similarity*100)}% alike`],[!am.ambiguous,am.ambiguous?`${cE} files share these ${copies.of==='content'?'contents':'names'}`:'No other file fits'],]}
+function bd(){const{before,after}=sample.imported,a7=T(before,after),bI=[...state.decisions].map(([as,z])=>({candidateId:as,decision:z,decidedBy:'you',acknowledgeAmbiguity:state.checkedCopies.has(as),})),result=af(a7,bI),a8=new Set(result.unresolved.filter((c)=>c.ruledOut).map((c)=>c.candidateId)),bU=result.unresolved.length-a8.size,cl=new Map(result.accepted.map((pair)=>[pair.afterId,pair.beforeId])),b9=aK(before,{...after,items:after.items.map((K)=>({...K,id:cl.get(K.id)??K.id}))}),E=X(b9).reduce((cu,t)=>({...cu,[t.status]:(cu[t.status]??0)+1}),{}),a$=({candidateId:id,before,after},z)=>{if(z)state.decisions.set(id,z)
 else{state.decisions.delete(id)
 state.checkedCopies.delete(id)}
 update(null,`match-${id}`)
-const did=decision==='accept'?'Marked as the same file':decision?'Marked as different files':'Decision cleared'
-announce(`${did}: ${before.label} and ${after.label}`)}
-const card=(c)=>{const decision=state.decisions.get(c.candidateId)
-const blocked=ruledOut.has(c.candidateId)
-const needsCheck=c.ambiguous&&!state.checkedCopies.has(c.candidateId)
-const names=`${c.before.label} and ${c.after.label}`
-return h('li',{class:'match',id:`match-${c.candidateId}`,tabindex:'-1'},h('div',{class:'match-names'},h('span',{},c.before.label),icon('arrow-right'),h('span',{},c.after.label)),h('ul',{class:'evidence'},evidence(c).map(([good,words])=>h('li',{},icon(good?'check':'circle-alert'),words))),decision
-?h('div',{class:'actions'},h('strong',{class:'decision'},icon(decision==='accept'?'circle-check':'x'),decision==='accept'?'Same file':'Different files'),button('Undo',()=>decide(c,null),{'aria-label':`Undo: ${names}`}))
-:blocked
+const cG=z==='accept'?'Marked as the same file':z?'Marked as different files':'Decision cleared'
+J(`${cG}: ${before.label} and ${after.label}`)},cx=(c)=>{const z=state.decisions.get(c.candidateId),b5=a8.has(c.candidateId),needsCheck=c.ambiguous&&!state.checkedCopies.has(c.candidateId),bx=`${c.before.label} and ${c.after.label}`
+return h('li',{class:'match',id:`match-${c.candidateId}`,tabindex:'-1'},h('div',{class:'match-names'},h('span',{},c.before.label),B('arrow-right'),h('span',{},c.after.label)),h('ul',{class:'evidence'},bT(c).map(([cz,words])=>h('li',{},B(cz?'check':'circle-alert'),words))),z
+?h('div',{class:'actions'},h('strong',{class:'decision'},B(z==='accept'?'circle-check':'x'),z==='accept'?'Same file':'Different files'),W('Undo',()=>a$(c,null),{'aria-label':`Undo: ${bx}`}))
+:b5
 ?h('p',{class:'quiet'},'One of these files is already matched.')
-:[c.ambiguous&&h('label',{class:'filter'},h('input',{type:'checkbox',id:`check-${c.candidateId}`,checked:!needsCheck,onchange:(event)=>{if(event.target.checked)state.checkedCopies.add(c.candidateId)
+:[c.ambiguous&&h('label',{class:'filter'},h('input',{type:'checkbox',id:`check-${c.candidateId}`,checked:!needsCheck,onchange:(w)=>{if(w.target.checked)state.checkedCopies.add(c.candidateId)
 else state.checkedCopies.delete(c.candidateId)
-update()},}),h('span',{},'I checked the copies and this is the right one')),h('div',{class:'actions'},button('Same file',()=>decide(c,'accept'),{disabled:needsCheck,'aria-label':`Same file: ${names}`}),button('Different files',()=>decide(c,'reject'),{'aria-label':`Different files: ${names}`}))])}
-const title=open>0?`${plural(open,'possible match','possible matches')} to review`:'Every match is reviewed'
-const parts=[counts.changed&&`${counts.changed} changed`,counts.removed&&`${counts.removed} removed`,counts.added&&`${counts.added} added`].filter(Boolean)
-return[notice(open>0?'partial':'success',title,'An import gave every file a new ID. Decide which old files (left) match new files (right).'),h('p',{class:'outcome',id:'outcome'},h('strong',{},'With your decisions: '),parts.length>0?parts.join(', '):'no changes'),h('ul',{class:'matches'},proposal.candidates.map(card))]}
-function render(){const views={changes:changesView,pages:pagesView,matches:matchesView}
-const pick=(id)=>()=>update({tab:id,showDetail:false},`tab-${id}`)
-const keys=(event)=>{const at=TABS.findIndex((t)=>t.id===state.tab)
-const next={ArrowRight:at+1,ArrowLeft:at-1,Home:0,End:TABS.length-1}[event.key]
-if(next===undefined)return
-event.preventDefault()
-pick(TABS[(next+TABS.length)%TABS.length].id)()}
-document.getElementById('tabs').replaceChildren(...TABS.map((t)=>h('button',{type:'button',role:'tab',id:`tab-${t.id}`,'aria-selected':String(t.id===state.tab),'aria-controls':'panel',tabindex:t.id===state.tab?'0':'-1',onclick:pick(t.id),onkeydown:keys,},icon(t.icon),t.label)))
+update()},}),h('span',{},'I checked the copies and this is the right one')),h('div',{class:'actions'},W('Same file',()=>a$(c,'accept'),{disabled:needsCheck,'aria-label':`Same file: ${bx}`}),W('Different files',()=>a$(c,'reject'),{'aria-label':`Different files: ${bx}`}))])},title=bU>0?`${H(bU,'possible match','possible matches')} to review`:'Every match is reviewed',b_=[E.changed&&`${E.changed} changed`,E.removed&&`${E.removed} removed`,E.added&&`${E.added} added`].filter(Boolean)
+return[q(bU>0?'partial':'success',title,'An import gave every file a new ID. Decide which old files (left) match new files (right).'),h('p',{class:'outcome',id:'outcome'},h('strong',{},'With your decisions: '),b_.length>0?b_.join(', '):'no changes'),h('ul',{class:'matches'},a7.candidates.map(cx))]}
+function bK(){const views={changes:bc,pages:bJ,matches:bd},pick=(id)=>()=>update({tab:id,showDetail:false},`tab-${id}`),keys=(w)=>{const at=az.findIndex((t)=>t.id===state.tab),ab={ArrowRight:at+1,ArrowLeft:at-1,Home:0,End:az.length-1}[w.key]
+if(ab===undefined)return
+w.preventDefault()
+pick(az[(ab+az.length)%az.length].id)()}
+document.getElementById('tabs').replaceChildren(...az.map((t)=>h('button',{type:'button',role:'tab',id:`tab-${t.id}`,'aria-selected':String(t.id===state.tab),'aria-controls':'panel',tabindex:t.id===state.tab?'0':'-1',onclick:pick(t.id),onkeydown:keys,},B(t.icon),t.label)))
 document.getElementById('main').replaceChildren(h('div',{role:'tabpanel',id:'panel','aria-labelledby':`tab-${state.tab}`},...views[state.tab]().flat(Infinity)))}
-const theme=document.getElementById('theme')
-function setDark(dark){document.documentElement.classList.toggle('dark',dark)
-theme.setAttribute('aria-pressed',String(dark))}
-theme.addEventListener('click',()=>setDark(!document.documentElement.classList.contains('dark')))
-setDark(matchMedia('(prefers-color-scheme: dark)').matches)
-const[tab,from,to]=location.hash.slice(1).split('/')
-if(TABS.some((t)=>t.id===tab))state.tab=tab
-const inRange=(n)=>sample.versions[Number(n)-1]!==undefined
-if(inRange(from)&&inRange(to))Object.assign(state,{beforeIndex:from-1,afterIndex:to-1})
-if(tab==='files'||tab==='bundles')state.source=tab
-render()
+const b3=document.getElementById('theme')
+function bn(cf){document.documentElement.classList.toggle('dark',cf)
+b3.setAttribute('aria-pressed',String(cf))}
+b3.addEventListener('click',()=>bn(!document.documentElement.classList.contains('dark')))
+bn(matchMedia('(prefers-color-scheme: dark)').matches)
+const[bO,cg,to]=location.hash.slice(1).split('/')
+if(az.some((t)=>t.id===bO))state.tab=bO
+const bk=(n)=>sample.versions[Number(n)-1]!==undefined
+if(bk(cg)&&bk(to))Object.assign(state,{beforeIndex:cg-1,afterIndex:to-1})
+if(bO==='files'||bO==='bundles')state.source=bO
+bK()
 },
 "browser.js": (exports, load) => {
 Object.assign(exports,load("index.js"))
 },
 "index.js": (exports, load) => {
-const{compareIndexedFlat}=load("src/flat.js")
-const{assertCompatiblePair,indexFlatManifest,isPartitionedManifest,isRecordObject,parseCompareOptions}=load("src/validation.js")
+const{compareIndexedFlat:a}=load("src/flat.js"),{assertCompatiblePair,indexFlatManifest,isPartitionedManifest,isRecordObject,parseCompareOptions}=load("src/validation.js")
 {const m=load("src/adjacent.js");exports.compareAdjacent=m.compareAdjacent;exports.compareAdjacentPartitions=m.compareAdjacentPartitions}
-{const m=load("src/external.js");exports.compareJsonlStreams=m.compareJsonlStreams}
 {const m=load("src/partitions.js");exports.comparePartitions=m.comparePartitions}
 {const m=load("src/jsonl.js");exports.importManifestJsonl=m.importManifestJsonl;exports.importManifestJsonlStream=m.importManifestJsonlStream}
 {const m=load("src/identity.js");exports.adjudicateCandidates=m.adjudicateCandidates;exports.proposeIdentityCandidates=m.proposeIdentityCandidates}
@@ -399,484 +317,240 @@ const{assertCompatiblePair,indexFlatManifest,isPartitionedManifest,isRecordObjec
 {const m=load("src/text.js");exports.compareText=m.compareText}
 {const m=load("src/transitions.js");exports.groupTransitions=m.groupTransitions}
 {const m=load("src/version-chain.js");exports.summarizeVersionChain=m.summarizeVersionChain}
-function compare(before,after,options){if(!isRecordObject(before)||!isRecordObject(after)){throw new Error('invalid manifest')}
-const includeUnchanged=parseCompareOptions(options)
-assertCompatiblePair(before,after)
-const beforeItems=indexFlatManifest(before)
-const afterItems=indexFlatManifest(after)
-return compareIndexedFlat(before,beforeItems,after,afterItems,includeUnchanged)}
-Object.assign(exports, { isPartitionedManifest, compare })
+function g(c,d,h){if(!isRecordObject(c)||!isRecordObject(d)){throw new Error('invalid manifest')}
+const b=parseCompareOptions(h)
+assertCompatiblePair(c,d)
+const e=indexFlatManifest(c),f=indexFlatManifest(d)
+return a(c,e,d,f,b)}
+;Object.assign(exports,{isPartitionedManifest,compare:g})
 },
 "src/flat.js": (exports, load) => {
-const{compareCodeUnits}=load("src/validation.js")
-function diffFlatItem(id,left,right,beforeComplete,afterComplete,changes){if(!left){changes.push({id,kind:beforeComplete?'added':'unknownBefore'})
+const{compareCodeUnits:g}=load("src/validation.js")
+function f(id,n,m,a,c,b){if(!n){b.push({id,kind:a?'added':'unknownBefore'})
 return}
-if(!right){changes.push({id,kind:afterComplete?'removed':'unknownAfter'})
+if(!m){b.push({id,kind:c?'removed':'unknownAfter'})
 return}
-if(left.content!==right.content)changes.push({id,kind:'replaced'})
-if(left.label!==right.label)changes.push({id,kind:'renamed'})}
-function compareIndexedFlat(beforeSnapshot,beforeMap,afterSnapshot,afterMap,includeUnchanged=false){const{complete:beforeComplete}=beforeSnapshot
-const{complete:afterComplete}=afterSnapshot
-const changes=[]
-const unchanged=includeUnchanged?[]:null
-const ids=[...new Set([...beforeMap.keys(),...afterMap.keys()])].sort(compareCodeUnits)
-for(const id of ids){const previous=changes.length
-diffFlatItem(id,beforeMap.get(id),afterMap.get(id),beforeComplete,afterComplete,changes)
-if(unchanged&&changes.length===previous)unchanged.push({id})}
-return{complete:beforeComplete&&afterComplete,changes,...(unchanged&&{unchanged})}}
-Object.assign(exports, { diffFlatItem, compareIndexedFlat })
+if(n.content!==m.content)b.push({id,kind:'replaced'})
+if(n.label!==m.label)b.push({id,kind:'renamed'})}
+function e(i,j,k,l,h=false){const{complete:a}=i,{complete:c}=k,b=[],d=h?[]:null,p=[...new Set([...j.keys(),...l.keys()])].sort(g)
+for(const id of p){const o=b.length
+f(id,j.get(id),l.get(id),a,c,b)
+if(d&&b.length===o)d.push({id})}
+return{complete:a&&c,changes:b,...(d&&{unchanged:d})}}
+;Object.assign(exports,{diffFlatItem:f,compareIndexedFlat:e})
 },
 "src/validation.js": (exports, load) => {
-function isPlainObject(value){if(typeof value!=='object'||value===null||Array.isArray(value))return false
-const proto=Object.getPrototypeOf(value)
-return proto===Object.prototype||proto===null}
-function isRecordObject(value){return typeof value==='object'&&value!==null&&!Array.isArray(value)}
-function isNonEmptyString(value){return typeof value==='string'&&value.trim().length>0}
-function compareCodeUnits(a,b){if(a<b)return-1
+function m(i){if(typeof i!=='object'||i===null||Array.isArray(i))return false
+const G=Object.getPrototypeOf(i)
+return G===Object.prototype||G===null}
+function d(i){return typeof i==='object'&&i!==null&&!Array.isArray(i)}
+function c(i){return typeof i==='string'&&i.trim().length>0}
+function t(a,b){if(a<b)return-1
 if(a>b)return 1
 return 0}
-function assertValidItem(item){if(!isRecordObject(item))throw new Error('invalid item')
-const{id,label,content}=item
-if(!isNonEmptyString(id)||!isNonEmptyString(label)||!isNonEmptyString(content)){throw new Error('invalid item')}
+function o(v){if(!d(v))throw new Error('invalid item')
+const{id,label,content}=v
+if(!c(id)||!c(label)||!c(content)){throw new Error('invalid item')}
 return{id,label,content}}
-function indexFlatManifest(snapshot){if(!isRecordObject(snapshot))throw new Error('invalid manifest')
-const{scope,bundle,version,complete,items}=snapshot
-if(!isNonEmptyString(scope)||!isNonEmptyString(bundle)||!isNonEmptyString(version)||typeof complete!=='boolean'||!Array.isArray(items)){throw new Error('invalid manifest')}
-const map=new Map()
-for(const rawItem of items){const{id,label,content}=assertValidItem(rawItem)
-if(map.has(id))throw new Error('invalid item')
-map.set(id,{label,content})}
-return map}
-function assertCompatiblePair(before,after){if(before.scope!==after.scope||before.bundle!==after.bundle||before.version===after.version){throw new Error('incompatible manifests')}}
-function readIncludeUnchanged({includeUnchanged=false}){if(typeof includeUnchanged!=='boolean')throw new Error('invalid options')
-return includeUnchanged}
-function parseCompareOptions(options={}){if(!isPlainObject(options)||Object.keys(options).some((key)=>key!=='includeUnchanged')){throw new Error('invalid options')}
-return readIncludeUnchanged(options)}
-function parseComparePartitionsOptions(options,more=[]){if(options===undefined){return{allowCrossPartitionMoves:true}}
-if(!isPlainObject(options)){throw new Error('invalid options')}
-const allowed=new Set(['allowCrossPartitionMoves',...more])
-for(const key of Object.keys(options)){if(!allowed.has(key))throw new Error('invalid options')}
-const allowCrossPartitionMoves=options.allowCrossPartitionMoves===undefined?true:options.allowCrossPartitionMoves
-if(typeof allowCrossPartitionMoves!=='boolean'){throw new Error('invalid options')}
-if(more.includes('includeUnchanged')){return{allowCrossPartitionMoves,includeUnchanged:readIncludeUnchanged(options)}}
-return{allowCrossPartitionMoves}}
-function hasPartitionedShape(manifest){return(isRecordObject(manifest)&&Array.isArray(manifest.partitions)&&!('items'in manifest&&manifest.items!==undefined))}
-function isPartitionedManifest(manifest){if(!hasPartitionedShape(manifest))return false
-const{scope,bundle,version,complete,partitions,revision,parentRevision}=manifest
-if(!isNonEmptyString(scope)||!isNonEmptyString(bundle)||!isNonEmptyString(version)||typeof complete!=='boolean'){return false}
-if(revision!==undefined&&!isNonEmptyString(revision))return false
-if(parentRevision!==undefined&&parentRevision!==null&&!isNonEmptyString(parentRevision)){return false}
-for(const part of partitions){if(!isRecordObject(part))return false
-if(!isNonEmptyString(part.id)||typeof part.complete!=='boolean'||(part.sealed!==undefined&&typeof part.sealed!=='boolean')||!Array.isArray(part.items)){return false}
-for(const item of part.items){if(!isRecordObject(item)||!isNonEmptyString(item.id)||!isNonEmptyString(item.label)||!isNonEmptyString(item.content)){return false}}}
+function s(B){if(!d(B))throw new Error('invalid manifest')
+const{scope:E,bundle:z,version:x,complete:u,items:F}=B
+if(!c(E)||!c(z)||!c(x)||typeof u!=='boolean'||!Array.isArray(F)){throw new Error('invalid manifest')}
+const K=new Map()
+for(const I of F){const{id,label,content}=o(I)
+if(K.has(id))throw new Error('invalid item')
+K.set(id,{label,content})}
+return K}
+function q(y,C){if(y.scope!==C.scope||y.bundle!==C.bundle||y.version===C.version){throw new Error('incompatible manifests')}}
+function h({includeUnchanged:n=false}){if(typeof n!=='boolean')throw new Error('invalid options')
+return n}
+function r(f={}){if(!m(f)||Object.keys(f).some((J)=>J!=='includeUnchanged')){throw new Error('invalid options')}
+return h(f)}
+function j(f,L=[]){if(f===undefined){return{allowCrossPartitionMoves:true}}
+if(!m(f)){throw new Error('invalid options')}
+const H=new Set(['allowCrossPartitionMoves',...L])
+for(const J of Object.keys(f)){if(!H.has(J))throw new Error('invalid options')}
+const e=f.allowCrossPartitionMoves===undefined?true:f.allowCrossPartitionMoves
+if(typeof e!=='boolean'){throw new Error('invalid options')}
+if(L.includes('includeUnchanged')){return{allowCrossPartitionMoves:e,includeUnchanged:h(f)}}
+return{allowCrossPartitionMoves:e}}
+function k(g){return(d(g)&&Array.isArray(g.partitions)&&!('items'in g&&g.items!==undefined))}
+function p(g){if(!k(g))return false
+const{scope:E,bundle:z,version:x,complete:u,partitions:D,revision:A,parentRevision:l}=g
+if(!c(E)||!c(z)||!c(x)||typeof u!=='boolean'){return false}
+if(A!==undefined&&!c(A))return false
+if(l!==undefined&&l!==null&&!c(l)){return false}
+for(const w of D){if(!d(w))return false
+if(!c(w.id)||typeof w.complete!=='boolean'||(w.sealed!==undefined&&typeof w.sealed!=='boolean')||!Array.isArray(w.items)){return false}
+for(const v of w.items){if(!d(v)||!c(v.id)||!c(v.label)||!c(v.content)){return false}}}
 return true}
-Object.assign(exports, { isPlainObject, isRecordObject, isNonEmptyString, compareCodeUnits, assertValidItem, indexFlatManifest, assertCompatiblePair, parseCompareOptions, parseComparePartitionsOptions, hasPartitionedShape, isPartitionedManifest })
+;Object.assign(exports,{isPlainObject:m,isRecordObject:d,isNonEmptyString:c,compareCodeUnits:t,assertValidItem:o,indexFlatManifest:s,assertCompatiblePair:q,parseCompareOptions:r,parseComparePartitionsOptions:j,hasPartitionedShape:k,isPartitionedManifest:p})
 },
 "src/adjacent.js": (exports, load) => {
-const{buildTransitions,diffSnapshots,readSnapshot}=load("src/transitions.js")
-const{isNonEmptyString}=load("src/validation.js")
-function assertAdjacentLineage(before,after){if(!isNonEmptyString(before.revision)||!isNonEmptyString(after.revision)){throw new Error('invalid revision lineage')}
-for(const{revision,parentRevision}of[before,after]){if(parentRevision!==undefined&&parentRevision!==null&&!isNonEmptyString(parentRevision)){throw new Error('invalid revision lineage')}
-if(parentRevision===revision)throw new Error('invalid revision lineage')}
-if(before.revision===after.revision)throw new Error('duplicate revision in chain')
-if(before.parentRevision===after.revision)throw new Error('reversed revision lineage')
-if(after.parentRevision!==before.revision)throw new Error('broken revision lineage')}
-function compareAdjacentSnapshots(before,after,options){if(before.partitioned!==after.partitioned||before.scope!==after.scope||before.bundle!==after.bundle){throw new Error('incompatible manifests')}
-assertAdjacentLineage(before,after)
-const diff=diffSnapshots(before,after,options)
-return{relation:'adjacent',scope:before.scope,bundle:before.bundle,fromVersion:before.version,toVersion:after.version,fromRevision:before.revision,toRevision:after.revision,...diff,transitions:buildTransitions(diff.changes,before,after,'adjacent'),}}
-function compareAdjacent(before,after,options){return compareAdjacentSnapshots(readSnapshot(before),readSnapshot(after),options)}
-function compareAdjacentPartitions(before,after,options){const left=readSnapshot(before)
-const right=readSnapshot(after)
-if(!left.partitioned||!right.partitioned)throw new Error('invalid manifest')
-return compareAdjacentSnapshots(left,right,options)}
-Object.assign(exports, { assertAdjacentLineage, compareAdjacent, compareAdjacentPartitions })
+const{buildTransitions:i,diffSnapshots:k,readSnapshot:f}=load("src/transitions.js"),{isNonEmptyString}=load("src/validation.js")
+function e(a,b){if(!isNonEmptyString(a.revision)||!isNonEmptyString(b.revision)){throw new Error('invalid revision lineage')}
+for(const{revision:l,parentRevision:d}of[a,b]){if(d!==undefined&&d!==null&&!isNonEmptyString(d)){throw new Error('invalid revision lineage')}
+if(d===l)throw new Error('invalid revision lineage')}
+if(a.revision===b.revision)throw new Error('duplicate revision in chain')
+if(a.parentRevision===b.revision)throw new Error('reversed revision lineage')
+if(b.parentRevision!==a.revision)throw new Error('broken revision lineage')}
+function c(a,b,h){if(a.partitioned!==b.partitioned||a.scope!==b.scope||a.bundle!==b.bundle){throw new Error('incompatible manifests')}
+e(a,b)
+const n=k(a,b,h)
+return{relation:'adjacent',scope:a.scope,bundle:a.bundle,fromVersion:a.version,toVersion:b.version,fromRevision:a.revision,toRevision:b.revision,...n,transitions:i(n.changes,a,b,'adjacent'),}}
+function j(a,b,h){return c(f(a),f(b),h)}
+function g(a,b,h){const o=f(a),m=f(b)
+if(!o.partitioned||!m.partitioned)throw new Error('invalid manifest')
+return c(o,m,h)}
+;Object.assign(exports,{assertAdjacentLineage:e,compareAdjacent:j,compareAdjacentPartitions:g})
 },
 "src/transitions.js": (exports, load) => {
-const{compareIndexedFlat}=load("src/flat.js")
-const{compareIndexedPartitions,indexPartitionedManifest}=load("src/partitions.js")
-const{assertCompatiblePair,compareCodeUnits,hasPartitionedShape,indexFlatManifest,isNonEmptyString,isPlainObject,isRecordObject,parseComparePartitionsOptions}=load("src/validation.js")
-const REASON_ORDER=['replaced','renamed','moved','added','removed','unknownBefore','unknownAfter',]
-const COMBINABLE=new Set(['replaced','renamed','moved'])
-const KNOWN_REASONS=new Set(REASON_ORDER)
-const UNKNOWN_CAUSES=new Set(['partitionIncomplete','possibleCrossPartitionMove'])
+const{compareIndexedFlat:u}=load("src/flat.js"),{compareIndexedPartitions,indexPartitionedManifest}=load("src/partitions.js"),{assertCompatiblePair,compareCodeUnits,hasPartitionedShape,indexFlatManifest,isNonEmptyString,isPlainObject,isRecordObject,parseComparePartitionsOptions}=load("src/validation.js"),t=['replaced','renamed','moved','added','removed','unknownBefore','unknownAfter',],B=new Set(['replaced','renamed','moved']),G=new Set(t),E=new Set(['partitionIncomplete','possibleCrossPartitionMove'])
 
-function readSnapshot(manifest){if(!isRecordObject(manifest))throw new Error('invalid manifest')
-const{scope,bundle,version,complete,items,partitions,revision,parentRevision}=manifest
-if(items!==undefined&&partitions!==undefined)throw new Error('invalid manifest')
-const partitioned=hasPartitionedShape({partitions})
-const fields={scope,bundle,version,complete,revision,parentRevision,partitioned}
-if(partitioned){return{...fields,indexed:indexPartitionedManifest({scope,bundle,version,complete,partitions})}}
-return{...fields,items:indexFlatManifest({scope,bundle,version,complete,items})}}
-function diffSnapshots(before,after,options){if(before.partitioned!==after.partitioned)throw new Error('incompatible manifests')
-if(before.partitioned){const opts=parseComparePartitionsOptions(options)
-return compareIndexedPartitions(before.indexed,after.indexed,opts)}
-if(options!==undefined)throw new Error('invalid options')
-assertCompatiblePair(before,after)
-return compareIndexedFlat(before,before.items,after,after.items)}
-function itemOf(snapshot,id){return(snapshot.partitioned?snapshot.indexed.items:snapshot.items).get(id)}
-function observedIdentity(item){if(!item)return null
-return{content:item.content,label:item.label,partition:item.partition??null}}
-function statusOf(reasons){if(reasons[0]==='added'||reasons[0]==='removed')return reasons[0]
-if(reasons[0]==='unknownBefore'||reasons[0]==='unknownAfter')return'unknown'
+function n(I){if(!isRecordObject(I))throw new Error('invalid manifest')
+const{scope,bundle,version,complete,items,partitions:q,revision:r,parentRevision}=I
+if(items!==undefined&&q!==undefined)throw new Error('invalid manifest')
+const y=hasPartitionedShape({partitions:q}),O={scope,bundle,version,complete,revision:r,parentRevision,partitioned:y}
+if(y){return{...O,indexed:indexPartitionedManifest({scope,bundle,version,complete,partitions:q})}}
+return{...O,items:indexFlatManifest({scope,bundle,version,complete,items})}}
+function s(c,e,x){if(c.partitioned!==e.partitioned)throw new Error('incompatible manifests')
+if(c.partitioned){const Y=parseComparePartitionsOptions(x)
+return compareIndexedPartitions(c.indexed,e.indexed,Y)}
+if(x!==undefined)throw new Error('invalid options')
+assertCompatiblePair(c,e)
+return u(c,c.items,e,e.items)}
+function P(A,id){return(A.partitioned?A.indexed.items:A.items).get(id)}
+function m(L){if(!L)return null
+return{content:L.content,label:L.label,partition:L.partition??null}}
+function U(h){if(h[0]==='added'||h[0]==='removed')return h[0]
+if(h[0]==='unknownBefore'||h[0]==='unknownAfter')return'unknown'
 return'changed'}
-function groupChanges(changes){if(!Array.isArray(changes))throw new Error('invalid diff result')
-const byId=new Map()
-for(const change of changes){if(!isRecordObject(change))throw new Error('invalid diff result')
-const{id,kind,reason}=change
-if(!isNonEmptyString(id)||!KNOWN_REASONS.has(kind))throw new Error('invalid diff result')
-if(reason!==undefined&&!UNKNOWN_CAUSES.has(reason))throw new Error('invalid diff result')
-let group=byId.get(id)
-if(!group){group={id,reasons:new Set(),unknownCause:null}
-byId.set(id,group)}
-const conflicts=group.reasons.has(kind)||(group.reasons.size>0&&!COMBINABLE.has(kind))||[...group.reasons].some((existing)=>!COMBINABLE.has(existing))
-if(conflicts)throw new Error('invalid diff result')
-group.reasons.add(kind)
-if(kind==='unknownBefore'||kind==='unknownAfter'){group.unknownCause=reason??'listingIncomplete'}}
-return[...byId.values()]
+function l(f){if(!Array.isArray(f))throw new Error('invalid diff result')
+const R=new Map()
+for(const D of f){if(!isRecordObject(D))throw new Error('invalid diff result')
+const{id,kind:F,reason:v}=D
+if(!isNonEmptyString(id)||!G.has(F))throw new Error('invalid diff result')
+if(v!==undefined&&!E.has(v))throw new Error('invalid diff result')
+let d=R.get(id)
+if(!d){d={id,reasons:new Set(),unknownCause:null}
+R.set(id,d)}
+const N=d.reasons.has(F)||(d.reasons.size>0&&!B.has(F))||[...d.reasons].some((S)=>!B.has(S))
+if(N)throw new Error('invalid diff result')
+d.reasons.add(F)
+if(F==='unknownBefore'||F==='unknownAfter'){d.unknownCause=v??'listingIncomplete'}}
+return[...R.values()]
 .sort((a,b)=>compareCodeUnits(a.id,b.id))
-.map((group)=>{const reasons=REASON_ORDER.filter((reason)=>group.reasons.has(reason))
-const status=statusOf(reasons)
-const contentChanged=status==='changed'?group.reasons.has('replaced'):null
-return{id:group.id,status,reasons,contentChanged,metadataOnly:contentChanged===false,unknownCause:group.unknownCause,}})}
-function toTransition({id,...facts},before,after,relation,left,right){return{relation,scope:before.scope,bundle:before.bundle,id,fromVersion:before.version,toVersion:after.version,fromRevision:before.revision??null,toRevision:after.revision??null,before:observedIdentity(left),after:observedIdentity(right),...facts,}}
-function buildTransitions(changes,before,after,relation){return groupChanges(changes).map((group)=>
-toTransition(group,before,after,relation,itemOf(before,group.id),itemOf(after,group.id)),)}
-function buildTransition(changes,before,after,relation,left,right){const[group]=groupChanges(changes)
-return toTransition(group,before,after,relation,left,right)}
-function sameChanges(a,b){if(a.length!==b.length)return false
-const keys=['id','kind','partition','reason','fromPartition','toPartition']
-return a.every((change,i)=>isRecordObject(b[i])&&keys.every((key)=>change[key]===b[i][key]))}
+.map((d)=>{const h=t.filter((v)=>d.reasons.has(v)),Q=U(h),p=Q==='changed'?d.reasons.has('replaced'):null
+return{id:d.id,status:Q,reasons:h,contentChanged:p,metadataOnly:p===false,unknownCause:d.unknownCause,}})}
+function w({id,...W},c,e,o,T,M){return{relation:o,scope:c.scope,bundle:c.bundle,id,fromVersion:c.version,toVersion:e.version,fromRevision:c.revision??null,toRevision:e.revision??null,before:m(T),after:m(M),...W,}}
+function k(f,c,e,o){return l(f).map((d)=>
+w(d,c,e,o,P(c,d.id),P(e,d.id)),)}
+function C(f,c,e,o,T,M){const[d]=l(f)
+return w(d,c,e,o,T,M)}
+function J(a,b){if(a.length!==b.length)return false
+const X=['id','kind','partition','reason','fromPartition','toPartition']
+return a.every((D,i)=>isRecordObject(b[i])&&X.every((K)=>D[K]===b[i][K]))}
 
-function groupTransitions(diff,context){if(!isRecordObject(diff))throw new Error('invalid diff result')
-const{changes}=diff
-if(context===undefined)return groupChanges(changes)
-if(!isPlainObject(context))throw new Error('invalid options')
-for(const key of Object.keys(context)){if(key!=='before'&&key!=='after'&&key!=='allowCrossPartitionMoves'){throw new Error('invalid options')}}
-const before=readSnapshot(context.before)
-const after=readSnapshot(context.after)
-const{allowCrossPartitionMoves}=context
-const options=allowCrossPartitionMoves===undefined?undefined:{allowCrossPartitionMoves}
-const expected=diffSnapshots(before,after,options)
-if(!Array.isArray(changes)||!sameChanges(expected.changes,changes)){throw new Error('diff does not match manifests')}
-assertOptionalRevision(before.revision)
-assertOptionalRevision(after.revision)
-return buildTransitions(expected.changes,before,after,'endpoint')}
-function assertOptionalRevision(revision){if(revision!==undefined&&!isNonEmptyString(revision)){throw new Error('invalid revision lineage')}}
-Object.assign(exports, { readSnapshot, diffSnapshots, buildTransitions, buildTransition, groupTransitions })
+function z(V,j){if(!isRecordObject(V))throw new Error('invalid diff result')
+const{changes:f}=V
+if(j===undefined)return l(f)
+if(!isPlainObject(j))throw new Error('invalid options')
+for(const K of Object.keys(j)){if(K!=='before'&&K!=='after'&&K!=='allowCrossPartitionMoves'){throw new Error('invalid options')}}
+const c=n(j.before),e=n(j.after),{allowCrossPartitionMoves}=j,x=allowCrossPartitionMoves===undefined?undefined:{allowCrossPartitionMoves},H=s(c,e,x)
+if(!Array.isArray(f)||!J(H.changes,f)){throw new Error('diff does not match manifests')}
+g(c.revision)
+g(e.revision)
+return k(H.changes,c,e,'endpoint')}
+function g(r){if(r!==undefined&&!isNonEmptyString(r)){throw new Error('invalid revision lineage')}}
+;Object.assign(exports,{readSnapshot:n,diffSnapshots:s,buildTransitions:k,buildTransition:C,groupTransitions:z})
 },
 "src/partitions.js": (exports, load) => {
-const{assertCompatiblePair,assertValidItem,compareCodeUnits,isNonEmptyString,isRecordObject,parseComparePartitionsOptions}=load("src/validation.js")
-function indexPartitionedManifest(snapshot){if(!isRecordObject(snapshot))throw new Error('invalid manifest')
-const{scope,bundle,version,complete,partitions}=snapshot
-if(!isNonEmptyString(scope)||!isNonEmptyString(bundle)||!isNonEmptyString(version)||typeof complete!=='boolean'||!Array.isArray(partitions)){throw new Error('invalid manifest')}
-const listingComplete=complete
-const partitionMap=new Map()
-const itemMap=new Map()
-for(const rawPartition of partitions){if(!isRecordObject(rawPartition))throw new Error('invalid partition')
-const{id:partitionId,complete:partComplete,sealed,items}=rawPartition
-if(!isNonEmptyString(partitionId)||typeof partComplete!=='boolean'||(sealed!==undefined&&typeof sealed!=='boolean')||!Array.isArray(items)){throw new Error('invalid partition')}
-if(partitionMap.has(partitionId))throw new Error('duplicate partition id')
-const isSealed=sealed===true
-partitionMap.set(partitionId,{id:partitionId,complete:partComplete,sealed:isSealed,})
-for(const rawItem of items){const{id,label,content}=assertValidItem(rawItem)
-if(itemMap.has(id))throw new Error('duplicate item id')
-itemMap.set(id,{label,content,partition:partitionId,})}}
-return{scope,bundle,version,listingComplete,partitions:partitionMap,items:itemMap,}}
-function isPartitionSealedAcross(partitionId,beforeIndexed,afterIndexed){const beforePart=beforeIndexed.partitions.get(partitionId)
-const afterPart=afterIndexed.partitions.get(partitionId)
-if(beforePart&&afterPart){return beforePart.sealed&&afterPart.sealed}
-if(beforePart)return beforePart.sealed
-if(afterPart)return afterPart.sealed
+const{assertCompatiblePair:E,assertValidItem:R,compareCodeUnits:x,isNonEmptyString:k,isRecordObject:D,parseComparePartitionsOptions:t}=load("src/validation.js")
+function i(X){if(!D(X))throw new Error('invalid manifest')
+const{scope,bundle:_,version:Y,complete:q,partitions:l}=X
+if(!k(scope)||!k(_)||!k(Y)||typeof q!=='boolean'||!Array.isArray(l)){throw new Error('invalid manifest')}
+const s=q,y=new Map(),S=new Map()
+for(const K of l){if(!D(K))throw new Error('invalid partition')
+const{id:e,complete:J,sealed:W,items:ad}=K
+if(!k(e)||typeof J!=='boolean'||(W!==undefined&&typeof W!=='boolean')||!Array.isArray(ad)){throw new Error('invalid partition')}
+if(y.has(e))throw new Error('duplicate partition id')
+const ab=W===true
+y.set(e,{id:e,complete:J,sealed:ab,})
+for(const ah of ad){const{id,label,content}=R(ah)
+if(S.has(id))throw new Error('duplicate item id')
+S.set(id,{label,content,partition:e,})}}
+return{scope,bundle:_,version:Y,listingComplete:s,partitions:y,items:S,}}
+function c(e,a,b){const v=a.partitions.get(e),A=b.partitions.get(e)
+if(v&&A){return v.sealed&&A.sealed}
+if(v)return v.sealed
+if(A)return A.sealed
 return false}
-function isHomePartitionCompleteIn(partitionId,targetIndexed){const part=targetIndexed.partitions.get(partitionId)
-if(part)return part.complete
-return targetIndexed.listingComplete}
-function collectUnsealedIncompletePartitions(targetIndexed,otherIndexed){const ids=new Set()
-for(const[partId,part]of targetIndexed.partitions){if(!part.complete&&!isPartitionSealedAcross(partId,otherIndexed,targetIndexed)){ids.add(partId)}}
-return ids}
-function hasOtherUnsealedIncomplete(listingComplete,unsealedIncompleteIds,excludePartitionId){if(!listingComplete)return true
-if(unsealedIncompleteIds.size===0)return false
-if(unsealedIncompleteIds.size>1)return true
-return!unsealedIncompleteIds.has(excludePartitionId)}
-function createPartitionDiffer(beforeIndexed,afterIndexed,{allowCrossPartitionMoves}){assertCompatiblePair(beforeIndexed,afterIndexed)
-const partitionIds=[...new Set([...beforeIndexed.partitions.keys(),...afterIndexed.partitions.keys()]),].sort(compareCodeUnits)
-const partitions=[]
-let complete=beforeIndexed.listingComplete&&afterIndexed.listingComplete
-for(const pid of partitionIds){const beforeComplete=isHomePartitionCompleteIn(pid,beforeIndexed)
-const afterComplete=isHomePartitionCompleteIn(pid,afterIndexed)
-const bothComplete=beforeComplete&&afterComplete
-if(!bothComplete)complete=false
-partitions.push({id:pid,beforeComplete,afterComplete,complete:bothComplete})}
-const beforeUnsealedIncomplete=allowCrossPartitionMoves
-?collectUnsealedIncompletePartitions(beforeIndexed,afterIndexed)
+function d(e,m){const $=m.partitions.get(e)
+if($)return $.complete
+return m.listingComplete}
+function h(m,U){const al=new Set()
+for(const[aa,$]of m.partitions){if(!$.complete&&!c(aa,U,m)){al.add(aa)}}
+return al}
+function u(s,j,I){if(!s)return true
+if(j.size===0)return false
+if(j.size>1)return true
+return!j.has(I)}
+function r(a,b,{allowCrossPartitionMoves:f}){E(a,b)
+const V=[...new Set([...a.partitions.keys(),...b.partitions.keys()]),].sort(x),l=[]
+let q=a.listingComplete&&b.listingComplete
+for(const aj of V){const C=d(aj,a),F=d(aj,b),H=C&&F
+if(!H)q=false
+l.push({id:aj,beforeComplete:C,afterComplete:F,complete:H})}
+const w=f
+?h(a,b)
+:null,z=f
+?h(b,a)
 :null
-const afterUnsealedIncomplete=allowCrossPartitionMoves
-?collectUnsealedIncompletePartitions(afterIndexed,beforeIndexed)
-:null
-function absenceDoubt(partition,missingFrom,unsealedIncomplete){if(!isHomePartitionCompleteIn(partition,missingFrom))return'partitionIncomplete'
-const mayHaveMoved=allowCrossPartitionMoves&&!isPartitionSealedAcross(partition,beforeIndexed,afterIndexed)&&hasOtherUnsealedIncomplete(missingFrom.listingComplete,unsealedIncomplete,partition)
-return mayHaveMoved?'possibleCrossPartitionMove':null}
-function diffItem(id,left,right,changes){if(!left){const{partition}=right
-const reason=absenceDoubt(partition,beforeIndexed,beforeUnsealedIncomplete)
-changes.push(reason?{id,kind:'unknownBefore',partition,reason}:{id,kind:'added',partition},)
+function G(g,O,M){if(!d(g,O))return'partitionIncomplete'
+const T=f&&!c(g,a,b)&&u(O.listingComplete,M,g)
+return T?'possibleCrossPartitionMove':null}
+function P(id,Q,p,n){if(!Q){const{partition:g}=p,L=G(g,a,w)
+n.push(L?{id,kind:'unknownBefore',partition:g,reason:L}:{id,kind:'added',partition:g},)
 return}
-if(!right){const{partition}=left
-const reason=absenceDoubt(partition,afterIndexed,afterUnsealedIncomplete)
-changes.push(reason?{id,kind:'unknownAfter',partition,reason}:{id,kind:'removed',partition},)
+if(!p){const{partition:g}=Q,L=G(g,b,z)
+n.push(L?{id,kind:'unknownAfter',partition:g,reason:L}:{id,kind:'removed',partition:g},)
 return}
-const moved=left.partition!==right.partition
-if(moved&&(!allowCrossPartitionMoves||isPartitionSealedAcross(left.partition,beforeIndexed,afterIndexed)||isPartitionSealedAcross(right.partition,beforeIndexed,afterIndexed))){throw new Error('partition boundary violation')}
-if(left.content!==right.content)changes.push({id,kind:'replaced',partition:right.partition})
-if(left.label!==right.label)changes.push({id,kind:'renamed',partition:right.partition})
-if(moved){changes.push({id,kind:'moved',fromPartition:left.partition,toPartition:right.partition})}}
-return{complete,partitions,diffItem}}
-function compareIndexedPartitions(beforeIndexed,afterIndexed,opts){const{complete,partitions,diffItem}=createPartitionDiffer(beforeIndexed,afterIndexed,opts)
-const itemIds=[...new Set([...beforeIndexed.items.keys(),...afterIndexed.items.keys()]),].sort(compareCodeUnits)
-const changes=[]
-const unchanged=opts.includeUnchanged?[]:null
-for(const id of itemIds){const previous=changes.length
-const right=afterIndexed.items.get(id)
-diffItem(id,beforeIndexed.items.get(id),right,changes)
-if(unchanged&&changes.length===previous)unchanged.push({id,partition:right.partition})}
-return{complete,partitions,changes,...(unchanged&&{unchanged})}}
-function comparePartitions(before,after,options){const opts=parseComparePartitionsOptions(options,['includeUnchanged'])
-const beforeIndexed=indexPartitionedManifest(before)
-const afterIndexed=indexPartitionedManifest(after)
-return compareIndexedPartitions(beforeIndexed,afterIndexed,opts)}
-Object.assign(exports, { indexPartitionedManifest, isPartitionSealedAcross, isHomePartitionCompleteIn, createPartitionDiffer, compareIndexedPartitions, comparePartitions })
-},
-"src/external.js": (exports, load) => {
-const{assertAdjacentLineage}=load("src/adjacent.js")
-const{diffFlatItem}=load("src/flat.js")
-const{JsonlManifestAccumulator,assertStreamInput,parseImportOptions}=load("src/jsonl.js")
-const{createPartitionDiffer}=load("src/partitions.js")
-const{buildTransition}=load("src/transitions.js")
-const{assertCompatiblePair,compareCodeUnits,isPlainObject,parseComparePartitionsOptions}=load("src/validation.js")
-const DEFAULT_RUN_BYTES=16*1024*1024
-const CHUNK_CHARS=64*1024
-const BATCH_ITEMS=1024
-const MAX_FAN_IN=64
-const encoder=new TextEncoder()
-function createMemorySpill(){return{async open(){const files=new Map()
-return{async write(name,chunks){const parts=[]
-for await(const chunk of chunks)parts.push(chunk)
-files.set(name,parts)},async*read(name){yield*files.get(name)},async remove(name){files.delete(name)},async close(){files.clear()},}},}}
-function parseOptions(options={}){if(!isPlainObject(options))throw new Error('invalid options')
-const{allowCrossPartitionMoves,adjacent=false,output='changes',onRow,runBytes=DEFAULT_RUN_BYTES,spill=createMemorySpill(),signal,...importOptions}=options
-if(typeof adjacent!=='boolean'||(output!=='changes'&&output!=='transitions')||(onRow!==undefined&&typeof onRow!=='function')||!Number.isSafeInteger(runBytes)||runBytes<=0||spill===null||typeof spill!=='object'||typeof spill.open!=='function'||(signal!==undefined&&typeof signal?.aborted!=='boolean')){throw new Error('invalid options')}
-return{partitionOptions:parseComparePartitionsOptions(allowCrossPartitionMoves===undefined?undefined:{allowCrossPartitionMoves},),partitionOptionGiven:allowCrossPartitionMoves!==undefined,adjacent,output,onRow,runBytes,spill,signal,importOptions:parseImportOptions(importOptions),}}
-function storageError(cause){if(cause?.spillSafe===true)return cause
-const error=new Error('spill storage failure')
-if(typeof cause?.code==='string')error.code=cause.code
-return error}
-class RunStore{constructor(session){this.session=session
-this.nextId=0
-this.runCount=0
-this.spilledBytes=0}
-async write(batches){const name=`run-${this.nextId}`
-this.nextId+=1
-const store=this
-let rows=0
-let sourceError=null
-async function*chunks(){let text=''
-try{for await(const batch of batches){for(const row of batch){text+=`${JSON.stringify(row)}\n`
-rows+=1
-if(text.length>=CHUNK_CHARS){const bytes=encoder.encode(text)
-store.spilledBytes+=bytes.length
-text=''
-yield bytes}}}}catch(error){sourceError=error
-throw error}
-if(text.length>0){const bytes=encoder.encode(text)
-store.spilledBytes+=bytes.length
-yield bytes}}
-try{await this.session.write(name,chunks())}catch(error){throw sourceError??storageError(error)}
-return{name,rows}}
-async*read({name,rows}){const decoder=new TextDecoder('utf-8',{fatal:true})
-let pending=''
-let count=0
-const chunks=this.session.read(name)[Symbol.asyncIterator]()
-try{for(;;){let batch
-try{const{done,value}=await chunks.next()
-if(done)break
-const lines=(pending+decoder.decode(value,{stream:true})).split('\n')
-pending=lines.pop()
-batch=lines.map((line)=>JSON.parse(line))}catch(error){throw storageError(error)}
-count+=batch.length
-if(batch.length>0)yield batch}}finally{await chunks.return?.()}
-if(pending!==''||count!==rows)throw new Error('spill storage failure')}
-async remove(run){try{await this.session.remove(run.name)}catch(error){throw storageError(error)}}}
-class SpillingAccumulator extends JsonlManifestAccumulator{constructor(importOptions){super(importOptions)
-this.buffer=[]
-this.bufferBytes=0
-this.itemPartitions=new Set()}
-storeItem(id,{label,content,partition}){if(partition===undefined){this.buffer.push([id,label,content])}else{this.itemPartitions.add(partition)
-if(this.itemPartitions.size>this.maxPartitions)throw new Error('unknown item partition')
-this.buffer.push([id,label,content,partition])}
-this.bufferBytes+=64+2*(id.length+label.length+content.length)}
-takeSortedRun(){const run=this.buffer.sort((a,b)=>compareCodeUnits(a[0],b[0]))
-this.buffer=[]
-this.bufferBytes=0
-for(let i=1;i<run.length;i+=1){if(run[i][0]===run[i-1][0])throw new Error('duplicate item id')}
-return run}
-finish(){this.validateEnd()
-for(const partition of this.itemPartitions){if(!this.partitions.has(partition))throw new Error('unknown item partition')}
-const{scope,bundle,version,revision,parentRevision,partitioned}=this.header
-return{scope,bundle,version,revision,parentRevision,partitioned,complete:this.end.complete,listingComplete:this.end.complete,partitions:new Map([...this.partitions].map(([id,meta])=>[id,{id,...meta}])),itemCount:this.itemCount,}}}
-function assertNotAborted(signal){if(signal?.aborted)throw new Error('comparison aborted')}
-async function spoolSide(input,store,opts){const accumulator=new SpillingAccumulator(opts.importOptions)
-const runs=[]
-const flush=async()=>{if(accumulator.buffer.length===0)return
-runs.push(await store.write([accumulator.takeSortedRun()]))
-store.runCount+=1}
-for await(const chunk of input){assertNotAborted(opts.signal)
-accumulator.pushChunk(chunk)
-if(accumulator.bufferBytes>=opts.runBytes)await flush()}
-const header=accumulator.finish()
-await flush()
-return{header,runs}}
-class RunCursor{constructor(batches){this.batches=batches
-this.batch=[]
-this.index=0}
-async refill(){while(this.index>=this.batch.length){const{done,value}=await this.batches.next()
-if(done)return false
-this.batch=value
-this.index=0}
-return true}}
-function siftDown(heap,start){let i=start
-for(;;){let smallest=i
-for(const child of[2*i+1,2*i+2]){if(child<heap.length&&keyOf(heap[child])<keyOf(heap[smallest]))smallest=child}
-if(smallest===i)return
-;[heap[i],heap[smallest]]=[heap[smallest],heap[i]]
-i=smallest}}
-const keyOf=(cursor)=>cursor.batch[cursor.index][0]
-async function*mergeRuns(store,runs,signal){const sources=runs.map((run)=>store.read(run))
-try{const heap=[]
-for(const source of sources){const cursor=new RunCursor(source)
-if(await cursor.refill())heap.push(cursor)}
-for(let i=(heap.length>>1)-1;i>=0;i-=1)siftDown(heap,i)
-let previous
-let batch=[]
-while(heap.length>0){const cursor=heap[0]
-const row=cursor.batch[cursor.index]
-if(row[0]===previous)throw new Error('duplicate item id')
-if(previous!==undefined&&row[0]<previous)throw new Error('spill storage failure')
-previous=row[0]
-batch.push(row)
-cursor.index+=1
-if(cursor.index>=cursor.batch.length&&!(await cursor.refill())){const last=heap.pop()
-if(heap.length>0&&last!==cursor)heap[0]=last}
-if(heap.length>1)siftDown(heap,0)
-if(batch.length===BATCH_ITEMS){assertNotAborted(signal)
-yield batch
-batch=[]}}
-if(batch.length>0)yield batch}finally{for(const source of sources)await source.return()}}
-async function reduceRuns(store,runs,signal){const queue=[...runs]
-while(queue.length>MAX_FAN_IN){const group=queue.splice(0,MAX_FAN_IN)
-queue.push(await store.write(mergeRuns(store,group,signal)))
-for(const run of group)await store.remove(run)}
-return queue}
-const toItem=([,label,content,partition])=>({label,content,partition})
-async function*joinSides(left,right,toRows){const a=new RunCursor(left)
-const b=new RunCursor(right)
-try{let hasA=await a.refill()
-let hasB=await b.refill()
-let out=[]
-while(hasA||hasB){const idA=hasA?keyOf(a):null
-const idB=hasB?keyOf(b):null
-const takeA=hasA&&(!hasB||idA<=idB)
-const takeB=hasB&&(!hasA||idB<=idA)
-toRows(takeA?idA:idB,takeA?toItem(a.batch[a.index]):undefined,takeB?toItem(b.batch[b.index]):undefined,out,)
-if(takeA){a.index+=1
-if(a.index>=a.batch.length)hasA=await a.refill()}
-if(takeB){b.index+=1
-if(b.index>=b.batch.length)hasB=await b.refill()}
-if(out.length>=BATCH_ITEMS){yield out
-out=[]}}
-if(out.length>0)yield out}finally{await left.return()
-await right.return()}}
-function createDiffer(before,after,opts){if(before.partitioned!==after.partitioned)throw new Error('incompatible manifests')
-if(before.partitioned)return createPartitionDiffer(before,after,opts.partitionOptions)
-if(opts.partitionOptionGiven)throw new Error('invalid options')
-assertCompatiblePair(before,after)
-return{complete:before.complete&&after.complete,diffItem:(id,left,right,changes)=>
-diffFlatItem(id,left,right,before.complete,after.complete,changes),}}
-async function compareInSession(beforeInput,afterInput,store,opts){const left=await spoolSide(beforeInput,store,opts)
-const right=await spoolSide(afterInput,store,opts)
-const before=left.header
-const after=right.header
-const relation=opts.adjacent?'adjacent':'endpoint'
-const{complete,partitions,diffItem}=createDiffer(before,after,opts)
-if(opts.adjacent)assertAdjacentLineage(before,after)
-const counts={}
-const toRows=(id,leftItem,rightItem,out)=>{const changes=[]
-diffItem(id,leftItem,rightItem,changes)
-if(changes.length===0)return
-for(const{kind}of changes)counts[kind]=(counts[kind]??0)+1
-if(opts.output==='changes')out.push(...changes)
-else out.push(buildTransition(changes,before,after,relation,leftItem,rightItem))}
-const beforeRuns=await reduceRuns(store,left.runs,opts.signal)
-const afterRuns=await reduceRuns(store,right.runs,opts.signal)
-const rows=joinSides(mergeRuns(store,beforeRuns,opts.signal),mergeRuns(store,afterRuns,opts.signal),toRows,)
-let collected
-let rowCount
-if(opts.onRow){const output=await store.write(rows)
-rowCount=output.rows
-for await(const _batch of store.read(output))assertNotAborted(opts.signal)
-for await(const batch of store.read(output)){for(const row of batch)await opts.onRow(row)}}else{collected=[]
-for await(const batch of rows)for(const row of batch)collected.push(row)
-rowCount=collected.length}
-return{relation,scope:before.scope,bundle:before.bundle,fromVersion:before.version,toVersion:after.version,fromRevision:before.revision,toRevision:after.revision,complete,...(partitions&&{partitions}),...(collected&&{[opts.output]:collected}),counts,stats:{beforeItems:before.itemCount,afterItems:after.itemCount,rows:rowCount,sortedRuns:store.runCount,spilledBytes:store.spilledBytes,},}}
-
-async function compareJsonlStreams(before,after,options){const opts=parseOptions(options)
-assertStreamInput(before)
-assertStreamInput(after)
-assertNotAborted(opts.signal)
-let session
-try{session=await opts.spill.open()}catch(error){throw storageError(error)}
-let result
-try{result=await compareInSession(before,after,new RunStore(session),opts)}catch(error){for(const input of[before,after])if(typeof input.destroy==='function')input.destroy()
-try{await session.close()}catch{}
-throw error}
-let storageReleased=true
-try{await session.close()}catch{storageReleased=false}
-return{...result,storageReleased}}
-Object.assign(exports, { createMemorySpill, compareJsonlStreams })
+const ae=Q.partition!==p.partition
+if(ae&&(!f||c(Q.partition,a,b)||c(p.partition,a,b))){throw new Error('partition boundary violation')}
+if(Q.content!==p.content)n.push({id,kind:'replaced',partition:p.partition})
+if(Q.label!==p.label)n.push({id,kind:'renamed',partition:p.partition})
+if(ae){n.push({id,kind:'moved',fromPartition:Q.partition,toPartition:p.partition})}}
+return{complete:q,partitions:l,diffItem:P}}
+function o(a,b,Z){const{complete:q,partitions:l,diffItem:P}=r(a,b,Z),af=[...new Set([...a.items.keys(),...b.items.keys()]),].sort(x),n=[],B=Z.includeUnchanged?[]:null
+for(const id of af){const ac=n.length,p=b.items.get(id)
+P(id,a.items.get(id),p,n)
+if(B&&n.length===ac)B.push({id,partition:p.partition})}
+return{complete:q,partitions:l,changes:n,...(B&&{unchanged:B})}}
+function N(ai,ak,ag){const Z=t(ag,['includeUnchanged']),a=i(ai),b=i(ak)
+return o(a,b,Z)}
+;Object.assign(exports,{indexPartitionedManifest:i,isPartitionSealedAcross:c,isHomePartitionCompleteIn:d,createPartitionDiffer:r,compareIndexedPartitions:o,comparePartitions:N})
 },
 "src/jsonl.js": (exports, load) => {
-const{isUint8Array,utf8ByteLength}=load("src/bytes.js")
-const{compareCodeUnits,isNonEmptyString,isPlainObject}=load("src/validation.js")
-const DEFAULT_MAX_ROW_BYTES=65536
-const DEFAULT_MAX_ITEMS=100000
-const DEFAULT_MAX_PAGES=10000
-const DEFAULT_MAX_PARTITIONS=10000
-const HEADER_KEYS=new Set(['type','scope','bundle','version','revision','parentRevision','partitioned','expectedPages',])
-const PAGE_KEYS=new Set(['type','revision','scope','bundle','version','pageIndex','itemCount','complete',])
-const PARTITION_KEYS=new Set(['type','revision','scope','bundle','version','id','complete','sealed',])
-const ITEM_KEYS=new Set(['type','revision','scope','bundle','version','pageIndex','partition','id','label','content',])
-const END_KEYS=new Set(['type','revision','scope','bundle','version','complete','totalPages','totalItems',])
-function isNonNegativeSafeInt(value){return Number.isSafeInteger(value)&&value>=0}
-function assertAllowedKeys(obj,allowedKeys,errorMessage){for(const key of Object.keys(obj)){if(!allowedKeys.has(key))throw new Error(errorMessage)}}
-function parseImportOptions(options){if(options===undefined){return{maxRowBytes:DEFAULT_MAX_ROW_BYTES,maxItems:DEFAULT_MAX_ITEMS,maxPages:DEFAULT_MAX_PAGES,maxPartitions:DEFAULT_MAX_PARTITIONS,partitioned:undefined,}}
-if(!isPlainObject(options))throw new Error('invalid import options')
-const allowed=new Set(['maxRowBytes','maxItems','maxPages','maxPartitions','partitioned'])
-assertAllowedKeys(options,allowed,'invalid import options')
-const maxRowBytes=options.maxRowBytes===undefined?DEFAULT_MAX_ROW_BYTES:options.maxRowBytes
-const maxItems=options.maxItems===undefined?DEFAULT_MAX_ITEMS:options.maxItems
-const maxPages=options.maxPages===undefined?DEFAULT_MAX_PAGES:options.maxPages
-const maxPartitions=options.maxPartitions===undefined?DEFAULT_MAX_PARTITIONS:options.maxPartitions
-const partitioned=options.partitioned
-if(!Number.isSafeInteger(maxRowBytes)||maxRowBytes<=0){throw new Error('invalid import options')}
-if(!isNonNegativeSafeInt(maxItems)){throw new Error('invalid import options')}
-if(!Number.isSafeInteger(maxPages)||maxPages<=0){throw new Error('invalid import options')}
-if(!isNonNegativeSafeInt(maxPartitions)){throw new Error('invalid import options')}
-if(partitioned!==undefined&&typeof partitioned!=='boolean'){throw new Error('invalid import options')}
-return{maxRowBytes,maxItems,maxPages,maxPartitions,partitioned}}
-class JsonlManifestAccumulator{constructor(opts){this.maxRowBytes=opts.maxRowBytes
-this.maxItems=opts.maxItems
-this.maxPages=opts.maxPages
-this.maxPartitions=opts.maxPartitions
-this.expectedPartitioned=opts.partitioned
+const{isUint8Array:K,utf8ByteLength:T}=load("src/bytes.js"),{compareCodeUnits,isNonEmptyString,isPlainObject}=load("src/validation.js"),t=65536,w=100000,x=10000,q=10000,$=new Set(['type','scope','bundle','version','revision','parentRevision','partitioned','expectedPages',]),ae=new Set(['type','revision','scope','bundle','version','pageIndex','itemCount','complete',]),R=new Set(['type','revision','scope','bundle','version','id','complete','sealed',]),ad=new Set(['type','revision','scope','bundle','version','pageIndex','partition','id','label','content',]),ah=new Set(['type','revision','scope','bundle','version','complete','totalPages','totalItems',])
+function c(aj){return Number.isSafeInteger(aj)&&aj>=0}
+function d(aq,_,W){for(const ap of Object.keys(aq)){if(!_.has(ap))throw new Error(W)}}
+function o(e){if(e===undefined){return{maxRowBytes:t,maxItems:w,maxPages:x,maxPartitions:q,partitioned:undefined,}}
+if(!isPlainObject(e))throw new Error('invalid import options')
+const ak=new Set(['maxRowBytes','maxItems','maxPages','maxPartitions','partitioned'])
+d(e,ak,'invalid import options')
+const D=e.maxRowBytes===undefined?t:e.maxRowBytes
+const X=e.maxItems===undefined?w:e.maxItems,L=e.maxPages===undefined?x:e.maxPages,H=e.maxPartitions===undefined?q:e.maxPartitions
+const j=e.partitioned
+if(!Number.isSafeInteger(D)||D<=0){throw new Error('invalid import options')}
+if(!c(X)){throw new Error('invalid import options')}
+if(!Number.isSafeInteger(L)||L<=0){throw new Error('invalid import options')}
+if(!c(H)){throw new Error('invalid import options')}
+if(j!==undefined&&typeof j!=='boolean'){throw new Error('invalid import options')}
+return{maxRowBytes:D,maxItems:X,maxPages:L,maxPartitions:H,partitioned:j}}
+class h{constructor(F){this.maxRowBytes=F.maxRowBytes
+this.maxItems=F.maxItems
+this.maxPages=F.maxPages
+this.maxPartitions=F.maxPartitions
+this.expectedPartitioned=F.partitioned
 this.decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true})
 this.pending=''
 this.pendingBytes=0
@@ -889,2952 +563,2407 @@ this.itemsWithoutPageIndex=0
 this.partitions=new Map()
 this.items=new Map()
 this.itemCount=0}
-appendSegment(text){if(text.length===0)return
-this.pendingBytes+=utf8ByteLength(text)
-const first=text.charCodeAt(0)
-if(this.pendingHighSurrogate&&first>=0xdc00&&first<0xe000){this.pendingBytes-=2}
-const last=text.charCodeAt(text.length-1)
-this.pendingHighSurrogate=last>=0xd800&&last<0xdc00
+appendSegment(v){if(v.length===0)return
+this.pendingBytes+=T(v)
+const ai=v.charCodeAt(0)
+if(this.pendingHighSurrogate&&ai>=0xdc00&&ai<0xe000){this.pendingBytes-=2}
+const am=v.charCodeAt(v.length-1)
+this.pendingHighSurrogate=am>=0xd800&&am<0xdc00
 if(this.pendingBytes>this.maxRowBytes+1)throw new Error('row exceeds maxRowBytes')
-this.pending+=text}
-pushChunk(chunk){let text
-if(typeof chunk==='string'){let flushed
-try{flushed=this.decoder.decode()}catch{throw new Error('invalid utf-8 sequence')}
-text=flushed.length>0?flushed+chunk:chunk}else if(isUint8Array(chunk)){try{text=this.decoder.decode(chunk,{stream:true})}catch{throw new Error('invalid utf-8 sequence')}}else{throw new Error('invalid jsonl chunk')}
-let start=0
-while(start<text.length){const nl=text.indexOf('\n',start)
-if(nl===-1)return this.appendSegment(text.slice(start))
-this.appendSegment(text.slice(start,nl))
+this.pending+=v}
+pushChunk(z){let v
+if(typeof z==='string'){let S
+try{S=this.decoder.decode()}catch{throw new Error('invalid utf-8 sequence')}
+v=S.length>0?S+z:z}else if(K(z)){try{v=this.decoder.decode(z,{stream:true})}catch{throw new Error('invalid utf-8 sequence')}}else{throw new Error('invalid jsonl chunk')}
+let Q=0
+while(Q<v.length){const nl=v.indexOf('\n',Q)
+if(nl===-1)return this.appendSegment(v.slice(Q))
+this.appendSegment(v.slice(Q,nl))
 this.processLine()
-start=nl+1}}
-validateEnd(){let tail
-try{tail=this.decoder.decode()}catch{throw new Error('invalid utf-8 sequence')}
-this.appendSegment(tail)
+Q=nl+1}}
+validateEnd(){let ao
+try{ao=this.decoder.decode()}catch{throw new Error('invalid utf-8 sequence')}
+this.appendSegment(ao)
 if(this.pending.length>0)this.processLine()
 if(!this.header)throw new Error('missing manifest header')
 if(!this.end)throw new Error('missing manifest end marker')
 if(this.end.complete&&this.end.totalItems===undefined){throw new Error('missing totalItems on complete manifest')}
 if(this.end.totalItems!==undefined&&this.end.totalItems!==this.itemCount){throw new Error('item count mismatch')}
-const paginationActive=this.header.expectedPages!==undefined||this.end.totalPages!==undefined||this.pages.size>0||this.itemCountsByPage.size>0
-if(paginationActive){if(this.itemsWithoutPageIndex>0){throw new Error('missing item page index')}
+const N=this.header.expectedPages!==undefined||this.end.totalPages!==undefined||this.pages.size>0||this.itemCountsByPage.size>0
+if(N){if(this.itemsWithoutPageIndex>0){throw new Error('missing item page index')}
 if(this.header.expectedPages!==undefined&&this.end.totalPages!==undefined&&this.header.expectedPages!==this.end.totalPages){throw new Error('page count mismatch')}
-const declaredTotalPages=this.end.totalPages!==undefined
+const n=this.end.totalPages!==undefined
 ?this.end.totalPages
 :this.header.expectedPages
-if(declaredTotalPages===undefined){throw new Error('missing pagination termination count')}
-if(this.pages.size!==declaredTotalPages){throw new Error('incomplete pagination sequence')}
-for(let i=0;i<declaredTotalPages;i+=1){const pageMeta=this.pages.get(i)
-if(!pageMeta){throw new Error('incomplete pagination sequence')}
-if(this.end.complete&&pageMeta.complete===false){throw new Error('inconsistent manifest completeness')}
-const observedCount=this.itemCountsByPage.get(i)??0
-if(observedCount!==pageMeta.itemCount){throw new Error('page item count mismatch')}}
-for(const pageIdx of this.itemCountsByPage.keys()){if(!this.pages.has(pageIdx)){throw new Error('incomplete pagination sequence')}}}}
+if(n===undefined){throw new Error('missing pagination termination count')}
+if(this.pages.size!==n){throw new Error('incomplete pagination sequence')}
+for(let i=0;i<n;i+=1){const M=this.pages.get(i)
+if(!M){throw new Error('incomplete pagination sequence')}
+if(this.end.complete&&M.complete===false){throw new Error('inconsistent manifest completeness')}
+const V=this.itemCountsByPage.get(i)??0
+if(V!==M.itemCount){throw new Error('page item count mismatch')}}
+for(const al of this.itemCountsByPage.keys()){if(!this.pages.has(al)){throw new Error('incomplete pagination sequence')}}}}
 finish(){this.validateEnd()
-if(this.header.partitioned){const itemsByPartition=new Map()
-for(const pid of this.partitions.keys()){itemsByPartition.set(pid,[])}
-for(const[id,entry]of this.items){const bucket=itemsByPartition.get(entry.partition)
-if(!bucket)throw new Error('unknown item partition')
-bucket.push({id,label:entry.label,content:entry.content})}
-const partitionIds=[...this.partitions.keys()].sort(compareCodeUnits)
-const partitions=partitionIds.map((pid)=>{const meta=this.partitions.get(pid)
-const bucket=itemsByPartition.get(pid)
-bucket.sort((a,b)=>compareCodeUnits(a.id,b.id))
-const partition={id:pid,complete:meta.complete,items:bucket,}
-if(meta.sealed)partition.sealed=true
-return partition})
-return{scope:this.header.scope,bundle:this.header.bundle,version:this.header.version,revision:this.header.revision,parentRevision:this.header.parentRevision,complete:this.end.complete,partitions,}}
-const sortedIds=[...this.items.keys()].sort(compareCodeUnits)
-const items=sortedIds.map((id)=>{const entry=this.items.get(id)
-return{id,label:entry.label,content:entry.content}})
+if(this.header.partitioned){const s=new Map()
+for(const af of this.partitions.keys()){s.set(af,[])}
+for(const[P,C]of this.items){const J=s.get(C.partition)
+if(!J)throw new Error('unknown item partition')
+J.push({id:P,label:C.label,content:C.content})}
+const Y=[...this.partitions.keys()].sort(compareCodeUnits),ac=Y.map((af)=>{const an=this.partitions.get(af),J=s.get(af)
+J.sort((a,b)=>compareCodeUnits(a.id,b.id))
+const u={id:af,complete:an.complete,items:J,}
+if(an.sealed)u.sealed=true
+return u})
+return{scope:this.header.scope,bundle:this.header.bundle,version:this.header.version,revision:this.header.revision,parentRevision:this.header.parentRevision,complete:this.end.complete,partitions:ac,}}
+const ag=[...this.items.keys()].sort(compareCodeUnits),items=ag.map((P)=>{const C=this.items.get(P)
+return{id:P,label:C.label,content:C.content}})
 return{scope:this.header.scope,bundle:this.header.bundle,version:this.header.version,revision:this.header.revision,parentRevision:this.header.parentRevision,complete:this.end.complete,items,}}
-processLine(){let line=this.pending
-let byteLength=this.pendingBytes
+processLine(){let ab=this.pending,E=this.pendingBytes
 this.pending=''
 this.pendingBytes=0
 this.pendingHighSurrogate=false
-if(line.endsWith('\r')){line=line.slice(0,-1)
-byteLength-=1}
-if(byteLength===0)throw new Error('malformed jsonl row')
-if(byteLength>this.maxRowBytes)throw new Error('row exceeds maxRowBytes')
-let row
-try{row=JSON.parse(line)}catch{throw new Error('malformed jsonl row')}
-if(!isPlainObject(row)||typeof row.type!=='string'){throw new Error('malformed jsonl row')}
+if(ab.endsWith('\r')){ab=ab.slice(0,-1)
+E-=1}
+if(E===0)throw new Error('malformed jsonl row')
+if(E>this.maxRowBytes)throw new Error('row exceeds maxRowBytes')
+let f
+try{f=JSON.parse(ab)}catch{throw new Error('malformed jsonl row')}
+if(!isPlainObject(f)||typeof f.type!=='string'){throw new Error('malformed jsonl row')}
 if(this.end){throw new Error('trailing rows after manifest end')}
-if(!this.header){if(row.type!=='header')throw new Error('missing manifest header')
-this.handleHeader(row)
+if(!this.header){if(f.type!=='header')throw new Error('missing manifest header')
+this.handleHeader(f)
 return}
-switch(row.type){case'header':throw new Error('duplicate manifest header')
-case'page':this.handlePage(row)
+switch(f.type){case'header':throw new Error('duplicate manifest header')
+case'page':this.handlePage(f)
 return
-case'partition':this.handlePartition(row)
+case'partition':this.handlePartition(f)
 return
-case'item':this.handleItem(row)
+case'item':this.handleItem(f)
 return
-case'end':this.handleEnd(row)
+case'end':this.handleEnd(f)
 return
 default:throw new Error('malformed jsonl row')}}
-assertMatchesHeader(row){if(!isNonEmptyString(row.revision)||row.revision!==this.header.revision){throw new Error('mixed manifest revision')}
-if(row.scope!==undefined&&row.scope!==this.header.scope){throw new Error('mixed manifest scope')}
-if(row.bundle!==undefined&&row.bundle!==this.header.bundle){throw new Error('mixed manifest bundle')}
-if(row.version!==undefined&&row.version!==this.header.version){throw new Error('mixed manifest version')}}
-handleHeader(row){assertAllowedKeys(row,HEADER_KEYS,'invalid manifest header')
-const{scope,bundle,version,revision,parentRevision,partitioned,expectedPages,}=row
-if(!isNonEmptyString(scope)||!isNonEmptyString(bundle)||!isNonEmptyString(version)||!isNonEmptyString(revision)){throw new Error('invalid manifest header')}
-if(parentRevision!==null&&!isNonEmptyString(parentRevision)){throw new Error('invalid revision lineage')}
-if(parentRevision===revision){throw new Error('invalid revision lineage')}
-if(partitioned!==undefined&&typeof partitioned!=='boolean'){throw new Error('invalid manifest header')}
-const isPartitioned=partitioned===true
-if(this.expectedPartitioned!==undefined&&isPartitioned!==this.expectedPartitioned){throw new Error('unexpected manifest format')}
-if(expectedPages!==undefined){if(!isNonNegativeSafeInt(expectedPages)||expectedPages>this.maxPages){throw new Error('invalid pagination bounds')}}
-this.header={scope,bundle,version,revision,parentRevision,partitioned:isPartitioned,expectedPages,}}
-handlePage(row){assertAllowedKeys(row,PAGE_KEYS,'invalid page row')
-this.assertMatchesHeader(row)
-const{pageIndex,itemCount,complete}=row
-if(!isNonNegativeSafeInt(pageIndex)||pageIndex>=this.maxPages){throw new Error('invalid page index')}
-if(!isNonNegativeSafeInt(itemCount)){throw new Error('invalid page row')}
-if(complete!==undefined&&typeof complete!=='boolean'){throw new Error('invalid page row')}
-if(this.pages.has(pageIndex)){throw new Error('duplicate page index')}
-this.pages.set(pageIndex,{itemCount,complete:complete!==false,})}
-handlePartition(row){if(!this.header.partitioned){throw new Error('unexpected partition row')}
-assertAllowedKeys(row,PARTITION_KEYS,'invalid partition row')
-this.assertMatchesHeader(row)
-const{id,complete,sealed}=row
-if(!isNonEmptyString(id)||typeof complete!=='boolean'||(sealed!==undefined&&typeof sealed!=='boolean')){throw new Error('invalid partition row')}
-if(this.partitions.has(id)){throw new Error('duplicate partition id')}
+assertMatchesHeader(f){if(!isNonEmptyString(f.revision)||f.revision!==this.header.revision){throw new Error('mixed manifest revision')}
+if(f.scope!==undefined&&f.scope!==this.header.scope){throw new Error('mixed manifest scope')}
+if(f.bundle!==undefined&&f.bundle!==this.header.bundle){throw new Error('mixed manifest bundle')}
+if(f.version!==undefined&&f.version!==this.header.version){throw new Error('mixed manifest version')}}
+handleHeader(f){d(f,$,'invalid manifest header')
+const{scope,bundle,version,revision:O,parentRevision:p,partitioned:j,expectedPages:r,}=f
+if(!isNonEmptyString(scope)||!isNonEmptyString(bundle)||!isNonEmptyString(version)||!isNonEmptyString(O)){throw new Error('invalid manifest header')}
+if(p!==null&&!isNonEmptyString(p)){throw new Error('invalid revision lineage')}
+if(p===O){throw new Error('invalid revision lineage')}
+if(j!==undefined&&typeof j!=='boolean'){throw new Error('invalid manifest header')}
+const m=j===true
+if(this.expectedPartitioned!==undefined&&m!==this.expectedPartitioned){throw new Error('unexpected manifest format')}
+if(r!==undefined){if(!c(r)||r>this.maxPages){throw new Error('invalid pagination bounds')}}
+this.header={scope,bundle,version,revision:O,parentRevision:p,partitioned:m,expectedPages:r,}}
+handlePage(f){d(f,ae,'invalid page row')
+this.assertMatchesHeader(f)
+const{pageIndex:g,itemCount:U,complete:k}=f
+if(!c(g)||g>=this.maxPages){throw new Error('invalid page index')}
+if(!c(U)){throw new Error('invalid page row')}
+if(k!==undefined&&typeof k!=='boolean'){throw new Error('invalid page row')}
+if(this.pages.has(g)){throw new Error('duplicate page index')}
+this.pages.set(g,{itemCount:U,complete:k!==false,})}
+handlePartition(f){if(!this.header.partitioned){throw new Error('unexpected partition row')}
+d(f,R,'invalid partition row')
+this.assertMatchesHeader(f)
+const{id:P,complete:k,sealed:Z}=f
+if(!isNonEmptyString(P)||typeof k!=='boolean'||(Z!==undefined&&typeof Z!=='boolean')){throw new Error('invalid partition row')}
+if(this.partitions.has(P)){throw new Error('duplicate partition id')}
 if(this.partitions.size>=this.maxPartitions){throw new Error('manifest exceeds maxPartitions')}
-this.partitions.set(id,{complete,sealed:sealed===true,})}
-handleItem(row){assertAllowedKeys(row,ITEM_KEYS,'invalid item row')
-this.assertMatchesHeader(row)
-const{id,label,content,pageIndex,partition}=row
-if(!isNonEmptyString(id)||!isNonEmptyString(label)||!isNonEmptyString(content)){throw new Error('invalid item')}
-if(pageIndex!==undefined){if(!isNonNegativeSafeInt(pageIndex)||pageIndex>=this.maxPages){throw new Error('invalid page index')}}
-const isPartitioned=this.header.partitioned
-if(isPartitioned){if(!isNonEmptyString(partition)){throw new Error('missing item partition')}}else if(partition!==undefined){throw new Error('unexpected item partition')}
-this.storeItem(id,{label,content,partition:isPartitioned?partition:undefined})
+this.partitions.set(P,{complete:k,sealed:Z===true,})}
+handleItem(f){d(f,ad,'invalid item row')
+this.assertMatchesHeader(f)
+const{id:P,label,content,pageIndex:g,partition:u}=f
+if(!isNonEmptyString(P)||!isNonEmptyString(label)||!isNonEmptyString(content)){throw new Error('invalid item')}
+if(g!==undefined){if(!c(g)||g>=this.maxPages){throw new Error('invalid page index')}}
+const m=this.header.partitioned
+if(m){if(!isNonEmptyString(u)){throw new Error('missing item partition')}}else if(u!==undefined){throw new Error('unexpected item partition')}
+this.storeItem(P,{label,content,partition:m?u:undefined})
 if(this.itemCount>=this.maxItems){throw new Error('manifest exceeds maxItems')}
 this.itemCount+=1
-if(pageIndex!==undefined){this.itemCountsByPage.set(pageIndex,(this.itemCountsByPage.get(pageIndex)??0)+1)}else{this.itemsWithoutPageIndex+=1}}
-storeItem(id,entry){if(this.items.has(id)){throw new Error('duplicate item id')}
-this.items.set(id,entry)}
-handleEnd(row){assertAllowedKeys(row,END_KEYS,'invalid end row')
-this.assertMatchesHeader(row)
-const{complete,totalPages,totalItems}=row
-if(typeof complete!=='boolean'){throw new Error('invalid end row')}
-if(totalPages!==undefined){if(!isNonNegativeSafeInt(totalPages)||totalPages>this.maxPages){throw new Error('invalid pagination bounds')}}
-if(totalItems!==undefined&&!isNonNegativeSafeInt(totalItems)){throw new Error('invalid end row')}
-this.end={complete,totalPages,totalItems,}}}
-function importManifestJsonl(input,options){const opts=parseImportOptions(options)
-const acc=new JsonlManifestAccumulator(opts)
-if(typeof input==='string'||isUint8Array(input)){acc.pushChunk(input)}else if(input!==null&&typeof input==='object'&&Symbol.iterator in input){for(const chunk of input){acc.pushChunk(chunk)}}else{throw new Error('invalid jsonl input')}
-return acc.finish()}
-function assertStreamInput(input){if(input===null||typeof input!=='object'||!(Symbol.asyncIterator in input||Symbol.iterator in input)){throw new Error('invalid jsonl input')}}
-async function importManifestJsonlStream(input,options){const opts=parseImportOptions(options)
-const acc=new JsonlManifestAccumulator(opts)
-assertStreamInput(input)
-for await(const chunk of input){acc.pushChunk(chunk)}
-return acc.finish()}
-Object.assign(exports, { parseImportOptions, JsonlManifestAccumulator, importManifestJsonl, assertStreamInput, importManifestJsonlStream })
+if(g!==undefined){this.itemCountsByPage.set(g,(this.itemCountsByPage.get(g)??0)+1)}else{this.itemsWithoutPageIndex+=1}}
+storeItem(P,C){if(this.items.has(P)){throw new Error('duplicate item id')}
+this.items.set(P,C)}
+handleEnd(f){d(f,ah,'invalid end row')
+this.assertMatchesHeader(f)
+const{complete:k,totalPages:B,totalItems:G}=f
+if(typeof k!=='boolean'){throw new Error('invalid end row')}
+if(B!==undefined){if(!c(B)||B>this.maxPages){throw new Error('invalid pagination bounds')}}
+if(G!==undefined&&!c(G)){throw new Error('invalid end row')}
+this.end={complete:k,totalPages:B,totalItems:G,}}}
+function I(l,e){const F=o(e),aa=new h(F)
+if(typeof l==='string'||K(l)){aa.pushChunk(l)}else if(l!==null&&typeof l==='object'&&Symbol.iterator in l){for(const z of l){aa.pushChunk(z)}}else{throw new Error('invalid jsonl input')}
+return aa.finish()}
+function y(l){if(l===null||typeof l!=='object'||!(Symbol.asyncIterator in l||Symbol.iterator in l)){throw new Error('invalid jsonl input')}}
+async function A(l,e){const F=o(e),aa=new h(F)
+y(l)
+for await(const z of l){aa.pushChunk(z)}
+return aa.finish()}
+;Object.assign(exports,{parseImportOptions:o,JsonlManifestAccumulator:h,importManifestJsonl:I,assertStreamInput:y,importManifestJsonlStream:A})
 },
 "src/bytes.js": (exports, load) => {
-const typedArrayTag=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype),Symbol.toStringTag,).get
-function isUint8Array(value){return typedArrayTag.call(value)==='Uint8Array'}
-function utf8ByteLength(text){if(typeof Buffer==='function')return Buffer.byteLength(text,'utf8')
-let bytes=text.length
-for(let i=0;i<text.length;i+=1){const unit=text.charCodeAt(i)
-if(unit<0x80)continue
-if(unit<0x800){bytes+=1
+const b=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype),Symbol.toStringTag,).get
+function c(h){return b.call(h)==='Uint8Array'}
+function a(d){if(typeof Buffer==='function')return Buffer.byteLength(d,'utf8')
+let e=d.length
+for(let i=0;i<d.length;i+=1){const f=d.charCodeAt(i)
+if(f<0x80)continue
+if(f<0x800){e+=1
 continue}
-bytes+=2
-if(unit>=0xd800&&unit<0xdc00){const next=text.charCodeAt(i+1)
-if(next>=0xdc00&&next<0xe000)i+=1}}
-return bytes}
-Object.assign(exports, { isUint8Array, utf8ByteLength })
+e+=2
+if(f>=0xd800&&f<0xdc00){const g=d.charCodeAt(i+1)
+if(g>=0xdc00&&g<0xe000)i+=1}}
+return e}
+;Object.assign(exports,{isUint8Array:c,utf8ByteLength:a})
 },
 "src/identity.js": (exports, load) => {
-const{readSnapshot}=load("src/transitions.js")
-const{compareCodeUnits,isNonEmptyString,isPlainObject,isRecordObject}=load("src/validation.js")
-const DEFAULT_MAX_PAIRS_PER_GROUP=100
-function normalizeLabel(label){return label.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()}
-function bigrams(text){const counts=new Map()
-const units=[...` ${text} `]
-for(let i=1;i<units.length;i+=1){const pair=units[i-1]+units[i]
-counts.set(pair,(counts.get(pair)??0)+1)}
-return counts}
-function labelSimilarity(a,b){const left=normalizeLabel(a)
-const right=normalizeLabel(b)
-if(left===right)return 1
-const leftPairs=bigrams(left)
-const rightPairs=bigrams(right)
-let shared=0
-let total=0
-for(const[pair,count]of leftPairs){shared+=Math.min(count,rightPairs.get(pair)??0)
-total+=count}
-for(const count of rightPairs.values())total+=count
-return Math.min(0.999,Math.round((2000*shared)/total)/1000)}
-function parseOptions(options={}){if(!isPlainObject(options))throw new Error('invalid options')
-const{ids='stable',maxPairsPerGroup=DEFAULT_MAX_PAIRS_PER_GROUP,...rest}=options
-if(Object.keys(rest).length>0||(ids!=='stable'&&ids!=='local')||!Number.isSafeInteger(maxPairsPerGroup)||maxPairsPerGroup<=0){throw new Error('invalid options')}
-return{ids,maxPairsPerGroup}}
-function itemList(snapshot){const items=snapshot.partitioned?snapshot.indexed.items:snapshot.items
-return[...items]
+const{readSnapshot:P}=load("src/transitions.js"),{compareCodeUnits,isNonEmptyString,isPlainObject,isRecordObject}=load("src/validation.js"),t=100
+function C(label){return label.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()}
+function au(aP){const an=new Map(),aD=[...` ${aP} `]
+for(let i=1;i<aD.length;i+=1){const V=aD[i-1]+aD[i]
+an.set(V,(an.get(V)??0)+1)}
+return an}
+function A(a,b){const m=C(a),j=C(b)
+if(m===j)return 1
+const aF=au(m),Y=au(j)
+let aG=0,Z=0
+for(const[V,ag]of aF){aG+=Math.min(ag,Y.get(V)??0)
+Z+=ag}
+for(const ag of Y.values())Z+=ag
+return Math.min(0.999,Math.round((2000*aG)/Z)/1000)}
+function ar(S={}){if(!isPlainObject(S))throw new Error('invalid options')
+const{ids='stable',maxPairsPerGroup:h=t,...aO}=S
+if(Object.keys(aO).length>0||(ids!=='stable'&&ids!=='local')||!Number.isSafeInteger(h)||h<=0){throw new Error('invalid options')}
+return{ids,maxPairsPerGroup:h}}
+function ap(q){const az=q.partitioned?q.indexed.items:q.items
+return[...az]
 .map(([id,{label,content,partition=null}])=>({id,label,content,partition}))
 .sort((a,b)=>compareCodeUnits(a.id,b.id))}
-function groupBy(items,keyOf){const map=new Map()
-for(const item of items){const key=keyOf(item)
-const list=map.get(key)
-if(list)list.push(item)
-else map.set(key,[item])}
-return map}
-const isListingComplete=(snapshot)=>
-snapshot.complete&&(!snapshot.partitioned||[...snapshot.indexed.partitions.values()].every((part)=>part.complete))
-function candidateIdOf(proposal,{beforeId,afterId,before,after},copies,complete){return JSON.stringify([proposal.scope,proposal.bundle,proposal.fromVersion,proposal.toVersion,beforeId,before.content,before.label,before.partition,afterId,after.content,after.label,after.partition,copies.before,copies.after,complete,])}
-const isAmbiguous=(copies)=>copies.before>1||copies.after>1
-function describe(proposal,left,right,sameContent,copies,complete){const similarity=labelSimilarity(left.label,right.label)
-const samePartition=left.partition===right.partition
-const kinds=[]
-if(!sameContent)kinds.push('replaced')
-if(left.label!==right.label)kinds.push('renamed')
-if(!samePartition)kinds.push('moved')
-const ambiguous=isAmbiguous(copies)
-const pair={beforeId:left.id,afterId:right.id,before:{content:left.content,label:left.label,partition:left.partition},after:{content:right.content,label:right.label,partition:right.partition},}
-return{candidateId:candidateIdOf(proposal,pair,copies,complete),...pair,impliedReasons:kinds,ambiguous,signals:[{signal:'content',match:sameContent},{signal:'label',similarity},{signal:'partition',match:samePartition},{signal:'copies',of:sameContent?'content':'label',...copies},{signal:'coverage',complete},],strength:sameContent&&!ambiguous&&complete?'strong':'weak',status:'proposed',}}
+function av(az,ah){const aL=new Map()
+for(const f of az){const aE=ah(f),aA=aL.get(aE)
+if(aA)aA.push(f)
+else aL.set(aE,[f])}
+return aL}
+const u=(q)=>
+q.complete&&(!q.partitioned||[...q.indexed.partitions.values()].every((aN)=>aN.complete))
+function K(e,{beforeId:p,afterId:s,before:y,after:G},g,o){return JSON.stringify([e.scope,e.bundle,e.fromVersion,e.toVersion,p,y.content,y.label,y.partition,s,G.content,G.label,G.partition,g.before,g.after,o,])}
+const U=(g)=>g.before>1||g.after>1
+function aI(e,m,j,d,g,o){const aC=A(m.label,j.label),N=m.partition===j.partition,ai=[]
+if(!d)ai.push('replaced')
+if(m.label!==j.label)ai.push('renamed')
+if(!N)ai.push('moved')
+const n=U(g),V={beforeId:m.id,afterId:j.id,before:{content:m.content,label:m.label,partition:m.partition},after:{content:j.content,label:j.label,partition:j.partition},}
+return{candidateId:K(e,V,g,o),...V,impliedReasons:ai,ambiguous:n,signals:[{signal:'content',match:d},{signal:'label',similarity:aC},{signal:'partition',match:N},{signal:'copies',of:d?'content':'label',...g},{signal:'coverage',complete:o},],strength:d&&!n&&o?'strong':'weak',status:'proposed',}}
 
-function proposeIdentityCandidates(before,after,options){const{ids,maxPairsPerGroup}=parseOptions(options)
-const left=readSnapshot(before)
-const right=readSnapshot(after)
-if(left.partitioned!==right.partitioned||left.scope!==right.scope||left.bundle!==right.bundle||left.version===right.version){throw new Error('incompatible manifests')}
-const subject={scope:left.scope,bundle:left.bundle,fromVersion:left.version,toVersion:right.version,}
-const beforeItems=itemList(left)
-const afterItems=itemList(right)
-const complete=isListingComplete(left)&&isListingComplete(right)
-const beforeIds=new Set(beforeItems.map((item)=>item.id))
-const afterIds=new Set(afterItems.map((item)=>item.id))
-const isOpen=(item,otherIds)=>ids==='local'||!otherIds.has(item.id)
-const candidates=[]
-const duplicateGroups=[]
-const proposedBefore=new Set()
-const proposedAfter=new Set()
-function proposeGroups(keyOf,sameContent){const beforeGroups=groupBy(beforeItems,keyOf)
-const afterGroups=groupBy(afterItems,keyOf)
-for(const[key,group]of[...beforeGroups].sort((a,b)=>compareCodeUnits(a[0],b[0]))){const others=afterGroups.get(key)??[]
-const copies={before:group.length,after:others.length}
-const open=group.filter((item)=>isOpen(item,afterIds)&&(sameContent||!proposedBefore.has(item.id)))
-const openOthers=others.filter((item)=>isOpen(item,beforeIds)&&(sameContent||!proposedAfter.has(item.id)))
-if(open.length===0||openOthers.length===0)continue
-const pairs=[]
-const total=open.length*openOthers.length
-for(const l of open){for(const r of openOthers){if(pairs.length===maxPairsPerGroup)break
-pairs.push(describe(subject,l,r,sameContent,copies,complete))}}
-candidates.push(...pairs)
-if(sameContent){open.forEach((item)=>proposedBefore.add(item.id))
-openOthers.forEach((item)=>proposedAfter.add(item.id))}
-if(copies.before>1||copies.after>1){duplicateGroups.push({of:sameContent?'content':'label',key,beforeIds:group.map((item)=>item.id),afterIds:others.map((item)=>item.id),candidatesOmitted:total-pairs.length,})}}}
-proposeGroups((item)=>item.content,true)
-proposeGroups((item)=>item.label,false)
-const labelScore=(candidate)=>candidate.signals[1].similarity
-candidates.sort((a,b)=>
-compareCodeUnits(a.strength,b.strength)||labelScore(b)-labelScore(a)||compareCodeUnits(a.beforeId,b.beforeId)||compareCodeUnits(a.afterId,b.afterId),)
-const inCandidates=(field)=>new Set(candidates.map((candidate)=>candidate[field]))
-const beforeProposed=inCandidates('beforeId')
-const afterProposed=inCandidates('afterId')
-return{...subject,complete,candidates,duplicateGroups,unmatched:{beforeIds:beforeItems.filter((i)=>isOpen(i,afterIds)&&!beforeProposed.has(i.id)).map((i)=>i.id),afterIds:afterItems.filter((i)=>isOpen(i,beforeIds)&&!afterProposed.has(i.id)).map((i)=>i.id),},}}
-function isIntactCandidate(proposal,candidate){if(!isRecordObject(candidate)||!Array.isArray(candidate.signals))return false
-const{beforeId,afterId,before,after,ambiguous,signals}=candidate
-if(!isNonEmptyString(beforeId)||!isNonEmptyString(afterId))return false
-if(!isRecordObject(before)||!isRecordObject(after))return false
-const copies=signals.find((entry)=>entry?.signal==='copies')
-const coverage=signals.find((entry)=>entry?.signal==='coverage')
-return(copies!==undefined&&coverage!==undefined&&ambiguous===isAmbiguous(copies)&&candidate.candidateId===candidateIdOf(proposal,candidate,copies,coverage.complete))}
+function x(y,G,S){const{ids,maxPairsPerGroup:h}=ar(S),m=P(y),j=P(G)
+if(m.partitioned!==j.partitioned||m.scope!==j.scope||m.bundle!==j.bundle||m.version===j.version){throw new Error('incompatible manifests')}
+const ax={scope:m.scope,bundle:m.bundle,fromVersion:m.version,toVersion:j.version,},B=ap(m),H=ap(j),o=u(m)&&u(j),ac=new Set(B.map((f)=>f.id)),al=new Set(H.map((f)=>f.id)),W=(f,aJ)=>ids==='local'||!aJ.has(f.id),v=[],z=[],D=new Set(),M=new Set()
+function L(ah,d){const am=av(B,ah),at=av(H,ah)
+for(const[aE,ay]of[...am].sort((a,b)=>compareCodeUnits(a[0],b[0]))){const aq=at.get(aE)??[],g={before:ay.length,after:aq.length},aB=ay.filter((f)=>W(f,al)&&(d||!D.has(f.id))),w=aq.filter((f)=>W(f,ac)&&(d||!M.has(f.id)))
+if(aB.length===0||w.length===0)continue
+const aj=[],Z=aB.length*w.length
+for(const l of aB){for(const r of w){if(aj.length===h)break
+aj.push(aI(ax,l,r,d,g,o))}}
+v.push(...aj)
+if(d){aB.forEach((f)=>D.add(f.id))
+w.forEach((f)=>M.add(f.id))}
+if(g.before>1||g.after>1){z.push({of:d?'content':'label',key:aE,beforeIds:ay.map((f)=>f.id),afterIds:aq.map((f)=>f.id),candidatesOmitted:Z-aj.length,})}}}
+L((f)=>f.content,true)
+L((f)=>f.label,false)
+const X=(c)=>c.signals[1].similarity
+v.sort((a,b)=>
+compareCodeUnits(a.strength,b.strength)||X(b)-X(a)||compareCodeUnits(a.beforeId,b.beforeId)||compareCodeUnits(a.afterId,b.afterId),)
+const O=(aM)=>new Set(v.map((c)=>c[aM])),_=O('beforeId'),af=O('afterId')
+return{...ax,complete:o,candidates:v,duplicateGroups:z,unmatched:{beforeIds:B.filter((i)=>W(i,al)&&!_.has(i.id)).map((i)=>i.id),afterIds:H.filter((i)=>W(i,ac)&&!af.has(i.id)).map((i)=>i.id),},}}
+function T(e,c){if(!isRecordObject(c)||!Array.isArray(c.signals))return false
+const{beforeId:p,afterId:s,before:y,after:G,ambiguous:n,signals:aw}=c
+if(!isNonEmptyString(p)||!isNonEmptyString(s))return false
+if(!isRecordObject(y)||!isRecordObject(G))return false
+const g=aw.find((R)=>R?.signal==='copies'),ao=aw.find((R)=>R?.signal==='coverage')
+return(g!==undefined&&ao!==undefined&&n===U(g)&&c.candidateId===K(e,c,g,ao.complete))}
 
-function adjudicateCandidates(proposal,decisions){if(!isRecordObject(proposal)||!Array.isArray(proposal.candidates)||!Array.isArray(decisions)){throw new Error('invalid adjudication')}
-const byId=new Map()
-for(const candidate of proposal.candidates){if(!isIntactCandidate(proposal,candidate)||byId.has(candidate.candidateId)){throw new Error('invalid adjudication')}
-byId.set(candidate.candidateId,candidate)}
-const decided=new Map()
-const usedBefore=new Set()
-const usedAfter=new Set()
-for(const entry of decisions){if(!isRecordObject(entry))throw new Error('invalid decision')
-const{candidateId,decision,decidedBy,acknowledgeAmbiguity}=entry
-if((decision!=='accept'&&decision!=='reject')||!isNonEmptyString(decidedBy)){throw new Error('invalid decision')}
-const candidate=byId.get(candidateId)
-if(!candidate)throw new Error('unknown candidate')
-if(decided.has(candidateId))throw new Error('conflicting decisions')
-if(decision==='accept'){if(candidate.ambiguous&&acknowledgeAmbiguity!==true){throw new Error('ambiguous candidate needs acknowledgement')}
-if(usedBefore.has(candidate.beforeId)||usedAfter.has(candidate.afterId)){throw new Error('conflicting decisions')}
-usedBefore.add(candidate.beforeId)
-usedAfter.add(candidate.afterId)}
-decided.set(candidateId,{decision,decidedBy})}
-const accepted=[]
-const rejected=[]
-const unresolved=[]
-for(const candidate of proposal.candidates){const{candidateId,beforeId,afterId,ambiguous}=candidate
-const outcome=decided.get(candidateId)
-if(outcome){const list=outcome.decision==='accept'?accepted:rejected
-list.push({candidateId,beforeId,afterId,ambiguous,decidedBy:outcome.decidedBy})}else{const ruledOut=usedBefore.has(beforeId)||usedAfter.has(afterId)
-unresolved.push({candidateId,beforeId,afterId,ambiguous,ruledOut})}}
-return{accepted,rejected,unresolved}}
-Object.assign(exports, { labelSimilarity, proposeIdentityCandidates, adjudicateCandidates })
+function F(e,ae){if(!isRecordObject(e)||!Array.isArray(e.candidates)||!Array.isArray(ae)){throw new Error('invalid adjudication')}
+const aH=new Map()
+for(const c of e.candidates){if(!T(e,c)||aH.has(c.candidateId)){throw new Error('invalid adjudication')}
+aH.set(c.candidateId,c)}
+const aa=new Map(),J=new Set(),Q=new Set()
+for(const R of ae){if(!isRecordObject(R))throw new Error('invalid decision')
+const{candidateId:k,decision:I,decidedBy:ad,acknowledgeAmbiguity:E}=R
+if((I!=='accept'&&I!=='reject')||!isNonEmptyString(ad)){throw new Error('invalid decision')}
+const c=aH.get(k)
+if(!c)throw new Error('unknown candidate')
+if(aa.has(k))throw new Error('conflicting decisions')
+if(I==='accept'){if(c.ambiguous&&E!==true){throw new Error('ambiguous candidate needs acknowledgement')}
+if(J.has(c.beforeId)||Q.has(c.afterId)){throw new Error('conflicting decisions')}
+J.add(c.beforeId)
+Q.add(c.afterId)}
+aa.set(k,{decision:I,decidedBy:ad})}
+const ak=[],as=[],$=[]
+for(const c of e.candidates){const{candidateId:k,beforeId:p,afterId:s,ambiguous:n}=c,ab=aa.get(k)
+if(ab){const aA=ab.decision==='accept'?ak:as
+aA.push({candidateId:k,beforeId:p,afterId:s,ambiguous:n,decidedBy:ab.decidedBy})}else{const aK=J.has(p)||Q.has(s)
+$.push({candidateId:k,beforeId:p,afterId:s,ambiguous:n,ruledOut:aK})}}
+return{accepted:ak,rejected:as,unresolved:$}}
+;Object.assign(exports,{labelSimilarity:A,proposeIdentityCandidates:x,adjudicateCandidates:F})
 },
 "src/reorganize.js": (exports, load) => {
-const{isRival}=load("src/edited-pages.js")
-const{labelSimilarity}=load("src/identity.js")
-const{readWords}=load("src/text.js")
-const{compareCodeUnits,isNonEmptyString,isPlainObject,isRecordObject}=load("src/validation.js")
-const DEFAULT_MAX_PARTS=8
-const SHINGLE_SIZE=4
-const SHORT_WORD_LIMIT=12
-const MIN_RENAME_SIMILARITY=0.5
-const MIN_RIVAL_SEARCH=0.4
-const MIN_PART_FROM_SOURCE=0.6
-const MIN_PART_SHINGLES=8
-const MIN_PART_OF_SOURCE=0.1
-const MIN_SPLIT_COVERAGE=0.6
-const MIN_SPLIT_GAIN=0.15
-const MIN_SHORT_WORD_SHARE=0.8
-const MIN_SHORT_NAME_SIMILARITY=0.5
-const MIN_ENTITIES_FOR_FORM=5
-const MIN_ENTITY_OVERLAP=0.2
-const MAX_CHARS=50_000_000
-const MAX_STEPS=20_000_000
-const MAX_STORED_PAIRS=250_000
-const MAX_EXACT_COPY_PAIRS=10_000
-const MAX_ALTERNATIVES=200
-const CANDIDATE_ID_TAG='reorg@1'
-const HAS_WORD=/[\p{L}\p{N}]/u
-const HAS_DIGIT=/\p{Nd}/u
-const IS_TITLE_WORD=/^\p{Lu}\p{L}/u
-const LINE_BREAK=/\r\n|[\n\r\v\f\u0085\u2028\u2029]/
-const SENTENCE_END=new Set(['.','!','?','。','！','？'])
-const LIST_MARK=new Set(['-','*','+','•','–','—'])
-const SMALL_TITLE_WORDS=new Set(['a','an','and','at','by','for','from','in','of','on','or','the','to','with'])
-const EXPLANATIONS={identicalCopies:'More than one file shares these exact contents, so this pairing cannot be chosen automatically.',similarAlternative:'Another file fits about as well, so this pairing cannot be chosen automatically.',incompleteListing:'At least one side of the bundle listing is incomplete, so another matching file may be missing.',}
-const VALID_KINDS=new Set(['renamed','moved','movedAndRenamed','split','merged'])
-const clampScore=(value)=>Math.min(1,Math.max(0,Math.round(value*1e9)/1e9))+0
-function splitPath(filePath){const slash=filePath.lastIndexOf('/')
-return slash===-1?{dir:'',name:filePath}:{dir:filePath.slice(0,slash),name:filePath.slice(slash+1)}}
-function stemOf(name){const dot=name.lastIndexOf('.')
-if(dot<=0)return name
-const stem=name.slice(0,dot)
-return HAS_WORD.test(stem)?stem:name}
-function nameSimilarity(a,b){return labelSimilarity(stemOf(splitPath(a).name),stemOf(splitPath(b).name))}
-function oneToOneKind(beforePath,afterPath){const a=splitPath(beforePath)
-const b=splitPath(afterPath)
+const{isRival:bz}=load("src/edited-pages.js"),{labelSimilarity}=load("src/identity.js"),{readWords}=load("src/text.js"),{compareCodeUnits,isNonEmptyString,isPlainObject,isRecordObject}=load("src/validation.js"),cb=8,bW=4,B=12,I=0.5,ab=0.4,aa=0.6,K=8,am=0.1,bU=0.6,cL=0.15,ac=0.8,aj=0.5,P=5,aU=0.2,dZ=50_000_000,d$=20_000_000,co=250_000,bC=10_000,L=200,bf='reorg@1',bB=/[\p{L}\p{N}]/u,cY=/\p{Nd}/u,bR=/^\p{Lu}\p{L}/u,dJ=/\r\n|[\n\r\v\f\u0085\u2028\u2029]/,bV=new Set(['.','!','?','。','！','？']),dY=new Set(['-','*','+','•','–','—']),a3=new Set(['a','an','and','at','by','for','from','in','of','on','or','the','to','with']),bg={identicalCopies:'More than one file shares these exact contents, so this pairing cannot be chosen automatically.',similarAlternative:'Another file fits about as well, so this pairing cannot be chosen automatically.',incompleteListing:'At least one side of the bundle listing is incomplete, so another matching file may be missing.',},dx=new Set(['renamed','moved','movedAndRenamed','split','merged']),aK=(eD)=>Math.min(1,Math.max(0,Math.round(eD*1e9)/1e9))+0
+function au(bJ){const dV=bJ.lastIndexOf('/')
+return dV===-1?{dir:'',name:bJ}:{dir:bJ.slice(0,dV),name:bJ.slice(dV+1)}}
+function b0(dR){const eE=dR.lastIndexOf('.')
+if(eE<=0)return dR
+const cv=dR.slice(0,eE)
+return bB.test(cv)?cv:dR}
+function cR(a,b){return labelSimilarity(b0(au(a).name),b0(au(b).name))}
+function aM(dP,d0){const a=au(dP),b=au(d0)
 if(a.dir===b.dir)return'renamed'
 if(a.name===b.name)return'moved'
 return'movedAndRenamed'}
-function parseSide(side){if(!isRecordObject(side)||typeof side.complete!=='boolean'||!Array.isArray(side.documents)){throw new Error('invalid reorganization input')}
-const seen=new Set()
-const documents=[]
-for(const raw of side.documents){if(!isRecordObject(raw))throw new Error('invalid reorganization input')
-const{path,content,text}=raw
-if(!isNonEmptyString(path)||!isNonEmptyString(content)||(text!==null&&typeof text!=='string')||seen.has(path)){throw new Error('invalid reorganization input')}
-seen.add(path)
-documents.push({path,content,text})}
-documents.sort((a,b)=>compareCodeUnits(a.path,b.path))
-return{complete:side.complete,documents}}
-function parseOptions(options={}){if(!isPlainObject(options))throw new Error('invalid options')
-const{maxParts=DEFAULT_MAX_PARTS,...rest}=options
-if(Object.keys(rest).length>0||!Number.isSafeInteger(maxParts)||maxParts<2){throw new Error('invalid options')}
-return{maxParts}}
-function makeCandidateId(complete,candidate,beforeKeys,afterKeys){return JSON.stringify([CANDIDATE_ID_TAG,complete,candidate.kind,candidate.before,beforeKeys,candidate.after,afterKeys,candidate.contentChanged,candidate.similarity,candidate.parts.map(({path,share})=>[path,share]),candidate.ambiguous,candidate.ambiguity===null
+function c1(cu){if(!isRecordObject(cu)||typeof cu.complete!=='boolean'||!Array.isArray(cu.documents)){throw new Error('invalid reorganization input')}
+const ds=new Set(),aW=[]
+for(const d9 of cu.documents){if(!isRecordObject(d9))throw new Error('invalid reorganization input')
+const{path,content,text}=d9
+if(!isNonEmptyString(path)||!isNonEmptyString(content)||(text!==null&&typeof text!=='string')||ds.has(path)){throw new Error('invalid reorganization input')}
+ds.add(path)
+aW.push({path,content,text})}
+aW.sort((a,b)=>compareCodeUnits(a.path,b.path))
+return{complete:cu.complete,documents:aW}}
+function dq(Y={}){if(!isPlainObject(Y))throw new Error('invalid options')
+const{maxParts:ad=cb,...eI}=Y
+if(Object.keys(eI).length>0||!Number.isSafeInteger(ad)||ad<2){throw new Error('invalid options')}
+return{maxParts:ad}}
+function bt(S,f,av,aF){return JSON.stringify([bf,S,f.kind,f.before,av,f.after,aF,f.contentChanged,f.similarity,f.parts.map(({path,share})=>[path,share]),f.ambiguous,f.ambiguity===null
 ?null
-:[candidate.ambiguity.reason,candidate.ambiguity.explanation,candidate.ambiguity.alternatives.before,candidate.ambiguity.alternatives.after,],candidate.inferred,candidate.requiresConfirmation,candidate.status,])}
-function buildAmbiguity(reason,beforeAlts,afterAlts){const sortCap=(list)=>[...new Set(list)].sort(compareCodeUnits).slice(0,MAX_ALTERNATIVES)
-return{reason,explanation:EXPLANATIONS[reason],alternatives:{before:sortCap(beforeAlts),after:sortCap(afterAlts)},}}
-function finalizeCandidate(complete,{kind,beforeDocs,afterDocs,contentChanged,similarity,parts,ambiguity}){const sortedBefore=[...beforeDocs].sort((a,b)=>compareCodeUnits(a.path,b.path))
-const sortedAfter=[...afterDocs].sort((a,b)=>compareCodeUnits(a.path,b.path))
-const sortedParts=parts
-.map(({path,share})=>({path,share:clampScore(share)}))
-.sort((a,b)=>compareCodeUnits(a.path,b.path))
-const ambiguous=ambiguity!==null
-const candidate={candidateId:'',kind,before:sortedBefore.map((d)=>d.path),after:sortedAfter.map((d)=>d.path),contentChanged,similarity:clampScore(similarity),parts:sortedParts,ambiguous,ambiguity,inferred:true,requiresConfirmation:true,status:'proposed',}
-candidate.candidateId=makeCandidateId(complete,candidate,sortedBefore.map((d)=>d.content),sortedAfter.map((d)=>d.content),)
-return candidate}
-function groupByContent(documents){const map=new Map()
-for(const doc of documents){const list=map.get(doc.content)
-if(list)list.push(doc)
-else map.set(doc.content,[doc])}
-return map}
-function matchEqualContent(beforeDocs,afterDocs,beforeByPath,afterByPath,complete){const beforeGroups=groupByContent(beforeDocs)
-const afterGroups=groupByContent(afterDocs)
-const candidates=[]
-const usedBefore=new Set()
-const usedAfter=new Set()
-const record=(b,a,beforeAltPool,afterAltPool,hasCopies)=>{usedBefore.add(b.path)
-usedAfter.add(a.path)
-const ambiguity=hasCopies
-?buildAmbiguity('identicalCopies',beforeAltPool.filter((p)=>p!==b.path),afterAltPool.filter((p)=>p!==a.path),)
-:!complete
-?buildAmbiguity('incompleteListing',[],[])
+:[f.ambiguity.reason,f.ambiguity.explanation,f.ambiguity.alternatives.before,f.ambiguity.alternatives.after,],f.inferred,f.requiresConfirmation,f.status,])}
+function aw(ea,dO,d_){const dH=(l)=>[...new Set(l)].sort(compareCodeUnits).slice(0,L)
+return{reason:ea,explanation:bg[ea],alternatives:{before:dH(dO),after:dH(d_)},}}
+function a6(S,{kind:a0,beforeDocs:aJ,afterDocs:aV,contentChanged:aR,similarity:X,parts:b6,ambiguity:D}){const b_=[...aJ].sort((a,b)=>compareCodeUnits(a.path,b.path)),cm=[...aV].sort((a,b)=>compareCodeUnits(a.path,b.path)),dB=b6
+.map(({path,share})=>({path,share:aK(share)}))
+.sort((a,b)=>compareCodeUnits(a.path,b.path)),$=D!==null,f={candidateId:'',kind:a0,before:b_.map((d)=>d.path),after:cm.map((d)=>d.path),contentChanged:aR,similarity:aK(X),parts:dB,ambiguous:$,ambiguity:D,inferred:true,requiresConfirmation:true,status:'proposed',}
+f.candidateId=bt(S,f,b_.map((d)=>d.content),cm.map((d)=>d.content),)
+return f}
+function by(aW){const cA=new Map()
+for(const bk of aW){const l=cA.get(bk.content)
+if(l)l.push(bk)
+else cA.set(bk.content,[bk])}
+return cA}
+function cd(aJ,aV,ap,aC,S){const bi=by(aJ),cf=by(aV),o=[],z=new Set(),E=new Set(),cG=(b,a,ah,an,bZ)=>{z.add(b.path)
+E.add(a.path)
+const D=bZ
+?aw('identicalCopies',ah.filter((p)=>p!==b.path),an.filter((p)=>p!==a.path),)
+:!S
+?aw('incompleteListing',[],[])
 :null
-candidates.push(finalizeCandidate(complete,{kind:oneToOneKind(b.path,a.path),beforeDocs:[b],afterDocs:[a],contentChanged:false,similarity:1,parts:[],ambiguity,}),)}
-for(const key of[...beforeGroups.keys()].sort(compareCodeUnits)){const allBefore=beforeGroups.get(key)
-const allAfter=afterGroups.get(key)
-if(!allAfter)continue
-const freeB=allBefore.filter((d)=>!afterByPath.has(d.path))
-const freeA=allAfter.filter((d)=>!beforeByPath.has(d.path))
-if(freeB.length===0||freeA.length===0)continue
-const hasCopies=allBefore.length>1||allAfter.length>1
-if(!hasCopies){record(freeB[0],freeA[0],[],[],false)
+o.push(a6(S,{kind:aM(b.path,a.path),beforeDocs:[b],afterDocs:[a],contentChanged:false,similarity:1,parts:[],ambiguity:D,}),)}
+for(const d5 of[...bi.keys()].sort(compareCodeUnits)){const bX=bi.get(d5),bF=cf.get(d5)
+if(!bF)continue
+const b4=bX.filter((d)=>!aC.has(d.path)),a9=bF.filter((d)=>!ap.has(d.path))
+if(b4.length===0||a9.length===0)continue
+const bZ=bX.length>1||bF.length>1
+if(!bZ){cG(b4[0],a9[0],[],[],false)
 continue}
-const beforeAltPool=allBefore.slice(0,MAX_ALTERNATIVES+1).map((d)=>d.path)
-const afterAltPool=allAfter.slice(0,MAX_ALTERNATIVES+1).map((d)=>d.path)
-if(freeB.length*freeA.length<=MAX_EXACT_COPY_PAIRS){const pairs=[]
-for(const b of freeB){for(const a of freeA){pairs.push({b,a,name:nameSimilarity(b.path,a.path),full:labelSimilarity(b.path,a.path)})}}
-pairs.sort((x,y)=>
+const ah=bX.slice(0,L+1).map((d)=>d.path),an=bF.slice(0,L+1).map((d)=>d.path)
+if(b4.length*a9.length<=bC){const dT=[]
+for(const b of b4){for(const a of a9){dT.push({b,a,name:cR(b.path,a.path),full:labelSimilarity(b.path,a.path)})}}
+dT.sort((x,y)=>
 y.name-x.name||y.full-x.full||compareCodeUnits(x.b.path,y.b.path)||compareCodeUnits(x.a.path,y.a.path),)
-for(const{b,a}of pairs){if(usedBefore.has(b.path)||usedAfter.has(a.path))continue
-record(b,a,beforeAltPool,afterAltPool,true)}}else{const byStem=new Map()
-for(const a of freeA){const stem=stemOf(splitPath(a.path).name).normalize('NFKC').toLowerCase()
-const queue=byStem.get(stem)
-if(queue)queue.push(a)
-else byStem.set(stem,[a])}
-for(const b of freeB){const stem=stemOf(splitPath(b.path).name).normalize('NFKC').toLowerCase()
-const queue=byStem.get(stem)
-if(queue&&queue.length>0)record(b,queue.shift(),beforeAltPool,afterAltPool,true)}
-let nextA=0
-for(const b of freeB){if(usedBefore.has(b.path))continue
-while(nextA<freeA.length&&usedAfter.has(freeA[nextA].path))nextA+=1
-if(nextA===freeA.length)break
-record(b,freeA[nextA],beforeAltPool,afterAltPool,true)}}}
-return{candidates,usedBefore,usedAfter,beforeGroups,afterGroups}}
-function extractEntities(normalizedNfkc){const entities=new Set()
-for(const rawLine of normalizedNfkc.split(LINE_BREAK)){const trimmed=rawLine.trim()
-if(trimmed.length===0)continue
-const tokens=readWords(trimmed).values
-if(tokens.length===0)continue
-const isHeading=trimmed.startsWith('#')
-const colonIdx=!isHeading?tokens.indexOf(':'):-1
-const isKeyValue=colonIdx>0&&colonIdx<=6
-const lastToken=tokens[tokens.length-1]
-const endsSentence=SENTENCE_END.has(lastToken)
-let isTitleLine=false
-if(!isHeading&&!isKeyValue&&!endsSentence){let wordCount=0
-let significantCount=0
-let allCap=true
-let hasDigit=false
-for(const token of tokens){if(HAS_DIGIT.test(token)){hasDigit=true
+for(const{b,a}of dT){if(z.has(b.path)||E.has(a.path))continue
+cG(b,a,ah,an,true)}}else{const dg=new Map()
+for(const a of a9){const cv=b0(au(a.path).name).normalize('NFKC').toLowerCase(),b7=dg.get(cv)
+if(b7)b7.push(a)
+else dg.set(cv,[a])}
+for(const b of b4){const cv=b0(au(b.path).name).normalize('NFKC').toLowerCase(),b7=dg.get(cv)
+if(b7&&b7.length>0)cG(b,b7.shift(),ah,an,true)}
+let cB=0
+for(const b of b4){if(z.has(b.path))continue
+while(cB<a9.length&&E.has(a9[cB].path))cB+=1
+if(cB===a9.length)break
+cG(b,a9[cB],ah,an,true)}}}
+return{candidates:o,usedBefore:z,usedAfter:E,beforeGroups:bi,afterGroups:cf}}
+function cx(cS){const cq=new Set()
+for(const es of cS.split(dJ)){const cV=es.trim()
+if(cV.length===0)continue
+const bp=readWords(cV).values
+if(bp.length===0)continue
+const b$=cV.startsWith('#'),cp=!b$?bp.indexOf(':'):-1,cy=cp>0&&cp<=6,d6=bp[bp.length-1],dk=bV.has(d6)
+let ci=false
+if(!b$&&!cy&&!dk){let c3=0,bn=0,d1=true,dl=false
+for(const ag of bp){if(cY.test(ag)){dl=true
 break}
-if(!HAS_WORD.test(token))continue
-wordCount+=1
-if(SMALL_TITLE_WORDS.has(token.toLowerCase()))continue
-significantCount+=1
-if(!IS_TITLE_WORD.test(token)){allCap=false
+if(!bB.test(ag))continue
+c3+=1
+if(a3.has(ag.toLowerCase()))continue
+bn+=1
+if(!bR.test(ag)){d1=false
 break}}
-isTitleLine=!hasDigit&&allCap&&wordCount>=3&&significantCount>=2}
-let atStart=true
-for(let k=0;k<tokens.length;k+=1){const token=tokens[k]
-if(HAS_DIGIT.test(token)){entities.add(token.toLowerCase())
-atStart=false
+ci=!dl&&d1&&c3>=3&&bn>=2}
+let bd=true
+for(let k=0;k<bp.length;k+=1){const ag=bp[k]
+if(cY.test(ag)){cq.add(ag.toLowerCase())
+bd=false
 continue}
-if(!HAS_WORD.test(token)){if(SENTENCE_END.has(token)||(atStart&&LIST_MARK.has(token)))atStart=true
-else if(token===':')atStart=false
+if(!bB.test(ag)){if(bV.has(ag)||(bd&&dY.has(ag)))bd=true
+else if(ag===':')bd=false
 continue}
-if(!isHeading&&!isTitleLine&&!atStart&&!(isKeyValue&&k<colonIdx)&&IS_TITLE_WORD.test(token)&&token!==token.toUpperCase()){const lower=token.toLowerCase()
-if(!SMALL_TITLE_WORDS.has(lower))entities.add(lower)}
-atStart=false}}
-return entities}
-function isDifferentForm(a,b){if(a.entities.size<MIN_ENTITIES_FOR_FORM||b.entities.size<MIN_ENTITIES_FOR_FORM)return false
-const[small,large]=a.entities.size<=b.entities.size?[a.entities,b.entities]:[b.entities,a.entities]
-let common=0
-for(const item of small)if(large.has(item))common+=1
-const union=small.size+large.size-common
-return common/union<MIN_ENTITY_OVERLAP}
-function partConflictsWithSourceForm(part,source){if(part.entities.size<MIN_ENTITIES_FOR_FORM||source.entities.size<MIN_ENTITIES_FOR_FORM)return false
-let common=0
-for(const item of part.entities)if(source.entities.has(item))common+=1
-return common/part.entities.size<MIN_ENTITY_OVERLAP}
-function hashWordIds(wordIds){let h1=0x811c9dc5
-let h2=0x9e3779b9
-for(let i=0;i<wordIds.length;i+=1){const v=wordIds[i]
+if(!b$&&!ci&&!bd&&!(cy&&k<cp)&&bR.test(ag)&&ag!==ag.toUpperCase()){const c9=ag.toLowerCase()
+if(!a3.has(c9))cq.add(c9)}
+bd=false}}
+return cq}
+function bs(a,b){if(a.entities.size<P||b.entities.size<P)return false
+const[da,c8]=a.entities.size<=b.entities.size?[a.entities,b.entities]:[b.entities,a.entities]
+let aL=0
+for(const r of da)if(c8.has(r))aL+=1
+const eC=da.size+c8.size-aL
+return aL/eC<aU}
+function aY(J,n){if(J.entities.size<P||n.entities.size<P)return false
+let aL=0
+for(const r of J.entities)if(n.entities.has(r))aL+=1
+return aL/J.entities.size<aU}
+function dy(C){let h1=0x811c9dc5,h2=0x9e3779b9
+for(let i=0;i<C.length;i+=1){const v=C[i]
 h1=Math.imul(h1^v,0x01000193)>>>0
 h2=Math.imul(h2^(v+i+1),0x85ebca6b)>>>0}
-return`${wordIds.length}:${h1.toString(16)}:${h2.toString(16)}`}
-function sameWordIds(a,b){if(a.length!==b.length)return false
+return`${C.length}:${h1.toString(16)}:${h2.toString(16)}`}
+function cl(a,b){if(a.length!==b.length)return false
 for(let i=0;i<a.length;i+=1)if(a[i]!==b[i])return false
 return true}
-function packCounts(map){const ids=Int32Array.from(map.keys()).sort((x,y)=>x-y)
-const counts=new Int32Array(ids.length)
-for(let i=0;i<ids.length;i+=1)counts[i]=map.get(ids[i])
-return{ids,counts}}
-function indexDocuments(beforeDocs,afterDocs){const wordMap=new Map()
-const shingleMap=new Map()
-const dfBefore=[]
-const dfAfter=[]
-const wordBucketsBefore=new Map()
-const wordBucketsAfter=new Map()
-const wordIdOf=(word)=>{let id=wordMap.get(word)
-if(id===undefined){id=wordMap.size
-wordMap.set(word,id)}
-return id}
-const shingleIdOf=(key)=>{let id=shingleMap.get(key)
-if(id===undefined){id=shingleMap.size
-shingleMap.set(key,id)
-dfBefore.push(0)
-dfAfter.push(0)}
-return id}
-const processSide=(docs,df,buckets)=>
-docs.map((doc,idx)=>{if(doc.text===null){return{idx,doc,wordIds:new Int32Array(0),wordHash:null,wordBag:null,shingleIds:new Int32Array(0),shingleCounts:new Int32Array(0),totalRaw:0,totalWeight:0,entities:new Set(),}}
-const nfkc=doc.text.normalize('NFKC')
-const lower=nfkc.toLowerCase()
-const rawWords=readWords(lower).values.filter((w)=>HAS_WORD.test(w))
-const wordIds=new Int32Array(rawWords.length)
-for(let i=0;i<rawWords.length;i+=1)wordIds[i]=wordIdOf(rawWords[i])
-const wordHash=wordIds.length>0?hashWordIds(wordIds):null
-let wordBag=null
-if(wordIds.length>0&&wordIds.length<=SHORT_WORD_LIMIT+6){const bag=new Map()
-for(let i=0;i<wordIds.length;i+=1)bag.set(wordIds[i],(bag.get(wordIds[i])??0)+1)
-wordBag=packCounts(bag)}
-let shingleIds=new Int32Array(0)
-let shingleCounts=new Int32Array(0)
-let totalRaw=0
-if(wordIds.length>=SHINGLE_SIZE){const counts=new Map()
-const limit=wordIds.length-SHINGLE_SIZE+1
-for(let i=0;i<limit;i+=1){const id=shingleIdOf(`${wordIds[i]},${wordIds[i+1]},${wordIds[i+2]},${wordIds[i+3]}`)
-counts.set(id,(counts.get(id)??0)+1)}
-const packed=packCounts(counts)
-shingleIds=packed.ids
-shingleCounts=packed.counts
-totalRaw=limit
-for(let i=0;i<shingleIds.length;i+=1)df[shingleIds[i]]+=1}
-const entry={idx,doc,wordIds,wordHash,wordBag,shingleIds,shingleCounts,totalRaw,totalWeight:0,entities:extractEntities(nfkc),}
-if(wordHash!==null){const list=buckets.get(wordHash)
-if(list)list.push(entry)
-else buckets.set(wordHash,[entry])}
-return entry})
-const before=processSide(beforeDocs,dfBefore,wordBucketsBefore)
-const after=processSide(afterDocs,dfAfter,wordBucketsAfter)
-const weights=new Float64Array(dfBefore.length)
-for(let id=0;id<weights.length;id+=1){weights[id]=1/Math.max(dfBefore[id],dfAfter[id])}
-for(const list of[before,after]){for(const entry of list){let sum=0
-for(let i=0;i<entry.shingleIds.length;i+=1){sum+=entry.shingleCounts[i]*weights[entry.shingleIds[i]]}
-entry.totalWeight=sum}}
-return{before,after,weights,wordBucketsBefore,wordBucketsAfter}}
-function commonWeighted(a,b,weights){let raw=0
-let weight=0
-const aIds=a.shingleIds
-const bIds=b.shingleIds
-const aCounts=a.shingleCounts
-const bCounts=b.shingleCounts
-for(let i=0,j=0;i<aIds.length&&j<bIds.length;){const diff=aIds[i]-bIds[j]
-if(diff===0){const c=aCounts[i]<bCounts[j]?aCounts[i]:bCounts[j]
-raw+=c
-weight+=c*weights[aIds[i]]
+function cD(cA){const a7=Int32Array.from(cA.keys()).sort((x,y)=>x-y),aD=new Int32Array(a7.length)
+for(let i=0;i<a7.length;i+=1)aD[i]=cA.get(a7[i])
+return{ids:a7,counts:aD}}
+function cQ(aJ,aV){const cX=new Map(),bO=new Map(),bI=[],cO=[],a8=new Map(),bq=new Map(),ei=(ez)=>{let id=cX.get(ez)
+if(id===undefined){id=cX.size
+cX.set(ez,id)}
+return id},dA=(d5)=>{let id=bO.get(d5)
+if(id===undefined){id=bO.size
+bO.set(d5,id)
+bI.push(0)
+cO.push(0)}
+return id},ck=(eH,df,b3)=>
+eH.map((bk,idx)=>{if(bk.text===null){return{idx,doc:bk,wordIds:new Int32Array(0),wordHash:null,wordBag:null,shingleIds:new Int32Array(0),shingleCounts:new Int32Array(0),totalRaw:0,totalWeight:0,entities:new Set(),}}
+const ev=bk.text.normalize('NFKC'),c9=ev.toLowerCase(),ct=readWords(c9).values.filter((w)=>bB.test(w)),C=new Int32Array(ct.length)
+for(let i=0;i<ct.length;i+=1)C[i]=ei(ct[i])
+const bQ=C.length>0?dy(C):null
+let dI=null
+if(C.length>0&&C.length<=B+6){const eu=new Map()
+for(let i=0;i<C.length;i+=1)eu.set(C[i],(eu.get(C[i])??0)+1)
+dI=cD(eu)}
+let bb=new Int32Array(0),bS=new Int32Array(0),dw=0
+if(C.length>=bW){const aD=new Map(),em=C.length-bW+1
+for(let i=0;i<em;i+=1){const id=dA(`${C[i]},${C[i+1]},${C[i+2]},${C[i+3]}`)
+aD.set(id,(aD.get(id)??0)+1)}
+const d8=cD(aD)
+bb=d8.ids
+bS=d8.counts
+dw=em
+for(let i=0;i<bb.length;i+=1)df[bb[i]]+=1}
+const q={idx,doc:bk,wordIds:C,wordHash:bQ,wordBag:dI,shingleIds:bb,shingleCounts:bS,totalRaw:dw,totalWeight:0,entities:cx(ev),}
+if(bQ!==null){const l=b3.get(bQ)
+if(l)l.push(q)
+else b3.set(bQ,[q])}
+return q})
+const O=ck(aJ,bI,a8),V=ck(aV,cO,bq),G=new Float64Array(bI.length)
+for(let id=0;id<G.length;id+=1){G[id]=1/Math.max(bI[id],cO[id])}
+for(const l of[O,V]){for(const q of l){let eF=0
+for(let i=0;i<q.shingleIds.length;i+=1){eF+=q.shingleCounts[i]*G[q.shingleIds[i]]}
+q.totalWeight=eF}}
+return{before:O,after:V,weights:G,wordBucketsBefore:a8,wordBucketsAfter:bq}}
+function ax(a,b,G){let d9=0,ed=0
+const ee=a.shingleIds,et=b.shingleIds,dE=a.shingleCounts,dF=b.shingleCounts
+for(let i=0,j=0;i<ee.length&&j<et.length;){const dj=ee[i]-et[j]
+if(dj===0){const c=dE[i]<dF[j]?dE[i]:dF[j]
+d9+=c
+ed+=c*G[ee[i]]
 i+=1
-j+=1}else if(diff<0){i+=1}else{j+=1}}
-return{raw,weight}}
-function commonWordCount(aBag,bBag){let common=0
-for(let i=0,j=0;i<aBag.ids.length&&j<bBag.ids.length;){const diff=aBag.ids[i]-bBag.ids[j]
-if(diff===0){common+=aBag.counts[i]<bBag.counts[j]?aBag.counts[i]:bBag.counts[j]
+j+=1}else if(dj<0){i+=1}else{j+=1}}
+return{raw:d9,weight:ed}}
+function cw(dK,dM){let aL=0
+for(let i=0,j=0;i<dK.ids.length&&j<dM.ids.length;){const dj=dK.ids[i]-dM.ids[j]
+if(dj===0){aL+=dK.counts[i]<dM.counts[j]?dK.counts[i]:dM.counts[j]
 i+=1
-j+=1}else if(diff<0){i+=1}else{j+=1}}
-return common}
-function buildShingleIndex(targets){const index=new Map()
-for(const entry of targets){for(let i=0;i<entry.shingleIds.length;i+=1){const id=entry.shingleIds[i]
-let posting=index.get(id)
-if(!posting){posting=[]
-index.set(id,posting)}
-posting.push(entry)}}
-return index}
-function prefixCandidates(query,index,weights,minCommon,budget){const ids=query.shingleIds
-const counts=query.shingleCounts
-const order=Array.from({length:ids.length},(_,i)=>i)
-const spread=new Int32Array(ids.length)
-for(let i=0;i<ids.length;i+=1){const posting=index.get(ids[i])
-spread[i]=posting?posting.length:0}
-order.sort((x,y)=>spread[x]-spread[y])
-let left=query.totalWeight-minCommon+1e-9
-const seen=new Set()
-for(let k=0;k<order.length;k+=1){if(left<=0)break
-const i=order[k]
-left-=counts[i]*weights[ids[i]]
-const len=spread[i]
-budget.steps-=1+len
-if(budget.steps<0)return null
-if(len===0)continue
-const posting=index.get(ids[i])
-for(let p=0;p<len;p+=1)seen.add(posting[p])}
-return seen}
-function exactTextDuplicates(entry,buckets){if(entry.wordHash===null)return[]
-const list=buckets.get(entry.wordHash)
-if(!list||list.length<=1)return[]
-const out=[]
-for(let i=0;i<list.length;i+=1){const other=list[i]
-if(other.idx!==entry.idx&&sameWordIds(other.wordIds,entry.wordIds)){out.push(other)
-if(out.length>MAX_ALTERNATIVES)break}}
-return out}
-function otherContentCopies(entry,contentGroups){const list=contentGroups.get(entry.doc.content)
-if(!list||list.length<=1)return[]
-const out=[]
-for(let i=0;i<list.length;i+=1){if(list[i].path!==entry.doc.path){out.push(list[i])
-if(out.length>MAX_ALTERNATIVES)break}}
-return out}
-function pushRival(map,idx,other,score,budget){budget.pairs-=1
-if(budget.pairs<0)return false
-let list=map.get(idx)
-if(!list)map.set(idx,(list=[]))
-list.push([other,score])
+j+=1}else if(dj<0){i+=1}else{j+=1}}
+return aL}
+function aA(cU){const ak=new Map()
+for(const q of cU){for(let i=0;i<q.shingleIds.length;i+=1){const id=q.shingleIds[i]
+let F=ak.get(id)
+if(!F){F=[]
+ak.set(id,F)}
+F.push(q)}}
+return ak}
+function aE(bL,ak,G,u,g){const a7=bL.shingleIds,aD=bL.shingleCounts,b5=Array.from({length:a7.length},(_,i)=>i),cI=new Int32Array(a7.length)
+for(let i=0;i<a7.length;i+=1){const F=ak.get(a7[i])
+cI[i]=F?F.length:0}
+b5.sort((x,y)=>cI[x]-cI[y])
+let aB=bL.totalWeight-u+1e-9
+const ds=new Set()
+for(let k=0;k<b5.length;k+=1){if(aB<=0)break
+const i=b5[k]
+aB-=aD[i]*G[a7[i]]
+const dG=cI[i]
+g.steps-=1+dG
+if(g.steps<0)return null
+if(dG===0)continue
+const F=ak.get(a7[i])
+for(let p=0;p<dG;p+=1)ds.add(F[p])}
+return ds}
+function U(q,b3){if(q.wordHash===null)return[]
+const l=b3.get(q.wordHash)
+if(!l||l.length<=1)return[]
+const dp=[]
+for(let i=0;i<l.length;i+=1){const A=l[i]
+if(A.idx!==q.idx&&cl(A.wordIds,q.wordIds)){dp.push(A)
+if(dp.length>L)break}}
+return dp}
+function W(q,c5){const l=c5.get(q.doc.content)
+if(!l||l.length<=1)return[]
+const dp=[]
+for(let i=0;i<l.length;i+=1){if(l[i].path!==q.doc.path){dp.push(l[i])
+if(dp.length>L)break}}
+return dp}
+function aH(cA,idx,A,h,g){g.pairs-=1
+if(g.pairs<0)return false
+let l=cA.get(idx)
+if(!l)cA.set(idx,(l=[]))
+l.push([A,h])
 return true}
-function findGrouped({sources,freeParts,partnerOfSource,partnerOfPart,weights,maxParts,kind,budget}){if(sources.length===0)return{candidates:[],bySource:new Map()}
-const sourceIndex=buildShingleIndex(sources)
-const optionsBySource=new Map()
-const addOption=(source,part,overlap)=>{const partShare=overlap.weight/part.totalWeight
-if(partShare<MIN_PART_FROM_SOURCE-1e-9)return true
-if(overlap.raw<MIN_PART_SHINGLES)return true
-if(overlap.weight/source.totalWeight<MIN_PART_OF_SOURCE-1e-9)return true
-if(partConflictsWithSourceForm(part,source))return true
-budget.pairs-=1
-if(budget.pairs<0)return false
-let list=optionsBySource.get(source.idx)
-if(!list){list=[]
-optionsBySource.set(source.idx,list)}
-list.push({part,overlap,partShare,sourceShare:overlap.weight/source.totalWeight})
+function cg({sources:b9,freeParts:d4,partnerOfSource:cE,partnerOfPart:c7,weights:G,maxParts:ad,kind:a0,budget:g}){if(b9.length===0)return{candidates:[],bySource:new Map()}
+const dC=aA(b9),aO=new Map(),cZ=(n,J,az)=>{const c2=az.weight/J.totalWeight
+if(c2<aa-1e-9)return true
+if(az.raw<K)return true
+if(az.weight/n.totalWeight<am-1e-9)return true
+if(aY(J,n))return true
+g.pairs-=1
+if(g.pairs<0)return false
+let l=aO.get(n.idx)
+if(!l){l=[]
+aO.set(n.idx,l)}
+l.push({part:J,overlap:az,partShare:c2,sourceShare:az.weight/n.totalWeight})
 return true}
-for(const source of sources){const ownPart=partnerOfSource(source)
-if(!ownPart||ownPart.totalRaw<MIN_PART_SHINGLES||ownPart.totalWeight<=0)continue
-budget.steps-=source.shingleIds.length+ownPart.shingleIds.length
-if(budget.steps<0)return null
-if(!addOption(source,ownPart,commonWeighted(ownPart,source,weights)))return null}
-for(const part of freeParts){if(part.totalRaw<MIN_PART_SHINGLES||part.totalWeight<=0)continue
-if(partnerOfPart(part)!==null)continue
-const minCommon=MIN_PART_FROM_SOURCE*part.totalWeight
-const hits=prefixCandidates(part,sourceIndex,weights,minCommon,budget)
-if(hits===null)return null
-for(const source of hits){if(source.totalWeight<minCommon-1e-9)continue
-if(MIN_PART_OF_SOURCE*source.totalWeight>part.totalWeight+1e-9)continue
-budget.steps-=part.shingleIds.length+source.shingleIds.length
-if(budget.steps<0)return null
-if(!addOption(source,part,commonWeighted(part,source,weights)))return null}}
-const candidates=[]
-const bySource=new Map()
-for(const source of sources){const options=optionsBySource.get(source.idx)
-if(!options||options.length<2)continue
-options.sort((x,y)=>
+for(const n of b9){const be=cE(n)
+if(!be||be.totalRaw<K||be.totalWeight<=0)continue
+g.steps-=n.shingleIds.length+be.shingleIds.length
+if(g.steps<0)return null
+if(!cZ(n,be,ax(be,n,G)))return null}
+for(const J of d4){if(J.totalRaw<K||J.totalWeight<=0)continue
+if(c7(J)!==null)continue
+const u=aa*J.totalWeight,ar=aE(J,dC,G,u,g)
+if(ar===null)return null
+for(const n of ar){if(n.totalWeight<u-1e-9)continue
+if(am*n.totalWeight>J.totalWeight+1e-9)continue
+g.steps-=J.shingleIds.length+n.shingleIds.length
+if(g.steps<0)return null
+if(!cZ(n,J,ax(J,n,G)))return null}}
+const o=[],de=new Map()
+for(const n of b9){const Y=aO.get(n.idx)
+if(!Y||Y.length<2)continue
+Y.sort((x,y)=>
 (Math.abs(y.sourceShare-x.sourceShare)>1e-12?y.sourceShare-x.sourceShare:0)||(Math.abs(y.partShare-x.partShare)>1e-12?y.partShare-x.partShare:0)||compareCodeUnits(x.part.doc.path,y.part.doc.path),)
-const remaining=new Map()
-for(let i=0;i<source.shingleIds.length;i+=1){remaining.set(source.shingleIds[i],source.shingleCounts[i])}
-const chosen=[]
-let coveredWeight=0
-for(const option of options){if(chosen.length>=maxParts)break
-const{part}=option
-let gainRaw=0
-let gainWeight=0
-const consumed=[]
-for(let i=0;i<part.shingleIds.length;i+=1){const id=part.shingleIds[i]
-const left=remaining.get(id)
-if(!left)continue
-const take=part.shingleCounts[i]<left?part.shingleCounts[i]:left
-gainRaw+=take
-gainWeight+=take*weights[id]
-consumed.push([id,take])}
-if(gainRaw<MIN_PART_SHINGLES)continue
-if(gainWeight/source.totalWeight<MIN_PART_OF_SOURCE-1e-9)continue
-for(const[id,take]of consumed)remaining.set(id,remaining.get(id)-take)
-coveredWeight+=gainWeight
-chosen.push({...option,gainRaw,gainWeight})}
-if(chosen.length<2)continue
-const coverage=coveredWeight/source.totalWeight
-if(coverage<MIN_SPLIT_COVERAGE-1e-9)continue
-const bestAlone=options[0].sourceShare
-if(coverage-bestAlone<MIN_SPLIT_GAIN-1e-9)continue
-let partsWeight=0
-for(const item of chosen)partsWeight+=item.part.totalWeight
-const similarity=clampScore((2*coveredWeight)/(source.totalWeight+partsWeight))
-const chosenIds=new Set(chosen.map((c)=>c.part.idx))
-const rivalParts=[]
-for(const option of options){if(chosenIds.has(option.part.idx))continue
-let competes=false
-for(const c of chosen){budget.steps-=option.part.shingleIds.length+c.part.shingleIds.length
-if(budget.steps<0)return null
-const overlap=commonWeighted(option.part,c.part,weights)
-const dice=(2*overlap.weight)/(option.part.totalWeight+c.part.totalWeight)
-if(dice>=MIN_PART_FROM_SOURCE-1e-9){competes=true
+const bu=new Map()
+for(let i=0;i<n.shingleIds.length;i+=1){bu.set(n.shingleIds[i],n.shingleCounts[i])}
+const aq=[]
+let a_=0
+for(const aN of Y){if(aq.length>=ad)break
+const{part:J}=aN
+let cP=0,ba=0
+const dh=[]
+for(let i=0;i<J.shingleIds.length;i+=1){const id=J.shingleIds[i],aB=bu.get(id)
+if(!aB)continue
+const dv=J.shingleCounts[i]<aB?J.shingleCounts[i]:aB
+cP+=dv
+ba+=dv*G[id]
+dh.push([id,dv])}
+if(cP<K)continue
+if(ba/n.totalWeight<am-1e-9)continue
+for(const[id,dv]of dh)bu.set(id,bu.get(id)-dv)
+a_+=ba
+aq.push({...aN,gainRaw:cP,gainWeight:ba})}
+if(aq.length<2)continue
+const di=a_/n.totalWeight
+if(di<bU-1e-9)continue
+const d2=Y[0].sourceShare
+if(di-d2<cL-1e-9)continue
+let cj=0
+for(const r of aq)cj+=r.part.totalWeight
+const X=aK((2*a_)/(n.totalWeight+cj)),d3=new Set(aq.map((c)=>c.part.idx)),bN=[]
+for(const aN of Y){if(d3.has(aN.part.idx))continue
+let bG=false
+for(const c of aq){g.steps-=aN.part.shingleIds.length+c.part.shingleIds.length
+if(g.steps<0)return null
+const az=ax(aN.part,c.part,G),eG=(2*az.weight)/(aN.part.totalWeight+c.part.totalWeight)
+if(eG>=aa-1e-9){bG=true
 break}}
-if(!competes&&chosen.length>=maxParts){const minChosen=chosen.reduce((low,c)=>Math.min(low,c.sourceShare),1)
-if(option.sourceShare>=minChosen-0.1)competes=true}
-if(competes){rivalParts.push(option.part)
-if(rivalParts.length>MAX_ALTERNATIVES)break}}
-const entry={kind,source,chosen,similarity,rivalParts,before:kind==='split'?[source]:chosen.map((c)=>c.part).sort((a,b)=>compareCodeUnits(a.doc.path,b.doc.path)),after:kind==='split'?chosen.map((c)=>c.part).sort((a,b)=>compareCodeUnits(a.doc.path,b.doc.path)):[source],}
-candidates.push(entry)
-bySource.set(source.idx,entry)}
-return{candidates,bySource}}
-function findShingleRenames(allFreeBefore,allFreeAfter,openBefore,openAfter,weights,budget){const isLong=(e)=>e.wordIds.length>=SHORT_WORD_LIMIT&&e.totalWeight>0
-const openLongBefore=openBefore.filter(isLong)
-const openLongAfter=openAfter.filter(isLong)
-const rivalsBefore=new Map()
-const rivalsAfter=new Map()
-const candidates=[]
-if(openLongBefore.length===0||openLongAfter.length===0){return{candidates,rivalsBefore,rivalsAfter}}
-const openBeforeSet=new Set(openLongBefore.map((e)=>e.idx))
-const openAfterSet=new Set(openLongAfter.map((e)=>e.idx))
-const allLongAfter=allFreeAfter.filter(isLong)
-const closedLongBefore=allFreeBefore.filter((e)=>isLong(e)&&!openBeforeSet.has(e.idx))
-const ratio=MIN_RIVAL_SEARCH/(2-MIN_RIVAL_SEARCH)
-const scorePair=(a,b)=>{const denom=a.totalWeight+b.totalWeight
-if(2*Math.min(a.totalWeight,b.totalWeight)<MIN_RIVAL_SEARCH*denom-1e-9)return 0
-budget.steps-=a.shingleIds.length+b.shingleIds.length+Math.min(a.entities.size,b.entities.size)+1
-if(budget.steps<0)return-1
-const overlap=commonWeighted(a,b,weights)
-const score=clampScore((2*overlap.weight)/denom)
-if(score<MIN_RIVAL_SEARCH-1e-9||isDifferentForm(a,b))return 0
-return score}
-const afterIndex=buildShingleIndex(allLongAfter)
-for(const a of openLongBefore){const minCommon=ratio*a.totalWeight
-const hits=prefixCandidates(a,afterIndex,weights,minCommon,budget)
-if(hits===null)return null
-for(const b of hits){if(b.totalWeight<minCommon-1e-9)continue
-const score=scorePair(a,b)
-if(score<0)return null
-if(score===0)continue
-if(!pushRival(rivalsBefore,a.idx,b,score,budget))return null
-if(openAfterSet.has(b.idx)){if(!pushRival(rivalsAfter,b.idx,a,score,budget))return null
-if(score>=MIN_RENAME_SIMILARITY-1e-9){budget.pairs-=1
-if(budget.pairs<0)return null
-candidates.push({kind:oneToOneKind(a.doc.path,b.doc.path),before:[a],after:[b],similarity:score,short:false,})}}}}
-if(closedLongBefore.length>0){const closedIndex=buildShingleIndex(closedLongBefore)
-for(const b of openLongAfter){const minCommon=ratio*b.totalWeight
-const hits=prefixCandidates(b,closedIndex,weights,minCommon,budget)
-if(hits===null)return null
-for(const a of hits){if(a.totalWeight<minCommon-1e-9)continue
-const score=scorePair(a,b)
-if(score<0)return null
-if(score===0)continue
-if(!pushRival(rivalsAfter,b.idx,a,score,budget))return null}}}
-return{candidates,rivalsBefore,rivalsAfter}}
-function buildWordIndex(targets){const index=new Map()
-for(const entry of targets){for(let i=0;i<entry.wordBag.ids.length;i+=1){const id=entry.wordBag.ids[i]
-let posting=index.get(id)
-if(!posting)index.set(id,(posting=[]))
-posting.push(entry)}}
-return index}
-function wordPrefixCandidates(query,index,minCommon,budget){const ids=query.wordBag.ids
-const counts=query.wordBag.counts
-const order=Array.from({length:ids.length},(_,i)=>i).sort((x,y)=>(index.get(ids[x])?.length??0)-(index.get(ids[y])?.length??0),)
-let left=query.wordIds.length-minCommon+1
-const hits=new Set()
-for(let k=0;k<order.length;k+=1){if(left<=0)break
-const i=order[k]
-left-=counts[i]
-const posting=index.get(ids[i])
-const len=posting?posting.length:0
-budget.steps-=1+len
-if(budget.steps<0)return null
-if(!posting)continue
-for(let p=0;p<len;p+=1)hits.add(posting[p])}
-return hits}
-function findShortRenames(allFreeBefore,allFreeAfter,openBefore,openAfter,budget){const openShortBefore=openBefore.filter((e)=>e.wordBag!==null)
-const openShortAfter=openAfter.filter((e)=>e.wordBag!==null)
-const rivalsBefore=new Map()
-const rivalsAfter=new Map()
-const candidates=[]
-if(openShortBefore.length===0||openShortAfter.length===0||(openShortBefore.every((e)=>e.wordIds.length>=SHORT_WORD_LIMIT)&&openShortAfter.every((e)=>e.wordIds.length>=SHORT_WORD_LIMIT))){return{candidates,rivalsBefore,rivalsAfter}}
-const openBeforeSet=new Set(openShortBefore.map((e)=>e.idx))
-const openAfterSet=new Set(openShortAfter.map((e)=>e.idx))
-const allShortAfter=allFreeAfter.filter((e)=>e.wordBag!==null)
-const closedShortBefore=allFreeBefore.filter((e)=>e.wordBag!==null&&!openBeforeSet.has(e.idx))
-const minRival=MIN_SHORT_WORD_SHARE-0.1
-const ratio=minRival/(2-minRival)
-const stemsBefore=new Map()
-const stemsAfter=new Map()
-const stemInfoFor=(cache,entry)=>{let info=cache.get(entry.idx)
-if(info===undefined){const normalized=stemOf(splitPath(entry.doc.path).name)
+if(!bG&&aq.length>=ad){const d7=aq.reduce((eJ,c)=>Math.min(eJ,c.sourceShare),1)
+if(aN.sourceShare>=d7-0.1)bG=true}
+if(bG){bN.push(aN.part)
+if(bN.length>L)break}}
+const q={kind:a0,source:n,chosen:aq,similarity:X,rivalParts:bN,before:a0==='split'?[n]:aq.map((c)=>c.part).sort((a,b)=>compareCodeUnits(a.doc.path,b.doc.path)),after:a0==='split'?aq.map((c)=>c.part).sort((a,b)=>compareCodeUnits(a.doc.path,b.doc.path)):[n],}
+o.push(q)
+de.set(n.idx,q)}
+return{candidates:o,bySource:de}}
+function bY(Q,R,ae,at,G,g){const cz=(e)=>e.wordIds.length>=B&&e.totalWeight>0,aS=ae.filter(cz),a2=at.filter(cz),T=new Map(),N=new Map(),o=[]
+if(aS.length===0||a2.length===0){return{candidates:o,rivalsBefore:T,rivalsAfter:N}}
+const a1=new Set(aS.map((e)=>e.idx)),bm=new Set(a2.map((e)=>e.idx)),dd=R.filter(cz),bj=Q.filter((e)=>cz(e)&&!a1.has(e.idx)),cF=ab/(2-ab),a$=(a,b)=>{const el=a.totalWeight+b.totalWeight
+if(2*Math.min(a.totalWeight,b.totalWeight)<ab*el-1e-9)return 0
+g.steps-=a.shingleIds.length+b.shingleIds.length+Math.min(a.entities.size,b.entities.size)+1
+if(g.steps<0)return-1
+const az=ax(a,b,G),h=aK((2*az.weight)/el)
+if(h<ab-1e-9||bs(a,b))return 0
+return h},bE=aA(dd)
+for(const a of aS){const u=cF*a.totalWeight,ar=aE(a,bE,G,u,g)
+if(ar===null)return null
+for(const b of ar){if(b.totalWeight<u-1e-9)continue
+const h=a$(a,b)
+if(h<0)return null
+if(h===0)continue
+if(!aH(T,a.idx,b,h,g))return null
+if(bm.has(b.idx)){if(!aH(N,b.idx,a,h,g))return null
+if(h>=I-1e-9){g.pairs-=1
+if(g.pairs<0)return null
+o.push({kind:aM(a.doc.path,b.doc.path),before:[a],after:[b],similarity:h,short:false,})}}}}
+if(bj.length>0){const bv=aA(bj)
+for(const b of a2){const u=cF*b.totalWeight,ar=aE(b,bv,G,u,g)
+if(ar===null)return null
+for(const a of ar){if(a.totalWeight<u-1e-9)continue
+const h=a$(a,b)
+if(h<0)return null
+if(h===0)continue
+if(!aH(N,b.idx,a,h,g))return null}}}
+return{candidates:o,rivalsBefore:T,rivalsAfter:N}}
+function bw(cU){const ak=new Map()
+for(const q of cU){for(let i=0;i<q.wordBag.ids.length;i+=1){const id=q.wordBag.ids[i]
+let F=ak.get(id)
+if(!F)ak.set(id,(F=[]))
+F.push(q)}}
+return ak}
+function aP(bL,ak,u,g){const a7=bL.wordBag.ids,aD=bL.wordBag.counts,b5=Array.from({length:a7.length},(_,i)=>i).sort((x,y)=>(ak.get(a7[x])?.length??0)-(ak.get(a7[y])?.length??0),)
+let aB=bL.wordIds.length-u+1
+const ar=new Set()
+for(let k=0;k<b5.length;k+=1){if(aB<=0)break
+const i=b5[k]
+aB-=aD[i]
+const F=ak.get(a7[i]),dG=F?F.length:0
+g.steps-=1+dG
+if(g.steps<0)return null
+if(!F)continue
+for(let p=0;p<dG;p+=1)ar.add(F[p])}
+return ar}
+function cr(Q,R,ae,at,g){const al=ae.filter((e)=>e.wordBag!==null),ay=at.filter((e)=>e.wordBag!==null),T=new Map(),N=new Map(),o=[]
+if(al.length===0||ay.length===0||(al.every((e)=>e.wordIds.length>=B)&&ay.every((e)=>e.wordIds.length>=B))){return{candidates:o,rivalsBefore:T,rivalsAfter:N}}
+const a1=new Set(al.map((e)=>e.idx)),bm=new Set(ay.map((e)=>e.idx)),c4=R.filter((e)=>e.wordBag!==null),a4=Q.filter((e)=>e.wordBag!==null&&!a1.has(e.idx)),bK=ac-0.1,cF=bK/(2-bK),dD=new Map(),dX=new Map(),cn=(ej,q)=>{let dQ=ej.get(q.idx)
+if(dQ===undefined){const cC=b0(au(q.doc.path).name)
 .normalize('NFKC')
 .toLowerCase()
 .replace(/[^\p{L}\p{N}]+/gu,' ')
-.trim()
-const bigrams=new Map()
-const units=[...` ${normalized} `]
-for(let i=1;i<units.length;i+=1){const pair=units[i-1]+units[i]
-bigrams.set(pair,(bigrams.get(pair)??0)+1)}
-info={normalized,bigrams,total:units.length-1}
-cache.set(entry.idx,info)}
-return info}
-const stemSimilarEnough=(aInfo,bInfo)=>{if(aInfo.normalized===bInfo.normalized)return true
-const total=aInfo.total+bInfo.total
-if(2*Math.min(aInfo.total,bInfo.total)<MIN_SHORT_NAME_SIMILARITY*total-1e-9)return false
-const[small,large]=aInfo.bigrams.size<=bInfo.bigrams.size?[aInfo.bigrams,bInfo.bigrams]:[bInfo.bigrams,aInfo.bigrams]
-let shared=0
-for(const[pair,count]of small){const other=large.get(pair)
-if(other!==undefined)shared+=count<other?count:other}
-return Math.min(0.999,Math.round((2000*shared)/total)/1000)>=MIN_SHORT_NAME_SIMILARITY}
-const scorePair=(a,b)=>{const aLen=a.wordIds.length
-const bLen=b.wordIds.length
-if(aLen>=SHORT_WORD_LIMIT&&bLen>=SHORT_WORD_LIMIT)return 0
-if(2*Math.min(aLen,bLen)<minRival*(aLen+bLen)-1e-9)return 0
-budget.steps-=a.wordBag.ids.length+b.wordBag.ids.length+4
-if(budget.steps<0)return-1
-const score=clampScore((2*commonWordCount(a.wordBag,b.wordBag))/(aLen+bLen))
-if(score<minRival-1e-9)return 0
-budget.steps-=1+Math.min(a.entities.size,b.entities.size)
-if(budget.steps<0)return-1
-if(isDifferentForm(a,b))return 0
-const stemA=stemInfoFor(stemsBefore,a)
-const stemB=stemInfoFor(stemsAfter,b)
-budget.steps-=4+stemA.total+stemB.total
-if(budget.steps<0)return-1
-if(!stemSimilarEnough(stemA,stemB))return 0
-return score}
-const afterIndex=buildWordIndex(allShortAfter)
-for(const a of openShortBefore){const minCommon=Math.ceil(ratio*a.wordIds.length-1e-9)
-const hits=wordPrefixCandidates(a,afterIndex,minCommon,budget)
-if(hits===null)return null
-for(const b of hits){const score=scorePair(a,b)
-if(score<0)return null
-if(score===0)continue
-if(!pushRival(rivalsBefore,a.idx,b,score,budget))return null
-if(openAfterSet.has(b.idx)){if(!pushRival(rivalsAfter,b.idx,a,score,budget))return null
-if(score>=MIN_SHORT_WORD_SHARE-1e-9){budget.pairs-=1
-if(budget.pairs<0)return null
-candidates.push({kind:oneToOneKind(a.doc.path,b.doc.path),before:[a],after:[b],similarity:score,short:true,})}}}}
-if(closedShortBefore.length>0){const closedIndex=buildWordIndex(closedShortBefore)
-for(const b of openShortAfter){const minCommon=Math.ceil(ratio*b.wordIds.length-1e-9)
-const hits=wordPrefixCandidates(b,closedIndex,minCommon,budget)
-if(hits===null)return null
-for(const a of hits){const score=scorePair(a,b)
-if(score<0)return null
-if(score===0)continue
-if(!pushRival(rivalsAfter,b.idx,a,score,budget))return null}}}
-return{candidates,rivalsBefore,rivalsAfter}}
+.trim(),cM=new Map(),db=[...` ${cC} `]
+for(let i=1;i<db.length;i+=1){const dS=db[i-1]+db[i]
+cM.set(dS,(cM.get(dS)??0)+1)}
+dQ={normalized:cC,bigrams:cM,total:db.length-1}
+ej.set(q.idx,dQ)}
+return dQ},ce=(b1,b2)=>{if(b1.normalized===b2.normalized)return true
+const eq=b1.total+b2.total
+if(2*Math.min(b1.total,b2.total)<aj*eq-1e-9)return false
+const[da,c8]=b1.bigrams.size<=b2.bigrams.size?[b1.bigrams,b2.bigrams]:[b2.bigrams,b1.bigrams]
+let eb=0
+for(const[dS,ek]of da){const A=c8.get(dS)
+if(A!==undefined)eb+=ek<A?ek:A}
+return Math.min(0.999,Math.round((2000*eb)/eq)/1000)>=aj},a$=(a,b)=>{const dL=a.wordIds.length,dN=b.wordIds.length
+if(dL>=B&&dN>=B)return 0
+if(2*Math.min(dL,dN)<bK*(dL+dN)-1e-9)return 0
+g.steps-=a.wordBag.ids.length+b.wordBag.ids.length+4
+if(g.steps<0)return-1
+const h=aK((2*cw(a.wordBag,b.wordBag))/(dL+dN))
+if(h<bK-1e-9)return 0
+g.steps-=1+Math.min(a.entities.size,b.entities.size)
+if(g.steps<0)return-1
+if(bs(a,b))return 0
+const eo=cn(dD,a),ep=cn(dX,b)
+g.steps-=4+eo.total+ep.total
+if(g.steps<0)return-1
+if(!ce(eo,ep))return 0
+return h},bE=bw(c4)
+for(const a of al){const u=Math.ceil(cF*a.wordIds.length-1e-9),ar=aP(a,bE,u,g)
+if(ar===null)return null
+for(const b of ar){const h=a$(a,b)
+if(h<0)return null
+if(h===0)continue
+if(!aH(T,a.idx,b,h,g))return null
+if(bm.has(b.idx)){if(!aH(N,b.idx,a,h,g))return null
+if(h>=ac-1e-9){g.pairs-=1
+if(g.pairs<0)return null
+o.push({kind:aM(a.doc.path,b.doc.path),before:[a],after:[b],similarity:h,short:true,})}}}}
+if(a4.length>0){const bv=bw(a4)
+for(const b of ay){const u=Math.ceil(cF*b.wordIds.length-1e-9),ar=aP(b,bv,u,g)
+if(ar===null)return null
+for(const a of ar){const h=a$(a,b)
+if(h<0)return null
+if(h===0)continue
+if(!aH(N,b.idx,a,h,g))return null}}}
+return{candidates:o,rivalsBefore:T,rivalsAfter:N}}
 
-function proposeBundleReorganization(before,after,options){const left=parseSide(before)
-const right=parseSide(after)
-const{maxParts}=parseOptions(options)
-const complete=left.complete&&right.complete
-const beforeByPath=new Map(left.documents.map((d)=>[d.path,d]))
-const afterByPath=new Map(right.documents.map((d)=>[d.path,d]))
-const step1=matchEqualContent(left.documents,right.documents,beforeByPath,afterByPath,complete)
-const candidates=[...step1.candidates]
-const usedBefore=new Set(step1.usedBefore)
-const usedAfter=new Set(step1.usedAfter)
-const finish=()=>{candidates.sort((a,b)=>compareCodeUnits(a.before[0],b.before[0])||compareCodeUnits(a.after[0],b.after[0]),)
-const unmatchedBefore=left.documents
-.filter((d)=>!afterByPath.has(d.path)&&!usedBefore.has(d.path))
+function aZ(O,V,Y){const aB=c1(O),b8=c1(V),{maxParts:ad}=dq(Y),S=aB.complete&&b8.complete,ap=new Map(aB.documents.map((d)=>[d.path,d])),aC=new Map(b8.documents.map((d)=>[d.path,d])),bc=cd(aB.documents,b8.documents,ap,aC,S),o=[...bc.candidates],z=new Set(bc.usedBefore),E=new Set(bc.usedAfter),bx=()=>{o.sort((a,b)=>compareCodeUnits(a.before[0],b.before[0])||compareCodeUnits(a.after[0],b.after[0]),)
+const cJ=aB.documents
+.filter((d)=>!aC.has(d.path)&&!z.has(d.path))
+.map((d)=>d.path),cW=b8.documents
+.filter((d)=>!ap.has(d.path)&&!E.has(d.path))
 .map((d)=>d.path)
-const unmatchedAfter=right.documents
-.filter((d)=>!beforeByPath.has(d.path)&&!usedAfter.has(d.path))
-.map((d)=>d.path)
-return{complete,candidates,unmatched:{before:unmatchedBefore,after:unmatchedAfter}}}
-let totalChars=0
-for(const doc of left.documents)if(doc.text!==null)totalChars+=doc.text.length
-for(const doc of right.documents)if(doc.text!==null)totalChars+=doc.text.length
-if(totalChars>MAX_CHARS)return finish()
-const indexed=indexDocuments(left.documents,right.documents)
-const indexedBeforeByPath=new Map(indexed.before.map((e)=>[e.doc.path,e]))
-const indexedAfterByPath=new Map(indexed.after.map((e)=>[e.doc.path,e]))
-const allFreeBefore=indexed.before.filter((e)=>!afterByPath.has(e.doc.path))
-const allFreeAfter=indexed.after.filter((e)=>!beforeByPath.has(e.doc.path))
-const openBefore=allFreeBefore.filter((e)=>!usedBefore.has(e.doc.path))
-const openAfter=allFreeAfter.filter((e)=>!usedAfter.has(e.doc.path))
-const splitSources=indexed.before.filter((e)=>{if(usedBefore.has(e.doc.path)||e.totalRaw<MIN_PART_SHINGLES*2||e.totalWeight<=0)return false
-const partner=indexedAfterByPath.get(e.doc.path)
-if(!partner)return true
-return partner.doc.text!==null&&partner.doc.text!==e.doc.text})
-const mergeTargets=indexed.after.filter((e)=>{if(usedAfter.has(e.doc.path)||e.totalRaw<MIN_PART_SHINGLES*2||e.totalWeight<=0)return false
-const partner=indexedBeforeByPath.get(e.doc.path)
-if(!partner)return true
-return partner.doc.text!==null&&partner.doc.text!==e.doc.text})
-const budget={steps:MAX_STEPS,pairs:MAX_STORED_PAIRS}
-const splits=findGrouped({sources:splitSources,freeParts:openAfter,partnerOfSource:(s)=>indexedAfterByPath.get(s.doc.path)??null,partnerOfPart:(p)=>indexedBeforeByPath.get(p.doc.path)??null,weights:indexed.weights,maxParts,kind:'split',budget,})
-if(splits===null)return finish()
-const merges=findGrouped({sources:mergeTargets,freeParts:openBefore,partnerOfSource:(t)=>indexedBeforeByPath.get(t.doc.path)??null,partnerOfPart:(p)=>indexedAfterByPath.get(p.doc.path)??null,weights:indexed.weights,maxParts,kind:'merged',budget,})
-if(merges===null)return finish()
-const renames=findShingleRenames(allFreeBefore,allFreeAfter,openBefore,openAfter,indexed.weights,budget)
-if(renames===null)return finish()
-const shorts=findShortRenames(allFreeBefore,allFreeAfter,openBefore,openAfter,budget)
-if(shorts===null)return finish()
-const splitsByPart=new Map()
-for(const s of splits.candidates){for(const c of s.chosen){let list=splitsByPart.get(c.part.idx)
-if(!list)splitsByPart.set(c.part.idx,(list=[]))
-list.push(s)}}
-const mergesByPart=new Map()
-for(const m of merges.candidates){for(const c of m.chosen){let list=mergesByPart.get(c.part.idx)
-if(!list)mergesByPart.set(c.part.idx,(list=[]))
-list.push(m)}}
-const pool=[...splits.candidates,...merges.candidates,...renames.candidates,...shorts.candidates]
-pool.sort((a,b)=>
+return{complete:S,candidates:o,unmatched:{before:cJ,after:cW}}}
+let bP=0
+for(const bk of aB.documents)if(bk.text!==null)bP+=bk.text.length
+for(const bk of b8.documents)if(bk.text!==null)bP+=bk.text.length
+if(bP>dZ)return bx()
+const M=cQ(aB.documents,b8.documents),ai=new Map(M.before.map((e)=>[e.doc.path,e])),as=new Map(M.after.map((e)=>[e.doc.path,e])),Q=M.before.filter((e)=>!aC.has(e.doc.path)),R=M.after.filter((e)=>!ap.has(e.doc.path)),ae=Q.filter((e)=>!z.has(e.doc.path)),at=R.filter((e)=>!E.has(e.doc.path)),dt=M.before.filter((e)=>{if(z.has(e.doc.path)||e.totalRaw<K*2||e.totalWeight<=0)return false
+const aT=as.get(e.doc.path)
+if(!aT)return true
+return aT.doc.text!==null&&aT.doc.text!==e.doc.text}),dm=M.after.filter((e)=>{if(E.has(e.doc.path)||e.totalRaw<K*2||e.totalWeight<=0)return false
+const aT=ai.get(e.doc.path)
+if(!aT)return true
+return aT.doc.text!==null&&aT.doc.text!==e.doc.text}),g={steps:d$,pairs:co},du=cg({sources:dt,freeParts:at,partnerOfSource:(s)=>as.get(s.doc.path)??null,partnerOfPart:(p)=>ai.get(p.doc.path)??null,weights:M.weights,maxParts:ad,kind:'split',budget:g,})
+if(du===null)return bx()
+const dn=cg({sources:dm,freeParts:ae,partnerOfSource:(t)=>ai.get(t.doc.path)??null,partnerOfPart:(p)=>as.get(p.doc.path)??null,weights:M.weights,maxParts:ad,kind:'merged',budget:g,})
+if(dn===null)return bx()
+const aI=bY(Q,R,ae,at,M.weights,g)
+if(aI===null)return bx()
+const cH=cr(Q,R,ae,at,g)
+if(cH===null)return bx()
+const bo=new Map()
+for(const s of du.candidates){for(const c of s.chosen){let l=bo.get(c.part.idx)
+if(!l)bo.set(c.part.idx,(l=[]))
+l.push(s)}}
+const bl=new Map()
+for(const m of dn.candidates){for(const c of m.chosen){let l=bl.get(c.part.idx)
+if(!l)bl.set(c.part.idx,(l=[]))
+l.push(m)}}
+const ew=[...du.candidates,...dn.candidates,...aI.candidates,...cH.candidates]
+ew.sort((a,b)=>
 (Math.abs(b.similarity-a.similarity)>1e-12?b.similarity-a.similarity:0)||a.before.length+a.after.length-(b.before.length+b.after.length)||compareCodeUnits(a.before[0].doc.path,b.before[0].doc.path)||compareCodeUnits(a.after[0].doc.path,b.after[0].doc.path)||compareCodeUnits(a.kind,b.kind),)
-for(const item of pool){if(item.before.some((e)=>usedBefore.has(e.doc.path))||item.after.some((e)=>usedAfter.has(e.doc.path))){continue}
-const altBefore=[]
-const altAfter=[]
-if(item.kind==='split'||item.kind==='merged'){const isSplit=item.kind==='split'
-const src=item.source
-const srcBuckets=isSplit?indexed.wordBucketsBefore:indexed.wordBucketsAfter
-const srcGroups=isSplit?step1.beforeGroups:step1.afterGroups
-const partBuckets=isSplit?indexed.wordBucketsAfter:indexed.wordBucketsBefore
-const partGroups=isSplit?step1.afterGroups:step1.beforeGroups
-const srcAlts=isSplit?altBefore:altAfter
-const partAlts=isSplit?altAfter:altBefore
-const groupedByPart=isSplit?splitsByPart:mergesByPart
-const renameRivalsForPart=isSplit?renames.rivalsAfter:renames.rivalsBefore
-const chosenPartPaths=new Set(item.chosen.map((c)=>c.part.doc.path))
-for(const dup of exactTextDuplicates(src,srcBuckets))srcAlts.push(dup.doc.path)
-for(const dup of otherContentCopies(src,srcGroups))srcAlts.push(dup.path)
-for(const c of item.chosen){for(const other of groupedByPart.get(c.part.idx)??[]){if(other.source.idx!==src.idx&&isRival(other.similarity,item.similarity)){srcAlts.push(other.source.doc.path)}}
-for(const[other,score]of renameRivalsForPart.get(c.part.idx)??[]){if(other.idx!==src.idx&&score>=MIN_RENAME_SIMILARITY-1e-9&&isRival(score,item.similarity)){srcAlts.push(other.doc.path)}}
-for(const dup of exactTextDuplicates(c.part,partBuckets)){if(!chosenPartPaths.has(dup.doc.path))partAlts.push(dup.doc.path)}
-for(const dup of otherContentCopies(c.part,partGroups)){if(!chosenPartPaths.has(dup.path))partAlts.push(dup.path)}}
-for(const rival of item.rivalParts)partAlts.push(rival.doc.path)}else{const[a]=item.before
-const[b]=item.after
-const rBefore=item.short?shorts.rivalsBefore:renames.rivalsBefore
-const rAfter=item.short?shorts.rivalsAfter:renames.rivalsAfter
-const floor=item.short?MIN_SHORT_WORD_SHARE:MIN_RENAME_SIMILARITY
-const fitsAsRival=(score)=>
-score>=floor-1e-9?isRival(score,item.similarity):score>item.similarity-0.1
-for(const[other,score]of rBefore.get(a.idx)??[]){if(other.idx!==b.idx&&fitsAsRival(score))altAfter.push(other.doc.path)}
-for(const[other,score]of rAfter.get(b.idx)??[]){if(other.idx!==a.idx&&fitsAsRival(score))altBefore.push(other.doc.path)}
-if(item.short&&a.wordIds.length>=SHORT_WORD_LIMIT){for(const[other,score]of renames.rivalsBefore.get(a.idx)??[]){if(other.idx!==b.idx&&score>=MIN_RENAME_SIMILARITY-1e-9&&isRival(score,item.similarity)){altAfter.push(other.doc.path)}}}
-if(item.short&&b.wordIds.length>=SHORT_WORD_LIMIT){for(const[other,score]of renames.rivalsAfter.get(b.idx)??[]){if(other.idx!==a.idx&&score>=MIN_RENAME_SIMILARITY-1e-9&&isRival(score,item.similarity)){altBefore.push(other.doc.path)}}}
-for(const dup of exactTextDuplicates(a,indexed.wordBucketsBefore))altBefore.push(dup.doc.path)
-for(const dup of otherContentCopies(a,step1.beforeGroups))altBefore.push(dup.path)
-for(const dup of exactTextDuplicates(b,indexed.wordBucketsAfter))altAfter.push(dup.doc.path)
-for(const dup of otherContentCopies(b,step1.afterGroups))altAfter.push(dup.path)}
-const ambiguity=altBefore.length>0||altAfter.length>0
-?buildAmbiguity('similarAlternative',altBefore,altAfter)
-:!complete
-?buildAmbiguity('incompleteListing',[],[])
+for(const r of ew){if(r.before.some((e)=>z.has(e.doc.path))||r.after.some((e)=>E.has(e.doc.path))){continue}
+const Z=[],ao=[]
+if(r.kind==='split'||r.kind==='merged'){const aG=r.kind==='split',en=r.source,dW=aG?M.wordBucketsBefore:M.wordBucketsAfter,ec=aG?bc.beforeGroups:bc.afterGroups,dz=aG?M.wordBucketsAfter:M.wordBucketsBefore,dU=aG?bc.afterGroups:bc.beforeGroups,ca=aG?Z:ao,cs=aG?ao:Z,c6=aG?bo:bl,bT=aG?aI.rivalsAfter:aI.rivalsBefore,br=new Set(r.chosen.map((c)=>c.part.doc.path))
+for(const aX of U(en,dW))ca.push(aX.doc.path)
+for(const aX of W(en,ec))ca.push(aX.path)
+for(const c of r.chosen){for(const A of c6.get(c.part.idx)??[]){if(A.source.idx!==en.idx&&bz(A.similarity,r.similarity)){ca.push(A.source.doc.path)}}
+for(const[A,h]of bT.get(c.part.idx)??[]){if(A.idx!==en.idx&&h>=I-1e-9&&bz(h,r.similarity)){ca.push(A.doc.path)}}
+for(const aX of U(c.part,dz)){if(!br.has(aX.doc.path))cs.push(aX.doc.path)}
+for(const aX of W(c.part,dU)){if(!br.has(aX.path))cs.push(aX.path)}}
+for(const eB of r.rivalParts)cs.push(eB.doc.path)}else{const[a]=r.before,[b]=r.after,er=r.short?cH.rivalsBefore:aI.rivalsBefore,ex=r.short?cH.rivalsAfter:aI.rivalsAfter,eA=r.short?ac:I,ch=(h)=>
+h>=eA-1e-9?bz(h,r.similarity):h>r.similarity-0.1
+for(const[A,h]of er.get(a.idx)??[]){if(A.idx!==b.idx&&ch(h))ao.push(A.doc.path)}
+for(const[A,h]of ex.get(b.idx)??[]){if(A.idx!==a.idx&&ch(h))Z.push(A.doc.path)}
+if(r.short&&a.wordIds.length>=B){for(const[A,h]of aI.rivalsBefore.get(a.idx)??[]){if(A.idx!==b.idx&&h>=I-1e-9&&bz(h,r.similarity)){ao.push(A.doc.path)}}}
+if(r.short&&b.wordIds.length>=B){for(const[A,h]of aI.rivalsAfter.get(b.idx)??[]){if(A.idx!==a.idx&&h>=I-1e-9&&bz(h,r.similarity)){Z.push(A.doc.path)}}}
+for(const aX of U(a,M.wordBucketsBefore))Z.push(aX.doc.path)
+for(const aX of W(a,bc.beforeGroups))Z.push(aX.path)
+for(const aX of U(b,M.wordBucketsAfter))ao.push(aX.doc.path)
+for(const aX of W(b,bc.afterGroups))ao.push(aX.path)}
+const D=Z.length>0||ao.length>0
+?aw('similarAlternative',Z,ao)
+:!S
+?aw('incompleteListing',[],[])
 :null
-for(const e of item.before)usedBefore.add(e.doc.path)
-for(const e of item.after)usedAfter.add(e.doc.path)
-const isGrouped=item.kind==='split'||item.kind==='merged'
-candidates.push(finalizeCandidate(complete,{kind:item.kind,beforeDocs:item.before.map((e)=>e.doc),afterDocs:item.after.map((e)=>e.doc),contentChanged:isGrouped?true:!sameWordIds(item.before[0].wordIds,item.after[0].wordIds),similarity:item.similarity,parts:isGrouped?item.chosen.map((c)=>({path:c.part.doc.path,share:c.partShare})):[],ambiguity,}),)}
-return finish()}
-function isSortedUniquePaths(list){if(!Array.isArray(list)||list.length===0)return false
-for(let i=0;i<list.length;i+=1){if(!isNonEmptyString(list[i]))return false
-if(i>0&&compareCodeUnits(list[i-1],list[i])>=0)return false}
+for(const e of r.before)z.add(e.doc.path)
+for(const e of r.after)E.add(e.doc.path)
+const c0=r.kind==='split'||r.kind==='merged'
+o.push(a6(S,{kind:r.kind,beforeDocs:r.before.map((e)=>e.doc),afterDocs:r.after.map((e)=>e.doc),contentChanged:c0?true:!cl(r.before[0].wordIds,r.after[0].wordIds),similarity:r.similarity,parts:c0?r.chosen.map((c)=>({path:c.part.doc.path,share:c.partShare})):[],ambiguity:D,}),)}
+return bx()}
+function aQ(l){if(!Array.isArray(l)||l.length===0)return false
+for(let i=0;i<l.length;i+=1){if(!isNonEmptyString(l[i]))return false
+if(i>0&&compareCodeUnits(l[i-1],l[i])>=0)return false}
 return true}
-function isIntactCandidate(proposal,candidate){if(!isRecordObject(candidate))return false
-const{candidateId,kind,before,after,contentChanged,similarity,parts,ambiguous,ambiguity,inferred,requiresConfirmation,status,}=candidate
-if(typeof candidateId!=='string'||!VALID_KINDS.has(kind))return false
-if(!isSortedUniquePaths(before)||!isSortedUniquePaths(after))return false
-if(kind==='split'){if(before.length!==1||after.length<2)return false}else if(kind==='merged'){if(before.length<2||after.length!==1)return false}else if(before.length!==1||after.length!==1||before[0]===after[0]||oneToOneKind(before[0],after[0])!==kind){return false}
-if(typeof contentChanged!=='boolean')return false
-if(typeof similarity!=='number'||!Number.isFinite(similarity)||similarity<0||similarity>1)return false
-if(!Array.isArray(parts))return false
-const expectedPartPaths=kind==='split'?after:kind==='merged'?before:[]
-if(parts.length!==expectedPartPaths.length)return false
-for(let i=0;i<parts.length;i+=1){const part=parts[i]
-if(!isRecordObject(part)||part.path!==expectedPartPaths[i])return false
-if(typeof part.share!=='number'||!Number.isFinite(part.share)||part.share<0||part.share>1)return false}
-if(typeof ambiguous!=='boolean')return false
-if(!proposal.complete&&!ambiguous)return false
-if(ambiguous){if(!isRecordObject(ambiguity)||!Object.hasOwn(EXPLANATIONS,ambiguity.reason))return false
-if(ambiguity.explanation!==EXPLANATIONS[ambiguity.reason])return false
-if(!isRecordObject(ambiguity.alternatives))return false
-for(const side of['before','after']){const list=ambiguity.alternatives[side]
-if(!Array.isArray(list)||!list.every(isNonEmptyString))return false}}else if(ambiguity!==null){return false}
-if(inferred!==true||requiresConfirmation!==true||status!=='proposed')return false
-let parsed
-try{parsed=JSON.parse(candidateId)}catch{return false}
-if(!Array.isArray(parsed)||parsed.length!==15||parsed[0]!==CANDIDATE_ID_TAG)return false
-const beforeKeys=parsed[4]
-const afterKeys=parsed[6]
-if(!Array.isArray(beforeKeys)||beforeKeys.length!==before.length||!beforeKeys.every(isNonEmptyString)||!Array.isArray(afterKeys)||afterKeys.length!==after.length||!afterKeys.every(isNonEmptyString)){return false}
-return candidateId===makeCandidateId(proposal.complete,candidate,beforeKeys,afterKeys)}
+function cc(af,f){if(!isRecordObject(f))return false
+const{candidateId:H,kind:a0,before:O,after:V,contentChanged:aR,similarity:X,parts:b6,ambiguous:$,ambiguity:D,inferred:eg,requiresConfirmation:bM,status:ey,}=f
+if(typeof H!=='string'||!dx.has(a0))return false
+if(!aQ(O)||!aQ(V))return false
+if(a0==='split'){if(O.length!==1||V.length<2)return false}else if(a0==='merged'){if(O.length<2||V.length!==1)return false}else if(O.length!==1||V.length!==1||O[0]===V[0]||aM(O[0],V[0])!==a0){return false}
+if(typeof aR!=='boolean')return false
+if(typeof X!=='number'||!Number.isFinite(X)||X<0||X>1)return false
+if(!Array.isArray(b6))return false
+const a5=a0==='split'?V:a0==='merged'?O:[]
+if(b6.length!==a5.length)return false
+for(let i=0;i<b6.length;i+=1){const J=b6[i]
+if(!isRecordObject(J)||J.path!==a5[i])return false
+if(typeof J.share!=='number'||!Number.isFinite(J.share)||J.share<0||J.share>1)return false}
+if(typeof $!=='boolean')return false
+if(!af.complete&&!$)return false
+if($){if(!isRecordObject(D)||!Object.hasOwn(bg,D.reason))return false
+if(D.explanation!==bg[D.reason])return false
+if(!isRecordObject(D.alternatives))return false
+for(const cu of['before','after']){const l=D.alternatives[cu]
+if(!Array.isArray(l)||!l.every(isNonEmptyString))return false}}else if(D!==null){return false}
+if(eg!==true||bM!==true||ey!=='proposed')return false
+let bA
+try{bA=JSON.parse(H)}catch{return false}
+if(!Array.isArray(bA)||bA.length!==15||bA[0]!==bf)return false
+const av=bA[4],aF=bA[6]
+if(!Array.isArray(av)||av.length!==O.length||!av.every(isNonEmptyString)||!Array.isArray(aF)||aF.length!==V.length||!aF.every(isNonEmptyString)){return false}
+return H===bt(af.complete,f,av,aF)}
 
-function adjudicateReorganization(proposal,decisions){if(!isRecordObject(proposal)||typeof proposal.complete!=='boolean'||!Array.isArray(proposal.candidates)||!Array.isArray(decisions)){throw new Error('invalid adjudication')}
-const byId=new Map()
-for(const candidate of proposal.candidates){if(!isIntactCandidate(proposal,candidate)||byId.has(candidate.candidateId)){throw new Error('invalid adjudication')}
-byId.set(candidate.candidateId,candidate)}
-const decided=new Map()
-const usedBefore=new Set()
-const usedAfter=new Set()
-for(const entry of decisions){if(!isRecordObject(entry))throw new Error('invalid decision')
-const{candidateId,decision,decidedBy,acknowledgeAmbiguity}=entry
-if((decision!=='accept'&&decision!=='reject')||!isNonEmptyString(decidedBy)){throw new Error('invalid decision')}
-const candidate=byId.get(candidateId)
-if(!candidate)throw new Error('unknown candidate')
-if(decided.has(candidateId))throw new Error('conflicting decisions')
-if(decision==='accept'){if(candidate.ambiguous&&acknowledgeAmbiguity!==true){throw new Error('ambiguous candidate needs acknowledgement')}
-if(candidate.before.some((p)=>usedBefore.has(p))||candidate.after.some((p)=>usedAfter.has(p))){throw new Error('conflicting decisions')}
-for(const p of candidate.before)usedBefore.add(p)
-for(const p of candidate.after)usedAfter.add(p)}
-decided.set(candidateId,{decision,decidedBy})}
-const accepted=[]
-const rejected=[]
-const unresolved=[]
-for(const candidate of proposal.candidates){const{candidateId,before,after,ambiguous}=candidate
-const outcome=decided.get(candidateId)
-if(outcome){const list=outcome.decision==='accept'?accepted:rejected
-list.push({candidateId,before:[...before],after:[...after],ambiguous,decidedBy:outcome.decidedBy})}else{const ruledOut=before.some((p)=>usedBefore.has(p))||after.some((p)=>usedAfter.has(p))
-unresolved.push({candidateId,before:[...before],after:[...after],ambiguous,ruledOut})}}
-return{accepted,rejected,unresolved}}
-Object.assign(exports, { proposeBundleReorganization, adjudicateReorganization })
+function bh(af,c_){if(!isRecordObject(af)||typeof af.complete!=='boolean'||!Array.isArray(af.candidates)||!Array.isArray(c_)){throw new Error('invalid adjudication')}
+const ef=new Map()
+for(const f of af.candidates){if(!cc(af,f)||ef.has(f.candidateId)){throw new Error('invalid adjudication')}
+ef.set(f.candidateId,f)}
+const cN=new Map(),z=new Set(),E=new Set()
+for(const q of c_){if(!isRecordObject(q))throw new Error('invalid decision')
+const{candidateId:H,decision:bH,decidedBy:c$,acknowledgeAmbiguity:bD}=q
+if((bH!=='accept'&&bH!=='reject')||!isNonEmptyString(c$)){throw new Error('invalid decision')}
+const f=ef.get(H)
+if(!f)throw new Error('unknown candidate')
+if(cN.has(H))throw new Error('conflicting decisions')
+if(bH==='accept'){if(f.ambiguous&&bD!==true){throw new Error('ambiguous candidate needs acknowledgement')}
+if(f.before.some((p)=>z.has(p))||f.after.some((p)=>E.has(p))){throw new Error('conflicting decisions')}
+for(const p of f.before)z.add(p)
+for(const p of f.after)E.add(p)}
+cN.set(H,{decision:bH,decidedBy:c$})}
+const dc=[],dr=[],cK=[]
+for(const f of af.candidates){const{candidateId:H,before:O,after:V,ambiguous:$}=f,cT=cN.get(H)
+if(cT){const l=cT.decision==='accept'?dc:dr
+l.push({candidateId:H,before:[...O],after:[...V],ambiguous:$,decidedBy:cT.decidedBy})}else{const eh=O.some((p)=>z.has(p))||V.some((p)=>E.has(p))
+cK.push({candidateId:H,before:[...O],after:[...V],ambiguous:$,ruledOut:eh})}}
+return{accepted:dc,rejected:dr,unresolved:cK}}
+;Object.assign(exports,{proposeBundleReorganization:aZ,adjudicateReorganization:bh})
 },
 "src/edited-pages.js": (exports, load) => {
-const{readWords}=load("src/text.js")
-const MIN_SIMILARITY=0.6
-const MAX_STEPS=20_000_000
-const RARE=8
-const LINE_BREAK=/\r\n|[\n\r\v\f\u0085\u2028\u2029]/
-const NUMBER=/\d+(?:[.,:'’]\d+)*/g
-const isWhole=(number)=>/^\d{1,9}$/.test(number)
-const HAS_WORD=/[\p{L}\p{N}]/u
-function readLine(text,frameIds){const numbers=[]
-const frame=text.replaceAll('\0','\0z').replace(NUMBER,(number)=>{if(!isWhole(number))return number
-numbers.push(number)
+const{readWords:bp}=load("src/text.js"),r=0.6,bl=20_000_000,bQ=8,bg=/\r\n|[\n\r\v\f\u0085\u2028\u2029]/,bP=/\d+(?:[.,:'’]\d+)*/g,bN=(l)=>/^\d{1,9}$/.test(l),bs=/[\p{L}\p{N}]/u
+function bw(V,u){const P=[],m=V.replaceAll('\0','\0z').replace(bP,(l)=>{if(!bN(l))return l
+P.push(l)
 return'\0#'})
-if(!frameIds.has(frame))frameIds.set(frame,frameIds.size)
-return{text,frame:frameIds.get(frame),numbers}}
+if(!u.has(m))u.set(m,u.size)
+return{text:V,frame:u.get(m),numbers:P}}
 
-const markLine=({text,frame},isFrame)=>(isFrame?`\0${frame};`:text.replaceAll('\0','\0z'))
-const add=(map,key,by=1)=>map.set(key,(map.get(key)??0)+by)
+const a_=({text:V,frame:m},bM)=>(bM?`\0${m};`:V.replaceAll('\0','\0z')),aY=(b4,aU,by=1)=>b4.set(aU,(b4.get(aU)??0)+by)
 
-function runThrough(places,values,enough){const known=new Map()
-const found=values.map((value,n)=>{if(!known.has(value))known.set(value,{pages:[],last:null})
-const entry=known.get(value)
-if(entry.last?.place!==places[n])entry.last={place:places[n],times:0,pages:entry.pages}
-entry.last.times+=1
-entry.pages[entry.last.times]=(entry.pages[entry.last.times]??0)+1
-return entry.last})
-return found.map(({times,pages})=>enough(pages[times]))}
-function readSide(pages,pageCount,frameIds){const lines=pages.map(({text})=>(text??'').split(LINE_BREAK).map((line)=>line.trim().replace(/\s+/g,' ')).filter(Boolean).map((line)=>readLine(line,frameIds)))
-const withText=lines.filter((list)=>list.length>0).length
-const frames=new Map()
-for(const list of lines)for(const frame of new Set(list.map((line)=>line.frame)))add(frames,frame)
-const repeated=new Set([...frames].filter(([,count])=>count>=2&&count*2>=withText).map(([frame])=>frame))
-const enough=(count)=>count>=3&&count*2>=withText
-const running=lines.map((list)=>list.filter((line)=>line.numbers.length>0&&enough(frames.get(line.frame))))
-const byFrame=Map.groupBy(running.flatMap((list,i)=>list.map((line)=>({line,place:pages[i].index}))),({line})=>line.frame)
-const lastNumber=new Map()
-for(const[frame,entries]of byFrame){const places=entries.map(({place})=>place)
-const slots=entries[0].line.numbers.map((_,slot)=>{const numbers=entries.map(({line})=>Number(line.numbers[slot]))
-const isPage=runThrough(places,numbers.map((number,n)=>number-places[n]),enough)
-numbers.forEach((number,n)=>isPage[n]&&lastNumber.set(frame,Math.max(number,lastNumber.get(frame)??0)))
-return{isPage,isEqual:runThrough(places,numbers,enough)}})
-entries.forEach(({line},n)=>{line.isPage=slots.map(({isPage})=>isPage[n])
-line.isEqual=slots.map(({isEqual})=>isEqual[n])})}
-const numbering=running.map((list)=>list.filter((line)=>line.isPage.includes(true)))
-const isCount=(line,slot)=>line.isEqual[slot]&&[pageCount,lastNumber.get(line.frame)].includes(Number(line.numbers[slot]))
-return{pages,pageCount,lines,repeated,numbering,isCount}}
-const isWrittenAlike=(one,two)=>one.length===two.length||![one,two].some((number)=>number.length>1&&number[0]==='0')
-function onlyNumbering(left,i,right,j){const known=new Set(right.numbering[j].map(({frame})=>frame))
-const frames=new Set(left.numbering[i].map(({frame})=>frame).filter((frame)=>known.has(frame)))
-const[one,two]=[left.lines[i],right.lines[j]].map((list)=>list.filter(({frame})=>frames.has(frame)))
-const around=(list)=>list.map((line)=>markLine(line,frames.has(line.frame))).join(' ')
-if(one.length!==two.length||around(left.lines[i])!==around(right.lines[j]))return false
-const shift=right.pages[j].index-left.pages[i].index
-let changed=0
-for(const[n,line]of one.entries()){const other=two[n]
-if(line.frame!==other.frame)return false
-for(const[slot,number]of line.numbers.entries()){if(other.numbers[slot]===number)continue
-const by=other.numbers[slot]-number
-const moved=by===shift&&line.isPage[slot]&&other.isPage[slot]
-const counted=by===right.pageCount-left.pageCount&&left.isCount(line,slot)&&right.isCount(other,slot)
-if(by===0||!(moved||counted)||!isWrittenAlike(number,other.numbers[slot]))return false
-changed+=1}}
-return changed>0}
+function aM(J,bY,al){const N=new Map(),p=bY.map((bk,n)=>{if(!N.has(bk))N.set(bk,{pages:[],last:null})
+const M=N.get(bk)
+if(M.last?.place!==J[n])M.last={place:J[n],times:0,pages:M.pages}
+M.last.times+=1
+M.pages[M.last.times]=(M.pages[M.last.times]??0)+1
+return M.last})
+return p.map(({times,pages:O})=>al(O[times]))}
+function a2(O,aV,u){const av=O.map(({text:V})=>(V??'').split(bg).map((c)=>c.trim().replace(/\s+/g,' ')).filter(Boolean).map((c)=>bw(c,u))),a6=av.filter((e)=>e.length>0).length,X=new Map()
+for(const e of av)for(const m of new Set(e.map((c)=>c.frame)))aY(X,m)
+const bx=new Set([...X].filter(([,S])=>S>=2&&S*2>=a6).map(([m])=>m)),al=(S)=>S>=3&&S*2>=a6,bf=av.map((e)=>e.filter((c)=>c.numbers.length>0&&al(X.get(c.frame)))),bE=Map.groupBy(bf.flatMap((e,i)=>e.map((c)=>({line:c,place:O[i].index}))),({line:c})=>c.frame),ac=new Map()
+for(const[m,au]of bE){const J=au.map(({place})=>place),bB=au[0].line.numbers.map((_,L)=>{const P=au.map(({line:c})=>Number(c.numbers[L])),aI=aM(J,P.map((l,n)=>l-J[n]),al)
+P.forEach((l,n)=>aI[n]&&ac.set(m,Math.max(l,ac.get(m)??0)))
+return{isPage:aI,isEqual:aM(J,P,al)}})
+au.forEach(({line:c},n)=>{c.isPage=bB.map(({isPage:aI})=>aI[n])
+c.isEqual=bB.map(({isEqual:bL})=>bL[n])})}
+const aq=bf.map((e)=>e.filter((c)=>c.isPage.includes(true))),bK=(c,L)=>c.isEqual[L]&&[aV,ac.get(c.frame)].includes(Number(c.numbers[L]))
+return{pages:O,pageCount:aV,lines:av,repeated:bx,numbering:aq,isCount:bK}}
+const Z=(C,B)=>C.length===B.length||![C,B].some((l)=>l.length>1&&l[0]==='0')
+function aW(h,i,g,j){const N=new Set(g.numbering[j].map(({frame:m})=>m)),X=new Set(h.numbering[i].map(({frame:m})=>m).filter((m)=>N.has(m))),[C,B]=[h.lines[i],g.lines[j]].map((e)=>e.filter(({frame:m})=>X.has(m))),bm=(e)=>e.map((c)=>a_(c,X.has(c.frame))).join(' ')
+if(C.length!==B.length||bm(h.lines[i])!==bm(g.lines[j]))return false
+const b0=g.pages[j].index-h.pages[i].index
+let bd=0
+for(const[n,c]of C.entries()){const o=B[n]
+if(c.frame!==o.frame)return false
+for(const[L,l]of c.numbers.entries()){if(o.numbers[L]===l)continue
+const by=o.numbers[L]-l,af=by===b0&&c.isPage[L]&&o.isPage[L],bG=by===g.pageCount-h.pageCount&&h.isCount(c,L)&&g.isCount(o,L)
+if(by===0||!(af||bG)||!Z(l,o.numbers[L]))return false
+bd+=1}}
+return bd>0}
 
-function followsPage(left,i,right,j,isRepeated){const[one,two]=[left.lines[i],right.lines[j]].map((list)=>list.filter(isRepeated).flatMap((line)=>line.numbers))
-const steps=[right.pages[j].index-left.pages[i].index]
-if(left.pageCount!==null&&right.pageCount!==null)steps.push(right.pageCount-left.pageCount)
-return one.length===two.length&&one.every((number,n)=>number===two[n]||(steps.includes(two[n]-number)&&isWrittenAlike(number,two[n])))}
-function pack(words,total){const ids=Int32Array.from(words.keys()).sort()
-return{ids,counts:ids.map((id)=>words.get(id)),total}}
+function a9(h,i,g,j,w){const[C,B]=[h.lines[i],g.lines[j]].map((e)=>e.filter(w).flatMap((c)=>c.numbers)),bC=[g.pages[j].index-h.pages[i].index]
+if(h.pageCount!==null&&g.pageCount!==null)bC.push(g.pageCount-h.pageCount)
+return C.length===B.length&&C.every((l,n)=>l===B[n]||(bC.includes(B[n]-l)&&Z(l,B[n])))}
+function b7(T,aN){const bn=Int32Array.from(T.keys()).sort()
+return{ids:bn,counts:bn.map((id)=>T.get(id)),total:aN}}
 
-function wordCounter(){const ids=new Map()
-const pairs=new Map()
-let next=0
-const idOf=(word)=>{let id=ids.get(word)
-if(id===undefined){id=/[\p{L}\p{N}]/u.test(word)?next++:-1
-ids.set(word,id)}
+function bc(){const bn=new Map(),ah=new Map()
+let ao=0
+const b6=(F)=>{let id=bn.get(F)
+if(id===undefined){id=/[\p{L}\p{N}]/u.test(F)?ao++:-1
+bn.set(F,id)}
 return id}
-return(lines,inPairs)=>{const words=new Map()
-let total=0
-let last=-1
-for(const line of lines){line.words??=readWords(line.text).values.map(idOf).filter((id)=>id!==-1)
-for(const id of line.words){add(words,id)
-total+=1
-if(inPairs&&last!==-1){const key=last*2**26+id
-let pair=pairs.get(key)
-if(pair===undefined)pairs.set(key,pair=next++)
-add(words,pair)
-total+=1}
-last=id}}
-return pack(words,total)}}
-function similarity(left,right){let common=0
-for(let i=0,j=0;i<left.ids.length&&j<right.ids.length;){const by=left.ids[i]-right.ids[j]
-if(by===0)common+=Math.min(left.counts[i],right.counts[j])
+return(av,bI)=>{const T=new Map()
+let aN=0,bv=-1
+for(const c of av){c.words??=bp(c.text).values.map(b6).filter((id)=>id!==-1)
+for(const id of c.words){aY(T,id)
+aN+=1
+if(bI&&bv!==-1){const aU=bv*2**26+id
+let as=ah.get(aU)
+if(as===undefined)ah.set(aU,as=ao++)
+aY(T,as)
+aN+=1}
+bv=id}}
+return b7(T,aN)}}
+function ai(h,g){let ak=0
+for(let i=0,j=0;i<h.ids.length&&j<g.ids.length;){const by=h.ids[i]-g.ids[j]
+if(by===0)ak+=Math.min(h.counts[i],g.counts[j])
 if(by<=0)i+=1
 if(by>=0)j+=1}
-return(2*common)/(left.total+right.total)}
-function indexWords(list,pages,others,wanted){const index=new Map()
-for(const at of wanted)for(const word of others[at].ids)if(!index.has(word))index.set(word,[])
-for(const at of pages)for(const word of list[at].ids)index.get(word)?.push(at)
-return index}
+return(2*ak)/(h.total+g.total)}
+function bj(e,O,ar,bZ){const G=new Map()
+for(const K of bZ)for(const F of ar[K].ids)if(!G.has(F))G.set(F,[])
+for(const K of O)for(const F of e[K].ids)G.get(F)?.push(K)
+return G}
 
-function similarPages(from,list,others,index,budget){const found=new Map()
-for(const at of from){const page=list[at]
-const spread=page.ids.map((word)=>index.get(word).length)
-const common=Math.ceil((MIN_SIMILARITY/(2-MIN_SIMILARITY))*page.total-1e-9)
-const few=Math.max(1,Math.floor(common/4))
-let left=page.total-common+few
-const votes=new Map()
-for(const n of[...page.ids.keys()].sort((x,y)=>spread[x]-spread[y])){if(left<=0)break
-left-=page.counts[n]
-budget.steps-=1+spread[n]
-if(budget.steps<0)return null
-for(const other of index.get(page.ids[n]))add(votes,other,page.counts[n])}
-const candidates=[...votes].filter(([,shared])=>shared>=few)
-budget.steps-=candidates.length*page.ids.length
-if(budget.steps<0)return null
-found.set(at,candidates.map(([other])=>[other,similarity(page,others[other])]).filter(([,score])=>score>=MIN_SIMILARITY))}
-return found}
-function likelyPages(from,list,others,index){return new Map(from.map((at)=>{const votes=new Map()
-for(const word of list[at].ids)if(index.get(word).length<=RARE)for(const other of index.get(word))add(votes,other)
-const likely=[...votes].sort((x,y)=>y[1]-x[1]||x[0]-y[0]).slice(0,RARE)
-return[at,likely.map(([other])=>[other,similarity(list[at],others[other])]).filter(([,score])=>score>=MIN_SIMILARITY)]}))}
-const isAsGood=(score,best)=>1-score<=2*(1-best)+1e-9
-const isRival=(score,chosen)=>isAsGood(score,chosen)||score>chosen-0.1
-function bestInOrder(options,size){const tree=Array(size+1).fill(null)
-const best=(end)=>{let found=null
-for(let n=end;n>0;n-=n&-n)if(tree[n]&&tree[n].sum>(found?.sum??0))found=tree[n]
-return found}
-for(let from=0,to=0;from<options.length;from=to){while(to<options.length&&options[to].i===options[from].i)to+=1
-const nodes=options.slice(from,to).map((option)=>{const previous=best(option.j)
-return{option,previous,sum:(previous?.sum??0)+Math.round(option.score*1e6)}})
-for(const node of nodes)for(let n=node.option.j+1;n<=size;n+=n&-n)if(!tree[n]||node.sum>tree[n].sum)tree[n]=node}
-const chosen=[]
-for(let node=best(size);node;node=node.previous)chosen.push(node.option)
-return chosen.reverse()}
-function crossingTracker(size){const maxBefore=new Int32Array(size+1).fill(-1)
-const minAfter=new Int32Array(size+1).fill(0x7fffffff)
-const addPair=(i,j)=>{for(let n=i+1;n<=size;n+=n&-n)if(j>maxBefore[n])maxBefore[n]=j
-for(let n=size-i;n<=size;n+=n&-n)if(j<minAfter[n])minAfter[n]=j}
-const crosses=(i,j)=>{for(let n=i;n>0;n-=n&-n)if(maxBefore[n]>j)return true
-for(let n=size-i-1;n>0;n-=n&-n)if(minAfter[n]<j)return true
+function a4(am,e,ar,G,W){const p=new Map()
+for(const K of am){const ag=e[K],a5=ag.ids.map((F)=>G.get(F).length),ak=Math.ceil((r/(2-r))*ag.total-1e-9),b3=Math.max(1,Math.floor(ak/4))
+let h=ag.total-ak+b3
+const aO=new Map()
+for(const n of[...ag.ids.keys()].sort((x,y)=>a5[x]-a5[y])){if(h<=0)break
+h-=ag.counts[n]
+W.steps-=1+a5[n]
+if(W.steps<0)return null
+for(const o of G.get(ag.ids[n]))aY(aO,o,ag.counts[n])}
+const t=[...aO].filter(([,bX])=>bX>=b3)
+W.steps-=t.length*ag.ids.length
+if(W.steps<0)return null
+p.set(K,t.map(([o])=>[o,ai(ag,ar[o])]).filter(([,f])=>f>=r))}
+return p}
+function bb(am,e,ar,G){return new Map(am.map((K)=>{const aO=new Map()
+for(const F of e[K].ids)if(G.get(F).length<=bQ)for(const o of G.get(F))aY(aO,o)
+const bV=[...aO].sort((x,y)=>y[1]-x[1]||x[0]-y[0]).slice(0,bQ)
+return[K,bV.map(([o])=>[o,ai(e[K],ar[o])]).filter(([,f])=>f>=r)]}))}
+const aC=(f,ay)=>1-f<=2*(1-ay)+1e-9,be=(f,Q)=>aC(f,Q)||f>Q-0.1
+function a8(E,U){const aT=Array(U+1).fill(null),ay=(b8)=>{let p=null
+for(let n=b8;n>0;n-=n&-n)if(aT[n]&&aT[n].sum>(p?.sum??0))p=aT[n]
+return p}
+for(let am=0,to=0;am<E.length;am=to){while(to<E.length&&E[to].i===E[am].i)to+=1
+const b_=E.slice(am,to).map((z)=>{const a1=ay(z.j)
+return{option:z,previous:a1,sum:(a1?.sum??0)+Math.round(z.score*1e6)}})
+for(const ap of b_)for(let n=ap.option.j+1;n<=U;n+=n&-n)if(!aT[n]||ap.sum>aT[n].sum)aT[n]=ap}
+const Q=[]
+for(let ap=ay(U);ap;ap=ap.previous)Q.push(ap.option)
+return Q.reverse()}
+function aH(U){const an=new Int32Array(U+1).fill(-1),aE=new Int32Array(U+1).fill(0x7fffffff),bD=(i,j)=>{for(let n=i+1;n<=U;n+=n&-n)if(j>an[n])an[n]=j
+for(let n=U-i;n<=U;n+=n&-n)if(j<aE[n])aE[n]=j},bH=(i,j)=>{for(let n=i;n>0;n-=n&-n)if(an[n]>j)return true
+for(let n=U-i-1;n>0;n-=n&-n)if(aE[n]<j)return true
 return false}
-return{addPair,crosses}}
-const hasRival=(found,chosen,score)=>found.some(([at,other])=>at!==chosen&&isRival(other,score))
+return{addPair:bD,crosses:bH}}
+const ab=(p,Q,f)=>p.some(([K,o])=>K!==Q&&be(o,f))
 
-function pairEditedPages({before,after,beforeCount,afterCount,matched,inOrder,complete,keysInOrder,matchMovedEdited=false}){const frameIds=new Map()
-const[left,right]=[readSide(before,beforeCount,frameIds),readSide(after,afterCount,frameIds)]
-const sides=[left,right]
-const taken=[new Set(matched.keys()),new Set(matched.values())]
-const isRepeated=(line)=>left.repeated.has(line.frame)||right.repeated.has(line.frame)
-for(const side of sides){const textOf=(keep)=>side.lines.map((list,i)=>list.filter((line)=>keep(line,i)).map((line)=>line.text).join(' '))
-const numbering=side.numbering.map((list)=>new Set(list))
-side.rest=textOf((line,i)=>!numbering[i].has(line))
-side.body=textOf((line)=>!isRepeated(line))
-side.frame=side.lines.map((list)=>list.map((line)=>markLine(line,isRepeated(line))).join(' '))
-side.isBare=side.body.map((text)=>!HAS_WORD.test(text))
-side.copies=Object.fromEntries(['rest','body','frame'].map((field)=>[field,new Map()]))
-for(const[field,copies]of Object.entries(side.copies))side.lines.forEach((list,i)=>list.length>0&&add(copies,side[field][i]))}
-const isUnique=(field,text)=>sides.every((side)=>side.copies[field].get(text)===1)
-const count=wordCounter()
-const whole=sides.map((side)=>{const known=[]
-return(i)=>(known[i]??=count(side.lines[i],false))})
-const open=sides.map((side,s)=>side.pages.flatMap((_,i)=>(!taken[s].has(i)&&side.lines[i].length>0&&whole[s](i).total>0?[i]:[])))
-const pairs=[]
-const anchors=[]
-const keep=(i,j,{ambiguous=false,moved=false}={})=>{const score=similarity(whole[0](i),whole[1](j))
-if(score===0)return
-taken[0].add(i)
-taken[1].add(j)
-if(!moved)anchors.push([i,j])
-pairs.push({i,j,moved,ambiguous:ambiguous||!complete,similarity:score,numberingOnly:complete&&onlyNumbering(left,i,right,j)})}
-const gaps=()=>{anchors.sort((x,y)=>x[0]-y[0])
-const lists=sides.map((side,s)=>{const parts=Array.from({length:anchors.length+1},()=>[])
+function aL({before:H,after:R,beforeCount:a7,afterCount:bh,matched:aS,inOrder:Y,complete:az,keysInOrder:ba,matchMovedEdited:aD=false}){const u=new Map(),[h,g]=[a2(H,a7,u),a2(R,bh,u)],q=[h,g],v=[new Set(aS.keys()),new Set(aS.values())],w=(c)=>h.repeated.has(c.frame)||g.repeated.has(c.frame)
+for(const d of q){const br=(aR)=>d.lines.map((e,i)=>e.filter((c)=>aR(c,i)).map((c)=>c.text).join(' ')),aq=d.numbering.map((e)=>new Set(e))
+d.rest=br((c,i)=>!aq[i].has(c))
+d.body=br((c)=>!w(c))
+d.frame=d.lines.map((e)=>e.map((c)=>a_(c,w(c))).join(' '))
+d.isBare=d.body.map((V)=>!bs.test(V))
+d.copies=Object.fromEntries(['rest','body','frame'].map((k)=>[k,new Map()]))
+for(const[k,I]of Object.entries(d.copies))d.lines.forEach((e,i)=>e.length>0&&aY(I,d[k][i]))}
+const a$=(k,V)=>q.every((d)=>d.copies[k].get(V)===1),S=bc(),ax=q.map((d)=>{const N=[]
+return(i)=>(N[i]??=S(d.lines[i],false))}),aF=q.map((d,s)=>d.pages.flatMap((_,i)=>(!v[s].has(i)&&d.lines[i].length>0&&ax[s](i).total>0?[i]:[]))),ah=[],D=[],aR=(i,j,{ambiguous:aj=false,moved:af=false}={})=>{const f=ai(ax[0](i),ax[1](j))
+if(f===0)return
+v[0].add(i)
+v[1].add(j)
+if(!af)D.push([i,j])
+ah.push({i,j,moved:af,ambiguous:aj||!az,similarity:f,numberingOnly:az&&aW(h,i,g,j)})}
+const bR=()=>{D.sort((x,y)=>x[0]-y[0])
+const ae=q.map((d,s)=>{const bA=Array.from({length:D.length+1},()=>[])
 let n=0
-for(const i of open[s]){while(n<anchors.length&&anchors[n][s]<i)n+=1
-if(!taken[s].has(i))parts[n].push(i)}
-return parts})
-return lists[0].map((list,n)=>[list,lists[1][n]])}
-const pairCopies=(isWanted,keyOf)=>{for(const gap of gaps()){const[one,two]=gap.map((list,s)=>list.filter((i)=>isWanted(sides[s],i)))
-if(one.length===0||two.length===0)continue
-for(const[x,y]of keysInOrder(one.map((i)=>keyOf(left,i)),two.map((j)=>keyOf(right,j))))keep(one[x],two[y],{ambiguous:true})}}
-const contents=[before,after].map((pages)=>{const copies=new Map()
-for(const{content}of pages)add(copies,content)
-return copies})
-const isOnly=(i)=>contents.every((copies)=>copies.get(before[i].content)===1)&&!(left.lines[i].length>0&&left.isBare[i])
-const equal=[...matched].filter(([i])=>isOnly(i)).map(([i,j])=>({i,j,score:1,known:true}))
-const held=[new Set(),new Set()]
-for(const field of['frame','rest','body']){const places=new Map(open[1].map((j)=>[right[field][j],j]))
-for(const i of open[0]){const j=places.get(left[field][i])
-if(j===undefined||held[0].has(i)||held[1].has(j)||left.isBare[i]||!isUnique(field,left[field][i]))continue
-const isSame=field==='frame'&&followsPage(left,i,right,j,isRepeated)
-if(field==='frame'&&!isSame)continue
-held[0].add(i)
-held[1].add(j)
-equal.push({i,j,score:1,isSame})}}
-for(const[s,side]of sides.entries()){const isCopy=(i,field)=>sides.every(({copies})=>copies[field].has(side[field][i]))&&!isUnique(field,side[field][i])
-for(const i of open[s])if(!side.isBare[i]&&(isCopy(i,'rest')||isCopy(i,'body')))held[s].add(i)}
-const words=sides.map((side)=>{const known=[]
-return(i)=>(known[i]??=count(side.lines[i].filter((line)=>!isRepeated(line)),true))})
-let fits=[new Map(),new Map()]
-let lastRivals=[new Map(),new Map()]
-let lastSearched=true
-const similarOptions=(isHeld)=>{const free=open.map((list,s)=>list.filter((i)=>!taken[s].has(i)&&!sides[s].isBare[i]&&!isHeld[s].has(i)))
-if(free[0].length===0||free[1].length===0)return[]
-const all=sides.map((side)=>side.pages.map((_,i)=>i))
-const lists=all.map((list,s)=>list.map((i)=>words[s](i)))
-const search=(find,targets,budget)=>{const indexes=lists.map((list,s)=>indexWords(list,targets[s],lists[1-s],free[1-s]))
-return[0,1].map((s)=>find(free[s],lists[s],lists[1-s],indexes[1-s],budget))}
-let rivals=search(similarPages,all,{steps:MAX_STEPS})
-const searched=!rivals.includes(null)
-if(!searched)rivals=search(likelyPages,free)
-lastRivals=rivals
-lastSearched=searched
-const isFree=free.map((list)=>new Set(list))
-fits=rivals.map((side,s)=>new Map([...side].map(([i,found])=>[i,found.filter(([j])=>isFree[1-s].has(j))])))
-const best=fits.map((side)=>new Map([...side].map(([i,found])=>[i,found.reduce((top,[,score])=>Math.max(top,score),0)])))
-return gaps().flatMap(([one,two])=>{const inGap=new Set(two)
-return one.flatMap((i)=>(fits[0].get(i)??[]).filter(([j,score])=>inGap.has(j)&&isAsGood(score,best[0].get(i))&&isAsGood(score,best[1].get(j))).map(([j,score])=>({i,j,score,ambiguous:!searched||hasRival(rivals[0].get(i),j,score)||hasRival(rivals[1].get(j),i,score)})))})}
-const pairBest=(options)=>{for(const option of bestInOrder(options.sort((x,y)=>x.i-y.i),after.length)){if(option.known)anchors.push([option.i,option.j])
-else keep(option.i,option.j,option)}}
-pairBest([...equal,...similarOptions(held)])
-for(const{i,j,isSame}of equal)if(isSame&&!taken[0].has(i))keep(i,j,{moved:true})
-if(open.some((list,s)=>list.some((i)=>held[s].has(i)&&!taken[s].has(i)))){for(const field of['rest','body'])pairCopies((side,i)=>!side.isBare[i],(side,i)=>side[field][i])
-pairBest(similarOptions([new Set(),new Set()]))}
-if(matchMovedEdited&&before.length>0&&after.length>0){const candidates=[]
-const seen=lastSearched?null:new Set()
-const width=after.length
-const push=(i,j,score)=>{if(taken[0].has(i)||taken[1].has(j)||left.isBare[i]||right.isBare[j]||score<MIN_SIMILARITY)return
-if(seen!==null){const key=i*width+j
-if(seen.has(key))return
-seen.add(key)}
-candidates.push({i,j,score})}
-for(const[i,found]of fits[0])for(const[j,score]of found)push(i,j,score)
-if(!lastSearched)for(const[j,found]of fits[1])for(const[i,score]of found)push(i,j,score)
-if(candidates.length>0){candidates.sort((x,y)=>
-y.score-x.score||Math.abs(before[x.i].index-after[x.j].index)-Math.abs(before[y.i].index-after[y.j].index)||x.i-y.i||x.j-y.j,)
-const tracker=crossingTracker(before.length)
-for(const[x,y]of anchors)tracker.addPair(x,y)
-for(const[x,y]of inOrder)tracker.addPair(x,y)
-const hasOtherCopy=(i,j)=>
-contents[0].get(before[i].content)>1||contents[1].get(after[j].content)>1||['rest','body'].some((field)=>{const a=left[field][i]
-const b=right[field][j]
-return(left.copies[field].get(a)>1||right.copies[field].get(b)>1||(a!==b&&(right.copies[field].has(a)||left.copies[field].has(b))))})
-for(const{i,j,score}of candidates){if(taken[0].has(i)||taken[1].has(j))continue
-const moved=tracker.crosses(i,j)
-const ambiguous=!lastSearched||!complete||hasOtherCopy(i,j)||hasRival(lastRivals[0].get(i)??[],j,score)||hasRival(lastRivals[1].get(j)??[],i,score)
-keep(i,j,{ambiguous,moved})
-if(!moved&&taken[0].has(i))tracker.addPair(i,j)}}}
-for(const keyOf of[(side,i)=>side.rest[i],()=>''])pairCopies((side,i)=>side.isBare[i],keyOf)
-pairs.sort((x,y)=>x.i-y.i)
-let next=0
-for(const pair of pairs){while(next<inOrder.length&&inOrder[next][0]<pair.i)next+=1
-if(inOrder[next-1]?.[1]>pair.j||inOrder[next]?.[1]<pair.j)pair.moved=true}
-const sideOf={before:0,after:1}
-const bareLeft=open.map((list,s)=>new Set(list.filter((i)=>!taken[s].has(i)&&sides[s].isBare[i]).map((i)=>sides[s].rest[i])))
-return{pairs,hasWords:(side,at)=>whole[sideOf[side]](at).total>0,hasCopy:(side,at)=>{const[one,two]=side==='before'?sides:[right,left]
-return whole[sideOf[side]](at).total>0&&(two.copies.rest.has(one.rest[at])||(!one.isBare[at]&&two.copies.body.has(one.body[at])))},fitsElsewhere:(side,at)=>{const s=sideOf[side]
-if(sides[s].isBare[at])return whole[s](at).total>0&&bareLeft[1-s].has(sides[s].rest[at])
-return(fits[s].get(at)??[]).some(([other])=>!taken[1-s].has(other))},}}
-Object.assign(exports, { isRival, pairEditedPages })
+for(const i of aF[s]){while(n<D.length&&D[n][s]<i)n+=1
+if(!v[s].has(i))bA[n].push(i)}
+return bA})
+return ae[0].map((e,n)=>[e,ae[1][n]])}
+const aK=(bu,aX)=>{for(const b9 of bR()){const[C,B]=b9.map((e,s)=>e.filter((i)=>bu(q[s],i)))
+if(C.length===0||B.length===0)continue
+for(const[x,y]of ba(C.map((i)=>aX(h,i)),B.map((j)=>aX(g,j))))aR(C[x],B[y],{ambiguous:true})}},aA=[H,R].map((O)=>{const I=new Map()
+for(const{content:bF}of O)aY(I,bF)
+return I}),bU=(i)=>aA.every((I)=>I.get(H[i].content)===1)&&!(h.lines[i].length>0&&h.isBare[i]),bi=[...aS].filter(([i])=>bU(i)).map(([i,j])=>({i,j,score:1,known:true})),aB=[new Set(),new Set()]
+for(const k of['frame','rest','body']){const J=new Map(aF[1].map((j)=>[g[k][j],j]))
+for(const i of aF[0]){const j=J.get(h[k][i])
+if(j===undefined||aB[0].has(i)||aB[1].has(j)||h.isBare[i]||!a$(k,h[k][i]))continue
+const aJ=k==='frame'&&a9(h,i,g,j,w)
+if(k==='frame'&&!aJ)continue
+aB[0].add(i)
+aB[1].add(j)
+bi.push({i,j,score:1,isSame:aJ})}}
+for(const[s,d]of q.entries()){const bo=(i,k)=>q.every(({copies:I})=>I[k].has(d[k][i]))&&!a$(k,d[k][i])
+for(const i of aF[s])if(!d.isBare[i]&&(bo(i,'rest')||bo(i,'body')))aB[s].add(i)}
+const T=q.map((d)=>{const N=[]
+return(i)=>(N[i]??=S(d.lines[i].filter((c)=>!w(c)),true))})
+let aP=[new Map(),new Map()],ad=[new Map(),new Map()],A=true
+const aa=(bT)=>{const aQ=aF.map((e,s)=>e.filter((i)=>!v[s].has(i)&&!q[s].isBare[i]&&!bT[s].has(i)))
+if(aQ[0].length===0||aQ[1].length===0)return[]
+const b2=q.map((d)=>d.pages.map((_,i)=>i)),ae=b2.map((e,s)=>e.map((i)=>T[s](i))),bq=(b5,bO,W)=>{const bJ=ae.map((e,s)=>bj(e,bO[s],ae[1-s],aQ[1-s]))
+return[0,1].map((s)=>b5(aQ[s],ae[s],ae[1-s],bJ[1-s],W))}
+let $=bq(a4,b2,{steps:bl})
+const aG=!$.includes(null)
+if(!aG)$=bq(bb,aQ)
+ad=$
+A=aG
+const bS=aQ.map((e)=>new Set(e))
+aP=$.map((d,s)=>new Map([...d].map(([i,p])=>[i,p.filter(([j])=>bS[1-s].has(j))])))
+const ay=aP.map((d)=>new Map([...d].map(([i,p])=>[i,p.reduce((ca,[,f])=>Math.max(ca,f),0)])))
+return bR().flatMap(([C,B])=>{const b$=new Set(B)
+return C.flatMap((i)=>(aP[0].get(i)??[]).filter(([j,f])=>b$.has(j)&&aC(f,ay[0].get(i))&&aC(f,ay[1].get(j))).map(([j,f])=>({i,j,score:f,ambiguous:!aG||ab($[0].get(i),j,f)||ab($[1].get(j),i,f)})))})},a0=(E)=>{for(const z of a8(E.sort((x,y)=>x.i-y.i),R.length)){if(z.known)D.push([z.i,z.j])
+else aR(z.i,z.j,z)}}
+a0([...bi,...aa(aB)])
+for(const{i,j,isSame:aJ}of bi)if(aJ&&!v[0].has(i))aR(i,j,{moved:true})
+if(aF.some((e,s)=>e.some((i)=>aB[s].has(i)&&!v[s].has(i)))){for(const k of['rest','body'])aK((d,i)=>!d.isBare[i],(d,i)=>d[k][i])
+a0(aa([new Set(),new Set()]))}
+if(aD&&H.length>0&&R.length>0){const t=[],bz=A?null:new Set(),b1=R.length,bW=(i,j,f)=>{if(v[0].has(i)||v[1].has(j)||h.isBare[i]||g.isBare[j]||f<r)return
+if(bz!==null){const aU=i*b1+j
+if(bz.has(aU))return
+bz.add(aU)}
+t.push({i,j,score:f})}
+for(const[i,p]of aP[0])for(const[j,f]of p)bW(i,j,f)
+if(!A)for(const[j,p]of aP[1])for(const[i,f]of p)bW(i,j,f)
+if(t.length>0){t.sort((x,y)=>
+y.score-x.score||Math.abs(H[x.i].index-R[x.j].index)-Math.abs(H[y.i].index-R[y.j].index)||x.i-y.i||x.j-y.j,)
+const aw=aH(H.length)
+for(const[x,y]of D)aw.addPair(x,y)
+for(const[x,y]of Y)aw.addPair(x,y)
+const aZ=(i,j)=>
+aA[0].get(H[i].content)>1||aA[1].get(R[j].content)>1||['rest','body'].some((k)=>{const a=h[k][i],b=g[k][j]
+return(h.copies[k].get(a)>1||g.copies[k].get(b)>1||(a!==b&&(g.copies[k].has(a)||h.copies[k].has(b))))})
+for(const{i,j,score:f}of t){if(v[0].has(i)||v[1].has(j))continue
+const af=aw.crosses(i,j),aj=!A||!az||aZ(i,j)||ab(ad[0].get(i)??[],j,f)||ab(ad[1].get(j)??[],i,f)
+aR(i,j,{ambiguous:aj,moved:af})
+if(!af&&v[0].has(i))aw.addPair(i,j)}}}
+for(const aX of[(d,i)=>d.rest[i],()=>''])aK((d,i)=>d.isBare[i],aX)
+ah.sort((x,y)=>x.i-y.i)
+let ao=0
+for(const as of ah){while(ao<Y.length&&Y[ao][0]<as.i)ao+=1
+if(Y[ao-1]?.[1]>as.j||Y[ao]?.[1]<as.j)as.moved=true}
+const a3={before:0,after:1},bt=aF.map((e,s)=>new Set(e.filter((i)=>!v[s].has(i)&&q[s].isBare[i]).map((i)=>q[s].rest[i])))
+return{pairs:ah,hasWords:(d,K)=>ax[a3[d]](K).total>0,hasCopy:(d,K)=>{const[C,B]=d==='before'?q:[g,h]
+return ax[a3[d]](K).total>0&&(B.copies.rest.has(C.rest[K])||(!C.isBare[K]&&B.copies.body.has(C.body[K])))},fitsElsewhere:(d,K)=>{const s=a3[d]
+if(q[s].isBare[K])return ax[s](K).total>0&&bt[1-s].has(q[s].rest[K])
+return(aP[s].get(K)??[]).some(([o])=>!v[1-s].has(o))},}}
+;Object.assign(exports,{isRival:be,pairEditedPages:aL})
 },
 "src/text.js": (exports, load) => {
-const{isPlainObject}=load("src/validation.js")
-const DEFAULT_MAX_EDITS=2000
-const MAX_STEPS=20_000_000
-const[SPACE,MARK,SINGLE,DIGIT,LETTER,OTHER]=[0,1,2,3,4,5]
-const KINDS=[[/^[\s\u0085]$/u,SPACE],[/^[\p{M}\p{Emoji_Modifier}\u200c\u200d]$/u,MARK],[/^[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}]$/u,SINGLE],[/^\p{Nd}$/u,DIGIT],[/^[\p{L}\p{N}]$/u,LETTER],]
-const SEPARATORS=new Set(".,:'’٫٬．，：")
-const known=new Map()
-const MAX_KNOWN=20_000
-function kindOf(char){let kind=known.get(char)
-if(kind===undefined){kind=KINDS.find(([pattern])=>pattern.test(char))?.[1]??OTHER
-if(known.size>=MAX_KNOWN)known.clear()
-known.set(char,kind)}
-return kind}
-function readWords(text){const[values,starts,ends]=[[],[],[]]
-let at=0
-let unit=0
-let begin=-1
-let grows=false
-let digit=false
-let joins=false
-const close=()=>{if(begin===-1)return
-values.push(text.slice(begin,unit))
-ends.push(at)
-begin=-1}
-for(const char of text){const kind=kindOf(char)
-const after=unit+char.length
-const inNumber=digit&&SEPARATORS.has(char)&&after<text.length&&kindOf(String.fromCodePoint(text.codePointAt(after)))===DIGIT
-if(kind===SPACE){close()}else if(begin===-1||!(kind===MARK||inNumber||(kind===OTHER?joins:grows&&kind!==SINGLE))){close()
-begin=unit
-starts.push(at)
-grows=kind===LETTER||kind===DIGIT||kind===MARK}
-digit=kind===DIGIT
-joins=char==='\u200d'
+const{isPlainObject:D}=load("src/validation.js"),t=2000,C=20_000_000,[SPACE,MARK,SINGLE,DIGIT,LETTER,OTHER]=[0,1,2,3,4,5],ad=[[/^[\s\u0085]$/u,SPACE],[/^[\p{M}\p{Emoji_Modifier}\u200c\u200d]$/u,MARK],[/^[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}]$/u,SINGLE],[/^\p{Nd}$/u,DIGIT],[/^[\p{L}\p{N}]$/u,LETTER],],L=new Set(".,:'’٫٬．，："),E=new Map(),P=20_000
+function R(o){let g=E.get(o)
+if(g===undefined){g=ad.find(([ac])=>ac.test(o))?.[1]??OTHER
+if(E.size>=P)E.clear()
+E.set(o,g)}
+return g}
+function p(u){const[A,z,H]=[[],[],[]]
+let at=0,O=0,v=-1,X=false,W=false,$=false
+const M=()=>{if(v===-1)return
+A.push(u.slice(v,O))
+H.push(at)
+v=-1}
+for(const o of u){const g=R(o),r=O+o.length,U=W&&L.has(o)&&r<u.length&&R(String.fromCodePoint(u.codePointAt(r)))===DIGIT
+if(g===SPACE){M()}else if(v===-1||!(g===MARK||U||(g===OTHER?$:X&&g!==SINGLE))){M()
+v=O
+z.push(at)
+X=g===LETTER||g===DIGIT||g===MARK}
+W=g===DIGIT
+$=o==='\u200d'
 at+=1
-unit=after}
-close()
-return{values,starts,ends}}
+O=r}
+M()
+return{values:A,starts:z,ends:H}}
 
-function commonRuns(a,b,maxEdits){const limit=Math.min(maxEdits,a.length+b.length,MAX_STEPS)
-if(Math.abs(a.length-b.length)>limit)return null
-let reach=new Int32Array(8)
-const rounds=[]
-let steps=0
-for(let d=0;d<=limit;d+=1){const previous=reach
-reach=new Int32Array(d+1)
+function N(a,b,f){const _=Math.min(f,a.length+b.length,C)
+if(Math.abs(a.length-b.length)>_)return null
+let F=new Int32Array(8)
+const q=[]
+let ab=0
+for(let d=0;d<=_;d+=1){const c=F
+F=new Int32Array(d+1)
 for(let n=0;n<=d;n+=1){const k=2*n-d
-let x=d===0?0:n===0||(n<d&&previous[n-1]<previous[n])?previous[n]:previous[n-1]+1
-const from=x
+let x=d===0?0:n===0||(n<d&&c[n-1]<c[n])?c[n]:c[n-1]+1
+const h=x
 while(x<a.length&&x-k<b.length&&a[x]===b[x-k])x+=1
-steps+=1+x-from
-reach[n]=x
-if(x>=a.length&&x-k>=b.length)return traceBack(rounds,a.length,b.length)}
-if(steps>MAX_STEPS)return null
-rounds.push(reach)}
+ab+=1+x-h
+F[n]=x
+if(x>=a.length&&x-k>=b.length)return S(q,a.length,b.length)}
+if(ab>C)return null
+q.push(F)}
 return null}
-function traceBack(rounds,endA,endB){const runs=[]
-let[x,y]=[endA,endB]
-for(let d=rounds.length;d>0;d-=1){const previous=rounds[d-1]
-const n=(x-y+d)/2
-const down=n===0||(n<d&&previous[n-1]<previous[n])
-const from=down?previous[n]:previous[n-1]
-const start=down?from:from+1
-if(x>start)runs.push([start,start-(x-y),x-start])
-y=from-(x-y+(down?1:-1))
-x=from}
-if(x>0)runs.push([0,0,x])
-return runs.reverse()}
-function parseOptions(options={}){if(!isPlainObject(options))throw new Error('invalid options')
-const{maxEdits=DEFAULT_MAX_EDITS,...rest}=options
-if(Object.keys(rest).length>0||!Number.isSafeInteger(maxEdits)||maxEdits<0)throw new Error('invalid options')
-return{maxEdits}}
-function rangeOf({starts,ends},from,to){if(from<to)return{start:starts[from],end:ends[to-1]}
-const place=from>0?ends[from-1]:0
-return{start:place,end:place}}
-function compareText(before,after,options){for(const text of[before,after])if(typeof text!=='string'||/\p{Surrogate}/u.test(text))throw new Error('invalid text')
-const{maxEdits}=parseOptions(options)
-const[left,right]=[readWords(before),readWords(after)]
-const ids=new Map()
-const[a,b]=[left,right].map(({values})=>Int32Array.from(values,(word)=>{if(!ids.has(word))ids.set(word,ids.size)
-return ids.get(word)}))
-let head=0
-while(head<a.length&&head<b.length&&a[head]===b[head])head+=1
-let[endA,endB]=[a.length,b.length]
-while(endA>head&&endB>head&&a[endA-1]===b[endB-1])[endA,endB]=[endA-1,endB-1]
-const runs=endA===head||endB===head?[]:commonRuns(a.subarray(head,endA),b.subarray(head,endB),maxEdits)
-const hunks=[]
-let[i,j]=[head,head]
-for(const[x,y,length]of[...(runs??[]).map(([x,y,length])=>[head+x,head+y,length]),[endA,endB,0]]){if(i<x||j<y)hunks.push({before:rangeOf(left,i,x),after:rangeOf(right,j,y)})
-i=x+length
-j=y+length}
-return{hunks,aligned:runs!==null}}
-Object.assign(exports, { readWords, compareText })
+function S(q,l,m){const B=[]
+let[x,y]=[l,m]
+for(let d=q.length;d>0;d-=1){const c=q[d-1],n=(x-y+d)/2,T=n===0||(n<d&&c[n-1]<c[n]),h=T?c[n]:c[n-1],G=T?h:h+1
+if(x>G)B.push([G,G-(x-y),x-G])
+y=h-(x-y+(T?1:-1))
+x=h}
+if(x>0)B.push([0,0,x])
+return B.reverse()}
+function I(s={}){if(!D(s))throw new Error('invalid options')
+const{maxEdits:f=t,...ae}=s
+if(Object.keys(ae).length>0||!Number.isSafeInteger(f)||f<0)throw new Error('invalid options')
+return{maxEdits:f}}
+function K({starts:z,ends:H},h,to){if(h<to)return{start:z[h],end:H[to-1]}
+const aa=h>0?H[h-1]:0
+return{start:aa,end:aa}}
+function J(Q,r,s){for(const u of[Q,r])if(typeof u!=='string'||/\p{Surrogate}/u.test(u))throw new Error('invalid text')
+const{maxEdits:f}=I(s),[left,right]=[p(Q),p(r)],Z=new Map(),[a,b]=[left,right].map(({values:A})=>Int32Array.from(A,(V)=>{if(!Z.has(V))Z.set(V,Z.size)
+return Z.get(V)}))
+let e=0
+while(e<a.length&&e<b.length&&a[e]===b[e])e+=1
+let[l,m]=[a.length,b.length]
+while(l>e&&m>e&&a[l-1]===b[m-1])[l,m]=[l-1,m-1]
+const B=l===e||m===e?[]:N(a.subarray(e,l),b.subarray(e,m),f),Y=[]
+let[i,j]=[e,e]
+for(const[x,y,w]of[...(B??[]).map(([x,y,w])=>[e+x,e+y,w]),[l,m,0]]){if(i<x||j<y)Y.push({before:K(left,i,x),after:K(right,j,y)})
+i=x+w
+j=y+w}
+return{hunks:Y,aligned:B!==null}}
+;Object.assign(exports,{readWords:p,compareText:J})
 },
 "src/pdf-pages.js": (exports, load) => {
-const{pairEditedPages}=load("src/edited-pages.js")
-const{isNonEmptyString,isPlainObject,isRecordObject}=load("src/validation.js")
-const MAX_MATCH_PAIRS=2_000_000
-function parsePage(page,seen){if(!isRecordObject(page))throw new Error('invalid page')
-const{index,content,rotation=0,width=null,height=null,text=null,extractor=null}=page
-if(!Number.isSafeInteger(index)||index<0)throw new Error('invalid page')
-if(content!==null&&!isNonEmptyString(content))throw new Error('invalid page')
-if(!Number.isSafeInteger(rotation)||rotation%90!==0)throw new Error('invalid page')
-for(const size of[width,height]){if(size!==null&&!(Number.isFinite(size)&&size>0))throw new Error('invalid page')}
+const{pairEditedPages:aa}=load("src/edited-pages.js"),{isNonEmptyString,isPlainObject,isRecordObject}=load("src/validation.js"),C=2_000_000
+function as(h,X){if(!isRecordObject(h))throw new Error('invalid page')
+const{index:_,content:m,rotation:W=0,width=null,height=null,text=null,extractor:J=null}=h
+if(!Number.isSafeInteger(_)||_<0)throw new Error('invalid page')
+if(m!==null&&!isNonEmptyString(m))throw new Error('invalid page')
+if(!Number.isSafeInteger(W)||W%90!==0)throw new Error('invalid page')
+for(const Y of[width,height]){if(Y!==null&&!(Number.isFinite(Y)&&Y>0))throw new Error('invalid page')}
 if(text!==null&&typeof text!=='string')throw new Error('invalid page')
-if(extractor!==null&&!isNonEmptyString(extractor))throw new Error('invalid page')
-if(seen.has(index))throw new Error('duplicate page index')
-seen.add(index)
-return{index,content,rotation:((rotation%360)+360)%360,width,height,text,extractor}}
-function parsePageSet(set){if(!isRecordObject(set))throw new Error('invalid page set')
-const{document,version,complete,pages}=set
-if(!isNonEmptyString(document)||!isNonEmptyString(version)||typeof complete!=='boolean'||!Array.isArray(pages)){throw new Error('invalid page set')}
-const seen=new Set()
-const parsed=pages.map((page)=>parsePage(page,seen)).sort((a,b)=>a.index-b.index)
-if(complete&&parsed.some((page,i)=>page.index!==i))throw new Error('invalid page set')
-const readable=parsed.filter((page)=>page.content!==null)
-return{document,version,readable,unreadable:parsed.filter((page)=>page.content===null).map((page)=>page.index),complete:complete&&readable.length===parsed.length,pageCount:complete?parsed.length:null,}}
-function positionsByKey(keys){const map=new Map()
-keys.forEach((key,position)=>{const list=map.get(key)
-if(list)list.push(position)
-else map.set(key,[position])})
-return map}
-function longestInOrder(options){const tails=[]
-options.forEach((candidates,i)=>{for(let c=candidates.length-1;c>=0;c-=1){const j=candidates[c]
-let low=0
-let high=tails.length
-while(low<high){const middle=(low+high)>>1
-if(tails[middle].j<j)low=middle+1
-else high=middle}
-if(tails[low]?.j!==j)tails[low]={i,j,previous:tails[low-1]??null}}})
-const pairs=[]
-for(let node=tails.at(-1)??null;node;node=node.previous)pairs.push([node.i,node.j])
-return pairs.reverse()}
-const oneAt=(list,at)=>(at<list.length?[list[at]]:[])
-function keysInOrder(before,after){const places=positionsByKey(after)
-const options=before.map((key)=>places.get(key)??[])
-const count=(lists)=>lists.reduce((sum,list)=>sum+list.length,0)
-if(count(options)<=MAX_MATCH_PAIRS)return longestInOrder(options)
-const copies=positionsByKey(before)
-const anchors=longestInOrder(options.map((list,i)=>(list.length===1&&copies.get(before[i]).length===1?list:[])))
-const pairs=[...anchors]
-const gaps=[]
+if(J!==null&&!isNonEmptyString(J))throw new Error('invalid page')
+if(X.has(_))throw new Error('duplicate page index')
+X.add(_)
+return{index:_,content:m,rotation:((W%360)+360)%360,width,height,text,extractor:J}}
+function K(set){if(!isRecordObject(set))throw new Error('invalid page set')
+const{document,version,complete:l,pages:aC}=set
+if(!isNonEmptyString(document)||!isNonEmptyString(version)||typeof l!=='boolean'||!Array.isArray(aC)){throw new Error('invalid page set')}
+const X=new Set(),L=aC.map((h)=>as(h,X)).sort((a,b)=>a.index-b.index)
+if(l&&L.some((h,i)=>h.index!==i))throw new Error('invalid page set')
+const am=L.filter((h)=>h.content!==null)
+return{document,version,readable:am,unreadable:L.filter((h)=>h.content===null).map((h)=>h.index),complete:l&&am.length===L.length,pageCount:l?L.length:null,}}
+function k(aw){const aI=new Map()
+aw.forEach((S,al)=>{const w=aI.get(S)
+if(w)w.push(al)
+else aI.set(S,[al])})
+return aI}
+function u(p){const Q=[]
+p.forEach((Z,i)=>{for(let c=Z.length-1;c>=0;c-=1){const j=Z[c]
+let aq=0,av=Q.length
+while(aq<av){const ai=(aq+av)>>1
+if(Q[ai].j<j)aq=ai+1
+else av=ai}
+if(Q[aq]?.j!==j)Q[aq]={i,j,previous:Q[aq-1]??null}}})
+const H=[]
+for(let aj=Q.at(-1)??null;aj;aj=aj.previous)H.push([aj.i,aj.j])
+return H.reverse()}
+const aN=(w,t)=>(t<w.length?[w[t]]:[])
+function T(q,F){const aJ=k(F),p=q.map((S)=>aJ.get(S)??[]),ar=(D)=>D.reduce((aQ,w)=>aQ+w.length,0)
+if(ar(p)<=C)return u(p)
+const aE=k(q),O=u(p.map((w,i)=>(w.length===1&&aE.get(q[i]).length===1?w:[]))),H=[...O],aG=[]
 let[i,j]=[0,0]
-for(const[nextI,nextJ]of[...anchors,[before.length,after.length]]){let[endI,endJ]=[nextI,nextJ]
-for(;i<endI&&j<endJ&&before[i]===after[j];i+=1,j+=1)pairs.push([i,j])
-for(;i<endI&&j<endJ&&before[endI-1]===after[endJ-1];endI-=1,endJ-=1)pairs.push([endI-1,endJ-1])
-const[startI,startJ]=[i,j]
-const inside=positionsByKey(after.slice(startJ,endJ))
-const lists=before.slice(startI,endI).map((key)=>inside.get(key)??[])
-if(count(lists)>0)gaps.push({startI,startJ,lists,size:count(lists),keys:before.slice(startI,endI)})
-i=nextI+1
-j=nextJ+1}
-let allowance=MAX_MATCH_PAIRS
-for(const{startI,startJ,lists,size,keys}of gaps.sort((x,y)=>x.size-y.size)){allowance-=size
-const seen=new Map()
-const nth=(key)=>seen.set(key,(seen.get(key)??-1)+1).get(key)
-const found=longestInOrder(allowance>=0?lists:lists.map((list,at)=>oneAt(list,nth(keys[at]))))
-for(const[x,y]of found)pairs.push([startI+x,startJ+y])}
-return pairs.sort((x,y)=>x[0]-y[0])}
-function comparePair(left,right,ambiguous,out){const at={beforeIndex:left.index,afterIndex:right.index}
-if(left.rotation!==right.rotation){out.layoutChanges.push({kind:'rotated',...at,ambiguous,beforeRotation:left.rotation,afterRotation:right.rotation,})}
-const measured=[left.width,left.height,right.width,right.height].every((size)=>size!==null)
-if(measured&&(left.width!==right.width||left.height!==right.height)){out.layoutChanges.push({kind:'resized',...at,ambiguous,beforeSize:{width:left.width,height:left.height},afterSize:{width:right.width,height:right.height},})}
-if(left.text!==right.text){const kind=left.text===null?'textRecovered':right.text===null?'textLost':'textChanged'
-out.extractionChanges.push({kind,...at,ambiguous,beforeExtractor:left.extractor,afterExtractor:right.extractor,})}else if(left.extractor!==right.extractor){out.extractionChanges.push({kind:'extractorChanged',...at,ambiguous,beforeExtractor:left.extractor,afterExtractor:right.extractor,})}}
-function parseOptions(options={}){if(!isPlainObject(options))throw new Error('invalid options')
-const{matchEdited,matchMovedEdited=false,...rest}=options
-if(Object.keys(rest).length>0||typeof matchMovedEdited!=='boolean'||(matchEdited!==undefined&&typeof matchEdited!=='boolean')||(matchMovedEdited&&matchEdited===false)){throw new Error('invalid options')}
-return{matchEdited:matchMovedEdited||matchEdited===true,matchMovedEdited}}
+for(const[aA,aB]of[...O,[q.length,F.length]]){let[V,ac]=[aA,aB]
+for(;i<V&&j<ac&&q[i]===F[j];i+=1,j+=1)H.push([i,j])
+for(;i<V&&j<ac&&q[V-1]===F[ac-1];V-=1,ac-=1)H.push([V-1,ac-1])
+const[M,ab]=[i,j],aH=k(F.slice(ab,ac)),D=q.slice(M,V).map((S)=>aH.get(S)??[])
+if(ar(D)>0)aG.push({startI:M,startJ:ab,lists:D,size:ar(D),keys:q.slice(M,V)})
+i=aA+1
+j=aB+1}
+let af=C
+for(const{startI:M,startJ:ab,lists:D,size:Y,keys:aw}of aG.sort((x,y)=>x.size-y.size)){af-=Y
+const X=new Map(),aP=(S)=>X.set(S,(X.get(S)??-1)+1).get(S),aM=u(af>=0?D:D.map((w,t)=>aN(w,aP(aw[t]))))
+for(const[x,y]of aM)H.push([M+x,ab+y])}
+return H.sort((x,y)=>x[0]-y[0])}
+function an(f,e,g,I){const t={beforeIndex:f.index,afterIndex:e.index}
+if(f.rotation!==e.rotation){I.layoutChanges.push({kind:'rotated',...t,ambiguous:g,beforeRotation:f.rotation,afterRotation:e.rotation,})}
+const ax=[f.width,f.height,e.width,e.height].every((Y)=>Y!==null)
+if(ax&&(f.width!==e.width||f.height!==e.height)){I.layoutChanges.push({kind:'resized',...t,ambiguous:g,beforeSize:{width:f.width,height:f.height},afterSize:{width:e.width,height:e.height},})}
+if(f.text!==e.text){const kind=f.text===null?'textRecovered':e.text===null?'textLost':'textChanged'
+I.extractionChanges.push({kind,...t,ambiguous:g,beforeExtractor:f.extractor,afterExtractor:e.extractor,})}else if(f.extractor!==e.extractor){I.extractionChanges.push({kind:'extractorChanged',...t,ambiguous:g,beforeExtractor:f.extractor,afterExtractor:e.extractor,})}}
+function ak(p={}){if(!isPlainObject(p))throw new Error('invalid options')
+const{matchEdited:o,matchMovedEdited:d=false,...aO}=p
+if(Object.keys(aO).length>0||typeof d!=='boolean'||(o!==undefined&&typeof o!=='boolean')||(d&&o===false)){throw new Error('invalid options')}
+return{matchEdited:d||o===true,matchMovedEdited:d}}
 
-function comparePdfPages(before,after,options){const{matchEdited,matchMovedEdited}=parseOptions(options)
-const left=parsePageSet(before)
-const right=parsePageSet(after)
-if(left.document!==right.document||left.version===right.version){throw new Error('incompatible manifests')}
-const a=left.readable
-const b=right.readable
-const aByContent=positionsByKey(a.map((page)=>page.content))
-const bByContent=positionsByKey(b.map((page)=>page.content))
-const complete=left.complete&&right.complete
-const repeated=(content)=>
-(aByContent.get(content)?.length??0)>1||(bByContent.get(content)?.length??0)>1
-const isAmbiguous=(content)=>!complete||repeated(content)
-const inOrder=keysInOrder(a.map((page)=>page.content),b.map((page)=>page.content))
-const matched=new Map(inOrder)
-const usedAfter=new Set(inOrder.map(([,j])=>j))
-const movedFrom=new Set()
-for(const[content,positions]of aByContent){const free=(bByContent.get(content)??[]).filter((j)=>!usedAfter.has(j))
-let next=0
-for(const i of positions){if(matched.has(i)||next===free.length)continue
-const j=free[next]
-next+=1
-matched.set(i,j)
-usedAfter.add(j)
-movedFrom.add(i)}}
-const out={layoutChanges:[],contentChanges:[],extractionChanges:[]}
-const alignment=[]
-for(const[i,j]of[...matched].sort((x,y)=>x[0]-y[0])){const ambiguous=isAmbiguous(a[i].content)
-alignment.push({beforeIndex:a[i].index,afterIndex:b[j].index,ambiguous})
-if(movedFrom.has(i)){out.layoutChanges.push({kind:'moved',beforeIndex:a[i].index,afterIndex:b[j].index,ambiguous})}
-comparePair(a[i],b[j],ambiguous,out)}
-const edited=matchEdited
-?pairEditedPages({before:a,after:b,beforeCount:left.pageCount,afterCount:right.pageCount,matched,inOrder,complete,keysInOrder,matchMovedEdited})
-:{pairs:[],hasWords:()=>false,hasCopy:()=>false,fitsElsewhere:()=>false}
-const anchors=[...inOrder.map(([i,j])=>({i,j})),...edited.pairs.filter((pair)=>!pair.moved)].sort((x,y)=>x.i-y.i)
-const movedPairs=new Map(edited.pairs.filter((pair)=>pair.moved).map((pair)=>[pair.i,pair]))
-const movedTo=new Set([...movedPairs.values()].map(({j})=>j))
-const addTextPair=({i,j,ambiguous,similarity,numberingOnly,moved})=>out.contentChanges.push({kind:'replaced',beforeIndex:a[i].index,afterIndex:b[j].index,ambiguous,basis:'similarText',similarity,numberingOnly,...(matchMovedEdited?{moved}:{}),})
-let i=0
-let j=0
-let unsureStart=false
-for(const anchor of[...anchors,{i:a.length,j:b.length}]){const removed=[]
-const inserted=[]
-const moved=[]
-for(;i<anchor.i;i+=1){if(movedPairs.has(i))moved.push(movedPairs.get(i))
-else if(!matched.has(i))removed.push(i)}
-for(;j<anchor.j;j+=1)if(!usedAfter.has(j)&&!movedTo.has(j))inserted.push(j)
-i=anchor.i+1
-j=anchor.j+1
-const unsure=unsureStart||Boolean(anchor.ambiguous)
-unsureStart=Boolean(anchor.ambiguous)
-const strays=removed.some((at)=>edited.fitsElsewhere('before',at))||inserted.some((at)=>edited.fitsElsewhere('after',at))
-const replaceable=complete&&removed.length===inserted.length&&!strays&&[...removed.map((at)=>a[at]),...inserted.map((at)=>b[at])].every((page)=>!(aByContent.has(page.content)&&bByContent.has(page.content)))
-if(replaceable){removed.forEach((at,n)=>{out.contentChanges.push({kind:'replaced',beforeIndex:a[at].index,afterIndex:b[inserted[n]].index,ambiguous:unsure||(edited.hasWords('before',at)&&edited.hasWords('after',inserted[n])),basis:'samePosition',})})}else{for(const at of removed){out.contentChanges.push({kind:right.complete?'removed':'unknownAfter',beforeIndex:a[at].index,afterIndex:null,ambiguous:bByContent.has(a[at].content)||edited.hasCopy('before',at)||edited.fitsElsewhere('before',at),})}
-for(const at of inserted){out.contentChanges.push({kind:left.complete?'inserted':'unknownBefore',beforeIndex:null,afterIndex:b[at].index,ambiguous:aByContent.has(b[at].content)||edited.hasCopy('after',at)||edited.fitsElsewhere('after',at),})}}
-moved.forEach(addTextPair)
-if(anchor.similarity!==undefined)addTextPair(anchor)}
-return{document:left.document,fromVersion:left.version,toVersion:right.version,complete,beforePageCount:left.pageCount,afterPageCount:right.pageCount,unreadablePages:{before:left.unreadable,after:right.unreadable},...out,alignment,}}
-Object.assign(exports, { comparePdfPages })
+function $(q,F,p){const{matchEdited:o,matchMovedEdited:d}=ak(p),f=K(q),e=K(F)
+if(f.document!==e.document||f.version===e.version){throw new Error('incompatible manifests')}
+const a=f.readable,b=e.readable,z=k(a.map((h)=>h.content)),A=k(b.map((h)=>h.content)),l=f.complete&&e.complete,az=(m)=>
+(z.get(m)?.length??0)>1||(A.get(m)?.length??0)>1,ao=(m)=>!l||az(m),P=T(a.map((h)=>h.content),b.map((h)=>h.content)),E=new Map(P),N=new Set(P.map(([,j])=>j)),ag=new Set()
+for(const[m,au]of z){const aF=(A.get(m)??[]).filter((j)=>!N.has(j))
+let ay=0
+for(const i of au){if(E.has(i)||ay===aF.length)continue
+const j=aF[ay]
+ay+=1
+E.set(i,j)
+N.add(j)
+ag.add(i)}}
+const I={layoutChanges:[],contentChanges:[],extractionChanges:[]},ae=[]
+for(const[i,j]of[...E].sort((x,y)=>x[0]-y[0])){const g=ao(a[i].content)
+ae.push({beforeIndex:a[i].index,afterIndex:b[j].index,ambiguous:g})
+if(ag.has(i)){I.layoutChanges.push({kind:'moved',beforeIndex:a[i].index,afterIndex:b[j].index,ambiguous:g})}
+an(a[i],b[j],g,I)}
+const r=o
+?aa({before:a,after:b,beforeCount:f.pageCount,afterCount:e.pageCount,matched:E,inOrder:P,complete:l,keysInOrder:T,matchMovedEdited:d})
+:{pairs:[],hasWords:()=>false,hasCopy:()=>false,fitsElsewhere:()=>false},O=[...P.map(([i,j])=>({i,j})),...r.pairs.filter((ad)=>!ad.moved)].sort((x,y)=>x.i-y.i),G=new Map(r.pairs.filter((ad)=>ad.moved).map((ad)=>[ad.i,ad])),aD=new Set([...G.values()].map(({j})=>j)),R=({i,j,ambiguous:g,similarity,numberingOnly,moved:ah})=>I.contentChanges.push({kind:'replaced',beforeIndex:a[i].index,afterIndex:b[j].index,ambiguous:g,basis:'similarText',similarity,numberingOnly,...(d?{moved:ah}:{}),})
+let i=0,j=0,U=false
+for(const v of[...O,{i:a.length,j:b.length}]){const B=[],s=[],ah=[]
+for(;i<v.i;i+=1){if(G.has(i))ah.push(G.get(i))
+else if(!E.has(i))B.push(i)}
+for(;j<v.j;j+=1)if(!N.has(j)&&!aD.has(j))s.push(j)
+i=v.i+1
+j=v.j+1
+const aL=U||Boolean(v.ambiguous)
+U=Boolean(v.ambiguous)
+const aK=B.some((t)=>r.fitsElsewhere('before',t))||s.some((t)=>r.fitsElsewhere('after',t)),ap=l&&B.length===s.length&&!aK&&[...B.map((t)=>a[t]),...s.map((t)=>b[t])].every((h)=>!(z.has(h.content)&&A.has(h.content)))
+if(ap){B.forEach((t,n)=>{I.contentChanges.push({kind:'replaced',beforeIndex:a[t].index,afterIndex:b[s[n]].index,ambiguous:aL||(r.hasWords('before',t)&&r.hasWords('after',s[n])),basis:'samePosition',})})}else{for(const t of B){I.contentChanges.push({kind:e.complete?'removed':'unknownAfter',beforeIndex:a[t].index,afterIndex:null,ambiguous:A.has(a[t].content)||r.hasCopy('before',t)||r.fitsElsewhere('before',t),})}
+for(const t of s){I.contentChanges.push({kind:f.complete?'inserted':'unknownBefore',beforeIndex:null,afterIndex:b[t].index,ambiguous:z.has(b[t].content)||r.hasCopy('after',t)||r.fitsElsewhere('after',t),})}}
+ah.forEach(R)
+if(v.similarity!==undefined)R(v)}
+return{document:f.document,fromVersion:f.version,toVersion:e.version,complete:l,beforePageCount:f.pageCount,afterPageCount:e.pageCount,unreadablePages:{before:f.unreadable,after:e.unreadable},...I,alignment:ae,}}
+;Object.assign(exports,{comparePdfPages:$})
 },
 "src/version-chain.js": (exports, load) => {
-const{compareCodeUnits,hasPartitionedShape,indexFlatManifest,isNonEmptyString,isRecordObject,parseComparePartitionsOptions}=load("src/validation.js")
-const{compareIndexedFlat}=load("src/flat.js")
-const{compareIndexedPartitions,indexPartitionedManifest,isPartitionSealedAcross}=load("src/partitions.js")
-const UNKNOWN_PARTITION=Symbol('unknown-partition')
-function validateChainLineage(snapshots){const seenRevisions=new Set()
-let lineageStarted=false
-for(let i=0;i<snapshots.length;i+=1){const snap=snapshots[i]
-const hasRevision=snap.revision!==undefined
-const hasParent=snap.parentRevision!==undefined
-if(lineageStarted&&(!hasRevision||!hasParent)){throw new Error('broken revision lineage')}
-if(hasRevision){if(!isNonEmptyString(snap.revision))throw new Error('invalid revision lineage')
-if(seenRevisions.has(snap.revision))throw new Error('duplicate revision in chain')
-seenRevisions.add(snap.revision)}
-if(hasParent){if(snap.parentRevision!==null&&!isNonEmptyString(snap.parentRevision)){throw new Error('invalid revision lineage')}
-if(hasRevision&&snap.parentRevision===snap.revision){throw new Error('invalid revision lineage')}
-if(i>0&&snapshots[i-1].revision!==undefined){if(snap.parentRevision!==snapshots[i-1].revision){throw new Error('broken revision lineage')}}}
-if(hasRevision){lineageStarted=true}}
-const positions=new Map(snapshots.map((snap,i)=>[snap.revision,i]))
-positions.delete(undefined)
-snapshots.forEach(({parentRevision},i)=>{if(positions.has(parentRevision)&&positions.get(parentRevision)!==i-1){throw new Error('broken revision lineage')}})}
-function buildPartitionReachability(indexed,allowCrossPartitionMoves){const k=indexed.length
-const allPartitionSet=new Set()
-let anyListingIncomplete=false
-for(let j=0;j<k;j+=1){if(!indexed[j].listingComplete)anyListingIncomplete=true
-for(const pid of indexed[j].partitions.keys()){allPartitionSet.add(pid)}}
-const allPartitions=[...allPartitionSet]
-const universe=anyListingIncomplete?[...allPartitions,UNKNOWN_PARTITION]:allPartitions
-function isHiddenIn(pid,snapIdx){const snap=indexed[snapIdx]
-if(pid===UNKNOWN_PARTITION)return!snap.listingComplete
-const part=snap.partitions.get(pid)
-if(part)return!part.complete
-return!snap.listingComplete}
-function isSealedAcross(pid,idxA,idxB){if(pid===UNKNOWN_PARTITION)return false
-return isPartitionSealedAcross(pid,indexed[idxA],indexed[idxB])}
-const hiddenAt=new Array(k)
-for(let j=0;j<k;j+=1){const snap=indexed[j]
-const list=[]
-if(snap.listingComplete){for(const[pid,part]of snap.partitions){if(!part.complete)list.push(pid)}}else{for(const pid of allPartitions){if(isHiddenIn(pid,j))list.push(pid)}
-list.push(UNKNOWN_PARTITION)}
-hiddenAt[j]=list}
-const sealedAtTransition=new Array(Math.max(0,k-1))
-for(let t=0;t<k-1;t+=1){const sealed=[]
-const seen=new Set()
-for(const pid of indexed[t].partitions.keys()){seen.add(pid)
-if(isSealedAcross(pid,t,t+1))sealed.push(pid)}
-for(const pid of indexed[t+1].partitions.keys()){if(!seen.has(pid)&&isSealedAcross(pid,t,t+1))sealed.push(pid)}
-sealedAtTransition[t]=sealed}
-const freeUnconstrainedForwardCache=new Array(Math.max(0,k-1)).fill(null)
-const freeUnconstrainedBackwardCache=new Array(Math.max(0,k-1)).fill(null)
-const freeUnconstrainedForwardHiddenCache=new Array(Math.max(0,k-1)).fill(null)
-const freeUnconstrainedBackwardHiddenCache=new Array(Math.max(0,k-1)).fill(null)
-function isInForwardState(state,x,m){return(state.allUnsealed&&!isSealedAcross(x,m-1,m))||state.explicit.has(x)}
-function isInBackwardState(state,x,m){return(state.allUnsealed&&!isSealedAcross(x,m,m+1))||state.explicit.has(x)}
-function getFreeUnconstrainedForward(t){if(freeUnconstrainedForwardCache[t]!==null)return freeUnconstrainedForwardCache[t]
-const states=new Array(k)
-states[t+1]={allUnsealed:true,explicit:new Set()}
-for(let m=t+1;m<k-1;m+=1){const prevState=states[m]
-let nextAllUnsealed=false
-if(prevState.allUnsealed&&anyListingIncomplete){nextAllUnsealed=true}else{for(const u of universe){if(isInForwardState(prevState,u,m)&&!isSealedAcross(u,m,m+1)){nextAllUnsealed=true
+const{compareCodeUnits:aN,hasPartitionedShape:ah,indexFlatManifest:aM,isNonEmptyString:ar,isRecordObject:aA,parseComparePartitionsOptions:af}=load("src/validation.js"),{compareIndexedFlat}=load("src/flat.js"),{compareIndexedPartitions,indexPartitionedManifest,isPartitionSealedAcross}=load("src/partitions.js"),H=Symbol('unknown-partition')
+function aG(r){const aI=new Set()
+let aB=false
+for(let i=0;i<r.length;i+=1){const a=r[i],ak=a.revision!==undefined,aV=a.parentRevision!==undefined
+if(aB&&(!ak||!aV)){throw new Error('broken revision lineage')}
+if(ak){if(!ar(a.revision))throw new Error('invalid revision lineage')
+if(aI.has(a.revision))throw new Error('duplicate revision in chain')
+aI.add(a.revision)}
+if(aV){if(a.parentRevision!==null&&!ar(a.parentRevision)){throw new Error('invalid revision lineage')}
+if(ak&&a.parentRevision===a.revision){throw new Error('invalid revision lineage')}
+if(i>0&&r[i-1].revision!==undefined){if(a.parentRevision!==r[i-1].revision){throw new Error('broken revision lineage')}}}
+if(ak){aB=true}}
+const aK=new Map(r.map((a,i)=>[a.revision,i]))
+aK.delete(undefined)
+r.forEach(({parentRevision:aC},i)=>{if(aK.has(aC)&&aK.get(aC)!==i-1){throw new Error('broken revision lineage')}})}
+function an(b,B){const k=b.length,at=new Set()
+let z=false
+for(let j=0;j<k;j+=1){if(!b[j].listingComplete)z=true
+for(const aa of b[j].partitions.keys()){at.add(aa)}}
+const am=[...at],a0=z?[...am,H]:am
+function aF(aa,be){const a=b[be]
+if(aa===H)return!a.listingComplete
+const aS=a.partitions.get(aa)
+if(aS)return!aS.complete
+return!a.listingComplete}
+function l(aa,aj,Z){if(aa===H)return false
+return isPartitionSealedAcross(aa,b[aj],b[Z])}
+const ai=new Array(k)
+for(let j=0;j<k;j+=1){const a=b[j],a3=[]
+if(a.listingComplete){for(const[aa,aS]of a.partitions){if(!aS.complete)a3.push(aa)}}else{for(const aa of am){if(aF(aa,j))a3.push(aa)}
+a3.push(H)}
+ai[j]=a3}
+const T=new Array(Math.max(0,k-1))
+for(let t=0;t<k-1;t+=1){const a_=[],bg=new Set()
+for(const aa of b[t].partitions.keys()){bg.add(aa)
+if(l(aa,t,t+1))a_.push(aa)}
+for(const aa of b[t+1].partitions.keys()){if(!bg.has(aa)&&l(aa,t,t+1))a_.push(aa)}
+T[t]=a_}
+const v=new Array(Math.max(0,k-1)).fill(null),o=new Array(Math.max(0,k-1)).fill(null),f=new Array(Math.max(0,k-1)).fill(null),e=new Array(Math.max(0,k-1)).fill(null)
+function D(c,x,m){return(c.allUnsealed&&!l(x,m-1,m))||c.explicit.has(x)}
+function I(c,x,m){return(c.allUnsealed&&!l(x,m,m+1))||c.explicit.has(x)}
+function w(t){if(v[t]!==null)return v[t]
+const E=new Array(k)
+E[t+1]={allUnsealed:true,explicit:new Set()}
+for(let m=t+1;m<k-1;m+=1){const S=E[m]
+let p=false
+if(S.allUnsealed&&z){p=true}else{for(const u of a0){if(D(S,u,m)&&!l(u,m,m+1)){p=true
 break}}}
-const nextExplicit=new Set()
-for(const x of sealedAtTransition[m]){if(isInForwardState(prevState,x,m))nextExplicit.add(x)}
-states[m+1]={allUnsealed:nextAllUnsealed,explicit:nextExplicit}}
-freeUnconstrainedForwardCache[t]=states
-return states}
-function getFreeUnconstrainedBackward(t){if(freeUnconstrainedBackwardCache[t]!==null)return freeUnconstrainedBackwardCache[t]
-const states=new Array(k)
-states[t]={allUnsealed:true,explicit:new Set()}
-for(let m=t;m>0;m-=1){const prevState=states[m]
-let nextAllUnsealed=false
-if(prevState.allUnsealed&&anyListingIncomplete){nextAllUnsealed=true}else{for(const u of universe){if(isInBackwardState(prevState,u,m)&&!isSealedAcross(u,m-1,m)){nextAllUnsealed=true
+const R=new Set()
+for(const x of T[m]){if(D(S,x,m))R.add(x)}
+E[m+1]={allUnsealed:p,explicit:R}}
+v[t]=E
+return E}
+function K(t){if(o[t]!==null)return o[t]
+const E=new Array(k)
+E[t]={allUnsealed:true,explicit:new Set()}
+for(let m=t;m>0;m-=1){const S=E[m]
+let p=false
+if(S.allUnsealed&&z){p=true}else{for(const u of a0){if(I(S,u,m)&&!l(u,m-1,m)){p=true
 break}}}
-const nextExplicit=new Set()
-for(const x of sealedAtTransition[m-1]){if(isInBackwardState(prevState,x,m))nextExplicit.add(x)}
-states[m-1]={allUnsealed:nextAllUnsealed,explicit:nextExplicit}}
-freeUnconstrainedBackwardCache[t]=states
-return states}
-function getFreeUnconstrainedForwardHidden(t){if(freeUnconstrainedForwardHiddenCache[t]!==null){return freeUnconstrainedForwardHiddenCache[t]}
-const states=getFreeUnconstrainedForward(t)
-const flags=new Uint8Array(k)
-for(let m=t+1;m<k;m+=1){const hidden=hiddenAt[m]
-if(hidden.length===0)continue
-const st=states[m]
-for(const h of hidden){if(isInForwardState(st,h,m)){flags[m]=1
+const R=new Set()
+for(const x of T[m-1]){if(I(S,x,m))R.add(x)}
+E[m-1]={allUnsealed:p,explicit:R}}
+o[t]=E
+return E}
+function Y(t){if(f[t]!==null){return f[t]}
+const E=w(t),aE=new Uint8Array(k)
+for(let m=t+1;m<k;m+=1){const al=ai[m]
+if(al.length===0)continue
+const st=E[m]
+for(const h of al){if(D(st,h,m)){aE[m]=1
 break}}}
-freeUnconstrainedForwardHiddenCache[t]=flags
-return flags}
-function getFreeUnconstrainedBackwardHidden(t){if(freeUnconstrainedBackwardHiddenCache[t]!==null){return freeUnconstrainedBackwardHiddenCache[t]}
-const states=getFreeUnconstrainedBackward(t)
-const flags=new Uint8Array(k)
-for(let m=t;m>=0;m-=1){const hidden=hiddenAt[m]
-if(hidden.length===0)continue
-const st=states[m]
-for(const h of hidden){if(isInBackwardState(st,h,m)){flags[m]=1
+f[t]=aE
+return aE}
+function W(t){if(e[t]!==null){return e[t]}
+const E=K(t),aE=new Uint8Array(k)
+for(let m=t;m>=0;m-=1){const al=ai[m]
+if(al.length===0)continue
+const st=E[m]
+for(const h of al){if(I(st,h,m)){aE[m]=1
 break}}}
-freeUnconstrainedBackwardHiddenCache[t]=flags
-return flags}
-function findFirstForwardEscape(startIdx,startPart,endIdx){if(!allowCrossPartitionMoves)return-1
-for(let j=startIdx;j<endIdx;j+=1){if(!isSealedAcross(startPart,j,j+1))return j}
+e[t]=aE
+return aE}
+function G(as,aw,aJ){if(!B)return-1
+for(let j=as;j<aJ;j+=1){if(!l(aw,j,j+1))return j}
 return-1}
-function findFirstBackwardEscape(endIdx,endPart,startIdx){if(!allowCrossPartitionMoves)return-1
-for(let j=endIdx-1;j>=startIdx;j-=1){if(!isSealedAcross(endPart,j,j+1))return j}
+function V(aJ,aL,as){if(!B)return-1
+for(let j=aJ-1;j>=as;j-=1){if(!l(aL,j,j+1))return j}
 return-1}
-function canReachUnconstrained(idxA,partA,idxB,partB){if(partA===partB)return true
-if(!allowCrossPartitionMoves)return false
-const escapeT=findFirstForwardEscape(idxA,partA,idxB)
-if(escapeT===-1)return false
-const st=getFreeUnconstrainedForward(escapeT)[idxB]
-return isInForwardState(st,partB,idxB)}
-function hasUnconstrainedForwardHidden(startIdx,startPart,targetIdx){if(hiddenAt[targetIdx].length===0)return false
-if(isHiddenIn(startPart,targetIdx))return true
-const escapeT=findFirstForwardEscape(startIdx,startPart,targetIdx)
-if(escapeT===-1)return false
-return getFreeUnconstrainedForwardHidden(escapeT)[targetIdx]===1}
-function hasUnconstrainedBackwardHidden(endIdx,endPart,targetIdx){if(hiddenAt[targetIdx].length===0)return false
-if(isHiddenIn(endPart,targetIdx))return true
-const escapeT=findFirstBackwardEscape(endIdx,endPart,targetIdx)
-if(escapeT===-1)return false
-return getFreeUnconstrainedBackwardHidden(escapeT)[targetIdx]===1}
-function hasUnconstrainedBetweenHidden(idxA,partA,idxB,partB,targetIdx){const hidden=hiddenAt[targetIdx]
-if(hidden.length===0)return false
-const fwdEscape=findFirstForwardEscape(idxA,partA,targetIdx)
-const bwdEscape=findFirstBackwardEscape(idxB,partB,targetIdx)
-const fwdState=fwdEscape!==-1?getFreeUnconstrainedForward(fwdEscape)[targetIdx]:null
-const bwdState=bwdEscape!==-1?getFreeUnconstrainedBackward(bwdEscape)[targetIdx]:null
-for(const h of hidden){const reachFwd=h===partA||(fwdState!==null&&isInForwardState(fwdState,h,targetIdx))
-if(!reachFwd)continue
-const reachBwd=h===partB||(bwdState!==null&&isInBackwardState(bwdState,h,targetIdx))
-if(reachBwd)return true}
+function az(aj,ap,Z,aq){if(ap===aq)return true
+if(!B)return false
+const _=G(aj,ap,Z)
+if(_===-1)return false
+const st=w(_)[Z]
+return D(st,aq,Z)}
+function ae(as,aw,d){if(ai[d].length===0)return false
+if(aF(aw,d))return true
+const _=G(as,aw,d)
+if(_===-1)return false
+return Y(_)[d]===1}
+function ab(aJ,aL,d){if(ai[d].length===0)return false
+if(aF(aL,d))return true
+const _=V(aJ,aL,d)
+if(_===-1)return false
+return W(_)[d]===1}
+function ad(aj,ap,Z,aq,d){const al=ai[d]
+if(al.length===0)return false
+const aU=G(aj,ap,d),aT=V(Z,aq,d),a$=aU!==-1?w(aU)[d]:null,aY=aT!==-1?K(aT)[d]:null
+for(const h of al){const ba=h===ap||(a$!==null&&D(a$,h,d))
+if(!ba)continue
+const a9=h===aq||(aY!==null&&I(aY,h,d))
+if(a9)return true}
 return false}
-return{canReachUnconstrained,hasUnconstrainedForwardHidden,hasUnconstrainedBackwardHidden,hasUnconstrainedBetweenHidden,}}
-function emitObservedDiffEvents(events,prevSeen,currEntry,currVersion,partitioned){if(prevSeen.content!==currEntry.content){events.push({kind:'replaced',version:currVersion,fromVersion:prevSeen.version,})}
-if(prevSeen.label!==currEntry.label){events.push({kind:'renamed',version:currVersion,fromVersion:prevSeen.version,})}
-if(partitioned&&prevSeen.partition!==currEntry.partition){events.push({kind:'moved',version:currVersion,fromVersion:prevSeen.version,fromPartition:prevSeen.partition,toPartition:currEntry.partition,})}}
-function summarizeVersionChain(snapshots,options){if(!Array.isArray(snapshots)||snapshots.length<2){throw new Error('invalid version chain')}
-const opts=parseComparePartitionsOptions(options)
-const first=snapshots[0]
-if(!isRecordObject(first))throw new Error('invalid manifest')
-const partitioned=hasPartitionedShape(first)
-const seenVersions=new Set()
-const indexed=[]
-let chainScope=null
-let chainBundle=null
-let chainComplete=true
-for(const snap of snapshots){if(!isRecordObject(snap))throw new Error('invalid manifest')
-const snapPartitioned=hasPartitionedShape(snap)
-if(snapPartitioned!==partitioned){throw new Error('incompatible manifests')}
-if(partitioned){const idx=indexPartitionedManifest(snap)
-if(chainScope===null){chainScope=idx.scope
-chainBundle=idx.bundle}else if(idx.scope!==chainScope||idx.bundle!==chainBundle){throw new Error('incompatible manifests')}
-if(seenVersions.has(idx.version)){throw new Error('duplicate version in chain')}
-seenVersions.add(idx.version)
-if(!idx.listingComplete)chainComplete=false
-for(const part of idx.partitions.values()){if(!part.complete)chainComplete=false}
-indexed.push(idx)}else{const map=indexFlatManifest(snap)
-if(chainScope===null){chainScope=snap.scope
-chainBundle=snap.bundle}else if(snap.scope!==chainScope||snap.bundle!==chainBundle){throw new Error('incompatible manifests')}
-if(seenVersions.has(snap.version)){throw new Error('duplicate version in chain')}
-seenVersions.add(snap.version)
-if(!snap.complete)chainComplete=false
-indexed.push({scope:snap.scope,bundle:snap.bundle,version:snap.version,complete:snap.complete,items:map,})}}
-validateChainLineage(snapshots)
-const steps=[]
-for(let i=0;i<indexed.length-1;i+=1){const left=indexed[i]
-const right=indexed[i+1]
-const diff=partitioned
-?compareIndexedPartitions(left,right,opts)
-:compareIndexedFlat(left,left.items,right,right.items)
-if(!diff.complete)chainComplete=false
-steps.push({fromVersion:left.version,toVersion:right.version,complete:diff.complete,changes:diff.changes,})}
-const reach=partitioned
-?buildPartitionReachability(indexed,opts.allowCrossPartitionMoves)
-:null
-const allItemIds=new Set()
-for(const snap of indexed){for(const id of snap.items.keys()){allItemIds.add(id)}}
-const sortedIds=[...allItemIds].sort(compareCodeUnits)
-const itemTimelines=[]
-const k=indexed.length
-for(const id of sortedIds){const seenIndices=[]
-for(let i=0;i<k;i+=1){if(indexed[i].items.has(id))seenIndices.push(i)}
-const firstSeenIndex=seenIndices[0]
-const lastSeenIndex=seenIndices[seenIndices.length-1]
-let observations
-if(!partitioned){observations=new Array(k)
-for(let i=0;i<k;i+=1){const snap=indexed[i]
-if(snap.items.has(id)){observations[i]={version:snap.version,state:'present'}}else{observations[i]={version:snap.version,state:snap.complete?'absent':'unknown',}}}}else{if(seenIndices.length>1){for(let s=0;s<seenIndices.length-1;s+=1){const idxA=seenIndices[s]
-const idxB=seenIndices[s+1]
-const partA=indexed[idxA].items.get(id).partition
-const partB=indexed[idxB].items.get(id).partition
-if(!reach.canReachUnconstrained(idxA,partA,idxB,partB)){throw new Error('partition boundary violation')}}}
-const isUnknown=new Uint8Array(k)
-if(firstSeenIndex>0){const firstPart=indexed[firstSeenIndex].items.get(id).partition
-for(let j=firstSeenIndex-1;j>=0;j-=1){if(reach.hasUnconstrainedBackwardHidden(firstSeenIndex,firstPart,j)){isUnknown[j]=1}}}
-if(lastSeenIndex<k-1){const lastPart=indexed[lastSeenIndex].items.get(id).partition
-for(let j=lastSeenIndex+1;j<k;j+=1){if(reach.hasUnconstrainedForwardHidden(lastSeenIndex,lastPart,j)){isUnknown[j]=1}}}
-for(let s=0;s<seenIndices.length-1;s+=1){const idxA=seenIndices[s]
-const idxB=seenIndices[s+1]
-if(idxB<=idxA+1)continue
-const partA=indexed[idxA].items.get(id).partition
-const partB=indexed[idxB].items.get(id).partition
-for(let j=idxA+1;j<idxB;j+=1){if(reach.hasUnconstrainedBetweenHidden(idxA,partA,idxB,partB,j)){isUnknown[j]=1}}}
-observations=new Array(k)
-for(let i=0;i<k;i+=1){const snap=indexed[i]
-const entry=snap.items.get(id)
-if(entry){observations[i]={version:snap.version,state:'present',partition:entry.partition,}}else{observations[i]={version:snap.version,state:isUnknown[i]?'unknown':'absent',}}}}
-const events=[]
-const unknownVersions=[]
-let observedRemovalCount=0
-let reappearanceCount=0
-let accessRecoveryCount=0
-let continuousPresence=true
-let state
-let lastSeen=null
-let lastAbsentVersion=null
-for(let i=0;i<k;i+=1){const obs=observations[i]
-const snap=indexed[i]
-const prevVersion=i>0?indexed[i-1].version:null
-if(obs.state==='unknown'){unknownVersions.push(snap.version)}
-if(i===0){if(obs.state==='present'){const entry=snap.items.get(id)
-lastSeen={version:snap.version,label:entry.label,content:entry.content,partition:entry.partition,}
-state='present'}else if(obs.state==='absent'){state='initialAbsent'
-lastAbsentVersion=snap.version}else{state='initialUnknown'}
+return{canReachUnconstrained:az,hasUnconstrainedForwardHidden:ae,hasUnconstrainedBackwardHidden:ab,hasUnconstrainedBetweenHidden:ad,}}
+function F(C,$,au,ay,n){if($.content!==au.content){C.push({kind:'replaced',version:ay,fromVersion:$.version,})}
+if($.label!==au.label){C.push({kind:'renamed',version:ay,fromVersion:$.version,})}
+if(n&&$.partition!==au.partition){C.push({kind:'moved',version:ay,fromVersion:$.version,fromPartition:$.partition,toPartition:au.partition,})}}
+function aD(r,bd){if(!Array.isArray(r)||r.length<2){throw new Error('invalid version chain')}
+const bf=af(bd),bb=r[0]
+if(!aA(bb))throw new Error('invalid manifest')
+const n=ah(bb),ac=new Set(),b=[]
+let L=null,X=null,N=true
+for(const a of r){if(!aA(a))throw new Error('invalid manifest')
+const aR=ah(a)
+if(aR!==n){throw new Error('incompatible manifests')}
+if(n){const aQ=indexPartitionedManifest(a)
+if(L===null){L=aQ.scope
+X=aQ.bundle}else if(aQ.scope!==L||aQ.bundle!==X){throw new Error('incompatible manifests')}
+if(ac.has(aQ.version)){throw new Error('duplicate version in chain')}
+ac.add(aQ.version)
+if(!aQ.listingComplete)N=false
+for(const aS of aQ.partitions.values()){if(!aS.complete)N=false}
+b.push(aQ)}else{const bh=aM(a)
+if(L===null){L=a.scope
+X=a.bundle}else if(a.scope!==L||a.bundle!==X){throw new Error('incompatible manifests')}
+if(ac.has(a.version)){throw new Error('duplicate version in chain')}
+ac.add(a.version)
+if(!a.complete)N=false
+b.push({scope:a.scope,bundle:a.bundle,version:a.version,complete:a.complete,items:bh,})}}
+aG(r)
+const bc=[]
+for(let i=0;i<b.length-1;i+=1){const a2=b[i],aX=b[i+1],a7=n
+?compareIndexedPartitions(a2,aX,bf)
+:compareIndexedFlat(a2,a2.items,aX,aX.items)
+if(!a7.complete)N=false
+bc.push({fromVersion:a2.version,toVersion:aX.version,complete:a7.complete,changes:a7.changes,})}
+const aW=n
+?an(b,bf.allowCrossPartitionMoves)
+:null,aP=new Set()
+for(const a of b){for(const id of a.items.keys()){aP.add(id)}}
+const a6=[...aP].sort(aN),aH=[],k=b.length
+for(const id of a6){const g=[]
+for(let i=0;i<k;i+=1){if(b[i].items.has(id))g.push(i)}
+const J=g[0],O=g[g.length-1]
+let q
+if(!n){q=new Array(k)
+for(let i=0;i<k;i+=1){const a=b[i]
+if(a.items.has(id)){q[i]={version:a.version,state:'present'}}else{q[i]={version:a.version,state:a.complete?'absent':'unknown',}}}}else{if(g.length>1){for(let s=0;s<g.length-1;s+=1){const aj=g[s],Z=g[s+1],ap=b[aj].items.get(id).partition,aq=b[Z].items.get(id).partition
+if(!aW.canReachUnconstrained(aj,ap,Z,aq)){throw new Error('partition boundary violation')}}}
+const av=new Uint8Array(k)
+if(J>0){const a4=b[J].items.get(id).partition
+for(let j=J-1;j>=0;j-=1){if(aW.hasUnconstrainedBackwardHidden(J,a4,j)){av[j]=1}}}
+if(O<k-1){const a8=b[O].items.get(id).partition
+for(let j=O+1;j<k;j+=1){if(aW.hasUnconstrainedForwardHidden(O,a8,j)){av[j]=1}}}
+for(let s=0;s<g.length-1;s+=1){const aj=g[s],Z=g[s+1]
+if(Z<=aj+1)continue
+const ap=b[aj].items.get(id).partition,aq=b[Z].items.get(id).partition
+for(let j=aj+1;j<Z;j+=1){if(aW.hasUnconstrainedBetweenHidden(aj,ap,Z,aq,j)){av[j]=1}}}
+q=new Array(k)
+for(let i=0;i<k;i+=1){const a=b[i],U=a.items.get(id)
+if(U){q[i]={version:a.version,state:'present',partition:U.partition,}}else{q[i]={version:a.version,state:av[i]?'unknown':'absent',}}}}
+const C=[],ax=[]
+let M=0,ao=0,ag=0,P=true,c,Q=null,y=null
+for(let i=0;i<k;i+=1){const a5=q[i],a=b[i],A=i>0?b[i-1].version:null
+if(a5.state==='unknown'){ax.push(a.version)}
+if(i===0){if(a5.state==='present'){const U=a.items.get(id)
+Q={version:a.version,label:U.label,content:U.content,partition:U.partition,}
+c='present'}else if(a5.state==='absent'){c='initialAbsent'
+y=a.version}else{c='initialUnknown'}
 continue}
-if(obs.state==='present'){const entry=snap.items.get(id)
-if(state==='initialAbsent'){const addedEvent={kind:'added',version:snap.version,fromVersion:prevVersion,}
-if(lastAbsentVersion!==null&&lastAbsentVersion!==prevVersion){addedEvent.lastAbsentVersion=lastAbsentVersion}
-events.push(addedEvent)}else if(state==='initialUnknown'){events.push({kind:'unknownBefore',version:snap.version,fromVersion:prevVersion,})}else if(state==='present'){emitObservedDiffEvents(events,lastSeen,entry,snap.version,partitioned)}else if(state==='unknownAfterPresence'){accessRecoveryCount+=1
-events.push({kind:'accessRecovered',version:snap.version,fromVersion:prevVersion,lastSeenVersion:lastSeen.version,})
-emitObservedDiffEvents(events,lastSeen,entry,snap.version,partitioned)}else if(state==='removed'||state==='unknownAfterRemoval'){reappearanceCount+=1
-events.push({kind:'reappeared',version:snap.version,fromVersion:prevVersion,lastSeenVersion:lastSeen.version,})
-emitObservedDiffEvents(events,lastSeen,entry,snap.version,partitioned)}
-lastSeen={version:snap.version,label:entry.label,content:entry.content,partition:entry.partition,}
-state='present'
+if(a5.state==='present'){const U=a.items.get(id)
+if(c==='initialAbsent'){const aO={kind:'added',version:a.version,fromVersion:A,}
+if(y!==null&&y!==A){aO.lastAbsentVersion=y}
+C.push(aO)}else if(c==='initialUnknown'){C.push({kind:'unknownBefore',version:a.version,fromVersion:A,})}else if(c==='present'){F(C,Q,U,a.version,n)}else if(c==='unknownAfterPresence'){ag+=1
+C.push({kind:'accessRecovered',version:a.version,fromVersion:A,lastSeenVersion:Q.version,})
+F(C,Q,U,a.version,n)}else if(c==='removed'||c==='unknownAfterRemoval'){ao+=1
+C.push({kind:'reappeared',version:a.version,fromVersion:A,lastSeenVersion:Q.version,})
+F(C,Q,U,a.version,n)}
+Q={version:a.version,label:U.label,content:U.content,partition:U.partition,}
+c='present'
 continue}
-if(obs.state==='absent'){if(state==='present'){observedRemovalCount+=1
-continuousPresence=false
-events.push({kind:'removed',version:snap.version,fromVersion:prevVersion,})
-state='removed'}else if(state==='unknownAfterPresence'){observedRemovalCount+=1
-continuousPresence=false
-events.push({kind:'removed',version:snap.version,fromVersion:prevVersion,lastSeenVersion:lastSeen.version,})
-state='removed'}else if(state==='unknownAfterRemoval'){state='removed'}else if(state==='initialUnknown'||state==='initialAbsent'){state='initialAbsent'
-lastAbsentVersion=snap.version}
+if(a5.state==='absent'){if(c==='present'){M+=1
+P=false
+C.push({kind:'removed',version:a.version,fromVersion:A,})
+c='removed'}else if(c==='unknownAfterPresence'){M+=1
+P=false
+C.push({kind:'removed',version:a.version,fromVersion:A,lastSeenVersion:Q.version,})
+c='removed'}else if(c==='unknownAfterRemoval'){c='removed'}else if(c==='initialUnknown'||c==='initialAbsent'){c='initialAbsent'
+y=a.version}
 continue}
-if(state==='present'||state==='unknownAfterPresence'){events.push({kind:'unknownAfter',version:snap.version,fromVersion:prevVersion,})
-state='unknownAfterPresence'}else if(state==='removed'||state==='unknownAfterRemoval'){state='unknownAfterRemoval'}else if(state==='initialAbsent'){}
+if(c==='present'||c==='unknownAfterPresence'){C.push({kind:'unknownAfter',version:a.version,fromVersion:A,})
+c='unknownAfterPresence'}else if(c==='removed'||c==='unknownAfterRemoval'){c='unknownAfterRemoval'}else if(c==='initialAbsent'){}
 }
-const finalObs=observations[k-1]
-const finalStatus=finalObs.state==='present'
+const aZ=q[k-1],a1=aZ.state==='present'
 ?'present'
-:finalObs.state==='absent'
+:aZ.state==='absent'
 ?'removed'
 :'unknown'
-itemTimelines.push({id,firstSeenVersion:indexed[firstSeenIndex].version,lastSeenVersion:indexed[lastSeenIndex].version,finalStatus,continuousPresence,observedRemovalCount,reappearanceCount,accessRecoveryCount,unknownVersions,observations,events,})}
-return{scope:chainScope,bundle:chainBundle,versions:indexed.map((snap)=>snap.version),complete:chainComplete,steps,items:itemTimelines,}}
-Object.assign(exports, { summarizeVersionChain })
+aH.push({id,firstSeenVersion:b[J].version,lastSeenVersion:b[O].version,finalStatus:a1,continuousPresence:P,observedRemovalCount:M,reappearanceCount:ao,accessRecoveryCount:ag,unknownVersions:ax,observations:q,events:C,})}
+return{scope:L,bundle:X,versions:b.map((a)=>a.version),complete:N,steps:bc,items:aH,}}
+;Object.assign(exports,{summarizeVersionChain:aD})
 },
 "src/bundle/engine.js": (exports, load) => {
-const{Buffer}=load("demo/shims/buffer.js")
-const{compare,comparePdfPages}=load("index.js")
-const{sha256}=load("src/adapters/common.js")
-const{extractXlsxText}=load("src/adapters/ooxml.js")
-const{extractDocument,extractPdf,isPasswordProtected}=load("src/adapters/read.js")
-const{compareCodeUnits,isNonEmptyString,isPlainObject}=load("src/validation.js")
-const{compareXlsxCells,movedPages,proposeBundleReorganization}=load("src/bundle/features.js")
-const{validateXlsxCells}=load("src/adapters/xlsx-cells.js")
-const{changedSentences,indexNumbering,stripNumberingPair}=load("src/bundle/sentences.js")
-const{bundleError,parseLimits}=load("src/bundle/source.js")
-const invalid=()=>new Error('invalid options')
-const extension=(path)=>/\.([^./]+)$/.exec(path)?.[1].toLowerCase()??''
-const directory=(path)=>path.slice(0,path.lastIndexOf('/')+1)
-const officeOrPdf=(ext)=>['pdf','docx','xlsx'].includes(ext)
-const textExtension=(ext)=>/^(?:txt|md|csv|tsv|json|jsonl|yaml|yml|xml|html|log)$/.test(ext)
-const byPath=(a,b)=>compareCodeUnits(a.beforePath??a.afterPath,b.beforePath??b.afterPath)
-const large=(err)=>err?.message?.startsWith('document exceeds ')
-const reportLists=['changed','added','removed','renamed','unread','unchanged']
-const MAX_ALTERNATIVES=20
-function parseIds(ids){if(!isPlainObject(ids))throw invalid()
-const map=new Map(Object.entries(ids))
-if(new Set(map.values()).size!==map.size)throw invalid()
-for(const[path,id]of map)if(!path||!isNonEmptyString(id))throw invalid()
-return map}
-function parseBundleOptions(options={}){if(!isPlainObject(options))throw invalid()
-const{ids={before:{},after:{}},includeUnchanged=false,suggest=true,maxTextChanges=1000,pdfText='builtin',limits,signal,onProgress,...rest}=options
-if(Object.keys(rest).length||typeof includeUnchanged!=='boolean'||typeof suggest!=='boolean'
-||!Number.isSafeInteger(maxTextChanges)||maxTextChanges<0
-||(!['builtin','none'].includes(pdfText)&&typeof pdfText!=='function')
-||(signal!==undefined&&!(signal instanceof AbortSignal))
-||(onProgress!==undefined&&typeof onProgress!=='function')
-||!isPlainObject(ids)||Object.keys(ids).some((k)=>k!=='before'&&k!=='after'))throw invalid()
-const before=parseIds(ids.before)
-const after=parseIds(ids.after)
-signal?.throwIfAborted()
-return{before,after,hasIds:options.ids!==undefined,includeUnchanged,suggest,maxTextChanges,pdfText,limits:parseLimits(limits),signal,onProgress}}
-function coverage(source){const links=new Set(source.skipped)
-for(const entry of source.entries)if(entry.problem==='symlink')links.add(entry.path)
-return{...source,listingFailed:source.unlisted.some((path)=>!links.has(path))}}
-function commonRoot({entries,kind,listingFailed,rootDirectories=[]}){if(!['zip','folder'].includes(kind)||listingFailed)return null
-const name=entries[0]?.path.split('/')[0]
-if(rootDirectories.some((dir)=>dir!==name))return null
-return name&&entries.every(({path})=>path.startsWith(`${name}/`))?name:null}
-const relative=(path,root)=>root?path.slice(root.length+1):path
-function bestRoots(left,right,opts){const a=commonRoot(left)
-const b=commonRoot(right)
-if(opts.hasIds||!a||!b||a===b)return[null,null]
-const paths=new Set(left.entries.map(({path})=>relative(path,a)))
-return right.entries.some(({path})=>paths.has(relative(path,b)))?[a,b]:[null,null]}
-function prepare(source,root,ids,limits){const{name,kind,entries,unlisted,skipped}=source
-const info={name,kind,files:entries.length,complete:!unlisted.length,root,skipped:[...skipped].sort(compareCodeUnits)}
-const files=new Map()
-let total=0
-for(const entry of entries){const path=relative(entry.path,root)
-total+=entry.size
-if(total>limits.maxTotalBytes||entry.path.split('/').length-1>limits.maxDepth)throw bundleError('LIMIT_EXCEEDED')
-if(files.has(path))throw bundleError('DUPLICATE_PATH')
-const problem=entry.problem??(entry.size>limits.maxFileBytes?'tooLarge':null)
-const id=ids.get(entry.path)
-const ext=extension(path)
-const format=officeOrPdf(ext)?ext:textExtension(ext)?'text':'other'
-files.set(path,{path,entry,ext,id,problem,format,key:null,paired:false,text:null})}
-const hidden=new Set(unlisted.filter((path)=>!root||path.startsWith(root+'/')).map((path)=>relative(path,root)))
-function obscures(path){if(source.listingFailed||hidden.has(path))return true
-for(let i=path.indexOf('/');i!==-1;i=path.indexOf('/',i+1)){if(hidden.has(path.slice(0,i)))return true}
+const{Buffer}=load("demo/shims/buffer.js"),{compare,comparePdfPages}=load("index.js"),{ByteBudget,parseAdapterLimits,sha256}=load("src/adapters/common.js"),{extractXlsxText}=load("src/adapters/ooxml.js"),{extractDocument,extractPdfParts,isPasswordProtected}=load("src/adapters/read.js"),{openZip}=load("src/adapters/zip.js"),{compareCodeUnits,isNonEmptyString,isPlainObject}=load("src/validation.js"),{compareXlsxCells,movedPages,proposeBundleReorganization}=load("src/bundle/features.js"),{validateXlsxCells}=load("src/adapters/xlsx-cells.js"),{compareNotes}=load("src/bundle/notes.js"),{comparePdfNotes}=load("src/bundle/pdf-notes.js"),{otherSheetChanges,otherWordChanges}=load("src/bundle/office-rest.js"),{hasOtherRtfChanges,isRtf,readRtf}=load("src/bundle/rtf.js"),{changedSentences,indexNumbering,stripNumberingPair}=load("src/bundle/sentences.js"),{bundleError,parseLimits}=load("src/bundle/source.js"),R=()=>new Error('invalid options'),bU=(q)=>/\.([^./]+)$/.exec(q)?.[1].toLowerCase()??'',bb=(q)=>q.slice(0,q.lastIndexOf('/')+1),aQ=(ah)=>['pdf','docx','xlsx'].includes(ah),ab=(ah)=>/^(?:txt|md|csv|tsv|json|jsonl|yaml|yml|xml|html|log)$/.test(ah),cv=(a,b)=>compareCodeUnits(a.beforePath??a.afterPath,b.beforePath??b.afterPath),ce=(cO)=>cO?.message?.startsWith('document exceeds '),bF=['changed','added','removed','renamed','unread','unchanged'],C=20
+function bv(aY){if(!isPlainObject(aY))throw R()
+const cg=new Map(Object.entries(aY))
+if(new Set(cg.values()).size!==cg.size)throw R()
+for(const[q,id]of cg)if(!q||!isNonEmptyString(id))throw R()
+return cg}
+function $(z={}){if(!isPlainObject(z))throw R()
+const{ids:aY={before:{},after:{}},includeUnchanged:af=false,suggest:aM=true,maxTextChanges:S=1000,alignColumns:aD=true,pdfText:M='builtin',limits:A,signal:P,onProgress:N,...aT}=z
+if(Object.keys(aT).length||typeof af!=='boolean'||typeof aM!=='boolean'||typeof aD!=='boolean'
+||!Number.isSafeInteger(S)||S<0
+||(!['builtin','none'].includes(M)&&typeof M!=='function')
+||(P!==undefined&&!(P instanceof AbortSignal))
+||(N!==undefined&&typeof N!=='function')
+||!isPlainObject(aY)||Object.keys(aY).some((k)=>k!=='before'&&k!=='after'))throw R()
+const h=bv(aY.before),m=bv(aY.after)
+P?.throwIfAborted()
+return{before:h,after:m,hasIds:z.ids!==undefined,includeUnchanged:af,suggest:aM,maxTextChanges:S,alignColumns:aD,pdfText:M,limits:parseLimits(A),signal:P,onProgress:N}}
+function aw(G){const cf=new Set(G.skipped)
+for(const w of G.entries)if(w.problem==='symlink')cf.add(w.path)
+return{...G,listingFailed:G.unlisted.some((q)=>!cf.has(q))}}
+function aW({entries:as,kind:B,listingFailed:bh,rootDirectories:a$=[]}){if(!['zip','folder'].includes(B)||bh)return null
+const a6=as[0]?.path.split('/')[0]
+if(a$.some((cN)=>cN!==a6))return null
+return a6&&as.every(({path:q})=>q.startsWith(`${a6}/`))?a6:null}
+const ax=(q,aI)=>aI?q.slice(aI.length+1):q
+function bS(o,g,l){const a=aW(o),b=aW(g)
+if(l.hasIds||!a||!b||a===b)return[null,null]
+const cD=new Set(o.entries.map(({path:q})=>ax(q,a)))
+return g.entries.some(({path:q})=>cD.has(ax(q,b)))?[a,b]:[null,null]}
+function bI(G,aI,aY,A){const{name:a6,kind:B,entries:as,unlisted:bz,skipped:cp}=G,info={name:a6,kind:B,files:as.length,complete:!bz.length,root:aI,skipped:[...cp].sort(compareCodeUnits)},aX=new Map()
+let bp=0
+for(const w of as){const q=ax(w.path,aI)
+bp+=w.size
+if(bp>A.maxTotalBytes||w.path.split('/').length-1>A.maxDepth)throw bundleError('LIMIT_EXCEEDED')
+if(aX.has(q))throw bundleError('DUPLICATE_PATH')
+const ck=w.problem??(w.size>A.maxFileBytes?'tooLarge':null),id=aY.get(w.path),ah=bU(q),aE=aQ(ah)?ah:ab(ah)?'text':'other'
+aX.set(q,{path:q,entry:w,ext:ah,id,problem:ck,format:aE,key:null,paired:false,text:null})}
+const bV=new Set(bz.filter((q)=>!aI||q.startsWith(aI+'/')).map((q)=>ax(q,aI)))
+function b3(q){if(G.listingFailed||bV.has(q))return true
+for(let i=q.indexOf('/');i!==-1;i=q.indexOf('/',i+1)){if(bV.has(q.slice(0,i)))return true}
 return false}
-return{info,files,obscures}}
-async function readBytes(file){if(file.problem)return null
-try{const bytes=await file.entry.read()
-if(bytes.length!==file.entry.size)throw bundleError('damaged')
-const key=sha256(bytes)
-if(file.key!==null&&key!==file.key)throw bundleError('damaged')
-file.key=key
-return Buffer.from(bytes.buffer,bytes.byteOffset,bytes.byteLength)}catch(error){file.problem=['symlink','tooLarge','encrypted','unsupportedCompression','notPermitted'].includes(error?.code)
-?error.code:'damaged'
+return{info,files:aX,obscures:b3}}
+async function aa(d){if(d.problem)return null
+try{const f=await d.entry.read()
+if(f.length!==d.entry.size)throw bundleError('damaged')
+const au=sha256(f)
+if(d.key!==null&&au!==d.key)throw bundleError('damaged')
+d.key=au
+return Buffer.from(f.buffer,f.byteOffset,f.byteLength)}catch(U){d.problem=['symlink','tooLarge','encrypted','unsupportedCompression','notPermitted'].includes(U?.code)
+?U.code:'damaged'
 return null}}
-function decodedText(bytes,utf8Only=false){const encoding=utf8Only?'utf-8':bytes[0]===0xfe&&bytes[1]===0xff?'utf-16be'
-:bytes[0]===0xff&&bytes[1]===0xfe?'utf-16le':'utf-8'
-try{const text=new TextDecoder(encoding,{fatal:true}).decode(bytes)
-const plain=utf8Only?text.replace(/PK(?:\x03\x04|\x05\x06|\x07\x08|\x01\x02)/g,''):text
-if(!/[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f]/.test(plain))return text}catch{}
+function aO(f,bA=false){const b1=bA?'utf-8':f[0]===0xfe&&f[1]===0xff?'utf-16be'
+:f[0]===0xff&&f[1]===0xfe?'utf-16le':'utf-8'
+try{const E=new TextDecoder(b1,{fatal:true}).decode(f),cF=bA?E.replace(/PK(?:\x03\x04|\x05\x06|\x07\x08|\x01\x02)/g,''):E
+if(!/[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f]/.test(cF))return E}catch{}
 return null}
-async function readPdf(bytes,options,pdfText){const doc=extractPdf(bytes,{...options,fontKeys:'glyphs',pdfText:'builtin'})
-if(doc.unsupportedContent.some((u)=>u.kind==='encrypted'))return{format:'pdf',problem:'encrypted'}
-const{pages,complete}=doc.pageSet
-if(!complete||pages.some((p)=>p.content===null))return{format:'pdf',problem:'damaged'}
-const statuses=doc.textStatus.pages
-if(typeof pdfText==='function'){try{const supplied=await pdfText(Buffer.from(bytes))
-if(!Array.isArray(supplied)||supplied.length!==pages.length)throw invalid()
-pages.forEach((page,i)=>{const value=supplied[i]
-if(value!==null&&(typeof value!=='string'||!value.isWellFormed()))throw invalid()
-if(value?.trim()){statuses[i]='text'
-page.text=value
-page.extractor=pdfText.extractorName??'custom'}else if(statuses[i]==='text'){statuses[i]='undecoded'
-page.text=null
-page.extractor=null}})}catch{return{format:'pdf',problem:'extractorFailed'}}}
-const reason=statuses.includes('image')?'scanned':'textNotDecoded'
-if((pdfText==='none'||!statuses.includes('text'))&&statuses.some((s)=>s!=='blank')){const unreadPages=pages.filter((_,i)=>statuses[i]!=='blank').map((p)=>p.index+1)
-return{format:'pdf',problem:reason,unreadPages}}
-const unreadPages=pages.filter((p,i)=>p.text===null&&statuses[i]!=='blank').map((p)=>p.index+1)
-const partial=unreadPages.length?reason:null
-return{format:'pdf',doc,unreadPages,partial,text:pages.map((p)=>p.text??'').join('\n')}}
-async function identify(bytes,version,opts){const options={scope:'bundle',bundle:'file',version,limits:opts.limits.document}
-if(isPasswordProtected(bytes))return{problem:'encrypted'}
-const zip=bytes.length>=4&&bytes.readUInt32LE(0)===0x04034b50
-const pdf=!zip&&bytes.subarray(0,1024).includes('%PDF-')
-try{if(pdf)return await readPdf(bytes,options,opts.pdfText)
-if(zip){const doc=extractDocument(bytes,options)
-const format=doc.provenance.format
-if(!doc.complete)return{format,problem:'damaged'}
-if(format==='xlsx')await validateXlsxCells(bytes,{limits:options.limits,signal:opts.signal})
-return{format,doc,text:doc.paragraphs?.map((p)=>p.text).join('\n')??null}}
-const text=decodedText(bytes)
-return text===null?{format:'other'}:{format:'text',text}}catch(error){if(large(error))return{problem:'tooLarge'}
-if(zip&&(error.message==='unsupported document format'||!bytes.includes('[Content_Types].xml'))){return{format:'other'}}
-return pdf?{format:'pdf',problem:'damaged'}:{problem:'damaged'}}}
-function resolveFormat(result,bytes,extensions){const declared=extensions.filter(officeOrPdf).sort()
-if(declared.length&&(!result.problem||result.problem==='damaged')){return declared.includes(result.format)?result:{format:declared[0],problem:'damaged'}}
-const failedProbe=result.problem==='damaged'||(result.format==='other'&&bytes.length>=4&&bytes.readUInt32LE(0)===0x04034b50)
-const namedText=result.format==='other'&&extensions.some(textExtension)
-if((failedProbe&&!extensions.includes('zip'))||namedText){const text=decodedText(bytes,true)
-if(text!==null)return{format:'text',text}}
-if(result.format==='other'&&extensions.some(textExtension))return{format:'text',problem:'unknownEncoding'}
-return result}
-async function readFile(file,version,opts,sameAs,peer){if(file.problem)return
-const bytes=sameAs?null:await readBytes(file)
-if(file.problem)return
-const result=sameAs??resolveFormat(await identify(bytes,version,opts),bytes,peer?[file.ext,peer.ext]:[file.ext])
-Object.assign(file,result)
-return result}
-function details(coverage='content'){return{textChanges:[],textChangesOmitted:0,aligned:true,coverage}}
-function addText(out,a,b,lines,opts,beforeAt,afterAt,cancelMoves=false){if(a===b)return false
-const limit=opts.maxTextChanges-out.textChanges.length
-const diff=changedSentences(a,b,{lines,limit,cancelMoves})
-out.aligned&&=diff.aligned
-out.textChangesOmitted+=diff.textChangesOmitted
-for(const row of diff.textChanges){if(row.beforeAt&&beforeAt)row.beforeAt=beforeAt(row.beforeAt.line)
-if(row.afterAt&&afterAt)row.afterAt=afterAt(row.afterAt.line)
-out.textChanges.push(row)}
-return diff.textChanges.length+diff.textChangesOmitted>0}
-function pagesNotRead(a,b){if(a?.unreadPages?.length||b?.unreadPages?.length)return{unreadPages:{before:a?.unreadPages??[],after:b?.unreadPages??[]}}
+function bx(f,z){const by={...z,fontKeys:'glyphs',normalizeOffsets:true,pdfText:'builtin'}
+try{return extractPdfParts(f,{...by,annotations:true})}catch(U){if(!/^document exceeds (?:annotation|form field) limit$/.test(U.message))throw U
+return extractPdfParts(f,by)}}
+async function cl(f,z,M){const ac=bx(f,z)
+if(ac.unsupportedContent.some((u)=>u.kind==='encrypted'))return{format:'pdf',problem:'encrypted'}
+const{pages:al,complete:b0}=ac.pageSet
+if(!b0||al.some((p)=>p.content===null))return{format:'pdf',problem:'damaged'}
+const H=ac.textStatus.pages
+if(typeof M==='function'){try{const aU=await M(Buffer.from(f))
+if(!Array.isArray(aU)||aU.length!==al.length)throw R()
+al.forEach((bO,i)=>{const a0=aU[i]
+if(a0!==null&&(typeof a0!=='string'||!a0.isWellFormed()))throw R()
+if(a0?.trim()){H[i]='text'
+bO.text=a0
+bO.extractor=M.extractorName??'custom'}else if(H[i]==='text'){H[i]='undecoded'
+bO.text=null
+bO.extractor=null}})}catch{return{format:'pdf',problem:'extractorFailed'}}}
+const O=H.includes('image')?'scanned':'textNotDecoded'
+if((M==='none'||!H.includes('text'))&&H.some((s)=>s!=='blank')){const W=al.filter((_,i)=>H[i]!=='blank').map((p)=>p.index+1)
+return{format:'pdf',problem:O,unreadPages:W}}
+const W=al.filter((p,i)=>p.text===null&&H[i]!=='blank').map((p)=>p.index+1),ci=W.length?O:null
+return{format:'pdf',doc:ac,unreadPages:W,partial:ci,text:al.map((p)=>p.text??'').join('\n')}}
+function a4(f,A){try{const bZ=parseAdapterLimits(A),w=openZip(f,bZ,new ByteBudget(bZ)).get('mimetype')
+return w?.size<256&&w.read().toString('latin1').startsWith('application/vnd.oasis.opendocument.')}catch{return false}}
+function bE(f){const ac=readRtf(f)
+if(!ac)return{format:'text',problem:'damaged'}
+return ac.unknownEncoding?{format:'text',problem:'unknownEncoding'}:{format:'text',doc:ac,text:ac.text}}
+async function b2(f,T,l){const z={scope:'bundle',bundle:'file',version:T,limits:l.limits.document}
+if(isPasswordProtected(f))return{problem:'encrypted'}
+const cI=isRtf(f),cC=f.length>=4&&f.readUInt32LE(0)===0x04034b50,cH=!cC&&f.subarray(0,1024).includes('%PDF-')
+try{if(cI)return bE(f)
+if(cH)return await cl(f,z,l.pdfText)
+if(cC){const ac=extractDocument(f,z),aE=ac.provenance.format
+if(!ac.complete)return{format:aE,problem:'damaged'}
+if(aE==='xlsx')await validateXlsxCells(f,{limits:z.limits,signal:l.signal})
+return{format:aE,doc:ac,text:ac.paragraphs?.map((p)=>p.text).join('\n')??null}}
+const E=aO(f)
+return E===null?{format:'other'}:{format:'text',text:E}}catch(U){if(ce(U))return{problem:'tooLarge'}
+if(cC&&(U.message==='unsupported document format'||!f.includes('[Content_Types].xml'))){return a4(f,l.limits.document)?{format:'other',problem:'unsupportedFormat'}:{format:'other'}}
+if(cI)return{format:'text',problem:'damaged'}
+return cH?{format:'pdf',problem:'damaged'}:{problem:'damaged'}}}
+function bj(t,f,I){if(t.problem==='unsupportedFormat')return t
+if(isRtf(f)&&t.problem==='damaged'&&I.includes('rtf'))return t
+const aS=I.filter(aQ).sort()
+if(aS.length&&(!t.problem||t.problem==='damaged')){return aS.includes(t.format)?t:{format:aS[0],problem:'damaged'}}
+const bD=t.problem==='damaged'||(t.format==='other'&&f.length>=4&&f.readUInt32LE(0)===0x04034b50),bW=t.format==='other'&&I.some(ab)
+if((bD&&!I.includes('zip'))||bW){const E=aO(f,true)
+if(E!==null)return{format:'text',text:E}}
+if(t.format==='other'&&I.some(ab))return{format:'text',problem:'unknownEncoding'}
+if(t.format==='other'&&I.some((ah)=>/^od[tsp]$/.test(ah)))return{...t,partial:'unsupportedFormat'}
+return t}
+async function b8(d,T,l,a_,bQ){if(d.problem)return
+const f=a_?null:await aa(d)
+if(d.problem)return
+const t=a_??bj(await b2(f,T,l),f,bQ?[d.ext,bQ.ext]:[d.ext])
+Object.assign(d,t)
+return t}
+function aJ(aw='content'){return{textChanges:[],textChangesOmitted:0,aligned:true,coverage:aw}}
+function a1(v,a,b,lines,l,bq,bG,bC=false){if(a===b)return false
+const bn=l.maxTextChanges-v.textChanges.length,K=changedSentences(a,b,{lines,limit:bn,cancelMoves:bC})
+v.aligned&&=K.aligned
+v.textChangesOmitted+=K.textChangesOmitted
+for(const an of K.textChanges){if(an.beforeAt&&bq)an.beforeAt=bq(an.beforeAt.line)
+if(an.afterAt&&bG)an.afterAt=bG(an.afterAt.line)
+v.textChanges.push(an)}
+return K.textChanges.length+K.textChangesOmitted>0}
+function aG(a,b){if(a?.unreadPages?.length||b?.unreadPages?.length)return{unreadPages:{before:a?.unreadPages??[],after:b?.unreadPages??[]}}
 return{}}
-function pdfDiff(a,b,opts){const left=a.doc.pageSet
-const right=b.doc.pageSet
-const{layoutChanges,contentChanges}=comparePdfPages(left,right,{matchEdited:true,...movedPages})
-if(!layoutChanges.length&&!contentChanges.length)return null
-const out={...details(),pages:[],...pagesNotRead(a,b)}
-const leftNum=left.complete&&right.complete?indexNumbering(left):null
-const rightNum=leftNum?indexNumbering(right):null
-for(const row of[...layoutChanges,...contentChanges]){const{beforeIndex:i,afterIndex:j,ambiguous}=row
-const beforePage=i===null?null:i+1
-const afterPage=j===null?null:j+1
-let kind=row.kind
-if(kind==='replaced'){const rawX=left.pages[i].text
-const rawY=right.pages[j].text
-if(row.numberingOnly){kind='renumbered'}else if(rawX!==null&&rawY!==null){const[x,y]=leftNum?stripNumberingPair(leftNum,i,rightNum,j,rawX,rawY):[rawX,rawY]
-kind=addText(out,x,y,'soft',opts,()=>({page:beforePage}),()=>({page:afterPage}),true)
-?'edited':'otherContent'}else{kind='otherContent'}}else if(kind.startsWith('unknown'))kind='unknown'
-out.pages.push({kind,beforePage,afterPage,moved:kind==='moved'||Boolean(row.moved),ambiguous})}
-return out}
-function wordPart(paragraphs=[]){const positions=[]
-for(const{index,text}of paragraphs){positions.push(index+1)
-for(const _ of text.matchAll(/\r\n?|\n/g))positions.push(index+1)}
-return{text:paragraphs.map((p)=>p.text).join('\n'),positions}}
-const volatile=new Set(['part:docProps/core.xml','part:docProps/app.xml','part:[Content_Types].xml'])
-async function officeDiff(a,b,opts){const changes=compare(a.doc,b.doc).changes.filter((c)=>!volatile.has(c.id))
-if(!changes.length)return null
-const out=details()
-const other=new Set(changes.filter((c)=>c.id.startsWith('part:')).map((c)=>c.id.slice(5)))
-if(a.format==='docx'){const left=Map.groupBy(a.doc.paragraphs,(p)=>p.part)
-const right=Map.groupBy(b.doc.paragraphs,(p)=>p.part)
-for(const part of[...other].sort(compareCodeUnits)){const x=wordPart(left.get(part))
-const y=wordPart(right.get(part))
-const at=(side)=>(line)=>({part,paragraph:side.positions[line-1]})
-if(addText(out,x.text,y.text,'hard',opts,at(x),at(y)))other.delete(part)}}else{const touched=new Set()
-if(compareXlsxCells){const left=await readBytes(a)
-const right=await readBytes(b)
-if(!left||!right)return null
-const{cells,rows,sheets,changesOmitted}=await compareXlsxCells(left,right,{limits:opts.limits.document,signal:opts.signal,})
-Object.assign(out,{cells,rows,sheets,cellChangesOmitted:changesOmitted})
-for(const list of[cells,rows,sheets])for(const row of list)touched.add(row.sheetId)
-if(sheets.some((s)=>s.kind==='notAligned'))out.aligned=false}
-const parts=new Map([...a.doc.sheets,...b.doc.sheets].map((s)=>[s.sheetId,s.part]))
-for(const{id}of changes){if(id.startsWith('sheet:')&&!touched.has(id.slice(6)))other.add(parts.get(id.slice(6)))}}
-if(other.size)out.otherParts=[...other].sort(compareCodeUnits)
-return out}
-function clipLine(chars,markStart,markEnd){let start=0
-let end=chars.length
-if(end>500){start=Math.min(end-498,Math.max(0,markStart-249))
-end=start+498}
-const prefix=start>0?'…':''
-const text=prefix+chars.slice(start,end).join('')+(end<chars.length?'…':'')
-const offset=start-prefix.length
-const s=Math.max(markStart,start)
-const e=Math.min(markEnd,end)
-return{text,marks:s<e?[{start:s-offset,end:e-offset}]:[]}}
-function addExactLineChanges(out,beforeText,afterText,opts){const left=beforeText.replace(/\r\n?/g,'\n').split('\n')
-const right=afterText.replace(/\r\n?/g,'\n').split('\n')
-let head=0
-while(head<left.length&&head<right.length&&left[head]===right[head])head+=1
-let aTail=left.length
-let bTail=right.length
-while(aTail>head&&bTail>head&&left[aTail-1]===right[bTail-1]){aTail-=1
-bTail-=1}
-const pairs=[]
-const aMid=aTail-head
-const bMid=bTail-head
-for(let i=0;i<Math.max(aMid,bMid);i+=1){const hasA=i<aMid
-const hasB=i<bMid
-if(hasA&&hasB&&left[head+i]===right[head+i])continue
-pairs.push([hasA?head+i:null,hasB?head+i:null])}
-const limit=Math.max(0,opts.maxTextChanges-out.textChanges.length)
-for(const[ai,bi]of pairs.slice(0,limit)){if(ai!==null&&bi!==null){const aChars=[...left[ai]]
-const bChars=[...right[bi]]
-let prefix=0
-while(prefix<aChars.length&&prefix<bChars.length&&aChars[prefix]===bChars[prefix])prefix+=1
-let aEnd=aChars.length
-let bEnd=bChars.length
-while(aEnd>prefix&&bEnd>prefix&&aChars[aEnd-1]===bChars[bEnd-1]){aEnd-=1
-bEnd-=1}
-const x=clipLine(aChars,prefix,aEnd)
-const y=clipLine(bChars,prefix,bEnd)
-out.textChanges.push({before:x.text,after:y.text,beforeAt:{line:ai+1},afterAt:{line:bi+1},marks:{before:x.marks,after:y.marks},})}else if(ai!==null){const aChars=[...left[ai]]
-const x=clipLine(aChars,0,aChars.length)
-out.textChanges.push({before:x.text,after:null,beforeAt:{line:ai+1},afterAt:null,marks:{before:x.marks,after:[]},})}else{const bChars=[...right[bi]]
-const y=clipLine(bChars,0,bChars.length)
-out.textChanges.push({before:null,after:y.text,beforeAt:null,afterAt:{line:bi+1},marks:{before:[],after:y.marks},})}}
-out.textChangesOmitted+=Math.max(0,pairs.length-limit)}
-async function compareContent(a,b,opts){if(a.key===b.key)return null
-if(a.format!==b.format||a.format==='other')return details('bytes')
-if(a.format==='pdf')return pdfDiff(a,b,opts)
-if(a.format!=='text')return officeDiff(a,b,opts)
-const out=details()
-const soft=[a.ext,b.ext].every((ext)=>['md','txt',''].includes(ext))
-const strict=[a.ext,b.ext].some((ext)=>['py','yaml','yml','csv','tsv','json','jsonl','xml','html'].includes(ext))
-const changed=addText(out,a.text,b.text,soft?'soft':'hard',opts)
-if(changed)return out
-if(strict&&a.text!==b.text){addExactLineChanges(out,a.text,b.text,opts)
-return out}
-return null}
-function capAmbiguity(ambiguity){if(!ambiguity?.alternatives)return ambiguity??null
-const{before,after}=ambiguity.alternatives
-if(before.length<=MAX_ALTERNATIVES&&after.length<=MAX_ALTERNATIVES)return ambiguity
-return{...ambiguity,alternatives:{before:before.slice(0,MAX_ALTERNATIVES),after:after.slice(0,MAX_ALTERNATIVES)}}}
-function base(a,b,basis){return{beforePath:a?.path??null,afterPath:b?.path??null,format:b?.format??a.format,identity:{basis,inferred:basis!=='id'}}}
-function unread(report,a,b,basis){const before=a?.problem??a?.partial
-const after=b?.problem??b?.partial
-const sameBytes=a?.key&&b?.key?a.key===b.key:null
-for(const reason of new Set([before,after])){if(!reason)continue
-const side=before===reason?(after===reason?'both':'before'):'after'
-const pages=pagesNotRead(before===reason?a:null,after===reason?b:null)
-report.unread.push({...base(a,b,basis),reason,side,sameBytes,...pages})}}
-async function classify(report,a,b,basis,opts,candidate){let diff=null
-if(!a.problem&&!b.problem){try{diff=await compareContent(a,b,opts)}catch(error){opts.signal?.throwIfAborted()
-a.problem=b.problem=large(error)?'tooLarge':'damaged'}}
-const sameBytes=a.key!==null&&a.key===b.key
-const unreadContent=a.problem||b.problem||a.partial||b.partial
-if(unreadContent){unread(report,a,b,basis)
-if(!diff&&(a.path===b.path||(!sameBytes&&basis!=='id')))return}
-const entry=base(a,b,basis)
-if(a.path!==b.path){report.renamed.push({...entry,moved:directory(a.path)!==directory(b.path),contentChanged:diff?true:unreadContent&&!sameBytes?null:false,similarity:candidate?.similarity??(a.key&&a.key===b.key?1:0),ambiguous:candidate?.ambiguous??false,ambiguity:capAmbiguity(candidate?.ambiguity),candidateId:candidate?.candidateId??null,requiresConfirmation:entry.identity.inferred,details:diff})}else if(diff){report.changed.push({...entry,details:diff})
-a.changed=b.changed=true}else{report.unchangedCount++
-report.unchanged?.push({...entry,sameBytes:a.key===b.key})}}
-function proposals(left,right,exact){function side({info,files}){const documents=[]
-for(const file of files.values()){if(file.id||!file.key||file.problem||(!exact&&file.paired&&!file.changed))continue
-documents.push({path:file.path,content:file.key,text:exact?null:file.text})}
-return{complete:info.complete,documents}}
-return proposeBundleReorganization(side(left),side(right)).candidates}
-function pairFiles(left,right){const pairs=[]
-function pair(a,b,basis,candidate){if(!a||!b||a.paired||b.paired)return
+function bg(cG,cJ){return['images','links'].filter((B)=>typeof cG?.[B]==='string'&&typeof cJ?.[B]==='string'&&cG[B]!==cJ[B])}
+function cj(a,b,l){const o=a.doc.pageSet,g=b.doc.pageSet,{layoutChanges,contentChanges}=comparePdfPages(o,g,{matchEdited:true,...movedPages}),V=comparePdfNotes(a.doc,b.doc,[...layoutChanges,...contentChanges])
+if(!layoutChanges.length&&!contentChanges.length&&!V.annotations.length&&!V.formFields.length)return null
+const v={...aJ(),pages:[],...aG(a,b)},a5=o.complete&&g.complete?indexNumbering(o):null,b9=a5?indexNumbering(g):null,[unreadLeft,unreadRight]=[new Set(a.unreadPages),new Set(b.unreadPages)]
+for(const an of[...layoutChanges,...contentChanges]){const{beforeIndex:i,afterIndex:j,ambiguous}=an,av=i===null?null:i+1,aC=j===null?null:j+1
+let B=an.kind
+if(B==='replaced'){const b6=o.pages[i].text??'',b7=g.pages[j].text??''
+if(an.numberingOnly){B='renumbered'}else if(b6===b7&&V.explains(i,j)){B='annotations'}else if(unreadLeft.has(av)||unreadRight.has(aC)){B='textNotRead'}else{const[x,y]=a5?stripNumberingPair(a5,i,b9,j,b6,b7):[b6,b7]
+B=a1(v,x,y,'page',l,()=>({page:av}),()=>({page:aC}),true)
+?'edited':'otherContent'}}else if(B.startsWith('unknown'))B='unknown'
+const aN=B==='edited'||B==='renumbered'?bg(a.doc.pageParts[i],b.doc.pageParts[j]):[]
+v.pages.push({kind:B,beforePage:av,afterPage:aC,moved:B==='moved'||Boolean(an.moved),ambiguous,...(aN.length&&{alsoChanged:aN})})}
+for(const au of['annotations','formFields']){if(!V[au].length)continue
+v[au]=V[au].slice(0,l.maxTextChanges)
+v[au]=v[au].map(au==='annotations'?aR:bT)
+v.textChangesOmitted+=V[au].length-v[au].length}
+return v}
+function bB(aZ=[]){const aH=[]
+for(const{index:cd,text:E}of aZ){aH.push(cd+1)
+for(const _ of E.matchAll(/\r\n?|\n/g))aH.push(cd+1)}
+return{text:aZ.map((p)=>p.text).join('\n'),positions:aH}}
+function bu(h,m,aq){const cm=new Map(aq.filter((s)=>s.kind==='renamed').map((s)=>[s.afterName,s.beforeName])),cu=new Map(h.sheets.map((ay)=>[ay.name.toLowerCase(),ay])),ba=({items},{sheetId:co})=>items.find(({id})=>id===`sheet:${co}`)?.content
+return m.sheets.flatMap((ay)=>{const aK=cu.get((cm.get(ay.name)??ay.name).toLowerCase())
+return aK?[{before:aK,after:ay,changed:ba(h,aK)!==ba(m,ay)}]:[]})}
+const ca=new Set(['part:docProps/core.xml','part:docProps/app.xml','part:[Content_Types].xml'])
+async function bN(a,b,l){const aq=compare(a.doc,b.doc).changes.filter((c)=>!ca.has(c.id))
+if(!aq.length)return null
+const v=aJ(),ak=new Set(aq.filter((c)=>c.id.startsWith('part:')).map((c)=>c.id.slice(5))),bo=[],[o,g]=[await aa(a),await aa(b)]
+if(!o||!g)return null
+const A=parseAdapterLimits(l.limits.document)
+if(a.format==='docx'){const[h,m]=[a,b].map(({doc:ac})=>Map.groupBy(ac.paragraphs,(p)=>p.part)),bt=[]
+for(const ag of[...ak].sort(compareCodeUnits)){const x=bB(h.get(ag)),y=bB(m.get(ag)),at=(J)=>(cK)=>({part:ag,paragraph:J.positions[cK-1]})
+if(a1(v,x.text,y.text,'hard',l,at(x),at(y)))bt.push(ag)}
+const aT=otherWordChanges(o,g,bt,A)
+for(const ag of bt){if(aT.has(ag))bo.push({part:ag,sheetName:null,aspects:aT.get(ag)})
+else ak.delete(ag)}}else{const a9=new Set()
+if(compareXlsxCells){const K=await compareXlsxCells(o,g,{limits:l.limits.document,signal:l.signal,alignColumns:l.alignColumns}),{cells,rows,sheets,columns=[],changesOmitted}=K
+Object.assign(v,{cells,rows,sheets,...(columns.length&&{columns}),cellChangesOmitted:changesOmitted})
+for(const cL of[cells,rows,sheets,columns])for(const an of cL)a9.add(an.sheetId)
+if(sheets.some((s)=>s.kind==='notAligned'))v.aligned=false
+const ad=bu(a.doc,b.doc,sheets),aT=otherSheetChanges(o,g,ad.filter(({changed:L,after:m})=>L&&a9.has(m.sheetId)),K,A)
+for(const{after:m,aspects}of aT){if(!aspects.length)continue
+bo.push({part:m.part,sheetName:m.name,aspects})
+ak.add(m.part)}
+if(ak.size){const b5=new Map(aT.map(({after:m,mapRow,mapColumn})=>[m,{mapRow,mapColumn}])),ap=(cE)=>cE,{notes:V,parts:bP}=compareNotes(o,g,ad.map((a7)=>({...a7,...(b5.get(a7.after)??{mapRow:ap,mapColumn:ap})})),A)
+for(const ag of bP)ak.delete(ag)
+if(V.length)v.notes=V.slice(0,l.maxTextChanges).map(aR)
+v.textChangesOmitted+=V.length-(v.notes?.length??0)}}
+const bP=new Map([...a.doc.sheets,...b.doc.sheets].map((s)=>[s.sheetId,s.part]))
+for(const{id}of aq){if(id.startsWith('sheet:')&&!a9.has(id.slice(6)))ak.add(bP.get(id.slice(6)))}}
+if(ak.size)v.otherParts=[...ak].sort(compareCodeUnits)
+if(bo.length)v.mixedParts=bo
+return v}
+function ae(aV,bd,ch){let aL=0,bH=aV.length
+if(bH>500){aL=Math.min(bH-498,Math.max(0,bd-249))
+bH=aL+498}
+const F=aL>0?'…':'',E=F+aV.slice(aL,bH).join('')+(bH<aV.length?'…':''),bX=aL-F.length,s=Math.max(bd,aL),e=Math.min(ch,bH)
+return{text:E,marks:s<e?[{start:s-bX,end:e-bX}]:[]}}
+function aR(aF){if((aF.before?.length??0)<=500&&(aF.after?.length??0)<=500)return aF
+const[x,y]=[[...(aF.before??'')],[...(aF.after??'')]]
+let ap=0
+while(ap<x.length&&ap<y.length&&x[ap]===y[ap])ap+=1
+const cw=(aV,E)=>E===null?null:ae(aV,ap,ap).text
+return{...aF,before:cw(x,aF.before),after:cw(y,aF.after)}}
+function bT(bM){const{before:h,after:m}=aR({before:bM.beforeValue,after:bM.afterValue})
+return{...bM,beforeValue:h,afterValue:m}}
+const az=(E)=>E.replace(/\r\n?/g,'\n')
+function aP(E){const bm=new Set(E.match(/\r\n|\r|\n/g))
+if(bm.size>1)return'mixed'
+return bm.has('\r\n')?'CRLF':bm.has('\n')?'LF':bm.has('\r')?'CR':null}
+function aB(v,bL,bR,l){const o=az(bL).split('\n'),g=az(bR).split('\n')
+let Q=0
+while(Q<o.length&&Q<g.length&&o[Q]===g[Q])Q+=1
+let bk=o.length,bl=g.length
+while(bk>Q&&bl>Q&&o[bk-1]===g[bl-1]){bk-=1
+bl-=1}
+const ad=[],cq=bk-Q,cs=bl-Q
+for(let i=0;i<Math.max(cq,cs);i+=1){const cy=i<cq,cz=i<cs
+if(cy&&cz&&o[Q+i]===g[Q+i])continue
+ad.push([cy?Q+i:null,cz?Q+i:null])}
+const bn=Math.max(0,l.maxTextChanges-v.textChanges.length)
+for(const[ai,bi]of ad.slice(0,bn)){if(ai!==null&&bi!==null){const X=[...o[ai]],Z=[...g[bi]]
+let F=0
+while(F<X.length&&F<Z.length&&X[F]===Z[F])F+=1
+let bJ=X.length,bK=Z.length
+while(bJ>F&&bK>F&&X[bJ-1]===Z[bK-1]){bJ-=1
+bK-=1}
+const x=ae(X,F,bJ),y=ae(Z,F,bK)
+v.textChanges.push({before:x.text,after:y.text,beforeAt:{line:ai+1},afterAt:{line:bi+1},marks:{before:x.marks,after:y.marks},})}else if(ai!==null){const X=[...o[ai]],x=ae(X,0,X.length)
+v.textChanges.push({before:x.text,after:null,beforeAt:{line:ai+1},afterAt:null,marks:{before:x.marks,after:[]},})}else{const Z=[...g[bi]],y=ae(Z,0,Z.length)
+v.textChanges.push({before:null,after:y.text,beforeAt:null,afterAt:{line:bi+1},marks:{before:[],after:y.marks},})}}
+v.textChangesOmitted+=Math.max(0,ad.length-bn)}
+async function a3(a,b,l){if(a.key===b.key)return null
+if(a.format!==b.format||a.format==='other')return aJ('bytes')
+if(a.format==='pdf')return cj(a,b,l)
+if(a.format!=='text')return bN(a,b,l)
+const v=aJ(),cM=[a.ext,b.ext].every((ah)=>['md','txt',''].includes(ah)),cB=[a.ext,b.ext].some((ah)=>['py','yaml','yml','csv','tsv','json','jsonl','xml','html'].includes(ah))
+let L=a1(v,a.text,b.text,cM?'soft':'hard',l)
+const bf=az(a.text)===az(b.text)
+if(!L&&cB&&!bf){aB(v,a.text,b.text,l)
+L=true}
+if(a.doc&&b.doc){if(hasOtherRtfChanges(a.doc,b.doc))v.formattingChanged=L=true}else if(!a.doc&&!b.doc){const[h,m]=[aP(a.text),aP(b.text)]
+if((bf&&a.text!==b.text)||(h&&m&&h!==m)){v.lineEndings={before:h,after:m}
+L=true}}else{v.formattingChanged=L=true}
+return L?v:null}
+function br(Y){if(!Y?.alternatives)return Y??null
+const{before:h,after:m}=Y.alternatives
+if(h.length<=C&&m.length<=C)return Y
+return{...Y,alternatives:{before:h.slice(0,C),after:m.slice(0,C)}}}
+function b_(a,b,D){return{beforePath:a?.path??null,afterPath:b?.path??null,format:b?.format??a.format,identity:{basis:D,inferred:D!=='id'}}}
+function b$(r,a,b,D){const h=a?.problem??a?.partial,m=b?.problem??b?.partial,ao=a?.key&&b?.key?a.key===b.key:null
+for(const O of new Set([h,m])){if(!O)continue
+const J=h===O?(m===O?'both':'before'):'after',al=aG(h===O?a:null,m===O?b:null)
+r.unread.push({...b_(a,b,D),reason:O,side:J,sameBytes:ao,...al})}}
+async function bs(r,a,b,D,l,n){let K=null
+if(!a.problem&&!b.problem){try{K=await a3(a,b,l)}catch(U){l.signal?.throwIfAborted()
+a.problem=b.problem=ce(U)?'tooLarge':'damaged'}}
+const ao=a.key!==null&&a.key===b.key,aA=a.problem||b.problem||a.partial||b.partial
+if(aA){b$(r,a,b,D)
+if(!K&&(a.path===b.path||(!ao&&D!=='id')))return}
+const w=b_(a,b,D)
+if(a.path!==b.path){r.renamed.push({...w,moved:bb(a.path)!==bb(b.path),contentChanged:K?true:aA&&!ao?null:false,similarity:n?.similarity??(a.key&&a.key===b.key?1:0),ambiguous:n?.ambiguous??false,ambiguity:br(n?.ambiguity),candidateId:n?.candidateId??null,requiresConfirmation:w.identity.inferred,details:K})}else if(K){r.changed.push({...w,details:K})
+a.changed=b.changed=true}else{r.unchangedCount++
+r.unchanged?.push({...w,sameBytes:a.key===b.key})}}
+function be(o,g,cc){function J({info,files:aX}){const bc=[]
+for(const d of aX.values()){if(d.id||!d.key||d.problem||(!cc&&d.paired&&!d.changed))continue
+bc.push({path:d.path,content:d.key,text:cc?null:d.text})}
+return{complete:info.complete,documents:bc}}
+return proposeBundleReorganization(J(o),J(g)).candidates}
+function bY(o,g){const ad=[]
+function a7(a,b,D,n){if(!a||!b||a.paired||b.paired)return
 a.paired=b.paired=true
-pairs.push({a,b,basis,candidate})}
-const byId=new Map()
-for(const file of right.files.values())if(file.id)byId.set(file.id,file)
-for(const file of left.files.values()){const match=right.files.get(file.path)
-if(file.id)pair(file,byId.get(file.id),'id')
-else if(!match?.id)pair(file,match,'path')}
-for(const candidate of proposals(left,right,true)){const a=left.files.get(candidate.before[0])
-const b=right.files.get(candidate.after[0])
-if(a.key===b.key)pair(a,b,'sameBytes',candidate)}
-return pairs}
-async function hydrateXlsxText(side,opts){for(const file of side.files.values()){opts.signal?.throwIfAborted()
-if(file.id||file.problem||file.format!=='xlsx'||file.text!==null)continue
-if(file.paired&&!file.changed)continue
-const bytes=await readBytes(file)
-if(file.problem||!bytes)continue
-try{file.text=extractXlsxText(bytes,opts.limits.document)}catch{file.text=null}}}
-async function suggest(report,left,right,opts){await hydrateXlsxText(left,opts)
-await hydrateXlsxText(right,opts)
-for(const candidate of proposals(left,right,false)){opts.signal?.throwIfAborted()
-const before=candidate.before.map((path)=>left.files.get(path))
-const after=candidate.after.map((path)=>right.files.get(path))
-if(candidate.kind==='split'||candidate.kind==='merged'){report.suggestions.push(candidate)
-for(const file of[...before,...after])file.suggestion=candidate}else{const[a]=before
-const[b]=after
+ad.push({a,b,basis:D,candidate:n})}
+const ct=new Map()
+for(const d of g.files.values())if(d.id)ct.set(d.id,d)
+for(const d of o.files.values()){const aK=g.files.get(d.path)
+if(d.id)a7(d,ct.get(d.id),'id')
+else if(!aK?.id)a7(d,aK,'path')}
+for(const n of be(o,g,true)){const a=o.files.get(n.before[0]),b=g.files.get(n.after[0])
+if(a.key===b.key)a7(a,b,'sameBytes',n)}
+return ad}
+async function aj(J,l){for(const d of J.files.values()){l.signal?.throwIfAborted()
+if(d.id||d.problem||d.format!=='xlsx'||d.text!==null)continue
+if(d.paired&&!d.changed)continue
+const f=await aa(d)
+if(d.problem||!f)continue
+try{d.text=extractXlsxText(f,l.limits.document)}catch{d.text=null}}}
+async function aM(r,o,g,l){await aj(o,l)
+await aj(g,l)
+for(const n of be(o,g,false)){l.signal?.throwIfAborted()
+const h=n.before.map((q)=>o.files.get(q)),m=n.after.map((q)=>g.files.get(q))
+if(n.kind==='split'||n.kind==='merged'){r.suggestions.push(n)
+for(const d of[...h,...m])d.suggestion=n}else{const[a]=h,[b]=m
 if(a.paired||b.paired)continue
 a.paired=b.paired=true
-await classify(report,a,b,'similarText',opts,candidate)}}}
-function single(report,file,before,opposite){const[a,b]=before?[file,null]:[null,file]
-const basis=file.id?'id':'none'
-if(file.problem||file.partial)return unread(report,a,b,basis)
-const entry=base(a,b,basis)
-const absent=before?'after':'before'
-if(opposite.obscures(file.path)){report.unread.push({...entry,side:absent,reason:'folderNotListed',sameBytes:null})}else{report[before?'removed':'added'].push({...entry,ambiguous:file.suggestion?.ambiguous??false,suggestedBy:file.suggestion?.candidateId??null})}}
-async function compareSources(before,after,opts){const{limits,signal,onProgress}=opts
-signal?.throwIfAborted()
-for(const source of[before,after]){if(!Array.isArray(source?.entries)||!Array.isArray(source.unlisted)||!Array.isArray(source.skipped)){throw new Error('invalid bundle source')}
-if(source.entries.length>limits.maxEntries)throw bundleError('LIMIT_EXCEEDED')}
-before=coverage(before)
-after=coverage(after)
-const[x,y]=bestRoots(before,after,opts)
-const left=prepare(before,x,opts.before,limits)
-const right=prepare(after,y,opts.after,limits)
-const report={schema:'open-document-bundle-diff/bundle-report@1',before:left.info,after:right.info,complete:left.info.complete&&right.info.complete,changed:[],added:[],removed:[],renamed:[],unread:[],unchangedCount:0,...(opts.includeUnchanged&&{unchanged:[]}),suggestions:[],}
-const total=left.info.files+right.info.files
-let done=0
-async function progress(){await onProgress?.(done,total)
-signal?.throwIfAborted()}
-await progress()
-for(const side of[left,right]){for(const file of side.files.values()){await readBytes(file)
-if(typeof window!=='undefined')await new Promise((resolve)=>setTimeout(resolve,0))
-signal?.throwIfAborted()}}
-let remaining=opts.suggest?50_000_000:-1
-function release(file){if(!file.paired&&!file.id||file.changed&&!file.id)remaining-=file.text?.length??0
-if(file.paired||file.id||remaining<0||file.problem)file.doc=null
-if((file.paired&&!file.changed)||file.id||remaining<0||file.problem)file.text=null}
-async function load(file,version,sameAs,peer){const result=await readFile(file,version,opts,sameAs,peer)
-done++
-await progress()
-return result}
-for(const{a,b,basis,candidate}of pairFiles(left,right)){const equal=a.key!==null&&a.key===b.key
-const result=await load(a,'before',undefined,equal?b:undefined)
-await load(b,'after',equal?result:undefined)
-await classify(report,a,b,basis,opts,candidate)
-release(a)
-release(b)}
-for(const[side,version]of[[left,'before'],[right,'after']]){for(const file of side.files.values()){if(file.paired)continue
-await load(file,version)
-release(file)}}
-if(remaining>=0)await suggest(report,left,right,opts)
-for(const side of[left,right]){for(const file of side.files.values())if(!file.paired)single(report,file,side===left,side===left?right:left)}
-signal?.throwIfAborted()
-for(const key of reportLists)report[key]?.sort(byPath)
-report.complete&&=report.unread.length===0
-return report}
-async function compareBundles(before,after,options){return compareSources(before,after,parseBundleOptions(options))}
-Object.assign(exports, { parseBundleOptions, compareSources, compareBundles })
+await bs(r,a,b,'similarText',l,n)}}}
+function cA(r,d,h,b4){const[a,b]=h?[d,null]:[null,d],D=d.id?'id':'none'
+if(d.problem||d.partial)return b$(r,a,b,D)
+const w=b_(a,b,D),cr=h?'after':'before'
+if(b4.obscures(d.path)){r.unread.push({...w,side:cr,reason:'folderNotListed',sameBytes:null})}else{r[h?'removed':'added'].push({...w,ambiguous:d.suggestion?.ambiguous??false,suggestedBy:d.suggestion?.candidateId??null})}}
+async function ar(h,m,l){const{limits:A,signal:P,onProgress:N}=l
+P?.throwIfAborted()
+for(const G of[h,m]){if(!Array.isArray(G?.entries)||!Array.isArray(G.unlisted)||!Array.isArray(G.skipped)){throw new Error('invalid bundle source')}
+if(G.entries.length>A.maxEntries)throw bundleError('LIMIT_EXCEEDED')}
+h=aw(h)
+m=aw(m)
+const[x,y]=bS(h,m,l),o=bI(h,x,l.before,A),g=bI(m,y,l.after,A),r={schema:'open-document-bundle-diff/bundle-report@1',before:o.info,after:g.info,complete:o.info.complete&&g.info.complete,changed:[],added:[],removed:[],renamed:[],unread:[],unchangedCount:0,...(l.includeUnchanged&&{unchanged:[]}),suggestions:[],},bp=o.info.files+g.info.files
+let cx=0
+async function bw(){await N?.(cx,bp)
+P?.throwIfAborted()}
+await bw()
+for(const J of[o,g]){for(const d of J.files.values()){await aa(d)
+if(typeof window!=='undefined')await new Promise((cn)=>setTimeout(cn,0))
+P?.throwIfAborted()}}
+let am=l.suggest?50_000_000:-1
+function a8(d){if(!d.paired&&!d.id||d.changed&&!d.id)am-=d.text?.length??0
+if(d.paired||d.id||am<0||d.problem)d.doc=null
+if((d.paired&&!d.changed)||d.id||am<0||d.problem)d.text=null}
+async function load(d,T,a_,bQ){const t=await b8(d,T,l,a_,bQ)
+cx++
+await bw()
+return t}
+for(const{a,b,basis:D,candidate:n}of bY(o,g)){const cb=a.key!==null&&a.key===b.key,t=await load(a,'before',undefined,cb?b:undefined)
+await load(b,'after',cb?t:undefined)
+await bs(r,a,b,D,l,n)
+a8(a)
+a8(b)}
+for(const[J,T]of[[o,'before'],[g,'after']]){for(const d of J.files.values()){if(d.paired)continue
+await load(d,T)
+a8(d)}}
+if(am>=0)await aM(r,o,g,l)
+for(const J of[o,g]){for(const d of J.files.values())if(!d.paired)cA(r,d,J===o,J===o?g:o)}
+P?.throwIfAborted()
+for(const au of bF)r[au]?.sort(cv)
+r.complete&&=r.unread.length===0
+return r}
+async function a2(h,m,z){return ar(h,m,$(z))}
+;Object.assign(exports,{parseBundleOptions:$,compareSources:ar,compareBundles:a2})
 },
 "demo/shims/buffer.js": (exports, load) => {
-const encoder=new TextEncoder()
-const utf8=new TextDecoder('utf-8',{ignoreBOM:true})
-const hex=Array.from({length:256},(_,i)=>i.toString(16).padStart(2,'0'))
-const normalizeEncoding=(encoding)=>{const name=String(encoding).toLowerCase()
-if(name==='utf8'||name==='utf-8')return'utf8'
-if(name==='latin1'||name==='binary')return'latin1'
-if(name==='utf16le'||name==='utf-16le'||name==='ucs2'||name==='ucs-2')return'utf16le'
-if(name==='hex')return'hex'
+const u=new TextEncoder(),F=new TextDecoder('utf-8',{ignoreBOM:true}),G=Array.from({length:256},(_,i)=>i.toString(16).padStart(2,'0')),e=(b)=>{const k=String(b).toLowerCase()
+if(k==='utf8'||k==='utf-8')return'utf8'
+if(k==='latin1'||k==='binary')return'latin1'
+if(k==='utf16le'||k==='utf-16le'||k==='ucs2'||k==='ucs-2')return'utf16le'
+if(k==='hex')return'hex'
 throw new Error('unsupported encoding')}
-class Buffer extends Uint8Array{static isBuffer(value){return value instanceof Buffer}
-static alloc(size){return new Buffer(size)}
-static allocUnsafe(size){return new Buffer(size)}
-static byteLength(value,encoding='utf8'){if(typeof value!=='string')return value.byteLength
-const kind=normalizeEncoding(encoding)
-if(kind==='utf8')return encoder.encode(value).byteLength
-if(kind==='latin1')return value.length
-if(kind==='utf16le')return value.length*2
-return value.length>>1}
-static from(value,encoding='utf8',length){if(typeof value!=='string')return new Buffer(value,typeof encoding==='number'?encoding:0,length)
-const kind=normalizeEncoding(encoding)
-if(kind==='utf8'){const bytes=encoder.encode(value)
-return new Buffer(bytes.buffer,bytes.byteOffset,bytes.byteLength)}
-if(kind==='hex'){const out=new Buffer(value.length>>1)
-for(let i=0;i<out.length;i++){const pair=value.slice(i*2,i*2+2)
-if(!/^[\da-f]{2}$/i.test(pair))return out.subarray(0,i)
-out[i]=parseInt(pair,16)}
-return out}
-const width=kind==='utf16le'?2:1
-const out=new Buffer(width*value.length)
-for(let i=0;i<value.length;i++){out[width*i]=value.charCodeAt(i)
-if(width===2)out[2*i+1]=value.charCodeAt(i)>>>8}
-return out}
-static concat(parts){const out=new Buffer(parts.reduce((n,part)=>n+part.length,0))
-let start=0
-for(const part of parts){out.set(part,start)
-start+=part.length}
-return out}
-toString(encoding='utf8',start=0,end=this.length){const kind=normalizeEncoding(encoding)
-const bytes=this.subarray(Math.max(0,start),Math.max(0,end))
-if(kind==='utf8')return utf8.decode(bytes)
-if(kind==='hex'){let text=''
-for(let i=0;i<bytes.length;i+=8192){text+=Array.from(bytes.subarray(i,i+8192),(byte)=>hex[byte]).join('')}
-return text}
-let units=bytes
-if(kind==='utf16le'){units=new Uint16Array(bytes.length>>1)
-for(let i=0;i<units.length;i++)units[i]=bytes[2*i]|(bytes[2*i+1]<<8)}
-let text=''
-for(let i=0;i<units.length;i+=8192)text+=String.fromCharCode(...units.subarray(i,i+8192))
-return text}
-copy(target,targetStart=0,sourceStart=0,sourceEnd=this.length){const start=Math.max(0,sourceStart)
-const end=Math.min(this.length,Math.max(start,sourceEnd))
-const count=Math.max(0,Math.min(end-start,target.length-targetStart))
-if(count>0)target.set(this.subarray(start,start+count),targetStart)
-return count}
-equals(other){return this.length===other.length&&this.every((byte,i)=>byte===other[i])}
-indexOf(value,byteOffset=0,encoding='utf8'){if(typeof byteOffset==='string'){encoding=byteOffset;byteOffset=0}
-if(typeof value==='number')return super.indexOf(value&255,byteOffset)
-const data=typeof value==='string'?Buffer.from(value,encoding):value
-let from=byteOffset<0?Math.max(0,this.length+byteOffset):byteOffset
-if(!data.length)return Math.min(from,this.length)
-for(let i=super.indexOf(data[0],from);i!==-1&&i+data.length<=this.length;i=super.indexOf(data[0],i+1)){if(data.every((byte,j)=>byte===this[i+j]))return i}
+class Buffer extends Uint8Array{static isBuffer(a){return a instanceof Buffer}
+static alloc(z){return new Buffer(z)}
+static allocUnsafe(z){return new Buffer(z)}
+static byteLength(a,b='utf8'){if(typeof a!=='string')return a.byteLength
+const h=e(b)
+if(h==='utf8')return u.encode(a).byteLength
+if(h==='latin1')return a.length
+if(h==='utf16le')return a.length*2
+return a.length>>1}
+static from(a,b='utf8',D){if(typeof a!=='string')return new Buffer(a,typeof b==='number'?b:0,D)
+const h=e(b)
+if(h==='utf8'){const f=u.encode(a)
+return new Buffer(f.buffer,f.byteOffset,f.byteLength)}
+if(h==='hex'){const m=new Buffer(a.length>>1)
+for(let i=0;i<m.length;i++){const E=a.slice(i*2,i*2+2)
+if(!/^[\da-f]{2}$/i.test(E))return m.subarray(0,i)
+m[i]=parseInt(E,16)}
+return m}
+const l=h==='utf16le'?2:1,m=new Buffer(l*a.length)
+for(let i=0;i<a.length;i++){m[l*i]=a.charCodeAt(i)
+if(l===2)m[2*i+1]=a.charCodeAt(i)>>>8}
+return m}
+static concat(B){const m=new Buffer(B.reduce((n,w)=>n+w.length,0))
+let g=0
+for(const w of B){m.set(w,g)
+g+=w.length}
+return m}
+toString(b='utf8',g=0,C=this.length){const h=e(b),f=this.subarray(Math.max(0,g),Math.max(0,C))
+if(h==='utf8')return F.decode(f)
+if(h==='hex'){let s=''
+for(let i=0;i<f.length;i+=8192){s+=Array.from(f.subarray(i,i+8192),(q)=>G[q]).join('')}
+return s}
+let p=f
+if(h==='utf16le'){p=new Uint16Array(f.length>>1)
+for(let i=0;i<p.length;i++)p[i]=f[2*i]|(f[2*i+1]<<8)}
+let s=''
+for(let i=0;i<p.length;i+=8192)s+=String.fromCharCode(...p.subarray(i,i+8192))
+return s}
+copy(y,o=0,t=0,x=this.length){const g=Math.max(0,t),C=Math.min(this.length,Math.max(g,x)),v=Math.max(0,Math.min(C-g,y.length-o))
+if(v>0)y.set(this.subarray(g,g+v),o)
+return v}
+equals(A){return this.length===A.length&&this.every((q,i)=>q===A[i])}
+indexOf(a,c=0,b='utf8'){if(typeof c==='string'){b=c;c=0}
+if(typeof a==='number')return super.indexOf(a&255,c)
+const r=typeof a==='string'?Buffer.from(a,b):a
+let from=c<0?Math.max(0,this.length+c):c
+if(!r.length)return Math.min(from,this.length)
+for(let i=super.indexOf(r[0],from);i!==-1&&i+r.length<=this.length;i=super.indexOf(r[0],i+1)){if(r.every((q,j)=>q===this[i+j]))return i}
 return-1}
-includes(value,byteOffset=0,encoding='utf8'){return this.indexOf(value,byteOffset,encoding)!==-1}
+includes(a,c=0,b='utf8'){return this.indexOf(a,c,b)!==-1}
 get view(){return new DataView(this.buffer,this.byteOffset,this.byteLength)}
-readInt8(at){return this.view.getInt8(at)}
-readUInt8(at){return this.view.getUint8(at)}
-readInt16BE(at){return this.view.getInt16(at)}
-readInt16LE(at){return this.view.getInt16(at,true)}
-readInt32BE(at){return this.view.getInt32(at)}
-readInt32LE(at){return this.view.getInt32(at,true)}
-readUInt16BE(at){return this.view.getUint16(at)}
-readUInt16LE(at){return this.view.getUint16(at,true)}
-readUInt32BE(at){return this.view.getUint32(at)}
-readUInt32LE(at){return this.view.getUint32(at,true)}
-writeUInt16BE(value,at){this.view.setUint16(at,value);return at+2}
-writeUInt16LE(value,at){this.view.setUint16(at,value,true);return at+2}
-writeUInt32BE(value,at){this.view.setUint32(at,value);return at+4}
-writeUInt32LE(value,at){this.view.setUint32(at,value,true);return at+4}
-readUIntBE(at,width){if(width<1||width>6)throw new RangeError('invalid byte count')
+readInt8(d){return this.view.getInt8(d)}
+readUInt8(d){return this.view.getUint8(d)}
+readInt16BE(d){return this.view.getInt16(d)}
+readInt16LE(d){return this.view.getInt16(d,true)}
+readInt32BE(d){return this.view.getInt32(d)}
+readInt32LE(d){return this.view.getInt32(d,true)}
+readUInt16BE(d){return this.view.getUint16(d)}
+readUInt16LE(d){return this.view.getUint16(d,true)}
+readUInt32BE(d){return this.view.getUint32(d)}
+readUInt32LE(d){return this.view.getUint32(d,true)}
+writeUInt16BE(a,d){this.view.setUint16(d,a);return d+2}
+writeUInt16LE(a,d){this.view.setUint16(d,a,true);return d+2}
+writeUInt32BE(a,d){this.view.setUint32(d,a);return d+4}
+writeUInt32LE(a,d){this.view.setUint32(d,a,true);return d+4}
+readUIntBE(d,l){if(l<1||l>6)throw new RangeError('invalid byte count')
 const view=this.view
-let value=0
-for(let i=0;i<width;i++)value=value*256+view.getUint8(at+i)
-return value}}
-Object.assign(exports, { Buffer })
+let a=0
+for(let i=0;i<l;i++)a=a*256+view.getUint8(d+i)
+return a}}
+;Object.assign(exports,{Buffer})
 },
 "src/adapters/common.js": (exports, load) => {
-const{Buffer}=load("demo/shims/buffer.js")
-const{createHash}=load("demo/shims/crypto.js")
-const{isUint8Array}=load("src/bytes.js")
-const{compareCodeUnits,isNonEmptyString,isPlainObject}=load("src/validation.js")
-const PARSER='open-document-bundle-diff/adapters'
-const PARSER_VERSION='0.6.0'
-const DEFAULT_LIMITS={maxBytes:64*1024*1024,maxUncompressedBytes:256*1024*1024,maxCompressionRatio:200,maxEntries:10_000,maxPages:10_000,maxSheets:1_000,maxCells:1_000_000,maxObjects:500_000,}
-const OPTION_KEYS=['scope','bundle','version','revision','parentRevision','extractedAt','limits']
-function parseOptions(options,more=[]){if(!isPlainObject(options))throw new Error('invalid options')
-for(const key of Object.keys(options))if(![...OPTION_KEYS,...more].includes(key))throw new Error('invalid options')
-const{scope,bundle,version,revision,parentRevision,extractedAt=null,limits,fontKeys='bytes',pdfText}=options
-if(!isNonEmptyString(scope)||!isNonEmptyString(bundle)||!isNonEmptyString(version)){throw new Error('invalid options')}
-if(revision!==undefined&&!isNonEmptyString(revision))throw new Error('invalid options')
-if(parentRevision!==undefined&&parentRevision!==null&&!isNonEmptyString(parentRevision)){throw new Error('invalid options')}
-if(extractedAt!==null&&!isNonEmptyString(extractedAt))throw new Error('invalid options')
-if(fontKeys!=='bytes'&&fontKeys!=='glyphs')throw new Error('invalid options')
-if(pdfText!==undefined&&pdfText!=='builtin'&&typeof pdfText!=='function')throw new Error('invalid options')
-if(typeof pdfText==='function'&&pdfText.extractorName!=null&&!isNonEmptyString(pdfText.extractorName)){throw new Error('invalid options')}
-return{identity:{scope,bundle,version,...(revision!==undefined&&{revision}),...(parentRevision!==undefined&&{parentRevision}),},extractedAt,fontKeys,pdfText,limits:parseAdapterLimits(limits),}}
-function parseAdapterLimits(limits={}){if(!isPlainObject(limits))throw new Error('invalid options')
-for(const[key,value]of Object.entries(limits)){if(!Object.hasOwn(DEFAULT_LIMITS,key)||!Number.isSafeInteger(value)||value<=0){throw new Error('invalid options')}}
-return{...DEFAULT_LIMITS,...limits}}
-function readInput(input,limits){if(!isUint8Array(input))throw new Error('invalid document input')
-if(input.byteLength>limits.maxBytes)throw new Error('document exceeds maxBytes')
-return Buffer.from(input)}
-const sha256=(data)=>createHash('sha256').update(data).digest('hex')
-class ByteBudget{constructor({maxUncompressedBytes}){this.remaining=maxUncompressedBytes}
-spend(bytes){this.remaining-=bytes
+const{Buffer}=load("demo/shims/buffer.js"),{createHash}=load("demo/shims/crypto.js"),{isUint8Array}=load("src/bytes.js"),{compareCodeUnits,isNonEmptyString,isPlainObject}=load("src/validation.js"),E='open-document-bundle-diff/adapters',m='0.6.0',l={maxBytes:64*1024*1024,maxUncompressedBytes:256*1024*1024,maxCompressionRatio:200,maxEntries:10_000,maxPages:10_000,maxSheets:1_000,maxCells:1_000_000,maxObjects:500_000,},z=['scope','bundle','version','revision','parentRevision','extractedAt','limits']
+function y(u,Q=[]){if(!isPlainObject(u))throw new Error('invalid options')
+for(const A of Object.keys(u))if(![...z,...Q].includes(A))throw new Error('invalid options')
+const{scope,bundle:F,version:B,revision:o,parentRevision:c,extractedAt:j=null,limits:h,fontKeys:s='bytes',pdfText:d,decodeFilters:f='flate',pageLinks:v=false,annotations:r=false,normalizeOffsets:i=false,}=u
+if(!isNonEmptyString(scope)||!isNonEmptyString(F)||!isNonEmptyString(B)){throw new Error('invalid options')}
+if(o!==undefined&&!isNonEmptyString(o))throw new Error('invalid options')
+if(c!==undefined&&c!==null&&!isNonEmptyString(c)){throw new Error('invalid options')}
+if(j!==null&&!isNonEmptyString(j))throw new Error('invalid options')
+if(s!=='bytes'&&s!=='glyphs')throw new Error('invalid options')
+if(f!=='flate'&&f!=='all')throw new Error('invalid options')
+if(typeof v!=='boolean')throw new Error('invalid options')
+if(typeof r!=='boolean')throw new Error('invalid options')
+if(typeof i!=='boolean')throw new Error('invalid options')
+if(d!==undefined&&d!=='builtin'&&typeof d!=='function')throw new Error('invalid options')
+if(typeof d==='function'&&d.extractorName!=null&&!isNonEmptyString(d.extractorName)){throw new Error('invalid options')}
+return{identity:{scope,bundle:F,version:B,...(o!==undefined&&{revision:o}),...(c!==undefined&&{parentRevision:c}),},extractedAt:j,fontKeys:s,decodeFilters:f,pageLinks:v,annotations:r,normalizeOffsets:i,pdfText:d,limits:e(h),}}
+function e(h={}){if(!isPlainObject(h))throw new Error('invalid options')
+for(const[A,L]of Object.entries(h)){if(!Object.hasOwn(l,A)||!Number.isSafeInteger(L)||L<=0){throw new Error('invalid options')}}
+return{...l,...h}}
+function G(D,h){if(!isUint8Array(D))throw new Error('invalid document input')
+if(D.byteLength>h.maxBytes)throw new Error('document exceeds maxBytes')
+return Buffer.from(D)}
+const H=(P)=>createHash('sha256').update(P).digest('hex')
+class C{constructor({maxUncompressedBytes:n}){this.remaining=n}
+spend(x){this.remaining-=x
 if(this.remaining<0)throw new Error('document exceeds maxUncompressedBytes')}}
-const COVERAGE={formula:'content',trackedChange:'content',externalLink:'address',activeX:'bytes',chart:'bytes',embeddedFile:'bytes',embeddedObject:'bytes',image:'bytes',javascript:'bytes',launchAction:'bytes',macro:'bytes',richMedia:'bytes',signature:'bytes',streamFilter:'bytes',textNotExtracted:'bytes',xfa:'bytes',damagedStream:'none',damagedStructure:'none',encrypted:'none',externalStream:'none',missingPart:'none',}
-class UnsupportedContent{constructor(){this.entries=new Map()}
-add(kind,location,count=1){if(count===0)return
-const key=JSON.stringify([kind,location])
-const entry=this.entries.get(key)??{kind,location,count:0,coverage:COVERAGE[kind]}
-entry.count+=count
-this.entries.set(key,entry)}
-get complete(){return[...this.entries.values()].every((entry)=>entry.coverage!=='none')}
-outcome(format,anythingRead){if(!this.complete&&!anythingRead)return'unsupported'
-return format!=='pdf'&&[...this.entries.values()].every((entry)=>entry.coverage==='content')?'full':'partial'}
+const I={formula:'content',trackedChange:'content',externalLink:'address',activeX:'bytes',chart:'bytes',embeddedFile:'bytes',embeddedObject:'bytes',image:'bytes',javascript:'bytes',launchAction:'bytes',macro:'bytes',richMedia:'bytes',signature:'bytes',streamFilter:'bytes',textNotExtracted:'bytes',xfa:'bytes',damagedStream:'none',damagedStructure:'none',encrypted:'none',externalStream:'none',missingPart:'none',}
+class p{constructor(){this.entries=new Map()}
+add(J,location,K=1){if(K===0)return
+const A=JSON.stringify([J,location]),q=this.entries.get(A)??{kind:J,location,count:0,coverage:I[J]}
+q.count+=K
+this.entries.set(A,q)}
+get complete(){return[...this.entries.values()].every((q)=>q.coverage!=='none')}
+outcome(t,g){if(!this.complete&&!g)return'unsupported'
+return t!=='pdf'&&[...this.entries.values()].every((q)=>q.coverage==='content')?'full':'partial'}
 list(){return[...this.entries.values()].sort((a,b)=>compareCodeUnits(a.kind,b.kind)||compareCodeUnits(a.location,b.location),)}}
-function buildManifest({bytes,format,opts,items,unsupported,anythingRead=true,...extra}){return{...opts.identity,complete:unsupported.complete,items:items.sort((a,b)=>compareCodeUnits(a.id,b.id)),provenance:{format,parser:PARSER,parserVersion:PARSER_VERSION,byteLength:bytes.length,sha256:sha256(bytes),extractedAt:opts.extractedAt,},outcome:unsupported.outcome(format,anythingRead),unsupportedContent:unsupported.list(),...extra,}}
-Object.assign(exports, { PARSER, PARSER_VERSION, parseOptions, parseAdapterLimits, readInput, sha256, ByteBudget, UnsupportedContent, buildManifest })
+function w({bytes:x,format:t,opts:M,items:O,unsupported:k,anythingRead:g=true,...N}){return{...M.identity,complete:k.complete,items:O.sort((a,b)=>compareCodeUnits(a.id,b.id)),provenance:{format:t,parser:E,parserVersion:m,byteLength:x.length,sha256:H(x),extractedAt:M.extractedAt,},outcome:k.outcome(t,g),unsupportedContent:k.list(),...N,}}
+;Object.assign(exports,{PARSER:E,PARSER_VERSION:m,parseOptions:y,parseAdapterLimits:e,readInput:G,sha256:H,ByteBudget:C,UnsupportedContent:p,buildManifest:w})
 },
 "demo/shims/crypto.js": (exports, load) => {
-const{Buffer}=load("demo/shims/buffer.js")
-const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2,]
-const rotate=(x,n)=>(x>>>n)|(x<<(32-n))
-function createHash(algorithm){if(algorithm!=='sha256')throw new Error('unsupported hash')
-const state=new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19])
-const w=new Uint32Array(64)
-const tail=new Uint8Array(64)
-const view=new DataView(tail.buffer)
-let size=0
-function block(data,start){for(let i=0;i<16;i++)w[i]=data.getUint32(start+i*4)
-for(let i=16;i<64;i++){const x=w[i-15],y=w[i-2]
-const s0=rotate(x,7)^rotate(x,18)^(x>>>3)
-const s1=rotate(y,17)^rotate(y,19)^(y>>>10)
-w[i]=w[i-16]+s0+w[i-7]+s1}
-let[a,b,c,d,e,f,g,h]=state
-for(let i=0;i<64;i++){const sum1=rotate(e,6)^rotate(e,11)^rotate(e,25)
-const sum0=rotate(a,2)^rotate(a,13)^rotate(a,22)
-const t1=h+sum1+((e&f)^(~e&g))+K[i]+w[i]
-const t2=sum0+((a&b)^(a&c)^(b&c))
-h=g;g=f;f=e;e=(d+t1)>>>0
-d=c;c=b;b=a;a=(t1+t2)>>>0}
-state[0]+=a;state[1]+=b;state[2]+=c;state[3]+=d
-state[4]+=e;state[5]+=f;state[6]+=g;state[7]+=h}
-return{update(input,encoding='utf8'){if(size<0)throw new Error('hash already finalized')
-const bytes=typeof input==='string'?Buffer.from(input,encoding):input
-const used=size%64
-size+=bytes.length
-let at=0
-if(used){at=Math.min(64-used,bytes.length)
-tail.set(bytes.subarray(0,at),used)
-if(at+used<64)return this
-block(view,0)}
-const data=new DataView(bytes.buffer,bytes.byteOffset,bytes.length)
-for(;at+64<=bytes.length;at+=64)block(data,at)
-tail.set(bytes.subarray(at))
-return this},digest(encoding='buffer'){if(size<0)throw new Error('hash already finalized')
-const used=size%64
-tail[used]=0x80
-tail.fill(0,used+1)
-if(used>=56){block(view,0)
-tail.fill(0)}
-view.setUint32(56,Math.floor(size/0x20000000))
-view.setUint32(60,size*8)
-block(view,0)
-size=-1
-const out=Buffer.alloc(32)
-const result=out.view
-for(let i=0;i<8;i++)result.setUint32(4*i,state[i])
-return encoding==='buffer'?out:out.toString(encoding)},}}
-function hash(algorithm,data,encoding='hex'){const out=typeof encoding==='string'?encoding:encoding?.outputEncoding??'hex'
-return createHash(algorithm).update(data).digest(out)}
-Object.assign(exports, { createHash, hash })
+const{Buffer}=load("demo/shims/buffer.js"),K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2,],k=(x,n)=>(x>>>n)|(x<<(32-n))
+function r(o){if(o!=='sha256')throw new Error('unsupported hash')
+const l=new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]),w=new Uint32Array(64),s=new Uint8Array(64),v=new DataView(s.buffer)
+let p=0
+function t(u,D){for(let i=0;i<16;i++)w[i]=u.getUint32(D+i*4)
+for(let i=16;i<64;i++){const x=w[i-15],y=w[i-2],I=k(x,7)^k(x,18)^(x>>>3),J=k(y,17)^k(y,19)^(y>>>10)
+w[i]=w[i-16]+I+w[i-7]+J}
+let[a,b,c,d,e,f,g,h]=l
+for(let i=0;i<64;i++){const G=k(e,6)^k(e,11)^k(e,25),F=k(a,2)^k(a,13)^k(a,22),H=h+G+((e&f)^(~e&g))+K[i]+w[i],L=F+((a&b)^(a&c)^(b&c))
+h=g;g=f;f=e;e=(d+H)>>>0
+d=c;c=b;b=a;a=(H+L)>>>0}
+l[0]+=a;l[1]+=b;l[2]+=c;l[3]+=d
+l[4]+=e;l[5]+=f;l[6]+=g;l[7]+=h}
+return{update(z,j='utf8'){if(p<0)throw new Error('hash already finalized')
+const m=typeof z==='string'?Buffer.from(z,j):z,q=p%64
+p+=m.length
+let B=0
+if(q){B=Math.min(64-q,m.length)
+s.set(m.subarray(0,B),q)
+if(B+q<64)return this
+t(v,0)}
+const u=new DataView(m.buffer,m.byteOffset,m.length)
+for(;B+64<=m.length;B+=64)t(u,B)
+s.set(m.subarray(B))
+return this},digest(j='buffer'){if(p<0)throw new Error('hash already finalized')
+const q=p%64
+s[q]=0x80
+s.fill(0,q+1)
+if(q>=56){t(v,0)
+s.fill(0)}
+v.setUint32(56,Math.floor(p/0x20000000))
+v.setUint32(60,p*8)
+t(v,0)
+p=-1
+const A=Buffer.alloc(32),C=A.view
+for(let i=0;i<8;i++)C.setUint32(4*i,l[i])
+return j==='buffer'?A:A.toString(j)},}}
+function E(o,u,j='hex'){const A=typeof j==='string'?j:j?.outputEncoding??'hex'
+return r(o).update(u).digest(A)}
+;Object.assign(exports,{createHash:r,hash:E})
 },
 "src/adapters/ooxml.js": (exports, load) => {
-const{createHash}=load("demo/shims/crypto.js")
-const{ByteBudget,UnsupportedContent,buildManifest,sha256}=load("src/adapters/common.js")
-const{decodeXml,localName,skimXml,skipElements,xmlEvents}=load("src/adapters/xml.js")
-const{openZip}=load("src/adapters/zip.js")
-const invalid=()=>new Error('invalid office document')
-const VOLATILE_ELEMENTS=new Set(['proofErr','lastRenderedPageBreak','rsids','selection'])
-const VOLATILE_ATTRIBUTE=/^(?:rsid\w*|paraId|textId|uid|tabSelected|topLeftCell)$/
-const UNSUPPORTED_BY_TYPE=[[/\/vbaProject$/i,'macro'],[/\/xlMacrosheet$/i,'macro'],[/\/(?:oleObject|package|aFChunk)$/i,'embeddedObject'],[/\/(?:control|activeXControlBinary)$/i,'activeX'],[/\/(?:chart|chartsheet|chartEx)$/i,'chart'],[/\/digital-signature\//i,'signature'],[/\/(?:connections|queryTable)$/i,'externalLink'],[/\/(?:diagramData|pivotTable|pivotCacheDefinition|pivotCacheRecords)$/i,'textNotExtracted'],[/\/(?:audio|media|video)$/i,'richMedia'],[/\/image$/i,'image'],]
-const UNSUPPORTED_BY_NAME=[[/(?:^|\/)vbaProject\.bin$/i,'macro'],[/(?:^|\/)embeddings\//i,'embeddedObject'],[/(?:^|\/)activeX\//i,'activeX'],[/(?:^|\/)charts\/chart[^/]*\.xml$/i,'chart'],[/^_xmlsignatures\//i,'signature'],[/(?:^|\/)externalLinks\/[^/]+\.xml$/i,'externalLink'],]
-const MEDIA_PART=/(?:^|\/)media\/./i
-const RELATIONSHIP_PART=/(^|\/)_rels\/([^/]*)\.rels$/i
-const ID_NAMESPACE=/xmlns:([^\s=:]+)\s*=\s*["']http:\/\/(?:schemas\.openxmlformats\.org\/officeDocument\/2006|purl\.oclc\.org\/ooxml\/officeDocument)\/relationships["']/g
-const attributeOf=(attributes,wanted)=>{for(const[name,value]of attributes)if(localName(name)===wanted)return value
+const{createHash:aG}=load("demo/shims/crypto.js"),{ByteBudget,UnsupportedContent,buildManifest,sha256}=load("src/adapters/common.js"),{decodeXml,localName,skimXml,skipElements,xmlEvents}=load("src/adapters/xml.js"),{openZip}=load("src/adapters/zip.js"),l=()=>new Error('invalid office document'),C='application/vnd.oasis.opendocument.',W=new Set(['proofErr','lastRenderedPageBreak','rsids','selection']),O=/^(?:rsid\w*|paraId|textId|uid|tabSelected|topLeftCell)$/,N=[[/\/vbaProject$/i,'macro'],[/\/xlMacrosheet$/i,'macro'],[/\/(?:oleObject|package|aFChunk)$/i,'embeddedObject'],[/\/(?:control|activeXControlBinary)$/i,'activeX'],[/\/(?:chart|chartsheet|chartEx)$/i,'chart'],[/\/digital-signature\//i,'signature'],[/\/(?:connections|queryTable)$/i,'externalLink'],[/\/(?:diagramData|pivotTable|pivotCacheDefinition|pivotCacheRecords)$/i,'textNotExtracted'],[/\/(?:audio|media|video)$/i,'richMedia'],[/\/image$/i,'image'],],M=[[/(?:^|\/)vbaProject\.bin$/i,'macro'],[/(?:^|\/)embeddings\//i,'embeddedObject'],[/(?:^|\/)activeX\//i,'activeX'],[/(?:^|\/)charts\/chart[^/]*\.xml$/i,'chart'],[/^_xmlsignatures\//i,'signature'],[/(?:^|\/)externalLinks\/[^/]+\.xml$/i,'externalLink'],],aF=/(?:^|\/)media\/./i,y=/(^|\/)_rels\/([^/]*)\.rels$/i,as=/xmlns:([^\s=:]+)\s*=\s*["']http:\/\/(?:schemas\.openxmlformats\.org\/officeDocument\/2006|purl\.oclc\.org\/ooxml\/officeDocument)\/relationships["']/g,s=(k,a9)=>{for(const[c,aL]of k)if(localName(c)===a9)return aL
 return undefined}
-function resolveTarget(source,target){const segments=target.startsWith('/')?[]:source.split('/').slice(0,-1)
-for(const segment of target.split('/')){if(segment===''||segment==='.')continue
-if(segment==='..'){if(segments.length===0)throw invalid()
-segments.pop()}else{segments.push(segment)}}
-return segments.join('/')}
-function decodeName(name){try{return decodeURIComponent(name)}catch{return name}}
-const partKey=(name)=>decodeName(name).toLowerCase()
-class OfficePackage{constructor(bytes,limits){this.entries=openZip(bytes,limits,new ByteBudget(limits))
+function aq(i,h){const K=h.startsWith('/')?[]:i.split('/').slice(0,-1)
+for(const U of h.split('/')){if(U===''||U==='.')continue
+if(U==='..'){if(K.length===0)throw l()
+K.pop()}else{K.push(U)}}
+return K.join('/')}
+function _(c){try{return decodeURIComponent(c)}catch{return c}}
+const B=(c)=>_(c).toLowerCase()
+class m{constructor(v,t){this.entries=openZip(v,t,new ByteBudget(t))
 this.contents=new Map()
-if(!this.find('[Content_Types].xml'))throw invalid()}
-matches(target){this.names??=Map.groupBy(this.entries.keys(),partKey)
-return this.names.get(partKey(target))??[]}
-find(target){if(this.entries.has(target))return target
-const names=this.matches(target)
-if(names.length>1)throw invalid()
-return names[0]}
-read(name){if(!this.contents.has(name)){const entry=this.entries.get(name)
-if(!entry)throw invalid()
-this.contents.set(name,entry.read())}
-return this.contents.get(name)}
-events(name){return xmlEvents(decodeXml(this.read(name)))}
-relationshipPart(source){const slash=source.lastIndexOf('/')+1
-const name=`${source.slice(0,slash)}_rels/${source.slice(slash)}.rels`
-return{name,part:this.find(name)}}
-declaredParts(){const names=[]
-for(const event of this.events(this.find('[Content_Types].xml'))){const name=event.type==='open'&&localName(event.name)==='Override'?event.attributes.get('PartName'):undefined
-if(name)names.push(name.replace(/^\//,''))}
-return names}
-hasOpenLink(source){if(!/\.xml$/i.test(source))return false
-const text=skimXml(this.read(source))
-const prefixes=[...text.matchAll(ID_NAMESPACE)].map((match)=>match[1])
-if(prefixes.length===0)return false
-const known=this.relationships(source)
-const isOpen=(name,id)=>id!==''&&prefixes.includes(name.split(':')[0])&&name.includes(':')&&!known.has(id)
-if(![...text.matchAll(/\s([^\s=<>"':]+:[^\s=<>"':]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].some(([,name,one,two])=>isOpen(name,one??two)))return false
-for(const event of this.events(source))if(event.type==='open'&&[...event.attributes].some(([name,id])=>isOpen(name,id)))return true
+if(!this.find('[Content_Types].xml')){const R=this.entries.get('mimetype')
+if(R&&R.size<=256){const be=R.read().toString('utf8').trim()
+if(be.startsWith(C))throw new Error('unsupported document format')}
+throw l()}}
+matches(h){this.names??=Map.groupBy(this.entries.keys(),B)
+return this.names.get(B(h))??[]}
+find(h){if(this.entries.has(h))return h
+const ac=this.matches(h)
+if(ac.length>1)throw l()
+return ac[0]}
+read(c){if(!this.contents.has(c)){const a_=this.entries.get(c)
+if(!a_)throw l()
+this.contents.set(c,a_.read())}
+return this.contents.get(c)}
+events(c){return xmlEvents(decodeXml(this.read(c)))}
+relationshipPart(i){const a1=i.lastIndexOf('/')+1,c=`${i.slice(0,a1)}_rels/${i.slice(a1)}.rels`
+return{name:c,part:this.find(c)}}
+declaredParts(){const ac=[]
+for(const d of this.events(this.find('[Content_Types].xml'))){const c=d.type==='open'&&localName(d.name)==='Override'?d.attributes.get('PartName'):undefined
+if(c)ac.push(c.replace(/^\//,''))}
+return ac}
+hasOpenLink(i){if(!/\.xml$/i.test(i))return false
+const w=skimXml(this.read(i)),aB=[...w.matchAll(as)].map((bb)=>bb[1])
+if(aB.length===0)return false
+const ba=this.relationships(i),aO=(c,id)=>id!==''&&aB.includes(c.split(':')[0])&&c.includes(':')&&!ba.has(id)
+if(![...w.matchAll(/\s([^\s=<>"':]+:[^\s=<>"':]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].some(([,c,bf,bg])=>aO(c,bf??bg)))return false
+for(const d of this.events(i))if(d.type==='open'&&[...d.attributes].some(([c,id])=>aO(c,id)))return true
 return false}
-relationships(source){const{part:name}=this.relationshipPart(source)
-const list=new Map()
-if(!name)return list
-for(const event of this.events(name)){if(event.type!=='open'||localName(event.name)!=='Relationship')continue
-const{attributes}=event
-const id=attributes.get('Id')
-const type=attributes.get('Type')
-const target=attributes.get('Target')
-if(!id||!type||target===undefined||list.has(id))throw invalid()
-const external=attributes.get('TargetMode')==='External'
-const path=target.split('#')[0]
-list.set(id,{type,external,target:external||path===''?null:resolveTarget(source,path)})}
-return list}
-mainPart(){const main=[...this.relationships('').values()].filter((rel)=>/\/officeDocument$/.test(rel.type))
-const part=main.length===1&&main[0].target!==null?this.find(main[0].target):undefined
-if(!part)throw invalid()
-return part}}
-function reportUnsupported(pkg,unsupported){const kindByPart=new Map()
-const lost=new Set()
-for(const name of pkg.entries.keys()){const kind=UNSUPPORTED_BY_NAME.find(([pattern])=>pattern.test(name))?.[1]
-if(kind)kindByPart.set(name,kind)
-if(!RELATIONSHIP_PART.test(name))continue
-const source=name.replace(RELATIONSHIP_PART,'$1$2')
-for(const{type,external,target}of pkg.relationships(source).values()){if(external)unsupported.add('externalLink',name)
-const typed=UNSUPPORTED_BY_TYPE.find(([pattern])=>pattern.test(type))?.[1]
-if(external||target===null)continue
-const part=pkg.find(target)
-if(part===undefined){unsupported.add('missingPart',target)
-lost.add(partKey(target))}else if(typed&&!kindByPart.has(part))kindByPart.set(part,typed)}}
-for(const name of pkg.declaredParts()){if(pkg.matches(name).length>0||lost.has(partKey(name)))continue
-unsupported.add('missingPart',decodeName(name))
-lost.add(partKey(name))}
-for(const source of pkg.entries.keys()){const{name,part}=pkg.hasOpenLink(source)?pkg.relationshipPart(source):{}
-if(name&&!lost.has(partKey(name)))unsupported.add('missingPart',part??name)}
-for(const name of pkg.entries.keys())if(MEDIA_PART.test(name)&&!kindByPart.has(name))kindByPart.set(name,'image')
-for(const[name,kind]of kindByPart)unsupported.add(kind,name)}
-function*stableEvents(events){for(const event of skipElements(events,VOLATILE_ELEMENTS)){if(event.type!=='open'){yield event.type==='text'?event.text:0
+relationships(i){const{part:c}=this.relationshipPart(i),aJ=new Map()
+if(!c)return aJ
+for(const d of this.events(c)){if(d.type!=='open'||localName(d.name)!=='Relationship')continue
+const{attributes:k}=d,id=k.get('Id'),H=k.get('Type'),h=k.get('Target')
+if(!id||!H||h===undefined||aJ.has(id))throw l()
+const D=k.get('TargetMode')==='External',a6=h.split('#')[0]
+aJ.set(id,{type:H,external:D,target:D||a6===''?null:aq(i,a6)})}
+return aJ}
+mainPart(){const al=[...this.relationships('').values()].filter((L)=>/\/officeDocument$/.test(L.type)),j=al.length===1&&al[0].target!==null?this.find(al[0].target):undefined
+if(!j)throw l()
+return j}}
+function z(f,e){const q=new Map(),aK=new Set()
+for(const c of f.entries.keys()){const aI=M.find(([am])=>am.test(c))?.[1]
+if(aI)q.set(c,aI)
+if(!y.test(c))continue
+const i=c.replace(y,'$1$2')
+for(const{type:H,external:D,target:h}of f.relationships(i).values()){if(D)e.add('externalLink',c)
+const a2=N.find(([am])=>am.test(H))?.[1]
+if(D||h===null)continue
+const j=f.find(h)
+if(j===undefined){e.add('missingPart',h)
+aK.add(B(h))}else if(a2&&!q.has(j))q.set(j,a2)}}
+for(const c of f.declaredParts()){if(f.matches(c).length>0||aK.has(B(c)))continue
+e.add('missingPart',_(c))
+aK.add(B(c))}
+for(const i of f.entries.keys()){const{name:c,part:j}=f.hasOpenLink(i)?f.relationshipPart(i):{}
+if(c&&!aK.has(B(c)))e.add('missingPart',j??c)}
+for(const c of f.entries.keys())if(aF.test(c)&&!q.has(c))q.set(c,'image')
+for(const[c,aI]of q)e.add(aI,c)}
+function*F(events){for(const d of skipElements(events,W)){if(d.type!=='open'){yield d.type==='text'?d.text:0
 continue}
-const kept=[...event.attributes].filter(([name])=>!VOLATILE_ATTRIBUTE.test(localName(name)))
-yield[event.name,...kept.sort((a,b)=>(a[0]<b[0]?-1:1))]}}
-function hashEvents(events){const hash=createHash('sha256')
-let text=''
-for(const event of events){text+=`${JSON.stringify(event)}\n`
-if(text.length>65536){hash.update(text)
-text=''}}
-return hash.update(text).digest('hex')}
-const partItem=(name,content)=>({id:`part:${name}`,label:name,content:`sha256:${content}`})
-const WORD_TEXT_PART=/^word\/(?:document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$/i
-const WORD_TEXT_TYPE=/\/(?:header|footer|footnotes|endnotes|comments)$/i
-const NOT_TEXT=new Set(['Fallback','tabs','pPrChange'])
-const CHARACTERS=new Map([['tab','\t'],['ptab','\t'],['br','\n'],['cr','\n'],['noBreakHyphen','-']])
-const SKIPPED_TEXT=/^(?:oMath|sym|pgNum|(?:day|month|year)(?:Short|Long))$/
-function wordPrefix(attributes){for(const[name,value]of attributes){if(/\/wordprocessingml\//.test(value)&&/^xmlns(?::|$)/.test(name)){return name==='xmlns'?'':`${name.slice(6)}:`}}
-throw invalid()}
-function readParagraphs(pkg,part,unsupported){const paragraphs=[]
-const open=[]
-let prefix=null
-let trackedChanges=0
-let skippedText=0
-let inText=false
-let gone=0
-for(const event of skipElements(pkg.events(part),NOT_TEXT)){if(event.type==='text'){if(inText&&open.length>0&&gone===0)open.at(-1).text+=event.text
+const bd=[...d.attributes].filter(([c])=>!O.test(localName(c)))
+yield[d.name,...bd.sort((a,b)=>(a[0]<b[0]?-1:1))]}}
+function ab(events){const a3=aG('sha256')
+let w=''
+for(const d of events){w+=`${JSON.stringify(d)}\n`
+if(w.length>65536){a3.update(w)
+w=''}}
+return a3.update(w).digest('hex')}
+const aA=(c,I)=>({id:`part:${c}`,label:c,content:`sha256:${I}`}),ah=/^word\/(?:document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$/i,ai=/\/(?:header|footer|footnotes|endnotes|comments)$/i,aT=new Set(['Fallback','tabs','pPrChange']),aE=new Map([['tab','\t'],['ptab','\t'],['br','\n'],['cr','\n'],['noBreakHyphen','-']]),au=/^(?:oMath|sym|pgNum|(?:day|month|year)(?:Short|Long))$/
+function aM(k){for(const[c,aL]of k){if(/\/wordprocessingml\//.test(aL)&&/^xmlns(?::|$)/.test(c)){return c==='xmlns'?'':`${c.slice(6)}:`}}
+throw l()}
+function an(f,j,e){const r=[],ay=[]
+let ae=null,x=0,Y=0,aN=false,aU=0
+for(const d of skipElements(f.events(j),aT)){if(d.type==='text'){if(aN&&ay.length>0&&aU===0)ay.at(-1).text+=d.text
 continue}
-if(prefix===null)prefix=wordPrefix(event.attributes)
-const opening=event.type==='open'
-if(opening&&SKIPPED_TEXT.test(localName(event.name)))skippedText+=1
-if(!event.name.startsWith(prefix))continue
-const name=event.name.slice(prefix.length)
-if(name==='p'){if(opening){const paragraph={part,index:paragraphs.length,paragraphId:attributeOf(event.attributes,'paraId')??null,style:null,text:'',}
-paragraphs.push(paragraph)
-open.push(paragraph)}else{open.pop()}}else if(name==='t'){inText=opening}else if(name==='moveFrom'||name==='del'){gone+=opening?1:-1
-if(opening)trackedChanges+=1}else if(opening){if(name==='ins'||name==='moveTo')trackedChanges+=1
-const current=open.at(-1)
-if(current&&name==='pStyle')current.style=attributeOf(event.attributes,'val')??null
-if(current&&gone===0)current.text+=CHARACTERS.get(name)??''}}
-unsupported.add('trackedChange',part,trackedChanges)
-unsupported.add('textNotExtracted',part,skippedText)
-return paragraphs}
-function readDocx(bytes,opts){const pkg=new OfficePackage(bytes,opts.limits)
-const main=pkg.mainPart()
-const unsupported=new UnsupportedContent()
-reportUnsupported(pkg,unsupported)
-const textParts=new Set([main])
-for(const{type,target}of pkg.relationships(main).values()){if(target!==null&&WORD_TEXT_TYPE.test(type))textParts.add(pkg.find(target))}
-const items=[]
-const paragraphs=[]
-for(const name of pkg.entries.keys()){const isWordXml=/^word\/[^/]+\.xml$/i.test(name)||textParts.has(name)
-items.push(partItem(name,isWordXml?hashEvents(stableEvents(pkg.events(name))):sha256(pkg.read(name))))
-if(textParts.has(name)||WORD_TEXT_PART.test(name))paragraphs.push(...readParagraphs(pkg,name,unsupported))}
-return buildManifest({bytes,format:'docx',opts,items,unsupported,paragraphs})}
-function readSharedStrings(pkg,name){const strings=[]
-let current=null
-let depth=0
-for(const event of xmlEvents(decodeXml(pkg.read(name)))){if(event.type==='open'){if(!current&&localName(event.name)==='si')current=[]
-if(current)depth+=1}
-if(current&&event.type==='open')current.push([event.name,...event.attributes])
-if(current&&event.type==='text')current.push(event.text)
-if(current&&event.type==='close'){depth-=1
-if(depth===0){strings.push(sha256(JSON.stringify(current)))
-current=null}}}
-return strings}
-function readSheet(pkg,part,strings,budget){const counts={cellCount:0,formulaCount:0}
-let sharedCell=false
-let inValue=false
-function*resolved(){for(const event of pkg.events(part)){const name=event.type==='text'?null:localName(event.name)
-if(event.type==='open'){if(name==='c'){counts.cellCount+=1
-budget.cells-=1
-if(budget.cells<0)throw new Error('document exceeds maxCells')
-sharedCell=event.attributes.get('t')==='s'}else if(name==='f'){counts.formulaCount+=1}
-inValue=name==='v'}else if(event.type==='close'){inValue=false}else if(sharedCell&&inValue){const index=Number(event.text)
-if(!/^\d+$/.test(event.text)||index>=strings.length)throw invalid()
-yield{type:'text',text:strings[index]}
+if(ae===null)ae=aM(d.attributes)
+const A=d.type==='open'
+if(A&&au.test(localName(d.name)))Y+=1
+if(!d.name.startsWith(ae))continue
+const c=d.name.slice(ae.length)
+if(c==='p'){if(A){const ao={part:j,index:r.length,paragraphId:s(d.attributes,'paraId')??null,style:null,text:'',}
+r.push(ao)
+ay.push(ao)}else{ay.pop()}}else if(c==='t'){aN=A}else if(c==='moveFrom'||c==='del'){aU+=A?1:-1
+if(A)x+=1}else if(A){if(c==='ins'||c==='moveTo')x+=1
+const g=ay.at(-1)
+if(g&&c==='pStyle')g.style=s(d.attributes,'val')??null
+if(g&&aU===0)g.text+=aE.get(c)??''}}
+e.add('trackedChange',j,x)
+e.add('textNotExtracted',j,Y)
+return r}
+function aX(v,az){const f=new m(v,az.limits),al=f.mainPart(),e=new UnsupportedContent()
+z(f,e)
+const S=new Set([al])
+for(const{type:H,target:h}of f.relationships(al).values()){if(h!==null&&ai.test(H))S.add(f.find(h))}
+const T=[],r=[]
+for(const c of f.entries.keys()){const aP=/^word\/[^/]+\.xml$/i.test(c)||S.has(c)
+T.push(aA(c,aP?ab(F(f.events(c))):sha256(f.read(c))))
+if(S.has(c)||ah.test(c))r.push(...an(f,c,e))}
+return buildManifest({bytes:v,format:'docx',opts:az,items:T,unsupported:e,paragraphs:r})}
+function X(f,c){const n=[]
+let g=null,aH=0
+for(const d of xmlEvents(decodeXml(f.read(c)))){if(d.type==='open'){if(!g&&localName(d.name)==='si')g=[]
+if(g)aH+=1}
+if(g&&d.type==='open')g.push([d.name,...d.attributes])
+if(g&&d.type==='text')g.push(d.text)
+if(g&&d.type==='close'){aH-=1
+if(aH===0){n.push(sha256(JSON.stringify(g)))
+g=null}}}
+return n}
+function aS(f,j,n,$){const av={cellCount:0,formulaCount:0}
+let af=false,ak=false
+function*aZ(){for(const d of f.events(j)){const c=d.type==='text'?null:localName(d.name)
+if(d.type==='open'){if(c==='c'){av.cellCount+=1
+$.cells-=1
+if($.cells<0)throw new Error('document exceeds maxCells')
+af=d.attributes.get('t')==='s'}else if(c==='f'){av.formulaCount+=1}
+ak=c==='v'}else if(d.type==='close'){ak=false}else if(af&&ak){const a0=Number(d.text)
+if(!/^\d+$/.test(d.text)||a0>=n.length)throw l()
+yield{type:'text',text:n[a0]}
 continue}
-yield event}}
-const content=hashEvents(stableEvents(resolved()))
-return{content,...counts}}
-function readXlsx(bytes,opts){const{limits}=opts
-const pkg=new OfficePackage(bytes,limits)
-const workbook=pkg.mainPart()
-const unsupported=new UnsupportedContent()
-reportUnsupported(pkg,unsupported)
-const relationships=pkg.relationships(workbook)
-const partOf=({target})=>{const part=target===null?undefined:pkg.find(target)
-if(!part)throw invalid()
-return part}
-const ofType=(suffix)=>[...relationships.values()].find((rel)=>!rel.external&&rel.type.endsWith(suffix))
-const[stringsLink,chainLink]=[ofType('/sharedStrings'),ofType('/calcChain')]
-const stringsPart=stringsLink&&partOf(stringsLink)
-const strings=stringsPart?readSharedStrings(pkg,stringsPart):[]
-const sheets=[]
-const items=[]
-const covered=new Set([stringsPart,chainLink?.target&&pkg.find(chainLink.target)])
-const budget={cells:limits.maxCells}
-for(const event of pkg.events(workbook)){if(event.type!=='open'||localName(event.name)!=='sheet')continue
-if(sheets.length===limits.maxSheets)throw new Error('document exceeds maxSheets')
-const name=event.attributes.get('name')
-const sheetId=event.attributes.get('sheetId')
-const state=event.attributes.get('state')??'visible'
-const relationship=relationships.get(attributeOf(event.attributes,'id'))
-if(!name?.trim()||!sheetId||!relationship||relationship.external)throw invalid()
-const part=partOf(relationship)
-if(sheets.some((sheet)=>sheet.sheetId===sheetId)||covered.has(part))throw invalid()
-covered.add(part)
-const{content,cellCount,formulaCount}=readSheet(pkg,part,strings,budget)
-unsupported.add('formula',part,formulaCount)
-sheets.push({sheetId,name,state,part,cellCount,formulaCount})
-items.push({id:`sheet:${sheetId}`,label:name,content:`sha256:${content}`})}
-for(const name of pkg.entries.keys()){if(!covered.has(name))items.push(partItem(name,sha256(pkg.read(name))))}
-return buildManifest({bytes,format:'xlsx',opts,items,unsupported,sheets})}
-function detectOfficeFormat(bytes,limits){const pkg=new OfficePackage(bytes,limits)
-const[root]=pkg.events(pkg.mainPart())
+yield d}}
+const I=ab(F(aZ()))
+return{content:I,...av}}
+function aY(v,az){const{limits:t}=az,f=new m(v,t),G=f.mainPart(),e=new UnsupportedContent()
+z(f,e)
+const relationships=f.relationships(G),aR=({target:h})=>{const j=h===null?undefined:f.find(h)
+if(!j)throw l()
+return j},aQ=(a8)=>[...relationships.values()].find((L)=>!L.external&&L.type.endsWith(a8)),[u,chainLink]=[aQ('/sharedStrings'),aQ('/calcChain')],o=u&&aR(u),n=o?X(f,o):[],ag=[],T=[],aj=new Set([o,chainLink?.target&&f.find(chainLink.target)]),$={cells:t.maxCells}
+for(const d of f.events(G)){if(d.type!=='open'||localName(d.name)!=='sheet')continue
+if(ag.length===t.maxSheets)throw new Error('document exceeds maxSheets')
+const c=d.attributes.get('name'),V=d.attributes.get('sheetId'),state=d.attributes.get('state')??'visible',E=relationships.get(s(d.attributes,'id'))
+if(!c?.trim()||!V||!E||E.external)throw l()
+const j=aR(E)
+if(ag.some((bc)=>bc.sheetId===V)||aj.has(j))throw l()
+aj.add(j)
+const{content:I,cellCount,formulaCount:Q}=aS(f,j,n,$)
+e.add('formula',j,Q)
+ag.push({sheetId:V,name:c,state,part:j,cellCount,formulaCount:Q})
+T.push({id:`sheet:${V}`,label:c,content:`sha256:${I}`})}
+for(const c of f.entries.keys()){if(!aj.has(c))T.push(aA(c,sha256(f.read(c))))}
+return buildManifest({bytes:v,format:'xlsx',opts:az,items:T,unsupported:e,sheets:ag})}
+function P(v,t){const f=new m(v,t),[root]=f.events(f.mainPart())
 if(root&&localName(root.name)==='document')return'docx'
 if(root&&localName(root.name)==='workbook')return'xlsx'
 throw new Error('unsupported document format')}
-function extractXlsxText(bytes,limits,{maxChars=65536,maxCells=4000}={}){const pkg=new OfficePackage(bytes,limits)
-const workbook=pkg.mainPart()
-const relationships=pkg.relationships(workbook)
-const stringsLink=[...relationships.values()].find((rel)=>!rel.external&&rel.type.endsWith('/sharedStrings'))
-const stringsPart=stringsLink?.target?pkg.find(stringsLink.target):undefined
-const strings=[]
-if(stringsPart){let inSi=false
-let inT=false
-let skipPh=0
-let current=''
-for(const event of pkg.events(stringsPart)){const name=event.type==='text'?null:localName(event.name)
-if(event.type==='open'){if(name==='si'){inSi=true;current=''}
-else if(inSi&&name==='rPh')skipPh+=1
-else if(inSi&&skipPh===0&&name==='t')inT=true}else if(event.type==='close'){if(name==='t')inT=false
-else if(name==='rPh'&&skipPh>0)skipPh-=1
-else if(name==='si'&&inSi){strings.push(current);inSi=false}}else if(inT&&skipPh===0){current+=event.text}}}
-const out=[]
-let chars=0
-let cells=0
-const push=(piece)=>{if(!piece)return false
-if(chars+piece.length+1>maxChars){const room=maxChars-chars
-if(room>0)out.push(piece.slice(0,room))
-chars=maxChars
+function aa(v,t,{maxChars:Z=65536,maxCells:aV=4000}={}){const f=new m(v,t),G=f.mainPart(),relationships=f.relationships(G),u=[...relationships.values()].find((L)=>!L.external&&L.type.endsWith('/sharedStrings')),o=u?.target?f.find(u.target):undefined,n=[]
+if(o){let aw=false,ax=false,p=0,g=''
+for(const d of f.events(o)){const c=d.type==='text'?null:localName(d.name)
+if(d.type==='open'){if(c==='si'){aw=true;g=''}
+else if(aw&&c==='rPh')p+=1
+else if(aw&&p===0&&c==='t')ax=true}else if(d.type==='close'){if(c==='t')ax=false
+else if(c==='rPh'&&p>0)p-=1
+else if(c==='si'&&aw){n.push(g);aw=false}}else if(ax&&p===0){g+=d.text}}}
+const aC=[]
+let ar=0,a$=0
+const aW=(ad)=>{if(!ad)return false
+if(ar+ad.length+1>Z){const a7=Z-ar
+if(a7>0)aC.push(ad.slice(0,a7))
+ar=Z
 return false}
-out.push(piece)
-chars+=piece.length+1
+aC.push(ad)
+ar+=ad.length+1
 return true}
-for(const event of pkg.events(workbook)){if(event.type!=='open'||localName(event.name)!=='sheet')continue
-const sheetName=event.attributes.get('name')
-const rel=relationships.get(attributeOf(event.attributes,'id'))
-const part=rel&&!rel.external&&rel.target?pkg.find(rel.target):undefined
-if(!sheetName||!part||!push(sheetName))continue
-let type=''
-let inV=false
-let inT=false
-let inF=false
-let skipPh=0
-let val=''
-let formula=''
-for(const ev of pkg.events(part)){const name=ev.type==='text'?null:localName(ev.name)
-if(ev.type==='open'){if(name==='c'){type=ev.attributes.get('t')??'';val='';formula=''}
-else if(name==='rPh')skipPh+=1
-else if(name==='v')inV=true
-else if(name==='t'&&skipPh===0)inT=true
-else if(name==='f')inF=true}else if(ev.type==='close'){if(name==='v')inV=false
-else if(name==='t')inT=false
-else if(name==='f')inF=false
-else if(name==='rPh'&&skipPh>0)skipPh-=1
-else if(name==='c'){let text=val
-if(type==='s'&&/^\d+$/.test(val))text=strings[Number(val)]??''
-else if(type==='b')text=val==='1'?'TRUE':'FALSE'
-if(text||formula){cells+=1
-if(text&&!push(text))return out.join(' ')
-if(formula&&!push(formula))return out.join(' ')
-if(cells>=maxCells)return out.join(' ')}}}else if(inV||(inT&&skipPh===0)){val+=ev.text}else if(inF){formula+=ev.text}}}
-return out.join(' ')}
-Object.assign(exports, { attributeOf, OfficePackage, readDocx, readXlsx, detectOfficeFormat, extractXlsxText })
+for(const d of f.events(G)){if(d.type!=='open'||localName(d.name)!=='sheet')continue
+const ap=d.attributes.get('name'),L=relationships.get(s(d.attributes,'id')),j=L&&!L.external&&L.target?f.find(L.target):undefined
+if(!ap||!j||!aW(ap))continue
+let H='',a5=false,ax=false,a4=false,p=0,aD='',J=''
+for(const ev of f.events(j)){const c=ev.type==='text'?null:localName(ev.name)
+if(ev.type==='open'){if(c==='c'){H=ev.attributes.get('t')??'';aD='';J=''}
+else if(c==='rPh')p+=1
+else if(c==='v')a5=true
+else if(c==='t'&&p===0)ax=true
+else if(c==='f')a4=true}else if(ev.type==='close'){if(c==='v')a5=false
+else if(c==='t')ax=false
+else if(c==='f')a4=false
+else if(c==='rPh'&&p>0)p-=1
+else if(c==='c'){let w=aD
+if(H==='s'&&/^\d+$/.test(aD))w=n[Number(aD)]??''
+else if(H==='b')w=aD==='1'?'TRUE':'FALSE'
+if(w||J){a$+=1
+if(w&&!aW(w))return aC.join(' ')
+if(J&&!aW(J))return aC.join(' ')
+if(a$>=aV)return aC.join(' ')}}}else if(a5||(ax&&p===0)){aD+=ev.text}else if(a4){J+=ev.text}}}
+return aC.join(' ')}
+;Object.assign(exports,{attributeOf:s,OfficePackage:m,stableEvents:F,readDocx:aX,readXlsx:aY,detectOfficeFormat:P,extractXlsxText:aa})
 },
 "src/adapters/xml.js": (exports, load) => {
-const MAX_DEPTH=256
-const ENTITIES={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"}
-const invalid=()=>new Error('invalid xml')
-const encodingOf=(bytes)=>
-bytes[0]===0xff&&bytes[1]===0xfe?'utf-16le':bytes[0]===0xfe&&bytes[1]===0xff?'utf-16be':'utf-8'
-function skimXml(bytes){const encoding=encodingOf(bytes)
-return encoding==='utf-8'?bytes.toString('latin1'):new TextDecoder(encoding).decode(bytes)}
-function decodeXml(bytes){try{return new TextDecoder(encodingOf(bytes),{fatal:true}).decode(bytes)}catch{throw invalid()}}
-function decodeText(text){if(!text.includes('&'))return text
-return text.replace(/&([^;&]{0,12});?/g,(match,name)=>{if(!match.endsWith(';'))throw invalid()
-if(Object.hasOwn(ENTITIES,name))return ENTITIES[name]
-const digits=/^#(?:x([0-9a-fA-F]{1,6})|([0-9]{1,7}))$/.exec(name)
-if(!digits)throw invalid()
-const code=digits[1]?parseInt(digits[1],16):Number(digits[2])
-if(code===0||code>0x10ffff||(code>=0xd800&&code<0xe000))throw invalid()
-return String.fromCodePoint(code)})}
-const NAME=/[^\s/>=<"'&]+/y
-const ATTRIBUTE=/\s+([^\s/>=<"'&]+)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/y
-const TAG_END=/\s*(\/?)>/y
-function matchAt(pattern,text,at){pattern.lastIndex=at
-return pattern.exec(text)}
-function*xmlEvents(text){const stack=[]
-let at=0
-let rootSeen=false
-while(at<text.length){if(text[at]!=='<'){const next=text.indexOf('<',at)
-const end=next===-1?text.length:next
-const raw=text.slice(at,end)
-at=end
-if(stack.length>0)yield{type:'text',text:decodeText(raw)}
-else if(raw.trim())throw invalid()
+const y=256,t={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"},b=()=>new Error('invalid xml'),o=(d)=>
+d[0]===0xff&&d[1]===0xfe?'utf-16le':d[0]===0xfe&&d[1]===0xff?'utf-16be':'utf-8'
+function B(d){const v=o(d)
+return v==='utf-8'?d.toString('latin1'):new TextDecoder(v).decode(d)}
+function z(d){try{return new TextDecoder(o(d),{fatal:true}).decode(d)}catch{throw b()}}
+function m(a){if(!a.includes('&'))return a
+return a.replace(/&([^;&]{0,12});?/g,(F,c)=>{if(!F.endsWith(';'))throw b()
+if(Object.hasOwn(t,c))return t[c]
+const n=/^#(?:x([0-9a-fA-F]{1,6})|([0-9]{1,7}))$/.exec(c)
+if(!n)throw b()
+const u=n[1]?parseInt(n[1],16):Number(n[2])
+if(u===0||u>0x10ffff||(u>=0xd800&&u<0xe000))throw b()
+return String.fromCodePoint(u)})}
+const C=/[^\s/>=<"'&]+/y,q=/\s+([^\s/>=<"'&]+)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/y,k=/\s*(\/?)>/y
+function h(x,a,e){x.lastIndex=e
+return x.exec(a)}
+function*A(a){const j=[]
+let e=0,l=false
+while(e<a.length){if(a[e]!=='<'){const E=a.indexOf('<',e),f=E===-1?a.length:E,H=a.slice(e,f)
+e=f
+if(j.length>0)yield{type:'text',text:m(H)}
+else if(H.trim())throw b()
 continue}
-if(text.startsWith('<!--',at)){const end=text.indexOf('-->',at+4)
-if(end===-1)throw invalid()
-at=end+3
+if(a.startsWith('<!--',e)){const f=a.indexOf('-->',e+4)
+if(f===-1)throw b()
+e=f+3
 continue}
-if(text.startsWith('<![CDATA[',at)){const end=text.indexOf(']]>',at)
-if(end===-1||stack.length===0)throw invalid()
-yield{type:'text',text:text.slice(at+9,end)}
-at=end+3
+if(a.startsWith('<![CDATA[',e)){const f=a.indexOf(']]>',e)
+if(f===-1||j.length===0)throw b()
+yield{type:'text',text:a.slice(e+9,f)}
+e=f+3
 continue}
-if(text[at+1]==='?'){const end=text.indexOf('?>',at)
-if(end===-1)throw invalid()
-at=end+2
+if(a[e+1]==='?'){const f=a.indexOf('?>',e)
+if(f===-1)throw b()
+e=f+2
 continue}
-if(text[at+1]==='!')throw new Error('unsupported xml declaration')
-if(text[at+1]==='/'){const name=matchAt(NAME,text,at+2)?.[0]
-const end=matchAt(TAG_END,text,at+2+(name?.length??0))
-if(!name||!end||end[1]||stack.pop()!==name)throw invalid()
-at=TAG_END.lastIndex
-yield{type:'close',name}
+if(a[e+1]==='!')throw new Error('unsupported xml declaration')
+if(a[e+1]==='/'){const c=h(C,a,e+2)?.[0],f=h(k,a,e+2+(c?.length??0))
+if(!c||!f||f[1]||j.pop()!==c)throw b()
+e=k.lastIndex
+yield{type:'close',name:c}
 continue}
-const name=matchAt(NAME,text,at+1)?.[0]
-if(!name||(stack.length===0&&rootSeen))throw invalid()
-rootSeen=true
-at+=1+name.length
-const attributes=new Map()
-for(let attribute;(attribute=matchAt(ATTRIBUTE,text,at));at=ATTRIBUTE.lastIndex){if(attributes.has(attribute[1]))throw invalid()
-attributes.set(attribute[1],decodeText(attribute[2]??attribute[3]))}
-const end=matchAt(TAG_END,text,at)
-if(!end)throw invalid()
-at=TAG_END.lastIndex
-yield{type:'open',name,attributes}
-if(end[1]){yield{type:'close',name}}else{stack.push(name)
-if(stack.length>MAX_DEPTH)throw new Error('document exceeds nesting limit')}}
-if(stack.length>0||!rootSeen)throw invalid()}
-const localName=(name)=>name.slice(name.indexOf(':')+1)
-function*skipElements(events,names){let depth=0
-for(const event of events){if(depth>0){if(event.type==='open')depth+=1
-else if(event.type==='close')depth-=1
+const c=h(C,a,e+1)?.[0]
+if(!c||(j.length===0&&l))throw b()
+l=true
+e+=1+c.length
+const i=new Map()
+for(let g;(g=h(q,a,e));e=q.lastIndex){if(i.has(g[1]))throw b()
+i.set(g[1],m(g[2]??g[3]))}
+const f=h(k,a,e)
+if(!f)throw b()
+e=k.lastIndex
+yield{type:'open',name:c,attributes:i}
+if(f[1]){yield{type:'close',name:c}}else{j.push(c)
+if(j.length>y)throw new Error('document exceeds nesting limit')}}
+if(j.length>0||!l)throw b()}
+const r=(c)=>c.slice(c.indexOf(':')+1)
+function*w(D,G){let s=0
+for(const p of D){if(s>0){if(p.type==='open')s+=1
+else if(p.type==='close')s-=1
 continue}
-if(event.type==='open'&&names.has(localName(event.name))){depth=1
+if(p.type==='open'&&G.has(r(p.name))){s=1
 continue}
-yield event}}
-Object.assign(exports, { skimXml, decodeXml, xmlEvents, localName, skipElements })
+yield p}}
+;Object.assign(exports,{skimXml:B,decodeXml:z,xmlEvents:A,localName:r,skipElements:w})
 },
 "src/adapters/zip.js": (exports, load) => {
-const{crc32,inflateRawSync}=load("demo/shims/zlib.js")
-const EOCD_SIGNATURE=0x06054b50
-const CENTRAL_SIGNATURE=0x02014b50
-const LOCAL_SIGNATURE=0x04034b50
-const RATIO_FLOOR_BYTES=1024*1024
-const invalid=()=>new Error('invalid zip archive')
-function findEndRecord(bytes){const lowest=Math.max(0,bytes.length-22-0xffff)
-for(let at=bytes.length-22;at>=lowest;at-=1){if(bytes.readUInt32LE(at)===EOCD_SIGNATURE&&at+22+bytes.readUInt16LE(at+20)===bytes.length){return at}}
-throw invalid()}
-function assertSafeName(name){const parts=name.split('/')
-if(!name||name.startsWith('/')||name.includes('\\')||name.includes('\0')||parts.includes('..')){throw invalid()}}
-function openZip(bytes,limits,budget){if(bytes.length<22)throw invalid()
-const end=findEndRecord(bytes)
-const total=bytes.readUInt16LE(end+10)
-const directorySize=bytes.readUInt32LE(end+12)
-const directoryStart=bytes.readUInt32LE(end+16)
-if(total===0xffff||directoryStart===0xffffffff)throw new Error('unsupported zip64 archive')
-if(bytes.readUInt16LE(end+4)!==0||bytes.readUInt16LE(end+8)!==total)throw invalid()
-if(directoryStart+directorySize!==end)throw invalid()
-if(total>limits.maxEntries)throw new Error('document exceeds maxEntries')
-const entries=new Map()
-const seenNames=new Set()
-const ranges=[]
-let declaredBytes=0
-let at=directoryStart
-for(let i=0;i<total;i+=1){if(at+46>end||bytes.readUInt32LE(at)!==CENTRAL_SIGNATURE)throw invalid()
-const flags=bytes.readUInt16LE(at+8)
-const method=bytes.readUInt16LE(at+10)
-const crc=bytes.readUInt32LE(at+16)
-const compressedSize=bytes.readUInt32LE(at+20)
-const size=bytes.readUInt32LE(at+24)
-const nameLength=bytes.readUInt16LE(at+28)
-const localStart=bytes.readUInt32LE(at+42)
-const nameBytes=bytes.subarray(at+46,at+46+nameLength)
-at+=46+nameLength+bytes.readUInt16LE(at+30)+bytes.readUInt16LE(at+32)
-if(at>end)throw invalid()
-const name=nameBytes.toString('utf8')
-assertSafeName(name)
-if(seenNames.has(name.toLowerCase()))throw invalid()
-seenNames.add(name.toLowerCase())
-if(flags&1)throw new Error('unsupported encrypted archive entry')
-if(method!==0&&method!==8)throw new Error('unsupported compression method')
-if(method===0&&size!==compressedSize)throw invalid()
-if(size>RATIO_FLOOR_BYTES&&size/Math.max(1,compressedSize)>limits.maxCompressionRatio){throw new Error('document exceeds maxCompressionRatio')}
-declaredBytes+=size
-if(declaredBytes>limits.maxUncompressedBytes)throw new Error('document exceeds maxUncompressedBytes')
-if(localStart+30>directoryStart||bytes.readUInt32LE(localStart)!==LOCAL_SIGNATURE)throw invalid()
-const localNameLength=bytes.readUInt16LE(localStart+26)
-const dataStart=localStart+30+localNameLength+bytes.readUInt16LE(localStart+28)
-const dataEnd=dataStart+compressedSize
-if(dataEnd>directoryStart)throw invalid()
-if(!bytes.subarray(localStart+30,localStart+30+localNameLength).equals(nameBytes))throw invalid()
-ranges.push([localStart,dataEnd])
-if(name.endsWith('/'))continue
-const raw=bytes.subarray(dataStart,dataEnd)
-entries.set(name,{name,raw,method,size,crc,read(){budget.spend(size)
-let content=raw
-if(method===8){try{content=inflateRawSync(raw,{maxOutputLength:Math.max(1,size)})}catch{throw invalid()}}
-if(content.length!==size||crc32(content)!==crc)throw invalid()
-return content},})}
-if(at!==end)throw invalid()
-ranges.sort((a,b)=>a[0]-b[0])
-for(let i=1;i<ranges.length;i+=1)if(ranges[i][0]<ranges[i-1][1])throw invalid()
-return entries}
-Object.assign(exports, { openZip })
+const{crc32:L,inflateRawSync:y}=load("demo/shims/zlib.js"),v=0x06054b50,q=0x02014b50,s=0x04034b50,r=1024*1024,d=()=>new Error('invalid zip archive')
+function D(c){const J=Math.max(0,c.length-22-0xffff)
+for(let j=c.length-22;j>=J;j-=1){if(c.readUInt32LE(j)===v&&j+22+c.readUInt16LE(j+20)===c.length){return j}}
+throw d()}
+function w(h){const N=h.split('/')
+if(!h||h.startsWith('/')||h.includes('\\')||h.includes('\0')||N.includes('..')){throw d()}}
+function H(c,F,I){if(c.length<22)throw d()
+const t=D(c),E=c.readUInt16LE(t+10),C=c.readUInt32LE(t+12),f=c.readUInt32LE(t+16)
+if(E===0xffff||f===0xffffffff)throw new Error('unsupported zip64 archive')
+if(c.readUInt16LE(t+4)!==0||c.readUInt16LE(t+8)!==E)throw d()
+if(f+C!==t)throw d()
+if(E>F.maxEntries)throw new Error('document exceeds maxEntries')
+const G=new Map(),B=new Set(),n=[]
+let l=0,j=f
+for(let i=0;i<E;i+=1){if(j+46>t||c.readUInt32LE(j)!==q)throw d()
+const M=c.readUInt16LE(j+8),m=c.readUInt16LE(j+10),O=c.readUInt32LE(j+16),g=c.readUInt32LE(j+20),o=c.readUInt32LE(j+24),u=c.readUInt16LE(j+28),e=c.readUInt32LE(j+42),A=c.subarray(j+46,j+46+u)
+j+=46+u+c.readUInt16LE(j+30)+c.readUInt16LE(j+32)
+if(j>t)throw d()
+const h=A.toString('utf8')
+w(h)
+if(B.has(h.toLowerCase()))throw d()
+B.add(h.toLowerCase())
+if(M&1)throw new Error('unsupported encrypted archive entry')
+if(m!==0&&m!==8)throw new Error('unsupported compression method')
+if(m===0&&o!==g)throw d()
+if(o>r&&o/Math.max(1,g)>F.maxCompressionRatio){throw new Error('document exceeds maxCompressionRatio')}
+l+=o
+if(l>F.maxUncompressedBytes)throw new Error('document exceeds maxUncompressedBytes')
+if(e+30>f||c.readUInt32LE(e)!==s)throw d()
+const k=c.readUInt16LE(e+26),z=e+30+k+c.readUInt16LE(e+28),x=z+g
+if(x>f)throw d()
+if(!c.subarray(e+30,e+30+k).equals(A))throw d()
+n.push([e,x])
+if(h.endsWith('/'))continue
+const K=c.subarray(z,x)
+G.set(h,{name:h,raw:K,method:m,size:o,crc:O,read(){I.spend(o)
+let p=K
+if(m===8){try{p=y(K,{maxOutputLength:Math.max(1,o)})}catch{throw d()}}
+if(p.length!==o||L(p)!==O)throw d()
+return p},})}
+if(j!==t)throw d()
+n.sort((a,b)=>a[0]-b[0])
+for(let i=1;i<n.length;i+=1)if(n[i][0]<n[i-1][1])throw d()
+return G}
+;Object.assign(exports,{openZip:H})
 },
 "demo/shims/zlib.js": (exports, load) => {
-const{Buffer}=load("demo/shims/buffer.js")
-const crcTable=Uint32Array.from({length:256},(_,value)=>{for(let i=0;i<8;i++)value=(value>>>1)^(value&1?0xedb88320:0)
-return value})
-function crc32(data,previous=0){let crc=~previous
-const bytes=typeof data==='string'?Buffer.from(data):data
-for(let i=0;i<bytes.length;i++)crc=(crc>>>8)^crcTable[(crc^bytes[i])&255]
-return~crc>>>0}
-function fail(code='Z_DATA_ERROR'){throw Object.assign(new Error('invalid compressed data'),{code})}
-function tree(lengths,alphabet=false){const count=new Uint16Array(16)
-for(const n of lengths)if(n)count[n]++
-const first=new Uint16Array(16)
-const index=new Uint16Array(16)
-const symbols=new Uint16Array(lengths.length)
-for(let n=1;n<=15;n++){first[n]=(first[n-1]+count[n-1])*2
-if(first[n]+count[n]>(1<<n))fail()
-index[n]=index[n-1]+count[n-1]}
-if(first[15]+count[15]<32768&&(alphabet||index[15]+count[15]>count[1]))fail()
-const cursor=index.slice()
-lengths.forEach((n,symbol)=>{if(n)symbols[cursor[n]++]=symbol})
-return(read)=>{let code=0
-for(let n=1;n<=15;n++){code=code*2+read(1)
-const offset=code-first[n]
-if(offset>=0&&offset<count[n])return symbols[index[n]+offset]}
-fail()}}
-const fixed=[tree(Array.from({length:288},(_,i)=>i<144?8:i<256?9:i<280?7:8)),tree(Array(32).fill(5)),]
-const codeOrder=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15]
-const lengths=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258]
-const distances=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577]
-function dynamic(read){const literals=257+read(5),offsets=1+read(5),codes=4+read(4)
-if(literals>286||offsets>30)fail()
-const widths=new Uint8Array(19)
-for(let i=0;i<codes;i++)widths[codeOrder[i]]=read(3)
-const next=tree(widths,true)
-const sizes=[]
-while(sizes.length<literals+offsets){const n=next(read)
-if(n<16)sizes.push(n)
-else{if(n===16&&!sizes.length)fail()
-const repeat=n===16?3+read(2):n===17?3+read(3):11+read(7)
-for(let i=0;i<repeat;i++)sizes.push(n===16?sizes.at(-1):0)}}
-if(sizes.length!==literals+offsets||!sizes[256])fail()
-return[tree(sizes.slice(0,literals)),tree(sizes.slice(literals))]}
-function inflate(bytes,{maxOutputLength=Number.MAX_SAFE_INTEGER}={},wrapped){if(!Number.isSafeInteger(maxOutputLength)||maxOutputLength<1)fail('ERR_OUT_OF_RANGE')
-let out=Buffer.alloc(Math.min(8192,maxOutputLength))
-let used=0,at=0,bits=0,available=0
-function reserve(n){if(used+n>maxOutputLength)fail('ERR_BUFFER_TOO_LARGE')
-if(used+n<=out.length)return
-const larger=Buffer.alloc(Math.min(maxOutputLength,Math.max(out.length*2,used+n)))
-larger.set(out)
-out=larger}
-function read(n){while(available<n){if(at===bytes.length)fail('Z_BUF_ERROR')
-bits|=bytes[at++]<<available
-available+=8}
-const value=bits&((1<<n)-1)
-bits>>>=n
-available-=n
-return value}
-if(wrapped){const cmf=read(8),flags=read(8)
-if((cmf&15)!==8||cmf>127||(flags&32)||(256*cmf+flags)%31)fail()}
-let last
-do{last=read(1)
-const kind=read(2)
-if(kind===3)fail()
-if(kind===0){read(available)
-const size=read(16)
-if((size^read(16))!==65535||at+size>bytes.length)fail()
-reserve(size)
-out.set(bytes.subarray(at,at+size),used)
-at+=size
-used+=size
+const{Buffer}=load("demo/shims/buffer.js"),M=Uint32Array.from({length:256},(_,r)=>{for(let i=0;i<8;i++)r=(r>>>1)^(r&1?0xedb88320:0)
+return r})
+function crc32(N,Q=0){let R=~Q
+const g=typeof N==='string'?Buffer.from(N):N
+for(let i=0;i<g.length;i++)R=(R>>>8)^M[(R^g[i])&255]
+return~R>>>0}
+function e(q='Z_DATA_ERROR'){throw Object.assign(new Error('invalid compressed data'),{code:q})}
+function A(o,K=false){const m=new Uint16Array(16)
+for(const n of o)if(n)m[n]++
+const t=new Uint16Array(16),h=new Uint16Array(16),D=new Uint16Array(o.length)
+for(let n=1;n<=15;n++){t[n]=(t[n-1]+m[n-1])*2
+if(t[n]+m[n]>(1<<n))e()
+h[n]=h[n-1]+m[n-1]}
+if(t[15]+m[15]<32768&&(K||h[15]+m[15]>m[1]))e()
+const Y=h.slice()
+o.forEach((n,p)=>{if(n)D[Y[n]++]=p})
+return(c)=>{let q=0
+for(let n=1;n<=15;n++){q=q*2+c(1)
+const z=q-t[n]
+if(z>=0&&z<m[n])return D[h[n]+z]}
+e()}}
+const ab=[A(Array.from({length:288},(_,i)=>i<144?8:i<256?9:i<280?7:8)),A(Array(32).fill(5)),],F=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15],o=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],G=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577]
+function U(c){const l=257+c(5),v=1+c(5),aa=4+c(4)
+if(l>286||v>30)e()
+const J=new Uint8Array(19)
+for(let i=0;i<aa;i++)J[F[i]]=c(3)
+const ac=A(J,true),k=[]
+while(k.length<l+v){const n=ac(c)
+if(n<16)k.push(n)
+else{if(n===16&&!k.length)e()
+const $=n===16?3+c(2):n===17?3+c(3):11+c(7)
+for(let i=0;i<$;i++)k.push(n===16?k.at(-1):0)}}
+if(k.length!==l+v||!k[256])e()
+return[A(k.slice(0,l)),A(k.slice(l))]}
+function C(g,{maxOutputLength:d=Number.MAX_SAFE_INTEGER}={},E){if(!Number.isSafeInteger(d)||d<1)e('ERR_OUT_OF_RANGE')
+let s=Buffer.alloc(Math.min(8192,d)),j=0,T=0,L=0,f=0
+function x(n){if(j+n>d)e('ERR_BUFFER_TOO_LARGE')
+if(j+n<=s.length)return
+const H=Buffer.alloc(Math.min(d,Math.max(s.length*2,j+n)))
+H.set(s)
+s=H}
+function c(n){while(f<n){if(T===g.length)e('Z_BUF_ERROR')
+L|=g[T++]<<f
+f+=8}
+const r=L&((1<<n)-1)
+L>>>=n
+f-=n
+return r}
+if(E){const X=c(8),S=c(8)
+if((X&15)!==8||X>127||(S&32)||(256*X+S)%31)e()}
+let Z
+do{Z=c(1)
+const P=c(2)
+if(P===3)e()
+if(P===0){c(f)
+const y=c(16)
+if((y^c(16))!==65535||T+y>g.length)e()
+x(y)
+s.set(g.subarray(T,T+y),j)
+T+=y
+j+=y
 continue}
-const[literal,distance]=kind===1?fixed:dynamic(read)
-while(true){const symbol=literal(read)
-if(symbol===256)break
-if(symbol<256){reserve(1)
-out[used++]=symbol
+const[V,O]=P===1?ab:U(c)
+while(true){const p=V(c)
+if(p===256)break
+if(p<256){x(1)
+s[j++]=p
 continue}
-const index=symbol-257
-if(index>28)fail()
-const length=lengths[index]+read(index===28?0:Math.max(0,(index>>2)-1))
-const code=distance(read)
-if(code>29)fail()
-const back=distances[code]+read(Math.max(0,(code>>1)-1))
-if(back>used)fail()
-reserve(length)
-for(let i=0;i<length;i++,used++)out[used]=out[used-back]}}while(!last)
-if(wrapped){let a=1,b=0
-for(let i=0;i<used;i++){a=(a+out[i])%65521
+const h=p-257
+if(h>28)e()
+const I=o[h]+c(h===28?0:Math.max(0,(h>>2)-1)),q=O(c)
+if(q>29)e()
+const W=G[q]+c(Math.max(0,(q>>1)-1))
+if(W>j)e()
+x(I)
+for(let i=0;i<I;i++,j++)s[j]=s[j-W]}}while(!Z)
+if(E){let a=1,b=0
+for(let i=0;i<j;i++){a=(a+s[i])%65521
 b=(b+a)%65521}
-read(available)
-if(b!==256*read(8)+read(8)||a!==256*read(8)+read(8))fail()}
-return out.subarray(0,used)}
-const inflateRawSync=(bytes,options)=>inflate(bytes,options,false)
-const inflateSync=(bytes,options)=>inflate(bytes,options,true)
-Object.assign(exports, { crc32, inflateRawSync, inflateSync })
+c(f)
+if(b!==256*c(8)+c(8)||a!==256*c(8)+c(8))e()}
+return s.subarray(0,j)}
+const u=(g,w)=>C(g,w,false),B=(g,w)=>C(g,w,true)
+;Object.assign(exports,{crc32,inflateRawSync:u,inflateSync:B})
 },
 "src/adapters/read.js": (exports, load) => {
-const{Buffer}=load("demo/shims/buffer.js")
-const{UnsupportedContent,buildManifest,parseOptions,readInput}=load("src/adapters/common.js")
-const{detectOfficeFormat,readDocx,readXlsx}=load("src/adapters/ooxml.js")
-const{readPdf}=load("src/adapters/pdf.js")
-const CFB_SIGNATURE=Buffer.from('d0cf11e0a1b11ae1','hex')
-const ENCRYPTED_STREAM=Buffer.from('EncryptedPackage','utf16le')
-const isZip=(bytes)=>bytes.length>=4&&bytes.readUInt32LE(0)===0x04034b50
-const isPasswordProtected=(bytes)=>
-bytes.subarray(0,8).equals(CFB_SIGNATURE)&&bytes.includes(ENCRYPTED_STREAM)
-function readOffice(input,options,format,read){const opts=parseOptions(options)
-const bytes=readInput(input,opts.limits)
-if(isPasswordProtected(bytes))return encryptedManifest(bytes,opts,format)
-return read(bytes,opts)}
-function encryptedManifest(bytes,opts,format){const unsupported=new UnsupportedContent()
-unsupported.add('encrypted','document')
-return buildManifest({bytes,format,opts,items:[],unsupported,anythingRead:false})}
-function extractPdf(input,options){const opts=parseOptions(options,['fontKeys','pdfText'])
-return readPdf(readInput(input,opts.limits),opts)}
-function extractDocx(input,options){return readOffice(input,options,'docx',(bytes,opts)=>{if(detectOfficeFormat(bytes,opts.limits)!=='docx')throw new Error('unexpected document format')
-return readDocx(bytes,opts)})}
-function extractXlsx(input,options){return readOffice(input,options,'xlsx',(bytes,opts)=>{if(detectOfficeFormat(bytes,opts.limits)!=='xlsx')throw new Error('unexpected document format')
-return readXlsx(bytes,opts)})}
-function extractDocument(input,options){const opts=parseOptions(options,['pdfText'])
-const bytes=readInput(input,opts.limits)
-if(isPasswordProtected(bytes))return encryptedManifest(bytes,opts,'office-encrypted')
-if(!isZip(bytes)){if(!bytes.subarray(0,1024).includes('%PDF-'))throw new Error('unsupported document format')
-return readPdf(bytes,opts)}
-return detectOfficeFormat(bytes,opts.limits)==='docx'?readDocx(bytes,opts):readXlsx(bytes,opts)}
-Object.assign(exports, { isPasswordProtected, extractPdf, extractDocx, extractXlsx, extractDocument })
+const{Buffer}=load("demo/shims/buffer.js"),{UnsupportedContent,buildManifest,parseOptions,readInput}=load("src/adapters/common.js"),{detectOfficeFormat,readDocx,readXlsx}=load("src/adapters/ooxml.js"),{readPdf}=load("src/adapters/pdf.js"),m=Buffer.from('d0cf11e0a1b11ae1','hex'),i=Buffer.from('EncryptedPackage','utf16le'),r=(a)=>a.length>=4&&a.readUInt32LE(0)===0x04034b50,d=(a)=>
+a.subarray(0,8).equals(m)&&a.includes(i)
+function l(e,c,n,s){const b=parseOptions(c),a=readInput(e,b.limits)
+if(d(a))return f(a,b,n)
+return s(a,b)}
+function f(a,b,n){const h=new UnsupportedContent()
+h.add('encrypted','document')
+return buildManifest({bytes:a,format:n,opts:b,items:[],unsupported:h,anythingRead:false})}
+const g=['fontKeys','pdfText','decodeFilters','pageLinks','annotations','normalizeOffsets']
+function q(e,c){const b=parseOptions(c,g)
+return readPdf(readInput(e,b.limits),b)}
+function k(e,c){const b=parseOptions(c,g)
+return readPdf(readInput(e,b.limits),{...b,pageParts:true})}
+function o(e,c){return l(e,c,'docx',(a,b)=>{if(detectOfficeFormat(a,b.limits)!=='docx')throw new Error('unexpected document format')
+return readDocx(a,b)})}
+function p(e,c){return l(e,c,'xlsx',(a,b)=>{if(detectOfficeFormat(a,b.limits)!=='xlsx')throw new Error('unexpected document format')
+return readXlsx(a,b)})}
+function j(e,c){const b=parseOptions(c,['pdfText']),a=readInput(e,b.limits)
+if(d(a))return f(a,b,'office-encrypted')
+if(!r(a)){if(!a.subarray(0,1024).includes('%PDF-'))throw new Error('unsupported document format')
+return readPdf(a,b)}
+return detectOfficeFormat(a,b.limits)==='docx'?readDocx(a,b):readXlsx(a,b)}
+;Object.assign(exports,{isPasswordProtected:d,extractPdf:q,extractPdfParts:k,extractDocx:o,extractXlsx:p,extractDocument:j})
 },
 "src/adapters/pdf.js": (exports, load) => {
-const{Buffer}=load("demo/shims/buffer.js")
-const{inflateSync}=load("demo/shims/zlib.js")
-const{ByteBudget,UnsupportedContent,buildManifest,sha256}=load("src/adapters/common.js")
-const{GlyphKeys}=load("src/adapters/pdf-glyphs.js")
-const{readPageText}=load("src/adapters/pdf-text.js")
-const MAX_DEPTH=100
-const MAX_REREAD=4
-const UNDECODED=1
-const DAMAGED=2
-const MISSING=4
-const EXTERNAL=8
-const MALFORMED=16
-class Name{constructor(value){this.value=value}}
-class Real{constructor(value){this.value=value}}
-class Ref{constructor(number){this.number=number}}
-class Stream{constructor(dict,raw){this.dict=dict
-this.raw=raw
+const{Buffer}=load("demo/shims/buffer.js"),{ByteBudget,UnsupportedContent,buildManifest,sha256}=load("src/adapters/common.js"),{decodePdfFilter,isFlateFilter,isSupportedFilter}=load("src/adapters/pdf-filters.js"),{GlyphKeys}=load("src/adapters/pdf-glyphs.js"),{readPageText}=load("src/adapters/pdf-text.js"),S=100,b3=4,cB=1,a9=2,aQ=4,cS=8,R=16
+class x{constructor(value){this.value=value}}
+class cU{constructor(value){this.value=value}}
+class b6{constructor(g){this.number=g}}
+class aG{constructor(e,an){this.dict=e
+this.raw=an
 this.doubtful=false}}
-class Text{constructor(value){this.value=value}}
-const UNREAD=[[DAMAGED,'damagedStream'],[MISSING,'missingPart'],[EXTERNAL,'externalStream'],[MALFORMED,'damagedStructure']]
-const STREAM_TROUBLE=new Map([['damaged',DAMAGED],['invalid',DAMAGED],['predictor',DAMAGED],['missing',MISSING],['external',EXTERNAL],])
-const KNOWN_FILTERS=['ASCIIHexDecode','AHx','ASCII85Decode','A85','LZWDecode','LZW','RunLengthDecode','RL','CCITTFaxDecode','CCF','JBIG2Decode','DCTDecode','DCT','JPXDecode','Crypt']
-const LIKE_ENCODED=new RegExp(`^(?:decoded |(?:${KNOWN_FILTERS.join('|')}) | [0-9a-f]{64} [0-9a-f]{64}$)`,'gm')
-const STREAM_END=/[\s\0]{0,4}endstream/y
-const MAX_LOOP_ROUNDS=32
-const invalid=()=>new Error('invalid pdf structure')
-const isExternal=(dict)=>(dict.get('F')??null)!==null
-const isList=(dict)=>!['Type','Subtype','FT','S'].some((key)=>dict.get(key)instanceof Name)&&!(dict.get('T')instanceof Text)
-const asList=(value)=>(Array.isArray(value)?value:value===null?[]:[value])
-const numberOf=(value)=>(value instanceof Real?value.value:value)
-const isSpace=(code)=>code===32||(code>=9&&code<=13)||code===0
-const isDelimiter=(char)=>'()<>[]{}/%'.includes(char)
-class Parser{constructor(source,at=0){this.source=source
+class aa{constructor(value){this.value=value}}
+const ed=[[a9,'damagedStream'],[aQ,'missingPart'],[cS,'externalStream'],[R,'damagedStructure']],az=new Map([['damaged',a9],['invalid',a9],['predictor',a9],['missing',aQ],['external',cS],]),bs=['ASCIIHexDecode','AHx','ASCII85Decode','A85','LZWDecode','LZW','RunLengthDecode','RL','CCITTFaxDecode','CCF','JBIG2Decode','DCTDecode','DCT','JPXDecode','Crypt'],cT=new RegExp(`^(?:decoded |(?:${bs.join('|')}) | [0-9a-f]{64} [0-9a-f]{64}$)`,'gm'),bh=/[\s\0]{0,4}endstream/y,b2=32,bW=200_000,cs=50_000,aZ=50_000,bP=200_000,b$=50_000,ba=8_000_000,b_=50_000,cr=200_000,J=8_000_000,b4={note:['Contents','RC','T','AP'],field:['V','DV','AS','AP'],other:[],},ec=['M','NM','CreationDate','Popup'],b7=new TextDecoder('utf-16be'),b8=new TextDecoder('utf-16le'),cV=new TextDecoder('utf-8'),dn='\u02d8\u02c7\u02c6\u02d9\u02dd\u02db\u02da\u02dc',dp='\u2022\u2020\u2021\u2026\u2014\u2013\u0192\u2044\u2039\u203a\u2212\u2030\u201e\u201c\u201d\u2018\u2019\u201a\u2122\ufb01\ufb02\u0141\u0152\u0160\u0178\u017d\u0131\u0142\u0153\u0161\u017e'
+function ax(an){if(an.length>=2){const b0=an.charCodeAt(0),b1=an.charCodeAt(1)
+if(b0===0xfe&&b1===0xff){const dE=Buffer.from(an,'latin1').subarray(2)
+return b7.decode(dE.subarray(0,dE.length&~1)).replace(/\0/g,'')}
+if(b0===0xff&&b1===0xfe){const dE=Buffer.from(an,'latin1').subarray(2)
+return b8.decode(dE.subarray(0,dE.length&~1)).replace(/\0/g,'')}
+if(an.length>=3&&b0===0xef&&b1===0xbb&&an.charCodeAt(2)===0xbf){return cV.decode(Buffer.from(an,'latin1').subarray(3)).replace(/\0/g,'')}}
+let N=''
+for(let i=0;i<an.length;i+=1){const c=an.charCodeAt(i)
+if(c===9||c===10||c===13||(c>=32&&c<=126))N+=an[i]
+else if(c>=0x18&&c<=0x1f)N+=dn[c-0x18]
+else if(c>=0x80&&c<=0x9e)N+=dp[c-0x80]
+else if(c===0xa0)N+='\u20ac'
+else if(c>=0xa1&&c<=0xff&&c!==0xad)N+=an[i]}
+return N}
+const Z=()=>new Error('invalid pdf structure'),cf=(e)=>(e.get('F')??null)!==null,eh=(e)=>!['Type','Subtype','FT','S'].some((p)=>e.get(p)instanceof x)&&!(e.get('T')instanceof aa),bc=(value)=>(Array.isArray(value)?value:value===null?[]:[value]),ad=(value)=>(value instanceof cU?value.value:value),dj=(ds)=>ds===32||(ds>=9&&ds<=13)||ds===0,dd=(T)=>'()<>[]{}/%'.includes(T)
+class b5{constructor(d,at=0){this.source=d
 this.at=at}
-skipSpace(){const{source}=this
-for(;this.at<source.length;this.at+=1){if(source[this.at]==='%'){while(this.at<source.length&&source[this.at]!=='\n'&&source[this.at]!=='\r')this.at+=1}else if(!isSpace(source.charCodeAt(this.at))){return}}}
-token(){const start=this.at
-const{source}=this
-while(this.at<source.length&&!isSpace(source.charCodeAt(this.at))&&!isDelimiter(source[this.at])){this.at+=1}
-return source.slice(start,this.at)}
-value(depth=0){if(depth>MAX_DEPTH)throw new Error('document exceeds nesting limit')
+skipSpace(){const{source:d}=this
+for(;this.at<d.length;this.at+=1){if(d[this.at]==='%'){while(this.at<d.length&&d[this.at]!=='\n'&&d[this.at]!=='\r')this.at+=1}else if(!dj(d.charCodeAt(this.at))){return}}}
+token(){const B=this.at,{source:d}=this
+while(this.at<d.length&&!dj(d.charCodeAt(this.at))&&!dd(d[this.at])){this.at+=1}
+return d.slice(B,this.at)}
+value(l=0){if(l>S)throw new Error('document exceeds nesting limit')
 this.skipSpace()
-const{source}=this
-const char=source[this.at]
-if(char===undefined)throw invalid()
-if(char==='/'){this.at+=1
-return new Name(this.token().replace(/#([0-9a-fA-F]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16))),)}
-if(char==='(')return this.literalString()
-if(char==='['){this.at+=1
-const list=[]
+const{source:d}=this,T=d[this.at]
+if(T===undefined)throw Z()
+if(T==='/'){this.at+=1
+return new x(this.token().replace(/#([0-9a-fA-F]{2})/g,(_,di)=>String.fromCharCode(parseInt(di,16))),)}
+if(T==='(')return this.literalString()
+if(T==='['){this.at+=1
+const c1=[]
 for(;;){this.skipSpace()
-if(source[this.at]===']'){this.at+=1
-return list}
-list.push(this.value(depth+1))}}
-if(char==='<'&&source[this.at+1]==='<'){this.at+=2
-const dict=new Map()
+if(d[this.at]===']'){this.at+=1
+return c1}
+c1.push(this.value(l+1))}}
+if(T==='<'&&d[this.at+1]==='<'){this.at+=2
+const e=new Map()
 for(;;){this.skipSpace()
-if(source.startsWith('>>',this.at)){this.at+=2
-return dict}
-const key=this.value(depth+1)
-if(!(key instanceof Name))throw invalid()
-dict.set(key.value,this.value(depth+1))}}
-if(char==='<'){const end=source.indexOf('>',this.at)
-if(end===-1){this.at=source.length
-throw invalid()}
-const hex=source.slice(this.at+1,end).replace(/[\s\0]/g,'')
-if(/[^0-9a-fA-F]/.test(hex))throw invalid()
-this.at=end+1
-return new Text(Buffer.from(hex.length%2?`${hex}0`:hex,'hex').toString('latin1'))}
+if(d.startsWith('>>',this.at)){this.at+=2
+return e}
+const p=this.value(l+1)
+if(!(p instanceof x))throw Z()
+e.set(p.value,this.value(l+1))}}
+if(T==='<'){const a0=d.indexOf('>',this.at)
+if(a0===-1){this.at=d.length
+throw Z()}
+const di=d.slice(this.at+1,a0).replace(/[\s\0]/g,'')
+if(/[^0-9a-fA-F]/.test(di))throw Z()
+this.at=a0+1
+return new aa(Buffer.from(di.length%2?`${di}0`:di,'hex').toString('latin1'))}
 const token=this.token()
 if(token==='true')return true
 if(token==='false')return false
 if(token==='null')return null
-if(!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(token))throw invalid()
-if(/^\d+$/.test(token)){const reference=/[\s\0]{1,20}\d{1,5}[\s\0]{1,20}R(?![^\s\0()<>[\]{}/%])/y
-reference.lastIndex=this.at
-if(reference.test(source)){this.at=reference.lastIndex
-return new Ref(Number(token))}}
-const number=Number(token)
-return token.includes('.')&&Number.isInteger(number)?new Real(number):number}
-literalString(){const{source}=this
-const escapes={n:'\n',r:'\r',t:'\t',b:'\b',f:'\f'}
-let out=''
-let depth=1
+if(!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(token))throw Z()
+if(/^\d+$/.test(token)){const bH=/[\s\0]{1,20}\d{1,5}[\s\0]{1,20}R(?![^\s\0()<>[\]{}/%])/y
+bH.lastIndex=this.at
+if(bH.test(d)){this.at=bH.lastIndex
+return new b6(Number(token))}}
+const g=Number(token)
+return token.includes('.')&&Number.isInteger(g)?new cU(g):g}
+literalString(){const{source:d}=this,d5={n:'\n',r:'\r',t:'\t',b:'\b',f:'\f'}
+let N='',l=1
 this.at+=1
-for(;this.at<source.length;this.at+=1){let char=source[this.at]
-if(char==='\\'){this.at+=1
-char=source[this.at]
-const octal=/[0-7]{1,3}/y
-octal.lastIndex=this.at
-const digits=octal.exec(source)?.[0]
-if(digits){out+=String.fromCharCode(parseInt(digits,8)&0xff)
-this.at+=digits.length-1}else if(char==='\r'||char==='\n'){if(char==='\r'&&source[this.at+1]==='\n')this.at+=1}else{out+=escapes[char]??char}
+for(;this.at<d.length;this.at+=1){let T=d[this.at]
+if(T==='\\'){this.at+=1
+T=d[this.at]
+const d1=/[0-7]{1,3}/y
+d1.lastIndex=this.at
+const by=d1.exec(d)?.[0]
+if(by){N+=String.fromCharCode(parseInt(by,8)&0xff)
+this.at+=by.length-1}else if(T==='\r'||T==='\n'){if(T==='\r'&&d[this.at+1]==='\n')this.at+=1}else{N+=d5[T]??T}
 continue}
-if(char==='(')depth+=1
-if(char===')')depth-=1
-if(depth===0){this.at+=1
-return new Text(out)}
-out+=char}
-throw invalid()}}
-function cutTo(sheet,box){const shown=box.map((edge,i)=>(i<2?Math.max:Math.min)(edge,sheet[i]))
-return shown[0]<shown[2]&&shown[1]<shown[3]?{shown,apart:false}:{shown:box,apart:true}}
+if(T==='(')l+=1
+if(T===')')l-=1
+if(l===0){this.at+=1
+return new aa(N)}
+N+=T}
+throw Z()}}
+function eq(a6,dD){const V=dD.map((eC,i)=>(i<2?Math.max:Math.min)(eC,a6[i]))
+return V[0]<V[2]&&V[1]<V[3]?{shown:V,apart:false}:{shown:dD,apart:true}}
 
-function placeOf({shown,apart},sheet,unit){const place=unit===1?[]:[`unit ${unit}`]
-if(apart)place.push(`box ${[...shown,...sheet].join(' ')}`)
-else if(shown&&(shown[0]!==0||shown[1]!==0))place.push(`box ${shown.join(' ')}`)
-return place}
-function lengthsNear(known,start){let low=0
-for(let high=known.length;low<high;){const middle=(low+high)>>1
-if(known[middle].at<start)low=middle+1
-else high=middle}
-return[known.at(-1),known[low],known[low-1]].filter(Boolean).map(({value})=>value)}
+function d9({shown:V,apart},a6,bZ){const bN=bZ===1?[]:[`unit ${bZ}`]
+if(apart)bN.push(`box ${[...V,...a6].join(' ')}`)
+else if(V&&(V[0]!==0||V[1]!==0))bN.push(`box ${V.join(' ')}`)
+return bN}
+function de(K,B){let dK=0
+for(let dR=K.length;dK<dR;){const c3=(dK+dR)>>1
+if(K[c3].at<B)dK=c3+1
+else dR=c3}
+return[K.at(-1),K[dK],K[dK-1]].filter(Boolean).map(({value})=>value)}
 
-function hasEndLeftOver(text,opened){const begin=opened?text.search(/(?<!end)stream[\r\n]/):-1
-const own=begin===-1?-1:text.indexOf('endstream',begin)
-return text.includes('endstream',own===-1?0:own+'endstream'.length)}
-function streamEnd(source,start,length){if(!Number.isSafeInteger(length)||length<0||start+length>source.length)return null
-STREAM_END.lastIndex=start+length
-return STREAM_END.test(source)?STREAM_END.lastIndex:null}
-function undoPredictor(data,param){const[predictor,colors,bits,columns]=[['Predictor',1],['Colors',1],['BitsPerComponent',8],['Columns',1]].map(([key,usual])=>param(key)??usual)
-if(![predictor,colors,columns].every((value)=>Number.isSafeInteger(value)&&value>0)||![1,2,4,8,16].includes(bits))return null
-if(predictor===1)return data
-if(predictor!==2&&(predictor<10||predictor>15))return null
-const rowBytes=Math.ceil((columns*colors*bits)/8)
-if(predictor===2)return data.length%rowBytes===0?addSamples(data,rowBytes,columns*colors,colors,bits):null
-const pixelBytes=Math.max(1,Math.floor((colors*bits)/8))
-if(data.length%(rowBytes+1)!==0)return null
-const rows=data.length/(rowBytes+1)
-const out=Buffer.alloc(rows*rowBytes)
-for(let row=0;row<rows;row+=1){const filter=data[row*(rowBytes+1)]
-if(filter>4)return null
-for(let i=0;i<rowBytes;i+=1){const at=row*rowBytes+i
-const left=i>=pixelBytes?out[at-pixelBytes]:0
-const up=row>0?out[at-rowBytes]:0
-const corner=row>0&&i>=pixelBytes?out[at-rowBytes-pixelBytes]:0
-let predicted=0
-if(filter===1)predicted=left
-else if(filter===2)predicted=up
-else if(filter===3)predicted=(left+up)>>1
-else if(filter===4){const estimate=left+up-corner
-const[dl,du,dc]=[left,up,corner].map((v)=>Math.abs(estimate-v))
-predicted=dl<=du&&dl<=dc?left:du<=dc?up:corner}
-out[at]=data[row*(rowBytes+1)+1+i]+predicted}}
-return out}
-function addSamples(data,rowBytes,samples,colors,bits){const out=Buffer.from(data)
-const perByte=8/bits
-const mask=2**bits-1
-for(let row=0;row<out.length;row+=rowBytes){if(bits===8){for(let at=row+colors;at<row+rowBytes;at+=1)out[at]+=out[at-colors]
+function cw(aw,bC){const dX=bC?aw.search(/(?<!end)stream[\r\n]/):-1,dk=dX===-1?-1:aw.indexOf('endstream',dX)
+return aw.includes('endstream',dk===-1?0:dk+'endstream'.length)}
+function bJ(d,B,ac){if(!Number.isSafeInteger(ac)||ac<0||B+ac>d.length)return null
+bh.lastIndex=B+ac
+return bh.test(d)?bh.lastIndex:null}
+function cR(u,a3){const[am,X,aK,cu]=[['Predictor',1],['Colors',1],['BitsPerComponent',8],['Columns',1]].map(([p,dz])=>a3(p)??dz)
+if(![am,X,cu].every((value)=>Number.isSafeInteger(value)&&value>0)||![1,2,4,8,16].includes(aK))return null
+if(am===1)return u
+if(am!==2&&(am<10||am>15))return null
+const w=Math.ceil((cu*X*aK)/8)
+if(am===2)return u.length%w===0?dq(u,w,cu*X,X,aK):null
+const aP=Math.max(1,Math.floor((X*aK)/8))
+if(u.length%(w+1)!==0)return null
+const em=u.length/(w+1),N=Buffer.alloc(em*w)
+for(let aY=0;aY<em;aY+=1){const m=u[aY*(w+1)]
+if(m>4)return null
+for(let i=0;i<w;i+=1){const at=aY*w+i,c0=i>=aP?N[at-aP]:0,up=aY>0?N[at-w]:0,cY=aY>0&&i>=aP?N[at-w-aP]:0
+let aH=0
+if(m===1)aH=c0
+else if(m===2)aH=up
+else if(m===3)aH=(c0+up)>>1
+else if(m===4){const dP=c0+up-cY,[dl,du,dc]=[c0,up,cY].map((v)=>Math.abs(dP-v))
+aH=dl<=du&&dl<=dc?c0:du<=dc?up:cY}
+N[at]=u[aY*(w+1)+1+i]+aH}}
+return N}
+function dq(u,w,eb,X,aK){const N=Buffer.from(u),dm=8/aK,dT=2**aK-1
+for(let aY=0;aY<N.length;aY+=w){if(aK===8){for(let at=aY+X;at<aY+w;at+=1)N[at]+=N[at-X]
 continue}
-if(bits===16){for(let at=row+2*colors;at<row+rowBytes;at+=2)out.writeUInt16BE((out.readUInt16BE(at)+out.readUInt16BE(at-2*colors))&mask,at)
+if(aK===16){for(let at=aY+2*X;at<aY+w;at+=2)N.writeUInt16BE((N.readUInt16BE(at)+N.readUInt16BE(at-2*X))&dT,at)
 continue}
-for(let i=colors;i<samples;i+=1){const[at,from]=[i,i-colors].map((sample)=>({byte:row+Math.floor(sample/perByte),shift:8-bits*((sample%perByte)+1)}))
-const sample=(out[at.byte]>>at.shift)+(out[from.byte]>>from.shift)
-out[at.byte]=(out[at.byte]&~(mask<<at.shift))|((sample&mask)<<at.shift)}}
-return out}
-class PdfDocument{constructor(bytes,{limits,fontKeys,pdfText}){this.pageText=pdfText?[]:null
-this.bytes=bytes
-this.limits=limits
-this.budget=new ByteBudget(limits)
+for(let i=X;i<eb;i+=1){const[at,dt]=[i,i-X].map((cl)=>({byte:aY+Math.floor(cl/dm),shift:8-aK*((cl%dm)+1)})),cl=(N[at.byte]>>at.shift)+(N[dt.byte]>>dt.shift)
+N[at.byte]=(N[at.byte]&~(dT<<at.shift))|((cl&dT)<<at.shift)}}
+return N}
+class da{constructor(er){this.keyOf=er
+this.counts=new Map()
+this.complete=false}
+add(aq){if(this.counts.size>aZ)return
+const p=this.keyOf(aq)
+this.counts.set(p,(this.counts.get(p)??0)+1)}
+digest(){if(!this.complete||this.counts.size>aZ)return null
+return sha256([...this.counts].map(([p,bl])=>`${p} ${bl}`).sort().join('\n'))}}
+class db{constructor(a$,{limits:dJ,fontKeys:dQ,pdfText:d8,decodeFilters:cP='flate',normalizeOffsets:bX=false,pageParts:dL=false}){this.pageText=d8?[]:null
+this.pageParts=dL?[]:null
+this.decodeFilters=cP
+this.bytes=a$
+this.limits=dJ
+this.budget=new ByteBudget(dJ)
 this.objects=new Map()
 this.definitions=[]
 this.trailer=new Map()
@@ -3848,699 +2977,960 @@ this.nodes=new Map()
 this.open=[]
 this.low=0
 this.streams=new Map()
+this.imageKeys=new Map()
 this.inspected=new Map()
 this.plain=new WeakMap()
 this.references=0
-this.parseAllowance=MAX_REREAD*bytes.length+1024
-this.readObjects(bytes.toString('latin1'))
-this.glyphs=fontKeys==='glyphs'?new GlyphKeys(this,{Name,Stream,Parser}):null}
-spendParsing(characters){this.parseAllowance-=Math.max(0,characters)
+this.parseAllowance=b3*a$.length+1024
+this.readObjects(a$.toString('latin1'))
+this.glyphs=dQ==='glyphs'?new GlyphKeys(this,{Name:x,Stream:aG,Parser:b5},bX):null}
+spendParsing(dr){this.parseAllowance-=Math.max(0,dr)
 if(this.parseAllowance<0)throw new Error('document exceeds parsing limit')}
-define(number,value){if(this.definitions.length>=this.limits.maxObjects)throw new Error('document exceeds maxObjects')
-if(this.definedIn.get(number)===this.revision)this.damaged=true
-this.definedIn.set(number,this.revision)
+define(g,value){if(this.definitions.length>=this.limits.maxObjects)throw new Error('document exceeds maxObjects')
+if(this.definedIn.get(g)===this.revision)this.damaged=true
+this.definedIn.set(g,this.revision)
 this.definitions.push(value)
-if(Number.isSafeInteger(numberOf(value)))this.lengths.set(number,(this.lengths.get(number)??new Set()).add(numberOf(value)))
-this.objects.set(number,value)}
-readObjects(source){const integers=new Map()
-for(const match of source.matchAll(/(\d{1,10})[\s\0]{1,20}\d{1,5}[\s\0]{1,20}obj[\s\0]{0,20}(\d{1,10})[\s\0]{0,20}endobj/g)){const known=integers.get(Number(match[1]))??[]
-if(known.length===0)integers.set(Number(match[1]),known)
-known.push({at:match.index,value:Number(match[2])})}
-const strict=/%PDF-\d\.\d|%%EOF|%[^\r\n]*|(?<!\d)(\d{1,10})[\s\0]{1,20}\d{1,5}[\s\0]{1,20}obj(?![a-zA-Z])|(?<![a-zA-Z])(trailer|obj)(?![a-zA-Z])/g
-const loose=new RegExp(strict.source.slice(strict.source.indexOf('(?<!')),'g')
-let at=0
-let checked=0
-let doubted=0
-let opened=false
-for(;;){const marker=this.damaged?loose:strict
-marker.lastIndex=at
-const match=marker.exec(source)
-if(match?.[0][0]!=='%'&&hasEndLeftOver(source.slice(checked,match?.index),opened)){this.damaged=true
-for(;doubted<this.cuts.length;doubted+=1)this.cuts[doubted].stream.doubtful=true}
-if(!match)break
-at=marker.lastIndex
-if(match[0][0]==='%'){if(/\d[\s\0]+\d+[\s\0]*obj(?![a-zA-Z])/.test(match[0]))this.damaged=true
+if(Number.isSafeInteger(ad(value)))this.lengths.set(g,(this.lengths.get(g)??new Set()).add(ad(value)))
+this.objects.set(g,value)}
+readObjects(d){const aW=new Map()
+for(const H of d.matchAll(/(\d{1,10})[\s\0]{1,20}\d{1,5}[\s\0]{1,20}obj[\s\0]{0,20}(\d{1,10})[\s\0]{0,20}endobj/g)){const K=aW.get(Number(H[1]))??[]
+if(K.length===0)aW.set(Number(H[1]),K)
+K.push({at:H.index,value:Number(H[2])})}
+const c7=/%PDF-\d\.\d|%%EOF|%[^\r\n]*|(?<!\d)(\d{1,10})[\s\0]{1,20}\d{1,5}[\s\0]{1,20}obj(?![a-zA-Z])|(?<![a-zA-Z])(trailer|obj)(?![a-zA-Z])/g,es=new RegExp(c7.source.slice(c7.source.indexOf('(?<!')),'g')
+let at=0,bK=0,cv=0,bC=false
+for(;;){const c2=this.damaged?es:c7
+c2.lastIndex=at
+const H=c2.exec(d)
+if(H?.[0][0]!=='%'&&cw(d.slice(bK,H?.index),bC)){this.damaged=true
+for(;cv<this.cuts.length;cv+=1)this.cuts[cv].stream.doubtful=true}
+if(!H)break
+at=c2.lastIndex
+if(H[0][0]==='%'){if(/\d[\s\0]+\d+[\s\0]*obj(?![a-zA-Z])/.test(H[0]))this.damaged=true
 continue}
-const before=source.slice(checked,match.index)
-checked=at
-opened=true
-if(match[2]==='obj'){if(/\d[\s\0]+\d+[\s\0]*$/.test(before.replace(/%[^\r\n]*/g,' ')))this.damaged=true
+const bw=d.slice(bK,H.index)
+bK=at
+bC=true
+if(H[2]==='obj'){if(/\d[\s\0]+\d+[\s\0]*$/.test(bw.replace(/%[^\r\n]*/g,' ')))this.damaged=true
 continue}
-const parser=new Parser(source,at)
+const C=new b5(d,at)
 let value
-try{value=parser.value()
-if(match[2]==='trailer'&&!(value instanceof Map))throw invalid()
-if(match[1]!==undefined&&value instanceof Map)value=this.readStream(parser,value,integers,Number(match[1]))}catch(error){if(error.message!=='invalid pdf structure')throw error
+try{value=C.value()
+if(H[2]==='trailer'&&!(value instanceof Map))throw Z()
+if(H[1]!==undefined&&value instanceof Map)value=this.readStream(C,value,aW,Number(H[1]))}catch(ae){if(ae.message!=='invalid pdf structure')throw ae
 this.damaged=true
-this.spendParsing(parser.at-at)
+this.spendParsing(C.at-at)
 continue}
-this.spendParsing(parser.at-at)
-at=parser.at
-checked=at
-opened=false
-if(match[2]==='trailer'){this.mergeTrailer(value)
+this.spendParsing(C.at-at)
+at=C.at
+bK=at
+bC=false
+if(H[2]==='trailer'){this.mergeTrailer(value)
 this.revision+=1
 continue}
-if(!/(?:^|[\s\0]|endobj|endstream)$/.test(source.slice(Math.max(0,match.index-9),match.index)))this.damaged=true
-parser.skipSpace()
-if(!source.startsWith('endobj',parser.at))this.damaged=true
-this.define(Number(match[1]),value)
-if(value instanceof Stream){const type=value.dict.get('Type')
-if(type instanceof Name&&type.value==='XRef'){this.mergeTrailer(value.dict)
+if(!/(?:^|[\s\0]|endobj|endstream)$/.test(d.slice(Math.max(0,H.index-9),H.index)))this.damaged=true
+C.skipSpace()
+if(!d.startsWith('endobj',C.at))this.damaged=true
+this.define(Number(H[1]),value)
+if(value instanceof aG){const ai=value.dict.get('Type')
+if(ai instanceof x&&ai.value==='XRef'){this.mergeTrailer(value.dict)
 this.revision+=1}
-if(type instanceof Name&&type.value==='ObjStm')this.readObjectStream(value)}}
-this.checkLengths(source)}
-doubt(stream){this.damaged=true
-if(stream)stream.doubtful=true}
+if(ai instanceof x&&ai.value==='ObjStm')this.readObjectStream(value)}}
+this.checkLengths(d)}
+doubt(h){this.damaged=true
+if(h)h.doubtful=true}
 
-checkLengths(source){for(const{number,stream,start,close}of this.cuts){const declared=numberOf(stream.dict.get('Length'))
-let lengths=new Set([declared])
-if(declared instanceof Ref){lengths=this.objects.get(number)===stream?new Set([numberOf(this.objects.get(declared.number))]):this.lengths.get(declared.number)}
-const longest=close-'endstream'.length-start
-const length=[0,1,2,3,4].map((spaces)=>longest-spaces).find((fit)=>lengths?.has(fit)&&streamEnd(source,start,fit)===close)
-if(length===undefined)this.doubt(stream)
-else stream.raw=this.bytes.subarray(start,start+length)}
+checkLengths(d){for(const{number:g,stream:h,start:B,close:bj}of this.cuts){const ab=ad(h.dict.get('Length'))
+let bM=new Set([ab])
+if(ab instanceof b6){bM=this.objects.get(g)===h?new Set([ad(this.objects.get(ab.number))]):this.lengths.get(ab.number)}
+const d6=bj-'endstream'.length-B,ac=[0,1,2,3,4].map((en)=>d6-en).find((ey)=>bM?.has(ey)&&bJ(d,B,ey)===bj)
+if(ac===undefined)this.doubt(h)
+else h.raw=this.bytes.subarray(B,B+ac)}
 this.cuts=[]}
-mergeTrailer(dict){for(const key of['Root','Encrypt'])if(dict.has(key))this.trailer.set(key,dict.get(key))}
-readStream(parser,dict,integers,number){const{source}=parser
-const afterDict=parser.at
-parser.skipSpace()
-const opening=/stream(\r\n|\n|\r)/y
-opening.lastIndex=parser.at
-if(!opening.test(source)){parser.at=afterDict
-return dict}
-const start=opening.lastIndex
-const declared=numberOf(dict.get('Length'))
-const lengths=declared instanceof Ref?lengthsNear(integers.get(declared.number)??[],start):[declared]
-const length=lengths.find((value)=>streamEnd(source,start,value)!==null)
-let end=start+length
-let close=length===undefined?null:streamEnd(source,start,length)
-if(close===null){end=source.indexOf('endstream',start)
-if(end===-1){parser.at=source.length
-throw invalid()}
-close=end+'endstream'.length
-if(source[end-1]==='\n')end-=1
-if(source[end-1]==='\r')end-=1
-end=Math.max(start,end)}
-parser.at=close
-const stream=new Stream(dict,this.bytes.subarray(start,end))
-this.cuts.push({number,stream,start,close})
-return stream}
-readObjectStream(stream){const{data}=this.decode(stream)
-const count=this.resolve(stream.dict.get('N'))
-const first=this.resolve(stream.dict.get('First'))
-if(!data||!Number.isSafeInteger(count)||!Number.isSafeInteger(first)||first<0||first>data.length){this.damaged=true
+mergeTrailer(e){for(const p of['Root','Encrypt'])if(e.has(p))this.trailer.set(p,e.get(p))}
+readStream(C,e,aW,g){const{source:d}=C,dA=C.at
+C.skipSpace()
+const cy=/stream(\r\n|\n|\r)/y
+cy.lastIndex=C.at
+if(!cy.test(d)){C.at=dA
+return e}
+const B=cy.lastIndex,ab=ad(e.get('Length')),bM=ab instanceof b6?de(aW.get(ab.number)??[],B):[ab],ac=bM.find((value)=>bJ(d,B,value)!==null)
+let a0=B+ac,bj=ac===undefined?null:bJ(d,B,ac)
+if(bj===null){a0=d.indexOf('endstream',B)
+if(a0===-1){C.at=d.length
+throw Z()}
+bj=a0+'endstream'.length
+if(d[a0-1]==='\n')a0-=1
+if(d[a0-1]==='\r')a0-=1
+a0=Math.max(B,a0)}
+C.at=bj
+const h=new aG(e,this.bytes.subarray(B,a0))
+this.cuts.push({number:g,stream:h,start:B,close:bj})
+return h}
+readObjectStream(h){const{data:u}=this.decode(h),bl=this.resolve(h.dict.get('N')),bm=this.resolve(h.dict.get('First'))
+if(!u||!Number.isSafeInteger(bl)||!Number.isSafeInteger(bm)||bm<0||bm>u.length){this.damaged=true
 return}
-this.parseAllowance+=MAX_REREAD*data.length
-const source=data.toString('latin1')
-const header=source.slice(0,first).split(/[\s\0]+/).filter(Boolean)
-if(header.length!==count*2||!header.every((digits)=>/^\d{1,10}$/.test(digits))){this.damaged=true
+this.parseAllowance+=b3*u.length
+const d=u.toString('latin1'),ce=d.slice(0,bm).split(/[\s\0]+/).filter(Boolean)
+if(ce.length!==bl*2||!ce.every((by)=>/^\d{1,10}$/.test(by))){this.damaged=true
 return}
-for(let i=0;i<count;i+=1){const[number,offset]=[Number(header[2*i]),Number(header[2*i+1])]
-if(number===0||first+offset>=source.length){this.damaged=true
+for(let i=0;i<bl;i+=1){const[g,c4]=[Number(ce[2*i]),Number(ce[2*i+1])]
+if(g===0||bm+c4>=d.length){this.damaged=true
 continue}
-const parser=new Parser(source,first+offset)
-try{this.define(number,parser.value())}catch(error){if(error.message!=='invalid pdf structure')throw error
+const C=new b5(d,bm+c4)
+try{this.define(g,C.value())}catch(ae){if(ae.message!=='invalid pdf structure')throw ae
 this.damaged=true}
-this.spendParsing(parser.at-first-offset)}}
-resolve(value){return numberOf(this.follow(value))}
-follow(value){for(let hops=0;value instanceof Ref;hops+=1){if(hops>10)throw invalid()
-if(!this.objects.has(value.number))this.trouble|=MISSING
+this.spendParsing(C.at-bm-c4)}}
+resolve(value){return ad(this.follow(value))}
+follow(value){for(let ef=0;value instanceof b6;ef+=1){if(ef>10)throw Z()
+if(!this.objects.has(value.number))this.trouble|=aQ
 value=this.objects.get(value.number)??null}
 return value??null}
-decode(stream,textFilter){if(isExternal(stream.dict))return{data:null,filter:'external'}
-const outer=this.trouble
+decode(h,{mode:dU=this.decodeFilters,strictTail:bq=true}={}){if(cf(h.dict))return{data:null,filter:'external'}
+const af=this.trouble
 this.trouble=0
-const result=this.applyFilters(stream,textFilter)
-const missing=this.trouble&MISSING
-this.trouble=outer
-if(missing)return{data:null,filter:'missing'}
-if(stream.doubtful&&(!result.data||result.data===stream.raw))return{data:null,filter:'damaged'}
-return result}
-applyFilters(stream,textFilter){const filters=asList(this.resolve(stream.dict.get('Filter')))
-const params=asList(this.resolve(stream.dict.get('DecodeParms')))
-let data=stream.raw
-const odd=[]
-for(const[i,rawFilter]of filters.entries()){const filter=this.resolve(rawFilter)
-if(!(filter instanceof Name))return{data:null,filter:'invalid'}
-const flate=filter.value==='FlateDecode'||filter.value==='Fl'
-if(!flate&&!textFilter)return{data:null,filter:filter.value}
-const allowed=Math.max(1024*1024,data.length*this.limits.maxCompressionRatio)
-const cap=Math.min(allowed,Math.max(1,this.budget.remaining))
-const param=this.resolve(params[i])
-try{data=flate?inflateSync(data,{maxOutputLength:cap}):textFilter(filter.value,data,cap,param)
-if(!data)return{data:null,filter:filter.value}}catch(error){if(error.code==='ERR_BUFFER_TOO_LARGE'){throw new Error(`document exceeds ${cap===allowed?'maxCompressionRatio':'maxUncompressedBytes'}`)}
+const O=this.applyFilters(h,dU,bq),d7=this.trouble&aQ
+this.trouble=af
+if(d7)return{data:null,filter:'missing'}
+if(h.doubtful&&(!O.data||!O.hasChecksum))return{data:null,filter:'damaged'}
+return O}
+applyFilters(h,dU,bq){const bL=bc(this.resolve(h.dict.get('Filter'))),cj=bc(this.resolve(h.dict.get('DecodeParms')))
+let u=h.raw,bR=false
+const cH=[]
+for(const[i,dM]of bL.entries()){const m=this.resolve(dM)
+if(!(m instanceof x))return{data:null,filter:'invalid'}
+if(!isSupportedFilter(m.value,dU))return{data:null,filter:m.value}
+const dh=Math.max(1024*1024,u.length*this.limits.maxCompressionRatio),ev=Math.min(dh,Math.max(1,this.budget.remaining)),a3=this.resolve(cj[i])
+if(a3!==null&&!(a3 instanceof Map))return{data:null,filter:'invalid'}
+let d$=1
+if(a3&&(m.value==='LZWDecode'||m.value==='LZW')){const cb=this.follow(a3.get('EarlyChange'))
+if(cb instanceof cU)cH.push(`${i} EarlyChange`)
+d$=ad(cb)??1}
+try{u=decodePdfFilter(m.value,u,ev,{early:d$,strictTail:bq})}catch(ae){if(ae.code==='ERR_BUFFER_TOO_LARGE'){throw new Error(`document exceeds ${ev===dh?'maxCompressionRatio':'maxUncompressedBytes'}`)}
 return{data:null,filter:'damaged'}}
-this.budget.spend(data.length)
-if(param!==null&&!(param instanceof Map))return{data:null,filter:'invalid'}
-if(param){data=undoPredictor(data,(key)=>{const value=this.follow(param.get(key))
-if(value instanceof Real)odd.push(`${i} ${key}`)
-return numberOf(value)})}
-if(!data)return{data:null,filter:'predictor'}}
-return{data,filter:null,odd:odd.join(' ')}}
-inspect(value){if(!this.inspected.has(value)){const outer=this.trouble
+if(!u)return{data:null,filter:'damaged'}
+if(isFlateFilter(m.value))bR=true
+this.budget.spend(u.length)
+if(a3&&(isFlateFilter(m.value)||m.value==='LZWDecode'||m.value==='LZW')){u=cR(u,(p)=>{const value=this.follow(a3.get(p))
+if(value instanceof cU)cH.push(`${i} ${p}`)
+return ad(value)})}
+if(!u)return{data:null,filter:'predictor'}}
+return{data:u,filter:null,odd:cH.join(' '),hasChecksum:bR}}
+inspect(value){if(!this.inspected.has(value)){const af=this.trouble
 this.trouble=0
-const digest=this.hash(value,0,(number,depth)=>this.link(number,depth))
+const digest=this.hash(value,0,(g,l)=>this.link(g,l))
 this.inspected.set(value,{digest,trouble:this.trouble})
-this.trouble=outer}
+this.trouble=af}
 return this.inspected.get(value)}
 
-link(number,depth){const node=this.nodes.get(number)??this.visit(number,depth)
-if(node.digest===null){node.looped=true
-this.low=Math.min(this.low,node.low)
+link(g,l){const o=this.nodes.get(g)??this.visit(g,l)
+if(o.digest===null){o.looped=true
+this.low=Math.min(this.low,o.low)
 return'cycle'}
-this.trouble|=node.trouble
-return node.digest}
-visit(number,depth){const order=this.nodes.size
-const node={number,value:this.objects.get(number)??null,low:order,digest:null,trouble:0,looped:false}
-this.nodes.set(number,node)
-this.open.push(node)
-const outer=[this.low,this.trouble]
-this.low=order
-this.trouble=this.objects.has(number)?0:MISSING
-const digest=this.hash(node.value,depth+1,(next,at)=>this.link(next,at))
-node.low=this.low
-node.trouble=this.trouble
-if(node.low===order){const members=this.open.splice(this.open.lastIndexOf(node))
-if(members.length===1&&!node.looped)node.digest=digest
-else this.closeLoop(members)}
-;[this.low,this.trouble]=outer
-return node}
+this.trouble|=o.trouble
+return o.digest}
+visit(g,l){const dy=this.nodes.size,o={number:g,value:this.objects.get(g)??null,low:dy,digest:null,trouble:0,looped:false}
+this.nodes.set(g,o)
+this.open.push(o)
+const af=[this.low,this.trouble]
+this.low=dy
+this.trouble=this.objects.has(g)?0:aQ
+const digest=this.hash(o.value,l+1,(eD,at)=>this.link(eD,at))
+o.low=this.low
+o.trouble=this.trouble
+if(o.low===dy){const al=this.open.splice(this.open.lastIndexOf(o))
+if(al.length===1&&!o.looped)o.digest=digest
+else this.closeLoop(al)}
+;[this.low,this.trouble]=af
+return o}
 
-closeLoop(members){let names=new Map(members.map(({number})=>[number,'cycle']))
-for(let round=1,kinds=1;;round+=1){const numbered=round>MAX_LOOP_ROUNDS
-const name=(number)=>(numbered&&names.has(number)?`object ${number}`:names.get(number)??this.nodes.get(number).digest)
-const from=(owner)=>(number)=>(number===owner&&members.length>1?'self':name(number))
-names=new Map(members.map(({number,value})=>[number,`${numbered?`${number} `:''}${this.hash(value,0,from(number))}`]))
-const found=new Set(names.values()).size
-if(numbered||found===kinds)break
-kinds=found}
-const all=sha256([...names.values()].sort().join(' '))
-const trouble=members.reduce((bits,node)=>bits|node.trouble,0)
-for(const node of members)Object.assign(node,{digest:sha256(`loop ${names.get(node.number)} ${all}`),trouble})}
+closeLoop(al){let aC=new Map(al.map(({number:g})=>[g,'cycle']))
+for(let d2=1,cg=1;;d2+=1){const bY=d2>b2,$=(g)=>(bY&&aC.has(g)?`object ${g}`:aC.get(g)??this.nodes.get(g).digest),dt=(et)=>(g)=>(g===et&&al.length>1?'self':$(g))
+aC=new Map(al.map(({number:g,value})=>[g,`${bY?`${g} `:''}${this.hash(value,0,dt(g))}`]))
+const cd=new Set(aC.values()).size
+if(bY||cd===cg)break
+cg=cd}
+const dB=sha256([...aC.values()].sort().join(' ')),trouble=al.reduce((aK,o)=>aK|o.trouble,0)
+for(const o of al)Object.assign(o,{digest:sha256(`loop ${aC.get(o.number)} ${dB}`),trouble})}
 
-hash(value,depth,link){if(depth>MAX_DEPTH)throw new Error('document exceeds nesting limit')
-if(value instanceof Ref){this.references+=1
-return link(value.number,depth)}
+hash(value,l,link){if(l>S)throw new Error('document exceeds nesting limit')
+if(value instanceof b6){this.references+=1
+return link(value.number,l)}
 if(this.plain.has(value))return this.plain.get(value)
-const before=this.references
-const keep=(digest)=>{if(this.references===before)this.plain.set(value,digest)
+const bw=this.references,ei=(digest)=>{if(this.references===bw)this.plain.set(value,digest)
 return digest}
-if(value instanceof Stream){let known=this.streams.get(value)
-if(!known){const{data,filter,odd}=this.decode(value)
-known={trouble:data?0:STREAM_TROUBLE.get(filter)??UNDECODED,encoding:data?['Length','Filter','DecodeParms']:['Length'],data:`${filter} ${sha256(data??value.raw)}${data&&this.glyphs?odd:''}`}
-this.streams.set(value,known)}
-this.trouble|=known.trouble
-const dict=new Map([...value.dict].filter(([key])=>!known.encoding.includes(key)))
-return sha256(`stream ${this.hash(dict,depth+1,link)} ${known.data}`)}
-if(value instanceof Map){const type=this.resolve(value.get('Type'))
-if(type instanceof Name&&(type.value==='Page'||type.value==='Pages'))return'page'
-const view=this.isLayer(value,type)?` ${this.viewOf(value)}`.trimEnd():''
-const keys=[...value.keys()].filter((key)=>isList(value)||!['Parent','P','StructParent','StructParents'].includes(key))
-const parts=keys.sort().map((key)=>[key,this.hash(value.get(key),depth+1,link)])
-return keep(sha256(`dict ${JSON.stringify(parts)}${view}`))}
-if(Array.isArray(value)){return keep(sha256(`array ${JSON.stringify(value.map((entry)=>this.hash(entry,depth+1,link)))}`))}
-if(value instanceof Name)return`/${value.value}`
-if(value instanceof Text)return sha256(`text ${value.value}`)
-if(value instanceof Real)return this.glyphs===null?String(value.value):`${value.value}.0`
+if(value instanceof aG){let K=this.streams.get(value)
+if(!K){const{data:u,filter:m,odd:cH}=this.decode(value)
+K={trouble:u?0:az.get(m)??cB,encoding:u?['Length','Filter','DecodeParms']:['Length'],data:`${m} ${sha256(u??value.raw)}${u&&this.glyphs?cH:''}`}
+this.streams.set(value,K)}
+this.trouble|=K.trouble
+const e=new Map([...value.dict].filter(([p])=>!K.encoding.includes(p)))
+return sha256(`stream ${this.hash(e,l+1,link)} ${K.data}`)}
+if(value instanceof Map){const ai=this.resolve(value.get('Type'))
+if(ai instanceof x&&(ai.value==='Page'||ai.value==='Pages'))return'page'
+const eF=this.isLayer(value,ai)?` ${this.viewOf(value)}`.trimEnd():'',cZ=[...value.keys()].filter((p)=>eh(value)||!['Parent','P','StructParent','StructParents'].includes(p)),aO=cZ.sort().map((p)=>[p,this.hash(value.get(p),l+1,link)])
+return ei(sha256(`dict ${JSON.stringify(aO)}${eF}`))}
+if(Array.isArray(value)){return ei(sha256(`array ${JSON.stringify(value.map((k)=>this.hash(k,l+1,link)))}`))}
+if(value instanceof x)return`/${value.value}`
+if(value instanceof aa)return sha256(`text ${value.value}`)
+if(value instanceof cU)return this.glyphs===null?String(value.value):`${value.value}.0`
 return String(value)}
-isLayer(dict,type){if(type instanceof Name&&type.value==='OCG')return true
+isLayer(e,ai){if(ai instanceof x&&ai.value==='OCG')return true
 this.layers??=this.readLayers()
-return this.layers.known.has(dict)||(this.layers.trouble!==0&&type===null&&this.resolve(dict.get('Name'))instanceof Text)}
-viewOf(layer){this.layers??=this.readLayers()
+return this.layers.known.has(e)||(this.layers.trouble!==0&&ai===null&&this.resolve(e.get('Name'))instanceof aa)}
+viewOf(ch){this.layers??=this.readLayers()
 this.trouble|=this.layers.trouble
-return this.layers.view(layer)}
+return this.layers.view(ch)}
 
-readLayers(){const outer=this.trouble
+readLayers(){const af=this.trouble
 this.trouble=0
-const dictOf=(value)=>{if(value!==null&&!(value instanceof Map))this.trouble|=MALFORMED
-return value instanceof Map?value:new Map()}
-const listOf=(value)=>{if(value!==null&&!Array.isArray(value))this.trouble|=MALFORMED
-return Array.isArray(value)?value.map((entry)=>this.resolve(entry)):[]}
-const nameOf=(value)=>{const name=this.resolve(value??null)
-if(name!==null&&!(name instanceof Name))this.trouble|=MALFORMED
-return name instanceof Name?name:null}
-const properties=this.resolve(dictOf(this.resolve(this.trailer.get('Root'))).get('OCProperties'))
-const settings=this.resolve(dictOf(properties).get('D'))
-if(properties!==null&&settings===null&&this.trouble===0)this.trouble=MALFORMED
-const get=(key)=>this.resolve(dictOf(settings).get(key))
-const base=get('BaseState')
-if(base!==null&&!(base instanceof Name))this.trouble|=MALFORMED
-const[on,off]=['ON','OFF'].map((key)=>new Set(listOf(get(key))))
-const events=listOf(get('AS')).map(dictOf).map((entry)=>{const[event,categories,layers]=[nameOf(entry.get('Event')),this.resolve(entry.get('Category')),listOf(this.resolve(entry.get('OCGs')))]
-return{layers,when:this.inspect([event,categories===null?null:listOf(categories).map(nameOf)]).digest}})
-const intents=asList(get('Intent')).map(nameOf)
-const intent=intents.length===0||intents.some((entry)=>['View','All'].includes(entry?.value))?[]:[`intent ${this.inspect(intents).digest}`]
-const usual=base===null||base.value==='ON'?[]:[`base ${base.value}`]
-const all=this.resolve(dictOf(properties).get('OCGs'))
-if(all!==null&&!Array.isArray(all))this.trouble|=MALFORMED
-const{trouble}=this
-const known=new Set([...asList(all).map((entry)=>this.resolve(entry)),...on,...off,...events.flatMap(({layers})=>layers)])
-this.trouble=outer
-return{trouble,known,view:(layer)=>[...(off.has(layer)?['base OFF']:on.has(layer)?[]:usual),...intent,...events.filter((event)=>event.layers.includes(layer)).map((event)=>`on ${event.when}`),].join(' '),}}
-readPages(unsupported){const pages=[]
-const seen=new Set()
-let complete=!this.damaged
-const visit=(node,inherited,depth)=>{if(depth>MAX_DEPTH)throw new Error('document exceeds nesting limit')
-const dict=this.resolve(node)
-if(!(node instanceof Ref)||seen.has(node.number)||!(dict instanceof Map)){complete=false
+const bx=(value)=>{if(value!==null&&!(value instanceof Map))this.trouble|=R
+return value instanceof Map?value:new Map()},ci=(value)=>{if(value!==null&&!Array.isArray(value))this.trouble|=R
+return Array.isArray(value)?value.map((k)=>this.resolve(k)):[]},as=(value)=>{const $=this.resolve(value??null)
+if($!==null&&!($ instanceof x))this.trouble|=R
+return $ instanceof x?$:null},bo=this.resolve(bx(this.resolve(this.trailer.get('Root'))).get('OCProperties')),bp=this.resolve(bx(bo).get('D'))
+if(bo!==null&&bp===null&&this.trouble===0)this.trouble=R
+const get=(p)=>this.resolve(bx(bp).get(p)),cX=get('BaseState')
+if(cX!==null&&!(cX instanceof x))this.trouble|=R
+const[on,eA]=['ON','OFF'].map((p)=>new Set(ci(get(p)))),dF=ci(get('AS')).map(bx).map((k)=>{const[cc,ca,c$]=[as(k.get('Event')),this.resolve(k.get('Category')),ci(this.resolve(k.get('OCGs')))]
+return{layers:c$,when:this.inspect([cc,ca===null?null:ci(ca).map(as)]).digest}}),cx=bc(get('Intent')).map(as),eg=cx.length===0||cx.some((k)=>['View','All'].includes(k?.value))?[]:[`intent ${this.inspect(cx).digest}`],dz=cX===null||cX.value==='ON'?[]:[`base ${cX.value}`],dB=this.resolve(bx(bo).get('OCGs'))
+if(dB!==null&&!Array.isArray(dB))this.trouble|=R
+const{trouble}=this,K=new Set([...bc(dB).map((k)=>this.resolve(k)),...on,...eA,...dF.flatMap(({layers:c$})=>c$)])
+this.trouble=af
+return{trouble,known:K,view:(ch)=>[...(eA.has(ch)?['base OFF']:on.has(ch)?[]:dz),...eg,...dF.filter((cc)=>cc.layers.includes(ch)).map((cc)=>`on ${cc.when}`),].join(' '),}}
+readPages(j){const aF=[],E=[],c6=new Set()
+let bk=!this.damaged
+const visit=(o,I,l)=>{if(l>S)throw new Error('document exceeds nesting limit')
+const e=this.resolve(o)
+if(!(o instanceof b6)||c6.has(o.number)||!(e instanceof Map)){bk=false
 return}
-seen.add(node.number)
-const own={...inherited}
-for(const key of['Resources','MediaBox','CropBox','Rotate']){if(dict.has(key))own[key]=dict.get(key)}
-const kids=this.resolve(dict.get('Kids'))
-const type=this.resolve(dict.get('Type'))
-if(!Array.isArray(kids)){if(dict.has('Kids')||dict.has('Count')||(type instanceof Name&&type.value==='Pages')){complete=false
+c6.add(o.number)
+const dk={...I}
+for(const p of['Resources','MediaBox','CropBox','Rotate']){if(e.has(p))dk[p]=e.get(p)}
+const aA=this.resolve(e.get('Kids')),ai=this.resolve(e.get('Type'))
+if(!Array.isArray(aA)){if(e.has('Kids')||e.has('Count')||(ai instanceof x&&ai.value==='Pages')){bk=false
 return}
-if(pages.length===this.limits.maxPages)throw new Error('document exceeds maxPages')
-pages.push(this.readPage(dict,own,pages.length,unsupported))
+if(aF.length===this.limits.maxPages)throw new Error('document exceeds maxPages')
+const ar=aF.length
+E.push({index:ar,number:o.number,dict:e})
+aF.push(this.readPage(e,dk,ar,j))
 return}
-const start=pages.length
-for(const kid of kids)visit(kid,own,depth+1)
-const count=this.resolve(dict.get('Count'))
-if(count!==pages.length-start)complete=false}
-const root=this.resolve(this.trailer.get('Root'))
-if(!(root instanceof Map)||!root.has('Pages'))return{pages,complete:false}
-visit(root.get('Pages'),{},0)
-return{pages,complete}}
-readPage(dict,inherited,index,unsupported){const location=`page ${index+1}`
-const contents=dict.get('Contents')??null
-const resolved=this.resolve(contents)
-const streams=Array.isArray(resolved)?resolved.map((s)=>this.resolve(s)):contents===null?[]:[resolved]
+const B=aF.length
+for(const dI of aA)visit(dI,dk,l+1)
+const bl=this.resolve(e.get('Count'))
+if(bl!==aF.length-B)bk=false},a7=this.resolve(this.trailer.get('Root'))
+if(!(a7 instanceof Map)||!a7.has('Pages'))return{pages:aF,pageEntries:E,complete:false}
+visit(a7.get('Pages'),{},0)
+return{pages:aF,pageEntries:E,complete:bk}}
+
+readPageLinks(E){const af=this.trouble,dv=[],D=new Map(),z=new Map()
+for(const{index:ar,number:g,dict:e}of E){D.set(g,ar)
+z.set(e,ar)}
+const a=(value)=>{try{return this.resolve(value??null)}catch(ae){if(ae.message==='invalid pdf structure')return null
+throw ae}}
+let au=null
+const cQ=()=>{if(au!==null)return au
+const Q=new Map(),ao=new Map()
+au={catalogDests:Q,treeDests:ao}
+const aT=this.limits.maxObjects
+let a8=0
+const a7=a(this.trailer.get('Root'))
+if(!(a7 instanceof Map))return au
+const a4=a(a7.get('Dests'))
+if(a4 instanceof Map){for(const[p,value]of a4){a8+=1
+if(a8>aT)break
+Q.set(p,value)}}
+const cG=a(a7.get('Names')),cz=cG instanceof Map?cG.get('Dests'):null
+if(cz!==undefined&&cz!==null&&a8<aT){const bV=new Set(),bU=new Set(),aJ=new Set(),G=new Set(),eo=(bO,l)=>{if(l>S||a8>=aT)return
+if(bO instanceof b6){if(bV.has(bO.number))return
+bV.add(bO.number)}
+const o=a(bO)
+if(!(o instanceof Map)||bU.has(o))return
+bU.add(o)
+a8+=1
+const aS=a(o.get('Names'))
+if(Array.isArray(aS)&&!aJ.has(aS)){aJ.add(aS)
+for(let i=0;i+1<aS.length&&a8<aT;i+=2){a8+=2
+const p=a(aS[i])
+if(p instanceof aa||p instanceof x){ao.set(p.value,aS[i+1])}}}
+if(l<S&&a8<aT){const aA=a(o.get('Kids'))
+if(Array.isArray(aA)&&!G.has(aA)){G.add(aA)
+for(const dI of aA){if(a8>=aT)break
+a8+=1
+eo(dI,l+1)}}}}
+eo(cz,0)}
+return au},aE=(ag)=>{if(ag instanceof b6&&D.has(ag.number)){return D.get(ag.number)}
+const q=a(ag)
+if(q instanceof Map&&z.has(q)){return z.get(q)}
+return null},aI=(be)=>{const aL=a(be)
+if(Array.isArray(aL)){const av=aL.length>0?aE(aL[0]):null
+return av===null?{kind:'unresolved',targetPage:null}:{kind:'page',targetPage:av}}
+if(aL instanceof x||aL instanceof aa){const{catalogDests:Q,treeDests:ao}=cQ(),k=aL instanceof x
+?(Q.has(aL.value)?Q.get(aL.value):ao.get(aL.value))
+:(ao.has(aL.value)?ao.get(aL.value):Q.get(aL.value))
+if(k===undefined)return{kind:'unresolved',targetPage:null}
+let bg=a(k)
+if(bg instanceof Map)bg=a(bg.get('D'))
+const av=Array.isArray(bg)&&bg.length>0?aE(bg[0]):null
+return av===null?{kind:'unresolved',targetPage:null}:{kind:'named',targetPage:av}}
+return{kind:'unresolved',targetPage:null}},c5=(dS)=>{if(dv.length>=cs)throw new Error('document exceeds page link limit')
+dv.push(dS)}
+let bf=0
+try{for(const{index:U,dict:e}of E){const bv=a(e.get('Annots'))
+if(!Array.isArray(bv))continue
+let cE=0
+for(const k of bv){bf+=1
+if(bf>bW)throw new Error('document exceeds page link limit')
+const aj=a(k)
+if(!(aj instanceof Map))continue
+const ah=a(aj.get('Subtype'))
+if(!(ah instanceof x&&ah.value==='Link'))continue
+const link=cE
+cE+=1
+const be=aj.get('Dest')
+if(be!==undefined&&be!==null){c5({page:U,link,...aI(be)})
+continue}
+const bF=aj.get('A')
+if(bF!==undefined&&bF!==null){const bb=a(bF)
+if(bb instanceof Map){const b9=a(bb.get('S'))
+if(b9 instanceof x&&b9.value==='GoTo'){c5({page:U,link,...aI(bb.get('D'))})}}}}}}finally{this.trouble=af}
+return dv}
+
+readAnnotationsAndForms(E){const af=this.trouble,Y=[],ap=[],D=new Map(),z=new Map()
+for(const{index:ar,number:g,dict:e}of E){D.set(g,ar)
+z.set(e,ar)}
+const a=(value)=>{try{return this.resolve(value??null)}catch(ae){if(ae.message==='invalid pdf structure')return null
+throw ae}},aE=(ag)=>{if(ag instanceof b6&&D.has(ag.number)){return D.get(ag.number)}
+const q=a(ag)
+if(q instanceof Map&&z.has(q)){return z.get(q)}
+return null}
+let bu=0,bi=0
+const a_=(an)=>{if(bi+an.length>ba)throw new Error('document exceeds annotation limit')
+const aw=ax(an)
+bi+=aw.length
+if(bi>ba)throw new Error('document exceeds annotation limit')
+return aw}
+let cC=0,y=0
+const F=(ee=1)=>{cC+=ee
+if(cC>cr)throw new Error('document exceeds form field limit')},L=(an)=>{if(y+an.length>J)throw new Error('document exceeds form field limit')
+const aw=ax(an)
+y+=aw.length
+if(y>J)throw new Error('document exceeds form field limit')
+return aw},ak=(el)=>{const c9=a(el)
+if(c9 instanceof aa)return L(c9.value)
+if(c9 instanceof x){y+=c9.value.length
+if(y>J)throw new Error('document exceeds form field limit')
+return c9.value}
+if(Array.isArray(c9)){const aO=[]
+for(const dS of c9){F()
+const q=a(dS)
+if(q instanceof aa)aO.push(L(q.value))
+else if(q instanceof x){y+=q.value.length
+if(y>J)throw new Error('document exceeds form field limit')
+aO.push(q.value)}}
+return aO.length>0?aO.join(', '):null}
+return null},W=new Map(),bS=[]
+try{for(const{index:U,dict:e}of E){const bv=a(e.get('Annots'))
+if(!Array.isArray(bv))continue
+for(const k of bv){bu+=1
+if(bu>bP)throw new Error('document exceeds annotation limit')
+const aj=a(k)
+if(!(aj instanceof Map))continue
+const co=a(aj.get('Subtype')),ah=co instanceof x?co.value:'Unknown'
+if(ah==='Widget'){if(!W.has(aj))W.set(aj,U)
+bS.push({page:U,dict:aj})}
+const bT=a(aj.get('Contents'))
+if(bT instanceof aa){const aV=a_(bT.value)
+if(aV.trim().length>0){if(Y.length>=b$)throw new Error('document exceeds annotation limit')
+let dC=null
+if(ah!=='Widget'){const cK=a(aj.get('T'))
+if(cK instanceof aa)dC=a_(cK.value)||null}
+Y.push({page:U,subtype:ah,author:dC,contents:aV})}}}}
+const P=new Set(),G=new Set(),df=(e)=>(W.has(e)?W.get(e):aE(e.get('P'))),cJ=(a2)=>{if(ap.length>=b_)throw new Error('document exceeds form field limit')
+y+=a2.name.length+(a2.value?a2.value.length:0)+(a2.state?a2.state.length:0)
+if(y>J)throw new Error('document exceeds form field limit')
+ap.push(a2)},aU=(cM)=>{const bt=[],c6=new Set([cM])
+let ew=cM
+for(let ez=0;ez<S;ez+=1){const bE=a(ew.get('Parent'))
+if(!(bE instanceof Map)||c6.has(bE))break
+F()
+c6.add(bE)
+bt.push(bE)
+ew=bE}
+const cF=[]
+let M=null,value=null
+for(let i=bt.length-1;i>=0;i-=1){const o=bt[i],bG=a(o.get('T'))
+if(bG instanceof aa){const ek=L(bG.value)
+if(ek)cF.push(ek)}
+const a5=a(o.get('FT'))
+if(a5 instanceof x)M=a5.value
+if(o.has('V')&&a(o.get('V'))!==null)value=ak(o.get('V'))}
+return{parentName:cF.join('.'),inheritedFt:M,inheritedV:value}},cO=(dV,A,aB,aN,l)=>{if(l>S)return
+F()
+const e=a(dV)
+if(!(e instanceof Map)||P.has(e))return
+P.add(e)
+if(l===0&&!A&&e.has('Parent')){({parentName:A,inheritedFt:aB,inheritedV:aN}=aU(e))}
+const bG=a(e.get('T')),bD=bG instanceof aa?L(bG.value):null
+if(bD&&A){y+=A.length+1
+if(y>J)throw new Error('document exceeds form field limit')}
+const $=bD?(A?`${A}.${bD}`:bD):A,a5=a(e.get('FT')),M=a5 instanceof x?a5.value:aB,value=e.has('V')&&a(e.get('V'))!==null?ak(e.get('V')):aN,ck=a(e.get('AS')),cm=ck instanceof x?ck.value:null,aA=a(e.get('Kids'))
+if(Array.isArray(aA)&&aA.length>0&&l<S&&!G.has(aA)){G.add(aA)
+const bw=ap.length
+for(const dI of aA){F()
+cO(dI,$,M,value,l+1)}
+if(ap.length>bw)return}
+if($||M!==null||value!==null||cm!==null){cJ({page:df(e),name:$,fieldType:M,value,state:cm})}},a7=a(this.trailer.get('Root')),cW=a7 instanceof Map?a(a7.get('AcroForm')):null,dG=cW instanceof Map?a(cW.get('Fields')):null
+if(Array.isArray(dG)){for(const a2 of dG){F()
+cO(a2,'',null,null,0)}}
+for(const{page:U,dict:e}of bS){if(P.has(e))continue
+P.add(e)
+F()
+const{parentName:A,inheritedFt:aB,inheritedV:aN}=aU(e),bG=a(e.get('T')),bD=bG instanceof aa?L(bG.value):null,$=bD?(A?`${A}.${bD}`:bD):A,a5=a(e.get('FT')),M=a5 instanceof x?a5.value:aB,value=e.has('V')&&a(e.get('V'))!==null?ak(e.get('V')):aN,ck=a(e.get('AS')),cm=ck instanceof x?ck.value:null
+if($||M!==null||value!==null||cm!==null){cJ({page:U,name:$,fieldType:M,value,state:cm})}}}finally{this.trouble=af}
+return{annotations:Y,formFields:ap}}
+readPage(e,I,ar,j){const location=`page ${ar+1}`,aV=e.get('Contents')??null,q=this.resolve(aV),cA=Array.isArray(q)?q.map((s)=>this.resolve(s)):aV===null?[]:[q]
 this.trouble=0
-let isDecoded=true
-const oddSettings=[]
-const parts=streams.map((stream)=>{if(!(stream instanceof Stream)){this.trouble|=stream===null?MISSING:DAMAGED
+let cD=true
+const aD=[],aO=cA.map((h)=>{if(!(h instanceof aG)){this.trouble|=h===null?aQ:a9
 return''}
-const{data,filter,odd}=this.decode(stream)
-if(data){if(odd&&this.glyphs)oddSettings.push(odd)
-return data.toString('latin1').replace(LIKE_ENCODED,'decoded $&')}
-if(STREAM_TROUBLE.has(filter))this.trouble|=STREAM_TROUBLE.get(filter)
-else unsupported.add('streamFilter',location)
-isDecoded=false
-return this.encoded(stream,filter,streams.length===1)})
-const{place,...layout}=this.readLayout(dict,inherited)
-const resources=this.inspect(inherited.Resources??null)
-const annotations=this.inspect(dict.get('Annots')??null)
-const below=resources.trouble|annotations.trouble
-if(below&UNDECODED)unsupported.add('streamFilter',`${location} resources`)
-const unread=UNREAD.filter(([bit])=>(this.trouble|below)&bit)
-for(const[,kind]of unread)unsupported.add(kind,location)
-const facts=[sha256(Buffer.from(parts.join('\n'),'latin1')),resources.digest,annotations.digest,...place,...oddSettings]
-const page={index,content:unread.length>0?null:this.glyphs?.page({parts:isDecoded&&oddSettings.length===0?parts:null,resources:inherited.Resources,annotations:dict.get('Annots'),group:dict.get('Group'),place,bytes:facts,})??`sha256:${sha256(facts.join(' '))}`,...layout,text:null,extractor:null,}
-if(this.pageText)this.pageText.push(page.content===null?{status:'unread',text:null}:readPageText(this,{Name,Text,Parser,Stream},{streams,resources:inherited.Resources}))
-return page}
-encoded(stream,filter,alone){const[filters,params]=['Filter','DecodeParms'].map((key)=>asList(this.resolve(stream.dict.get(key))))
-const{digest,trouble}=this.inspect([filters,params])
-const names=filters.map((entry)=>this.resolve(entry)).map((entry)=>(entry instanceof Name?entry.value:null))
-const plain=params.every((entry)=>this.resolve(entry)===null)
+const{data:u,filter:m,odd:cH}=this.decode(h)
+if(u){if(cH&&this.glyphs)aD.push(cH)
+return u.toString('latin1').replace(cT,'decoded $&')}
+if(az.has(m))this.trouble|=az.get(m)
+else j.add('streamFilter',location)
+cD=false
+return this.encoded(h,m,cA.length===1)}),{place:bN,...c_}=this.readLayout(e,I),cL=this.inspect(I.Resources??null),Y=this.inspect(e.get('Annots')??null),dY=cL.trouble|Y.trouble
+if(dY&cB)j.add('streamFilter',`${location} resources`)
+const c8=ed.filter(([eG])=>(this.trouble|dY)&eG)
+for(const[,bB]of c8)j.add(bB,location)
+const dZ=[sha256(Buffer.from(aO.join('\n'),'latin1')),cL.digest],d_=[...dZ,Y.digest,...bN,...aD],cZ=c8.length>0||!this.glyphs?null:this.glyphs.page({parts:cD&&aD.length===0?aO:null,resources:I.Resources,annotations:e.get('Annots'),group:e.get('Group'),place:bN,bytes:d_,drawnBytes:[...dZ,...aD],}),U={index:ar,content:c8.length>0?null:cZ?.content??`sha256:${sha256(d_.join(' '))}`,...c_,text:null,extractor:null,},dH=this.pageParts&&new da((aq)=>this.imageKey(aq))
+if(this.pageText)this.pageText.push(U.content===null?{status:'unread',text:null}:readPageText(this,{Name:x,Text:aa,Parser:b5,Stream:aG},{streams:cA,resources:I.Resources,images:dH}))
+if(this.pageParts)this.pageParts.push(cZ&&{drawn:cZ.drawn,marks:this.readMarks(e.get('Annots')),images:dH.digest(),links:this.readWebLinks(e.get('Annots'))})
+return U}
+imageKey(aq){if(!(aq instanceof aG))return sha256(`inline ${aq}`)
+let p=this.imageKeys.get(aq)
+if(!p){this.inspect(aq)
+const{encoding:dO,data:u}=this.streams.get(aq),bp=new Map([...aq.dict].filter(([$])=>![...dO,'Name','Metadata','PieceInfo','LastModified'].includes($)))
+p=sha256(`image ${this.inspect(bp).digest} ${u}`)
+this.imageKeys.set(aq,p)}
+return p}
+readWebLinks(value){const cd=new Set()
+try{for(const k of bc(this.resolve(value??null))){const bb=this.resolve(this.resolve(k)?.get('A')),dg=bb instanceof Map?this.resolve(bb.get('URI')):null
+if(dg instanceof aa)cd.add(dg.value)}}catch{return null}
+return JSON.stringify([...cd].sort())}
+
+readMarks(value){try{const c1=this.resolve(value??null)
+if(c1===null)return[]
+return c1.map((k)=>this.resolve(k)).flatMap((aM)=>{const ah=this.resolve(aM.get('Subtype'))?.value
+if(ah==='Popup')return[]
+const ej=this.resolve(aM.get('Contents')),bB=ah==='Widget'?'field':ej instanceof aa&&ej.value.trim()?'note':'other',eE=new Map([...aM].filter(([p])=>!b4[bB].includes(p)&&!ec.includes(p)))
+return[{kind:bB,rest:this.inspect(eE).digest,look:this.inspect([bB,...b4[bB]].map((p)=>aM.get(p)??null)).digest}]})}catch{return null}}
+encoded(h,m,ep){const[bL,cj]=['Filter','DecodeParms'].map((p)=>bc(this.resolve(h.dict.get(p)))),{digest,trouble}=this.inspect([bL,cj]),aC=bL.map((k)=>this.resolve(k)).map((k)=>(k instanceof x?k.value:null)),eu=cj.every((k)=>this.resolve(k)===null)
 this.trouble|=trouble
-if(alone&&plain&&KNOWN_FILTERS.includes(filter)&&(names.length===1?names[0]!=='ASCII85Decode':names.join(' ')==='ASCII85Decode FlateDecode'))return`${filter} ${stream.raw.toString('latin1')}`
-return` ${digest} ${sha256(stream.raw)}`}
-readLayout(dict,inherited){const outer=this.trouble
+if(ep&&eu&&bs.includes(m)&&(aC.length===1?aC[0]!=='ASCII85Decode':aC.join(' ')==='ASCII85Decode FlateDecode'))return`${m} ${h.raw.toString('latin1')}`
+return` ${digest} ${sha256(h.raw)}`}
+readLayout(e,I){const af=this.trouble
 this.trouble=0
-const[crop,media]=[inherited.CropBox,inherited.MediaBox].map((entry)=>this.resolve(entry))
-const box=crop??media
-const[given,sheet]=[box,media].map((entry)=>{const corners=Array.isArray(entry)?entry.map((value)=>this.resolve(value)):[]
-if(corners.length!==4||!corners.every(Number.isFinite))return null
-return[0,1].map((side)=>Math.min(corners[side],corners[side+2])).concat([2,3].map((side)=>Math.max(corners[side],corners[side-2])))})
-const unit=this.resolve(dict.get('UserUnit'))??1
-const rotation=this.resolve(inherited.Rotate)??0
-const cut=given&&sheet?cutTo(sheet,given):{shown:given,apart:false}
-const{shown}=cut
-const isSize=(value)=>Number.isFinite(value)&&value>0
-const[width,height]=[0,1].map((side)=>(shown&&isSize(unit)?(shown[side+2]-shown[side])*unit:null))
-const turned=Number.isSafeInteger(rotation)&&rotation%90===0
-if(this.trouble===0&&(!turned||!isSize(unit)||(media!==null&&!sheet)||(box!==null&&!(isSize(width)&&isSize(height)))))this.trouble=MALFORMED
-this.trouble|=outer
-return{place:this.trouble===0?placeOf(cut,sheet,unit):[],rotation:turned?((rotation%360)+360)%360:0,width:isSize(width)?width:null,height:isSize(height)?height:null,}}
-reportUnsupported(unsupported){const actionKinds={JavaScript:'javascript',Launch:'launchAction',URI:'externalLink',GoToR:'externalLink',SubmitForm:'externalLink',ImportData:'externalLink',}
-const typeKinds={EmbeddedFile:'embeddedFile',Filespec:'embeddedFile',Sig:'signature'}
-const mediaTypes=new Set(['RichMedia','3D','Movie','Sound','Screen'])
-const nameOf=(value)=>(value instanceof Name?value.value:null)
-const visit=(value)=>{if(value instanceof Stream){if(value.dict.has('FFilter')||isExternal(value.dict))unsupported.add('externalLink','document')
-visit(value.dict)}else if(Array.isArray(value)){value.forEach(visit)}else if(value instanceof Map){const kinds=new Set([Object.hasOwn(actionKinds,nameOf(value.get('S'))??'')?actionKinds[nameOf(value.get('S'))]:null,Object.hasOwn(typeKinds,nameOf(value.get('Type'))??'')?typeKinds[nameOf(value.get('Type'))]:null,value.has('JS')?'javascript':null,value.has('XFA')?'xfa':null,value.has('EF')?'embeddedFile':null,mediaTypes.has(nameOf(value.get('Subtype')))?'richMedia':null,])
-kinds.delete(null)
-for(const kind of kinds)unsupported.add(kind,'document')
-for(const entry of value.values())visit(entry)}}
+const[eB,dw]=[I.CropBox,I.MediaBox].map((k)=>this.resolve(k)),dD=eB??dw,[given,a6]=[dD,dw].map((k)=>{const aR=Array.isArray(k)?k.map((value)=>this.resolve(value)):[]
+if(aR.length!==4||!aR.every(Number.isFinite))return null
+return[0,1].map((bI)=>Math.min(aR[bI],aR[bI+2])).concat([2,3].map((bI)=>Math.max(aR[bI],aR[bI-2])))}),bZ=this.resolve(e.get('UserUnit'))??1,aX=this.resolve(I.Rotate)??0,ex=given&&a6?eq(a6,given):{shown:given,apart:false},{shown:V}=ex,bd=(value)=>Number.isFinite(value)&&value>0,[cq,bA]=[0,1].map((bI)=>(V&&bd(bZ)?(V[bI+2]-V[bI])*bZ:null)),dN=Number.isSafeInteger(aX)&&aX%90===0
+if(this.trouble===0&&(!dN||!bd(bZ)||(dw!==null&&!a6)||(dD!==null&&!(bd(cq)&&bd(bA)))))this.trouble=R
+this.trouble|=af
+return{place:this.trouble===0?d9(ex,a6,bZ):[],rotation:dN?((aX%360)+360)%360:0,width:bd(cq)?cq:null,height:bd(bA)?bA:null,}}
+reportUnsupported(j){const bQ={JavaScript:'javascript',Launch:'launchAction',URI:'externalLink',GoToR:'externalLink',SubmitForm:'externalLink',ImportData:'externalLink',},cN={EmbeddedFile:'embeddedFile',Filespec:'embeddedFile',Sig:'signature'},dx=new Set(['RichMedia','3D','Movie','Sound','Screen']),as=(value)=>(value instanceof x?value.value:null),visit=(value)=>{if(value instanceof aG){if(value.dict.has('FFilter')||cf(value.dict))j.add('externalLink','document')
+visit(value.dict)}else if(Array.isArray(value)){value.forEach(visit)}else if(value instanceof Map){const cg=new Set([Object.hasOwn(bQ,as(value.get('S'))??'')?bQ[as(value.get('S'))]:null,Object.hasOwn(cN,as(value.get('Type'))??'')?cN[as(value.get('Type'))]:null,value.has('JS')?'javascript':null,value.has('XFA')?'xfa':null,value.has('EF')?'embeddedFile':null,dx.has(as(value.get('Subtype')))?'richMedia':null,])
+cg.delete(null)
+for(const bB of cg)j.add(bB,'document')
+for(const k of value.values())visit(k)}}
 this.definitions.forEach(visit)}}
-function addText(pdf,pages,extractor){const builtin=extractor==='builtin'
-const name=builtin?'open-document-bundle-diff/pdf-text':extractor.extractorName??'custom'
-const supplied=builtin||pdf.trailer.has('Encrypt')?null:extractor(Buffer.from(pdf.bytes))
-if(!builtin&&!pdf.trailer.has('Encrypt')&&(!Array.isArray(supplied)||supplied.length!==pages.length)){throw new Error('invalid pdf text')}
-const statuses=pages.map((page,i)=>{let{status,text}=pdf.pageText[i]
-if(supplied){const value=supplied[i]
+function d3(ay,aF,bz){const ct=bz==='builtin',$=ct?'open-document-bundle-diff/pdf-text':bz.extractorName??'custom',br=ct||ay.trailer.has('Encrypt')?null:bz(Buffer.from(ay.bytes))
+if(!ct&&!ay.trailer.has('Encrypt')&&(!Array.isArray(br)||br.length!==aF.length)){throw new Error('invalid pdf text')}
+const dW=aF.map((U,i)=>{let{status:cn,text:aw}=ay.pageText[i]
+if(br){const value=br[i]
 if(value!==null&&typeof value!=='string')throw new Error('invalid pdf text')
-if(value?.trim()&&page.content!==null){status='text'
-text=value}else if(status==='text'){status='undecoded'
-text=null}}
-page.text=text
-page.extractor=text===null?null:name
-return status})
-return{extractor:name,pages:statuses}}
-function readPdf(bytes,opts){if(!bytes.subarray(0,1024).includes('%PDF-'))throw invalid()
-const pdf=new PdfDocument(bytes,opts)
-const unsupported=new UnsupportedContent()
-const items=[{id:'pdf:file',label:'Whole file',content:`sha256:${sha256(bytes)}`}]
-let result={pages:[],complete:false}
-if(pdf.trailer.has('Encrypt')){unsupported.add('encrypted','document')}else{pdf.reportUnsupported(unsupported)
-result=pdf.readPages(unsupported)
-if(!result.complete)unsupported.add('damagedStructure','document')}
-const textStatus=opts.pdfText&&addText(pdf,result.pages,opts.pdfText)
-unsupported.add('textNotExtracted','document',result.pages.filter((page)=>page.text===null).length)
-if(unsupported.complete){const layout=result.pages.map(({content,rotation,width,height})=>[content,rotation,width,height])
-items.push({id:'pdf:pages',label:'Pages',content:`${pdf.glyphs?'glyphs:':''}sha256:${sha256(JSON.stringify(layout))}`})}
-return buildManifest({bytes,format:'pdf',opts,items,unsupported,...(pdf.glyphs&&{fontKeys:pdf.glyphs.summary()}),...(textStatus&&{textStatus}),anythingRead:result.pages.some((page)=>page.content!==null),pageSet:{document:JSON.stringify([opts.identity.scope,opts.identity.bundle]),version:opts.identity.version,complete:result.complete,pages:result.pages,},})}
-Object.assign(exports, { readPdf })
+if(value?.trim()&&U.content!==null){cn='text'
+aw=value}else if(cn==='text'){cn='undecoded'
+aw=null}}
+U.text=aw
+U.extractor=aw===null?null:$
+return cn})
+return{extractor:$,pages:dW}}
+function ea(a$,bn){if(!a$.subarray(0,1024).includes('%PDF-'))throw Z()
+const ay=new db(a$,bn),j=new UnsupportedContent(),d0=[{id:'pdf:file',label:'Whole file',content:`sha256:${sha256(a$)}`}]
+let O={pages:[],pageEntries:[],complete:false}
+if(ay.trailer.has('Encrypt')){j.add('encrypted','document')}else{ay.reportUnsupported(j)
+O=ay.readPages(j)
+if(!O.complete)j.add('damagedStructure','document')}
+const cp=bn.pdfText&&d3(ay,O.pages,bn.pdfText),cI=bn.pageLinks?(ay.trailer.has('Encrypt')?[]:ay.readPageLinks(O.pageEntries)):null,a1=bn.annotations
+?(ay.trailer.has('Encrypt')?{annotations:[],formFields:[]}:ay.readAnnotationsAndForms(O.pageEntries))
+:null
+j.add('textNotExtracted','document',O.pages.filter((U)=>U.text===null).length)
+if(j.complete){const c_=O.pages.map(({content:d4,rotation:aX,width:cq,height:bA})=>[d4,aX,cq,bA])
+d0.push({id:'pdf:pages',label:'Pages',content:`${ay.glyphs?'glyphs:':''}sha256:${sha256(JSON.stringify(c_))}`})}
+return buildManifest({bytes:a$,format:'pdf',opts:bn,items:d0,unsupported:j,...(ay.glyphs&&{fontKeys:ay.glyphs.summary()}),...(cp&&{textStatus:cp}),...(cI!==null&&{pageLinks:cI}),...(a1!==null&&a1),...(ay.pageParts&&{pageParts:ay.pageParts}),anythingRead:O.pages.some((U)=>U.content!==null),pageSet:{document:JSON.stringify([bn.identity.scope,bn.identity.bundle]),version:bn.identity.version,complete:O.complete,pages:O.pages,},})}
+;Object.assign(exports,{readPdf:ea})
+},
+"src/adapters/pdf-filters.js": (exports, load) => {
+const{Buffer}=load("demo/shims/buffer.js"),{inflateSync}=load("demo/shims/zlib.js"),h=new Set(['FlateDecode','Fl']),u=new Set(['ASCIIHexDecode','AHx','ASCII85Decode','A85','LZWDecode','LZW','RunLengthDecode','RL',])
+function v(f){return h.has(f)}
+function p(f,R='all'){return h.has(f)||(R==='all'&&u.has(f))}
+const s=(c)=>c===0||c===9||c===10||c===12||c===13||c===32
+
+function x(b,Q,a){if(!a)return true
+for(let i=Q;i<b.length;i+=1){if(!s(b[i]))return false}
+return true}
+function S(b,l,r,a){if(r!==0&&r!==1)return false
+const F=new Uint16Array(4096),H=new Uint8Array(4096),J=new Uint8Array(4096)
+let o=258,m=9,g=-1
+for(let w=0;w+m<=b.length*8;){const j=w>>3,O=(b[j]<<16)|((b[j+1]??0)<<8)|(b[j+2]??0),d=(O>>(24-m-(w&7)))&((1<<m)-1)
+w+=m
+if(d===257){const N=w&7
+if(a&&N!==0&&(b[w>>3]&((1<<(8-N))-1))!==0)return false
+return x(b,(w+7)>>3,a)}
+if(d===256){o=258
+m=9
+g=-1
+continue}
+if(d>o||(d===o&&g<0))return false
+let n=d===o?g:d,e=0
+while(n>=258){J[e++]=H[n]
+n=F[n]}
+l(n)
+while(e>0)l(J[--e])
+if(d===o)l(n)
+if(g>=0&&o<4096){F[o]=g
+H[o++]=n
+if(m<12&&o+r===1<<m)m+=1}
+g=d}
+return false}
+function G(b,l,a){for(let j=0;j<b.length;){const d=b[j++]
+if(d===128)return x(b,j,a)
+if(d<128){if(j+d>=b.length)return false
+for(let i=0;i<=d;i+=1)l(b[j++])}else{if(j>=b.length)return false
+for(let i=d;i<257;i+=1)l(b[j])
+j+=1}}
+return false}
+function K(b,l,a){const y=(c)=>s(c)||(!a&&c===11)
+let j=0
+while(j<b.length&&y(b[j]))j+=1
+if(j+1<b.length&&b[j]===60&&b[j+1]===126)j+=2
+let k=0,e=0
+for(;j<b.length;j+=1){const c=b[j]
+if(y(c))continue
+if(c===122&&!e){for(let i=0;i<4;i+=1)l(0)}else if(c===126&&b[j+1]===62){if(e===1)return false
+for(let i=e;i<5;i+=1)k=k*85+84
+if(e&&k>0xffffffff)return false
+for(let i=1;i<e;i+=1)l(k>>>(32-8*i))
+return x(b,j+2,a)}else{if(c<33||c>117)return false
+k=k*85+c-33
+if(++e===5){if(k>0xffffffff)return false
+for(let A=24;A>=0;A-=8)l(k>>>A)
+k=e=0}}}
+return false}
+
+function q(f,b,C,{early:r=1,strictTail:a=false}={}){if(h.has(f)){try{return inflateSync(b,{maxOutputLength:C})}catch(I){if(I.code==='ERR_BUFFER_TOO_LARGE')throw I
+return null}}
+if(f==='ASCIIHexDecode'||f==='AHx'){const t=b.toString('latin1').replace(/[\0\t\n\f\r ]/g,''),M=t.indexOf('>')
+if(M===-1||(a&&M!==t.length-1))return null
+const D=t.slice(0,M)
+if(!/^[\da-f]*$/i.test(D))return null
+const L=Math.ceil(D.length/2)
+if(L>C)throw Object.assign(new Error('stream exceeds output limit'),{code:'ERR_BUFFER_TOO_LARGE'})
+return Buffer.from(D.length%2?`${D}0`:D,'hex')}
+let z=Buffer.alloc(Math.min(4096,C)),B=0
+function l(P){if(B>=C)throw Object.assign(new Error('stream exceeds output limit'),{code:'ERR_BUFFER_TOO_LARGE'})
+if(B>=z.length){const E=Buffer.alloc(Math.min(C,z.length*2))
+E.set(z)
+z=E}
+z[B++]=P}
+const T=f==='ASCII85Decode'||f==='A85'?K(b,l,a)
+:f==='RunLengthDecode'||f==='RL'?G(b,l,a)
+:(f==='LZWDecode'||f==='LZW')&&S(b,l,r,a)
+return T?z.subarray(0,B):null}
+;Object.assign(exports,{isFlateFilter:v,isSupportedFilter:p,decodePdfFilter:q})
 },
 "src/adapters/pdf-glyphs.js": (exports, load) => {
-const{Buffer}=load("demo/shims/buffer.js")
-const{digest,fail,glyphName,readCidCff,readCidWidths,readToUnicode,readTrueType}=load("src/adapters/pdf-fonts.js")
-const MAX_WORK=50_000_000
-const MAX_CONTENT=8_000_000
-const MAX_NESTING=12
-const MAX_GLYPH_MAP=2*65536
-const need=(condition)=>condition||fail()
-const TOKEN=/([\0\t\n\f\r ]+|%[^\r\n]*)|([+-]?(?:\d+\.?\d*|\.\d+))(?![^\0\t\n\f\r ()<>[\]/%])|(\/[^\0\t\n\f\r ()<>[\]{}/%]*)|(<<|>>|[[\]])|<([0-9A-Fa-f\0\t\n\f\r ]*)>|(\()|([A-Za-z'"][A-Za-z0-9*]*)(?![^\0\t\n\f\r ()<>[\]/%])/y
-const PLAIN=new Set('b B b* B* BMC BX c cm d d0 d1 EMC EX f F f* G g h i j J K k l M m MP n re RG rg ri s S SC sc T* Tc Td TD TL Tm Tr Ts Tw Tz v w W W* y'.split(' '))
-const NAMED=new Map([['gs','ExtGState'],['Do','XObject'],['sh','Shading'],['cs','ColorSpace'],['CS','ColorSpace'],['scn','Pattern'],['SCN','Pattern'],['BDC','Properties'],['DP','Properties']])
-const DEVICE_COLORS=['/DeviceGray','/DeviceRGB','/DeviceCMYK','/Pattern']
-const READ_BY_NAME=['Font','ProcSet',...NAMED.values()]
-const UNSURE={WinAnsiEncoding:[0x7f,0x81,0x8d,0x8f,0x90,0x9d,0xa0,0xad],MacRomanEncoding:[0x7f,0xad,0xb0,0xb2,0xb3,0xb6,0xb7,0xb8,0xb9,0xba,0xbd,0xc3,0xc5,0xc6,0xca,0xd7,0xdb,0xf0],}
-const isStandard=(code)=>code>=32&&code<127&&code!==39&&code!==96
-const DECODERS={WinAnsiEncoding:'windows-1252',MacRomanEncoding:'macintosh'}
-class GlyphKeys{constructor(pdf,types){this.pdf=pdf
-this.types=types
-this.work=MAX_WORK
-this.spend=(amount)=>{this.work-=amount
-need(this.work>=0)}
+const{Buffer}=load("demo/shims/buffer.js"),{digest,fail,glyphName,readCidCff,readCidWidths,readToUnicode,readTrueType}=load("src/adapters/pdf-fonts.js"),bs=50_000_000,aW=8_000_000,aY=12,aI=2*65536,h=(bk)=>bk||fail(),a3=/([\0\t\n\f\r ]+|%[^\r\n]*)|([+-]?(?:\d+\.?\d*|\.\d+))(?![^\0\t\n\f\r ()<>[\]/%])|(\/[^\0\t\n\f\r ()<>[\]{}/%]*)|(<<|>>|[[\]])|<([0-9A-Fa-f\0\t\n\f\r ]*)>|(\()|([A-Za-z'"][A-Za-z0-9*]*)(?![^\0\t\n\f\r ()<>[\]/%])/y,bS=new Set('b B b* B* BMC BX c cm d d0 d1 EMC EX f F f* G g h i j J K k l M m MP n re RG rg ri s S SC sc T* Tc Td TD TL Tm Tr Ts Tw Tz v w W W* y'.split(' ')),aJ=new Map([['gs','ExtGState'],['Do','XObject'],['sh','Shading'],['cs','ColorSpace'],['CS','ColorSpace'],['scn','Pattern'],['SCN','Pattern'],['BDC','Properties'],['DP','Properties']]),aH=['/DeviceGray','/DeviceRGB','/DeviceCMYK','/Pattern'],aN=['Font','ProcSet',...aJ.values()],bg={WinAnsiEncoding:[0x7f,0x81,0x8d,0x8f,0x90,0x9d,0xa0,0xad],MacRomanEncoding:[0x7f,0xad,0xb0,0xb2,0xb3,0xb6,0xb7,0xb8,0xb9,0xba,0xbd,0xc3,0xc5,0xc6,0xca,0xd7,0xdb,0xf0],},a7=(q)=>q>=32&&q<127&&q!==39&&q!==96,br={WinAnsiEncoding:'windows-1252',MacRomanEncoding:'macintosh'},aD=16,a$=100_000n,aZ=1024n,aX=1n<<24n,v={num:0n,den:1n},S={num:1n,den:1n},aM=/^[+-]?(?:\d+\.?\d*|\.\d+)$/,am=new Map([['m',2],['l',2],['v',4],['y',4],['c',6]]),aG=new Map([['cm',6],['Tm',6],['re',4],...am]),D=Symbol('uncancellable')
+function bO(a,b){a=a<0n?-a:a
+b=b<0n?-b:b
+while(b!==0n){const t=a%b
+a=b
+b=t}
+return a}
+function ac(aA,an){if(an===0n)return null
+if(aA===0n)return v
+if(an<0n){aA=-aA;an=-an}
+const g=bO(aA,an)
+aA/=g
+an/=g
+const bh=aA<0n?-aA:aA
+if(an>aZ||(an&(an-1n))!==0n)return null
+if(bh>aX||bh>a$*an)return null
+return{num:aA,den:an}}
+function aT(N){if(typeof N!=='string'||N.length===0||N.length>aD)return null
+let s=N,a2=false
+if(s[0]==='-'){a2=true;s=s.slice(1)}
+else if(s[0]==='+')s=s.slice(1)
+const bL=s.indexOf('.')
+if(bL===-1){if(!/^\d+$/.test(s))return null
+const n=BigInt(s)
+return n===0n?v:ac(a2?-n:n,1n)}
+const $=s.slice(0,bL),K=s.slice(bL+1)
+if(!/^\d*$/.test($)||!/^\d*$/.test(K)||($.length===0&&K.length===0))return null
+const n=BigInt($+K)
+if(n===0n)return v
+return ac(a2?-n:n,10n**BigInt(K.length))}
+function aO(a,b){if(a.num===0n)return b
+if(b.num===0n)return a
+return ac(a.num*b.den+b.num*a.den,a.den*b.den)}
+function O(a,b){if(a.num===0n||b.num===0n)return v
+return ac(a.num*b.num,a.den*b.den)}
+function bm(a,b){if(b.num===0n)return null
+if(a.num===0n)return v
+return ac(a.num*b.den,a.den*b.num)}
+function p(r){if(r.den===1n)return r.num.toString()
+let k=0,d=r.den
+while(d>1n){d>>=1n;k+=1}
+const a2=r.num<0n,b0=a2?-r.num:r.num,bq=(b0*(5n**BigInt(k))).toString().padStart(k+1,'0'),$=bq.slice(0,-k),K=bq.slice(-k).replace(/0+$/,'')
+return`${a2?'-':''}${$}${K?`.${K}`:''}`}
+function I(N){return typeof N==='string'&&aM.test(N)}
+function B(N,bp,bG){if(bp.num===0n)return N
+const r=aT(N)
+if(!r)return null
+const U=aO(r,bp)
+if(!U)return null
+if(!O(bG,r)||!O(bG,U))return null
+return p(U)}
+class be{constructor(b2,bV,aw=false){this.pdf=b2
+this.normalizeOffsets=aw
+this.types=bV
+this.work=bs
+this.spend=(bK)=>{this.work-=bK
+h(this.work>=0)}
 this.results=new Map()
 this.depth=0
 this.fonts=new Map()
 this.pagesByBytes=0}
-summary(){return{kind:'glyphs',fonts:this.fonts.size,fontsByBytes:[...this.fonts.values()].filter((byBytes)=>byBytes).length,pagesByBytes:this.pagesByBytes}}
+summary(){return{kind:'glyphs',fonts:this.fonts.size,fontsByBytes:[...this.fonts.values()].filter((bJ)=>bJ).length,pagesByBytes:this.pagesByBytes,...(this.normalizeOffsets&&{normalizeOffsets:true})}}
 
-page({parts,resources,annotations,group,place,bytes}){let facts
-try{need(parts!==null)
-facts=['glyphs',this.draw(parts,this.resolve(resources)).digest,this.annotations(annotations)]}catch{this.pagesByBytes+=1
-facts=['bytes',...bytes]}
-return`glyphs:sha256:${digest(1,...facts,this.hash(group),place)}`}
-resolve(value){return this.pdf.resolve(value??null)}
-whole(value){const number=this.pdf.follow(value??null)
-return Number.isSafeInteger(number)?number:fail()}
-hash(value){return this.pdf.inspect(value??null).digest}
-isName(value,...names){return value instanceof this.types.Name&&names.includes(value.value)}
-dict(value){const found=this.resolve(value)
-return found instanceof Map?found:fail()}
-without(dict,...keys){return this.hash(new Map([...dict].filter(([key])=>!keys.includes(key))))}
-numbers(value){const list=this.resolve(value)
-return Array.isArray(list)?list.map((entry)=>this.resolve(entry)):fail()}
-data(stream){need(stream instanceof this.types.Stream)
-return this.once(stream,'data',()=>{const{budget,limits}=this.pdf
-const{remaining}=budget
-budget.remaining=limits.maxUncompressedBytes
-try{const{data,odd}=this.pdf.decode(stream)
-need(!odd)
-return data??fail()}finally{budget.remaining=remaining}})}
-once(object,use,read){const known=this.results.get(object)??new Map()
-this.results.set(object,known)
-if(!known.has(use)){known.set(use,null)
+page({parts:L,resources:j,annotations,group,place,bytes,drawnBytes:a4}){let ah,V=['bytes',...a4]
+try{h(L!==null)
+const Y=this.draw(L,this.resolve(j)).digest
+V=['glyphs',Y]
+ah=['glyphs',Y,this.annotations(annotations)]}catch{this.pagesByBytes+=1
+ah=['bytes',...bytes]}
+const bQ=[this.hash(group),place]
+return{content:`glyphs:sha256:${digest(1,...ah,...bQ)}`,drawn:digest('drawn',...V,...bQ)}}
+resolve(l){return this.pdf.resolve(l??null)}
+whole(l){const aB=this.pdf.follow(l??null)
+return Number.isSafeInteger(aB)?aB:fail()}
+hash(l){return this.pdf.inspect(l??null).digest}
+isName(l,...aq){return l instanceof this.types.Name&&aq.includes(l.value)}
+dict(l){const H=this.resolve(l)
+return H instanceof Map?H:fail()}
+without(dict,...bZ){return this.hash(new Map([...dict].filter(([ab])=>!bZ.includes(ab))))}
+numbers(l){const y=this.resolve(l)
+return Array.isArray(y)?y.map((F)=>this.resolve(F)):fail()}
+data(m){h(m instanceof this.types.Stream)
+return this.once(m,'data',()=>{const{budget:aP,limits:bP}=this.pdf,{remaining}=aP
+aP.remaining=bP.maxUncompressedBytes
+try{const{data,odd}=this.pdf.decode(m)
+h(!odd)
+return data??fail()}finally{aP.remaining=remaining}})}
+once(bo,bI,M){const Q=this.results.get(bo)??new Map()
+this.results.set(bo,Q)
+if(!Q.has(bI)){Q.set(bI,null)
 this.depth+=1
-try{need(this.depth<=MAX_NESTING)
-known.set(use,read())}finally{this.depth-=1}}
-return known.get(use)??fail()}
-draw(parts,resources,isGlyph=false){need(resources===null||resources instanceof Map)
-const source=parts.join('\n')
-need(source.length<=MAX_CONTENT)
-this.spend(source.length)
-const ends=[]
-for(const[i,part]of parts.slice(0,-1).entries()){need(/[\0\t\n\f\r ]$/.test(part)||/^[\0\t\n\f\r ]/.test(parts[i+1])||part===''||parts[i+1]==='')
-ends.push((ends.at(-1)??-1)+1+part.length)}
-let passed=0
-const out=[this.defaults(resources)]
-let operands=[]
-let first=null
-let font=null
-let inText=false
-const saved=[]
-for(let at=0;at<source.length;){TOKEN.lastIndex=at
-const match=TOKEN.exec(source)??fail()
-at=TOKEN.lastIndex
-const[,space,number,name,mark,hex,open,operator]=match
-while(ends[passed]<match.index)passed+=1
-if(space){need(space[0]!=='%'||!(ends[passed]<=at))
+try{h(this.depth<=aY)
+Q.set(bI,M())}finally{this.depth-=1}}
+return Q.get(bI)??fail()}
+draw(L,j,aa=false){if(!this.normalizeOffsets)return this.drawPass(L,j,aa,false)
+try{return this.drawPass(L,j,aa,true)}catch(by){if(by===D)return this.drawPass(L,j,aa,false)
+throw by}}
+drawPass(L,j,aa,E){h(j===null||j instanceof Map)
+const ad=L.join('\n')
+h(ad.length<=aW)
+this.spend(ad.length)
+const aQ=[]
+for(const[i,u]of L.slice(0,-1).entries()){h(/[\0\t\n\f\r ]$/.test(u)||/^[\0\t\n\f\r ]/.test(L[i+1])||u===''||L[i+1]==='')
+aQ.push((aQ.at(-1)??-1)+1+u.length)}
+let aC=0
+const P=[this.defaults(j)]
+let e=[],G=null,font=null,w=false,ox=v,oy=v,sx=S,sy=S,z=false,R=false
+const bb=[],o=()=>ox.num!==0n||oy.num!==0n,X=()=>{if(!o())return
+P.push('1','0','0','1',p(ox),p(oy),'cm')
+ox=v
+oy=v
+sx=S
+sy=S},au=()=>{if(!R)return
+P.push('1','0','0','1',p(ox),p(oy),'Tm')
+R=false},bF=(u)=>(u.text===undefined?u:`(${Buffer.from(u.text,'latin1').toString('hex')})`)
+for(let at=0;at<ad.length;){a3.lastIndex=at
+const az=a3.exec(ad)??fail()
+at=a3.lastIndex
+const[,bH,aB,A,b$,bz,b_,f]=az
+while(aQ[aC]<az.index)aC+=1
+if(bH){h(bH[0]!=='%'||!(aQ[aC]<=at))
 continue}
-if(number||name||mark){operands.push(match[0])
+if(aB||A||b$){e.push(az[0])
 continue}
-if(hex!==undefined||open){const parser=new this.types.Parser(source,match.index)
-operands.push({text:parser.value().value,plain:Boolean(hex)||!source.slice(match.index,parser.at).includes('\r')})
-at=parser.at
-need(!(ends[passed]<at))
+if(bz!==undefined||b_){const aU=new this.types.Parser(ad,az.index)
+e.push({text:aU.value().value,plain:Boolean(bz)||!ad.slice(az.index,aU.at).includes('\r')})
+at=aU.at
+h(!(aQ[aC]<at))
 continue}
-first??={operator,operands}
-need((operator==='d0'||operator==='d1')===(isGlyph&&first.operands===operands))
-if(operator==='Tf'){need(operands.length===2&&operands[0][0]==='/'&&Number.isFinite(Number(operands[1])))
-font=this.font(this.named(resources,'Font',operands[0])??fail())
-out.push(`{${font.frame}}`,operands[1])}else if(['Tj','TJ',"'",'"'].includes(operator)){need(font!==null)
-checkText(operator,operands)
-for(const part of operands)out.push(part.text===undefined?part:font.show(part.plain?part.text:fail()))}else{if(operator==='q')saved.push(font)
-else if(operator==='Q')font=saved.length>0?saved.pop():fail()
-else if(operator==='BT'||operator==='ET')inText=inText===(operator==='ET')?!inText:fail()
-else if(!NAMED.has(operator))need(PLAIN.has(operator))
-need(!inText||(operator!=='q'&&operator!=='Q'))
-const target=NAMED.has(operator)?this.target(operator,operands,resources):null
-out.push(...operands.map((part,i)=>(target?.at===i?target.digest:part.text===undefined?part:`(${Buffer.from(part.text,'latin1').toString('hex')})`)))}
-out.push(operator)
-operands=[]}
-need(operands.length===0&&!inText)
-return{digest:digest(out.join(' ')),first}}
-defaults(resources){if(resources===null)return''
-const colors=this.resolve(resources.get('ColorSpace'))
-const usual=colors instanceof Map?[...colors].filter(([key])=>key.startsWith('Default')):[]
-return`${this.hash(new Map(usual))} ${this.without(resources,...READ_BY_NAME)}`}
-named(resources,list,name){const entries=this.resolve(resources?.get(list))
-const key=name.slice(1).replace(/#([0-9a-fA-F]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16)))
-return entries instanceof Map?this.resolve(entries.get(key)):null}
-target(operator,operands,resources){const at=operands.length-1
-const name=operands[at]
-if(typeof name!=='string'||name[0]!=='/')return['scn','SCN','BDC','DP'].includes(operator)?null:fail()
-if(operator==='scn'||operator==='SCN')need(operands.slice(0,-1).every((part)=>Number.isFinite(Number(part))))
-else need(operator==='BDC'||operator==='DP'?at===1&&operands[0][0]==='/':at===0)
-const list=NAMED.get(operator)
-const found=this.named(resources,list,name)
-const usual=list==='ColorSpace'&&DEVICE_COLORS.includes(name)?name:''
-need(found!==null||usual)
-return{at,digest:`{${usual} ${found===null?'':this.resource(list,found)}}`}}
-resource(list,value){const{Stream}=this.types
-if(list==='XObject'){need(value instanceof Stream)
-const type=this.resolve(value.dict.get('Subtype'))
-return this.isName(type,'Image')?this.hash(value):this.isName(type,'Form')?this.form(value):fail()}
-if(list==='Pattern'&&value instanceof Stream)return this.form(value)
-if(list==='ExtGState')return this.state(this.dict(value))
-return this.hash(value)}
-form(stream){need(stream instanceof this.types.Stream)
-return this.once(stream,'form',()=>{const{digest:drawn}=this.draw([this.data(stream).toString('latin1')],this.resolve(stream.dict.get('Resources')))
-return digest('form',drawn,this.without(stream.dict,'Length','Filter','DecodeParms','Resources'))})}
-state(dict){need(!dict.has('Font'))
-const mask=this.resolve(dict.get('SMask'))
-if(!(mask instanceof Map))return this.hash(dict)
-return digest('state',this.without(dict,'SMask'),this.without(mask,'G'),this.form(this.resolve(mask.get('G'))))}
-annotations(value){const list=this.resolve(value)
-if(!Array.isArray(list))return this.hash(list)
-return digest(list.map((entry)=>{const annotation=this.dict(entry)
-const looks=this.resolve(annotation.get('AP'))
-if(!(looks instanceof Map))return this.hash(annotation)
-const drawn=[...looks.keys()].sort().map((key)=>{const look=this.resolve(looks.get(key))
-return[key,look instanceof Map?[...look.keys()].sort().map((state)=>[state,this.form(this.resolve(look.get(state)))]):this.form(look)]})
-return[this.without(annotation,'AP'),drawn]}))}
+G??={operator:f,operands:e}
+h((f==='d0'||f==='d1')===(aa&&G.operands===e))
+if(f==='Tf'){h(e.length===2&&e[0][0]==='/'&&Number.isFinite(Number(e[1])))
+font=this.font(this.named(j,'Font',e[0])??fail())
+P.push(`{${font.frame}}`,e[1],f)}else if(['Tj','TJ',"'",'"'].includes(f)){h(font!==null)
+if(o()||z)h(w)
+bi(f,e)
+au()
+for(const u of e)P.push(u.text===undefined?u:font.show(u.plain?u.text:fail()))
+P.push(f)}else if(E&&f==='cm'&&!w&&e.length===6){const C=e.map(aT),T=o()
+if(T&&!e.every(I))fail()
+const e1=C[4]&&aO(C[4],ox),f1=C[5]&&aO(C[5],oy),bc=!T||Boolean(C[4]&&C[5]&&e1&&f1
+&&O(sx,C[4])&&O(sx,e1)
+&&O(sy,C[5])&&O(sy,f1),)
+if(C.every(Boolean)&&e1&&f1&&bc){const[a,b,c,d]=C
+if(b.num===0n&&c.num===0n&&a.num!==0n&&d.num!==0n&&(T||e1.num!==0n||f1.num!==0n)){const bB=bm(e1,a),bC=bm(f1,d),bD=T?O(sx,a):a,bE=T?O(sy,d):d
+if(bB&&bC&&bD&&bE){ox=bB
+oy=bC
+sx=bD
+sy=bE
+z=true
+if(a.num!==a.den||d.num!==d.den){P.push(p(a),'0','0',p(d),'0','0','cm')}
+e=[]
+continue}}
+if(T){P.push(p(a),p(b),p(c),p(d),p(e1),p(f1),'cm')
+ox=v
+oy=v
+sx=S
+sy=S
+e=[]
+continue}}
+X()
+P.push(...e.map(bF),f)}else if(E&&o()&&f==='Tm'&&e.length===6){h(w)
+h(e.every(I))
+R=false
+const e1=B(e[4],ox,sx),f1=B(e[5],oy,sy)
+if(e1===null||f1===null)throw D
+P.push(e[0],e[1],e[2],e[3],e1,f1,'Tm')}else if(E&&o()&&f==='re'&&e.length===4){h(e.every(I))
+const x1=B(e[0],ox,sx),y1=B(e[1],oy,sy)
+if(x1===null||y1===null)throw D
+P.push(x1,y1,e[2],e[3],'re')}else if(E&&o()&&am.has(f)&&e.length===am.get(f)){h(e.every(I))
+const U=[]
+for(let i=0;i<e.length;i+=2){const bX=B(e[i],ox,sx),bY=B(e[i+1],oy,sy)
+if(bX===null||bY===null)throw D
+U.push(bX,bY)}
+P.push(...U,f)}else{if(f==='q'){if(o()||z)h(e.length===0)
+bb.push({font,ox,oy,sx,sy})}else if(f==='Q'){if(o()||z)h(e.length===0)
+;({font,ox,oy,sx,sy}=bb.length>0?bb.pop():fail())}else if(f==='BT'||f==='ET'){if(o()||z)h(e.length===0)
+w=w===(f==='ET')?!w:fail()
+R=f==='BT'&&o()}else if(!aJ.has(f))h(bS.has(f))
+h(!w||(f!=='q'&&f!=='Q'))
+if(o()||z){if(aG.has(f)){h(!o())
+h(e.length===aG.get(f))
+if(f==='cm')h(!w)
+if(f==='Tm')h(w)}else if(f==='Td'||f==='TD'){h(w&&e.length===2)}else if(f==='T*'){h(w&&e.length===0)}}
+if(f==='Td'||f==='TD'||f==='T*')au()
+const target=aJ.has(f)?this.target(f,e,j):null
+if((o()||z)&&(f==='scn'||f==='SCN')&&target===null){h(!e.some((u)=>typeof u==='string'&&u[0]==='/'))}
+if(o()){if(f==='Do'||f==='sh'||((f==='scn'||f==='SCN')&&target!==null)){h(!w)
+X()}else if(f==='gs'&&target?.needsCtm){h(!w)
+X()}}
+P.push(...e.map((u,i)=>(target?.at===i?target.digest:bF(u))),f)}
+e=[]}
+h(e.length===0&&!w)
+return{digest:digest(P.join(' ')),first:G}}
+defaults(j){if(j===null)return''
+const bj=this.resolve(j.get('ColorSpace')),aL=bj instanceof Map?[...bj].filter(([ab])=>ab.startsWith('Default')):[]
+return`${this.hash(new Map(aL))} ${this.without(j,...aN)}`}
+named(j,y,A){const a0=this.resolve(j?.get(y)),ab=A.slice(1).replace(/#([0-9a-fA-F]{2})/g,(_,bz)=>String.fromCharCode(parseInt(bz,16)))
+return a0 instanceof Map?this.resolve(a0.get(ab)):null}
+target(f,e,j){const at=e.length-1,A=e[at]
+if(typeof A!=='string'||A[0]!=='/')return['scn','SCN','BDC','DP'].includes(f)?null:fail()
+if(f==='scn'||f==='SCN')h(e.slice(0,-1).every((u)=>Number.isFinite(Number(u))))
+else h(f==='BDC'||f==='DP'?at===1&&e[0][0]==='/':at===0)
+const y=aJ.get(f),H=this.named(j,y,A),aL=y==='ColorSpace'&&aH.includes(A)?A:''
+h(H!==null||aL)
+const bx=y==='ExtGState'&&H instanceof Map&&(H.has('SMask')||H.has('HT'))
+return{at,digest:`{${aL} ${H===null?'':this.resource(y,H)}}`,needsCtm:bx}}
+resource(y,l){const{Stream:bf}=this.types
+if(y==='XObject'){h(l instanceof bf)
+const Z=this.resolve(l.dict.get('Subtype'))
+return this.isName(Z,'Image')?this.hash(l):this.isName(Z,'Form')?this.form(l):fail()}
+if(y==='Pattern'&&l instanceof bf)return this.form(l)
+if(y==='ExtGState')return this.state(this.dict(l))
+return this.hash(l)}
+form(m){h(m instanceof this.types.Stream)
+return this.once(m,'form',()=>{const{digest:V}=this.draw([this.data(m).toString('latin1')],this.resolve(m.dict.get('Resources')))
+return digest('form',V,this.without(m.dict,'Length','Filter','DecodeParms','Resources'))})}
+state(dict){h(!dict.has('Font'))
+const bw=this.resolve(dict.get('SMask'))
+if(!(bw instanceof Map))return this.hash(dict)
+return digest('state',this.without(dict,'SMask'),this.without(bw,'G'),this.form(this.resolve(bw.get('G'))))}
+annotations(l){const y=this.resolve(l)
+if(!Array.isArray(y))return this.hash(y)
+return digest(y.map((F)=>{const af=this.dict(F),a9=this.resolve(af.get('AP'))
+if(!(a9 instanceof Map))return this.hash(af)
+const V=[...a9.keys()].sort().map((ab)=>{const Y=this.resolve(a9.get(ab))
+return[ab,Y instanceof Map?[...Y.keys()].sort().map((state)=>[state,this.form(this.resolve(Y.get(state)))]):this.form(Y)]})
+return[this.without(af,'AP'),V]}))}
 
-font(dict){need(dict instanceof Map)
-const type=this.resolve(dict.get('Subtype'))
-try{const font=this.once(dict,'font',()=>{if(this.isName(type,'Type0'))return this.compositeFont(dict)
-if(this.isName(type,'TrueType'))return this.simpleFont(dict)
-return this.isName(type,'Type3')?this.drawnFont(dict):fail()})
+font(dict){h(dict instanceof Map)
+const Z=this.resolve(dict.get('Subtype'))
+try{const font=this.once(dict,'font',()=>{if(this.isName(Z,'Type0'))return this.compositeFont(dict)
+if(this.isName(Z,'TrueType'))return this.simpleFont(dict)
+return this.isName(Z,'Type3')?this.drawnFont(dict):fail()})
 this.fonts.set(dict,false)
 return font}catch{this.fonts.set(dict,true)
-need(!this.isName(type,'Type3'))
-return{frame:`bytes ${this.hash(dict)}`,show:(text)=>`(${Buffer.from(text,'latin1').toString('hex')})`}}}
-reader(size,frame,dict,glyph){const unicode=this.resolve(dict.get('ToUnicode'))
-const textOf=unicode===null?()=>null:this.once(unicode,`unicode ${size}`,()=>readToUnicode(this.data(unicode).toString('latin1'),size,this.spend))
-const known=new Map()
-const show=(text)=>{need(text.length%size===0)
-this.spend(text.length)
-let out=''
-for(let at=0;at<text.length;at+=size){const code=size===1?text.charCodeAt(at):text.charCodeAt(at)*256+text.charCodeAt(at+1)
-if(!known.has(code))known.set(code,digest(glyph(code),textOf(code)??code,size===1&&code===32))
-out+=known.get(code)}
-return`{${out}}`}
-return{frame:digest(frame,unicode!==null),show}}
-program(font,key){const descriptor=this.dict(font.get('FontDescriptor'))
-const kinds=['FontFile','FontFile2','FontFile3'].filter((entry)=>descriptor.has(entry))
-need(kinds.length===1&&kinds[0]===key)
-return{descriptor,stream:this.resolve(descriptor.get(key)),facts:this.descriptor(descriptor)}}
+h(!this.isName(Z,'Type3'))
+return{frame:`bytes ${this.hash(dict)}`,show:(ap)=>`(${Buffer.from(ap,'latin1').toString('hex')})`}}}
+reader(aF,ai,dict,a6){const ar=this.resolve(dict.get('ToUnicode')),bR=ar===null?()=>null:this.once(ar,`unicode ${aF}`,()=>readToUnicode(this.data(ar).toString('latin1'),aF,this.spend)),Q=new Map(),show=(ap)=>{h(ap.length%aF===0)
+this.spend(ap.length)
+let P=''
+for(let at=0;at<ap.length;at+=aF){const q=aF===1?ap.charCodeAt(at):ap.charCodeAt(at)*256+ap.charCodeAt(at+1)
+if(!Q.has(q))Q.set(q,digest(a6(q),bR(q)??q,aF===1&&q===32))
+P+=Q.get(q)}
+return`{${P}}`}
+return{frame:digest(ai,ar!==null),show}}
+program(font,ab){const descriptor=this.dict(font.get('FontDescriptor')),bA=['FontFile','FontFile2','FontFile3'].filter((F)=>descriptor.has(F))
+h(bA.length===1&&bA[0]===ab)
+return{descriptor,stream:this.resolve(descriptor.get(ab)),facts:this.descriptor(descriptor)}}
 descriptor(dict){return[this.plainName(dict.get('FontName')),this.without(dict,'FontFile','FontFile2','FontFile3','FontName','CIDSet','CharSet')]}
-plainName(value){const name=this.resolve(value)
-return name instanceof this.types.Name?name.value.replace(/^[A-Z]{6}\+/,''):fail()}
-compositeFont(dict){need(this.isName(this.resolve(dict.get('Encoding')),'Identity-H'))
-const descendants=this.numbers(dict.get('DescendantFonts'))
-need(descendants.length===1)
-const inner=this.dict(descendants[0])
-const type=this.resolve(inner.get('Subtype'))
-const isTrueType=this.isName(type,'CIDFontType2')
-need(isTrueType||this.isName(type,'CIDFontType0'))
-const{stream,facts}=this.program(inner,isTrueType?'FontFile2':'FontFile3')
-const list=(this.resolve(inner.get('W'))??[]).map((entry)=>this.pdf.follow(entry))
-const widthOf=readCidWidths(list,this.resolve(inner.get('DW'))??1000,(width)=>this.resolve(width),this.spend)
-let read
-let glyphOf=(cid)=>cid
-if(isTrueType){read=this.trueType(stream)
-const map=this.resolve(inner.get('CIDToGIDMap'))
-if(map instanceof this.types.Stream){need(this.data(map).length<=MAX_GLYPH_MAP)
-glyphOf=(cid)=>this.data(map).readUInt16BE(2*cid)}else need(map===null||this.isName(map,'Identity'))}else{need(stream instanceof this.types.Stream&&this.isName(this.resolve(stream.dict.get('Subtype')),'CIDFontType0C'))
-read=this.once(stream,'cff',()=>readCidCff(this.data(stream),this.spend))}
-const frame=['composite',read.frame,facts,this.baseName(dict),this.plainName(inner.get('BaseFont')),this.without(dict,'BaseFont','DescendantFonts','ToUnicode'),this.without(inner,'BaseFont','FontDescriptor','W','DW','CIDToGIDMap'),]
-return this.reader(2,frame,dict,(cid)=>[read.glyph(glyphOf(cid)),widthOf(cid)])}
+plainName(l){const A=this.resolve(l)
+return A instanceof this.types.Name?A.value.replace(/^[A-Z]{6}\+/,''):fail()}
+compositeFont(dict){h(this.isName(this.resolve(dict.get('Encoding')),'Identity-H'))
+const as=this.numbers(dict.get('DescendantFonts'))
+h(as.length===1)
+const aj=this.dict(as[0]),Z=this.resolve(aj.get('Subtype')),ak=this.isName(Z,'CIDFontType2')
+h(ak||this.isName(Z,'CIDFontType0'))
+const{stream:m,facts:ah}=this.program(aj,ak?'FontFile2':'FontFile3'),y=(this.resolve(aj.get('W'))??[]).map((F)=>this.pdf.follow(F)),ae=readCidWidths(y,this.resolve(aj.get('DW'))??1000,(bW)=>this.resolve(bW),this.spend)
+let M,a1=(a_)=>a_
+if(ak){M=this.trueType(m)
+const bn=this.resolve(aj.get('CIDToGIDMap'))
+if(bn instanceof this.types.Stream){h(this.data(bn).length<=aI)
+a1=(a_)=>this.data(bn).readUInt16BE(2*a_)}else h(bn===null||this.isName(bn,'Identity'))}else{h(m instanceof this.types.Stream&&this.isName(this.resolve(m.dict.get('Subtype')),'CIDFontType0C'))
+M=this.once(m,'cff',()=>readCidCff(this.data(m),this.spend))}
+const ai=['composite',M.frame,ah,this.baseName(dict),this.plainName(aj.get('BaseFont')),this.without(dict,'BaseFont','DescendantFonts','ToUnicode'),this.without(aj,'BaseFont','FontDescriptor','W','DW','CIDToGIDMap'),]
+return this.reader(2,ai,dict,(a_)=>[M.glyph(a1(a_)),ae(a_)])}
 baseName(dict){return this.plainName(dict.get('BaseFont'))}
-trueType(stream){need(stream instanceof this.types.Stream)
-return this.once(stream,'truetype',()=>readTrueType(this.data(stream),this.spend))}
+trueType(m){h(m instanceof this.types.Stream)
+return this.once(m,'truetype',()=>readTrueType(this.data(m),this.spend))}
 
-simpleFont(dict){const{descriptor,stream,facts}=this.program(dict,'FontFile2')
-const read=this.trueType(stream)
-const maps=this.once(stream,'cmap',()=>read.cmap())
-need(maps.every(({kind})=>['1 0','3 0','3 1'].includes(kind)))
-const encoding=this.resolve(dict.get('Encoding'))
-const flags=this.resolve(descriptor.get('Flags'))
-need(Number.isSafeInteger(flags))
-const isSymbolic=(flags&36)!==32
-let characters=null
-if(encoding!==null){need(this.isName(encoding,'WinAnsiEncoding','MacRomanEncoding'))
-const all=Uint8Array.from({length:256},(_,code)=>code)
-const[own,mac]=[DECODERS[encoding.value],'macintosh'].map((label)=>[...new TextDecoder(label).decode(all)])
-need(own.length===256&&mac.length===256)
-characters=own.map((char,code)=>{if(code<32||UNSURE[encoding.value].includes(code))return null
-const inMac=mac.indexOf(char)
-return{unicode:char.codePointAt(0),mac:inMac===-1||UNSURE.MacRomanEncoding.includes(inMac)?null:inMac,name:glyphName(char,inMac)}})}else need((flags&36)===4)
-const widthOf=this.widths(dict)
-const glyph=(code)=>{const character=characters===null?null:characters[code]??fail()
-const found=maps.map(({kind,find})=>{const direct=[code,...(kind==='3 0'?[0xf000+code]:[])].map(find)
-const byCharacter=character===null?[]:[find(kind==='1 0'?character.mac??fail():character.unicode)]
-if(isSymbolic||kind==='3 0')need(direct.some((id)=>id>0))
-else need(byCharacter[0]>0)
-if(character!==null&&kind!=='3 0')need(byCharacter[0]>0)
-if(character===null&&kind==='3 1')need(isStandard(code))
-return[...direct,...byCharacter].map((id)=>(id===0?null:read.glyph(id)))})
-if(character!==null&&read.named!==null)found.push(read.glyph(read.named(character.name)||fail()))
-return[found,widthOf(code),character?.unicode??null]}
-const frame=['simple',read.frame,facts,this.baseName(dict),maps.map(({kind,format})=>[kind,format]),this.without(dict,'BaseFont','FontDescriptor','ToUnicode','FirstChar','LastChar','Widths')]
-return this.reader(1,frame,dict,glyph)}
+simpleFont(dict){const{descriptor,stream:m,facts:ah}=this.program(dict,'FontFile2'),M=this.trueType(m),bv=this.once(m,'cmap',()=>M.cmap())
+h(bv.every(({kind:al})=>['1 0','3 0','3 1'].includes(al)))
+const J=this.resolve(dict.get('Encoding')),a5=this.resolve(descriptor.get('Flags'))
+h(Number.isSafeInteger(a5))
+const a8=(a5&36)!==32
+let ag=null
+if(J!==null){h(this.isName(J,'WinAnsiEncoding','MacRomanEncoding'))
+const b1=Uint8Array.from({length:256},(_,q)=>q),[ao,mac]=[br[J.value],'macintosh'].map((bU)=>[...new TextDecoder(bU).decode(b1)])
+h(ao.length===256&&mac.length===256)
+ag=ao.map((bt,q)=>{if(q<32||bg[J.value].includes(q))return null
+const aK=mac.indexOf(bt)
+return{unicode:bt.codePointAt(0),mac:aK===-1||bg.MacRomanEncoding.includes(aK)?null:aK,name:glyphName(bt,aK)}})}else h((a5&36)===4)
+const ae=this.widths(dict),a6=(q)=>{const x=ag===null?null:ag[q]??fail(),H=bv.map(({kind:al,find:bM})=>{const bl=[q,...(al==='3 0'?[0xf000+q]:[])].map(bM),W=x===null?[]:[bM(al==='1 0'?x.mac??fail():x.unicode)]
+if(a8||al==='3 0')h(bl.some((id)=>id>0))
+else h(W[0]>0)
+if(x!==null&&al!=='3 0')h(W[0]>0)
+if(x===null&&al==='3 1')h(a7(q))
+return[...bl,...W].map((id)=>(id===0?null:M.glyph(id)))})
+if(x!==null&&M.named!==null)H.push(M.glyph(M.named(x.name)||fail()))
+return[H,ae(q),x?.unicode??null]},ai=['simple',M.frame,ah,this.baseName(dict),bv.map(({kind:al,format:bN})=>[al,bN]),this.without(dict,'BaseFont','FontDescriptor','ToUnicode','FirstChar','LastChar','Widths')]
+return this.reader(1,ai,dict,a6)}
 
-widths(dict){const[first,last]=['FirstChar','LastChar'].map((key)=>this.whole(dict.get(key)))
-const widths=this.numbers(dict.get('Widths'))
-need(first>=0&&first<=last&&last<=255&&widths.length===last-first+1&&widths.every(Number.isFinite))
-return(code)=>widths[code-first]??fail()}
-drawnFont(dict){const procedures=this.dict(dict.get('CharProcs'))
-const encoding=this.dict(dict.get('Encoding'))
-need(!encoding.has('BaseEncoding'))
-const names=new Map()
-let next=null
-for(const entry of(this.resolve(encoding.get('Differences'))??fail()).map((value)=>this.pdf.follow(value))){if(Number.isSafeInteger(entry))next=entry
-else{need(next!==null&&entry instanceof this.types.Name&&!names.has(next))
-names.set(next,entry.value)
-next+=1}}
-this.spend(names.size)
-const widthOf=this.widths(dict)
-const matrix=this.numbers(dict.get('FontMatrix'))
-const corners=this.numbers(dict.get('FontBBox'))
-need(matrix.length===6&&corners.length===4&&[...matrix,...corners].every(Number.isFinite))
-const box=straight(corners)
-need(box[0]<box[2]&&box[1]<box[3])
-const resources=this.resolve(dict.get('Resources'))
-const drawn=new Map([...procedures].map(([name,value])=>{const{digest:look,first}=this.draw([this.data(this.resolve(value)).toString('latin1')],resources,true)
-const sizes=(first??fail()).operands.map(Number)
-need(sizes.length===(first.operator==='d1'?6:2)&&sizes.every(Number.isFinite))
-if(first.operator==='d0')return[name,[look,box]]
-const own=straight(sizes.slice(2))
-need(own[0]===own[2]||own[1]===own[3]||(own[0]>=box[0]&&own[1]>=box[1]&&own[2]<=box[2]&&own[3]<=box[3]))
-return[name,[look]]}))
-const about=dict.has('FontDescriptor')?this.descriptor(this.dict(dict.get('FontDescriptor'))):null
-const frame=['drawn',matrix,about,this.without(dict,'FontMatrix','FontBBox','FontDescriptor','ToUnicode','FirstChar','LastChar','Widths','Encoding','CharProcs','Resources')]
-return this.reader(1,frame,dict,(code)=>{const name=names.get(code)??fail()
-return[name,drawn.get(name)??fail(),widthOf(code)]})}}
-const straight=([a,b,c,d])=>[Math.min(a,c),Math.min(b,d),Math.max(a,c),Math.max(b,d)]
-function checkText(operator,operands){const isText=(part)=>part?.text!==undefined
-const isNumber=(part)=>!isText(part)&&Number.isFinite(Number(part))
-if(operator==='TJ')need(operands[0]==='['&&operands.length>=2&&operands.at(-1)===']'&&operands.slice(1,-1).every((part)=>isText(part)||isNumber(part)))
-else if(operator==='"')need(operands.length===3&&isNumber(operands[0])&&isNumber(operands[1])&&isText(operands[2]))
-else need(operands.length===1&&isText(operands[0]))}
-Object.assign(exports, { GlyphKeys })
+widths(dict){const[G,bu]=['FirstChar','LastChar'].map((ab)=>this.whole(dict.get(ab))),widths=this.numbers(dict.get('Widths'))
+h(G>=0&&G<=bu&&bu<=255&&widths.length===bu-G+1&&widths.every(Number.isFinite))
+return(q)=>widths[q-G]??fail()}
+drawnFont(dict){const ba=this.dict(dict.get('CharProcs')),J=this.dict(dict.get('Encoding'))
+h(!J.has('BaseEncoding'))
+const aq=new Map()
+let aS=null
+for(const F of(this.resolve(J.get('Differences'))??fail()).map((l)=>this.pdf.follow(l))){if(Number.isSafeInteger(F))aS=F
+else{h(aS!==null&&F instanceof this.types.Name&&!aq.has(aS))
+aq.set(aS,F.value)
+aS+=1}}
+this.spend(aq.size)
+const ae=this.widths(dict),aR=this.numbers(dict.get('FontMatrix')),aE=this.numbers(dict.get('FontBBox'))
+h(aR.length===6&&aE.length===4&&[...aR,...aE].every(Number.isFinite))
+const ax=aV(aE)
+h(ax[0]<ax[2]&&ax[1]<ax[3])
+const j=this.resolve(dict.get('Resources')),V=new Map([...ba].map(([A,l])=>{const{digest:Y,first:G}=this.draw([this.data(this.resolve(l)).toString('latin1')],j,true),bd=(G??fail()).operands.map(Number)
+h(bd.length===(G.operator==='d1'?6:2)&&bd.every(Number.isFinite))
+if(G.operator==='d0')return[A,[Y,ax]]
+const ao=aV(bd.slice(2))
+h(ao[0]===ao[2]||ao[1]===ao[3]||(ao[0]>=ax[0]&&ao[1]>=ax[1]&&ao[2]<=ax[2]&&ao[3]<=ax[3]))
+return[A,[Y]]})),bT=dict.has('FontDescriptor')?this.descriptor(this.dict(dict.get('FontDescriptor'))):null,ai=['drawn',aR,bT,this.without(dict,'FontMatrix','FontBBox','FontDescriptor','ToUnicode','FirstChar','LastChar','Widths','Encoding','CharProcs','Resources')]
+return this.reader(1,ai,dict,(q)=>{const A=aq.get(q)??fail()
+return[A,V.get(A)??fail(),ae(q)]})}}
+const aV=([a,b,c,d])=>[Math.min(a,c),Math.min(b,d),Math.max(a,c),Math.max(b,d)]
+function bi(f,e){const ay=(u)=>u?.text!==undefined,av=(u)=>!ay(u)&&Number.isFinite(Number(u))
+if(f==='TJ')h(e[0]==='['&&e.length>=2&&e.at(-1)===']'&&e.slice(1,-1).every((u)=>ay(u)||av(u)))
+else if(f==='"')h(e.length===3&&av(e[0])&&av(e[1])&&ay(e[2]))
+else h(e.length===1&&ay(e[0]))}
+;Object.assign(exports,{GlyphKeys:be})
 },
 "src/adapters/pdf-fonts.js": (exports, load) => {
-const{Buffer}=load("demo/shims/buffer.js")
-const{sha256}=load("src/adapters/common.js")
-const MAX_COMPONENT_DEPTH=8
-const MAX_SUBR_DEPTH=10
-const MAX_STACK=48
-const MAX_GLYPH_PARTS=50_000
-function fail(){throw new Error('font not readable')}
-const need=(condition)=>condition||fail()
-const checkEnd=(data,end)=>need(end<=data.length&&data.length-end<4&&data.subarray(end).every((byte)=>byte===0))
-const digest=(...facts)=>sha256(JSON.stringify(facts))
-function rangeLookup(ranges){ranges.sort((a,b)=>a[0]-b[0])
-ranges.forEach(([first,last],i)=>need(first<=last&&(i===0||first>ranges[i-1][1])))
-return(code)=>{let low=0
-for(let high=ranges.length;low<high;){const middle=(low+high)>>1
-if(ranges[middle][1]<code)low=middle+1
-else high=middle}
-return low<ranges.length&&ranges[low][0]<=code?ranges[low]:null}}
-function readCidWidths(list,usual,read,spend){need(Number.isFinite(usual))
-const ranges=[]
-spend(list.length)
-for(let at=0;at<list.length;){const[first,next,width]=list.slice(at,at+3)
-need(Number.isSafeInteger(first))
-if(Array.isArray(next)){spend(next.length)
-const widths=next.map(read)
-need(widths.every(Number.isFinite))
-if(widths.length>0)ranges.push([first,first+widths.length-1,widths])
-at+=2}else{need(Number.isSafeInteger(next)&&Number.isFinite(read(width)))
-ranges.push([first,next,read(width)])
-at+=3}}
-const find=rangeLookup(ranges)
-return(cid)=>{const found=find(cid)
-return found===null?usual:Array.isArray(found[2])?found[2][cid-found[0]]:found[2]}}
-const CMAP_TOKEN=/%[^\r\n]*|\((?:[^()\\]|\\.)*\)|<<|>>|<([0-9A-Fa-f\s]*)>|\[|\]|\/?[^\s<>[\](){}/%]+|\s+/gy
-function readToUnicode(source,size,spend){spend(source.length)
-const tokens=[]
-let end=0
-for(const match of source.matchAll(CMAP_TOKEN)){end=match.index+match[0].length
-if(/^[%\s]/.test(match[0]))continue
-tokens.push(match[1]===undefined?match[0]:{hex:match[1].replace(/\s/g,'').toLowerCase()})}
-need(end===source.length)
-const ranges=[]
-let at=0
-const code=()=>{const{hex}=tokens[at++]??{}
-need(hex?.length===size*2)
-return parseInt(hex,16)}
-const text=(token)=>(token?.hex&&token.hex.length%2===0?token.hex:fail())
-while(at<tokens.length){const token=tokens[at++]
-if(token==='begincodespacerange'){need(code()===0&&code()===256**size-1&&tokens[at]==='endcodespacerange')}else if(token==='beginbfchar'){while(tokens[at]!=='endbfchar'){const from=code()
-ranges.push([from,from,[text(tokens[at++])]])}}else if(token==='beginbfrange'){while(tokens[at]!=='endbfrange'){const[first,last]=[code(),code()]
-if(tokens[at]!=='['){ranges.push([first,last,text(tokens[at++])])
+const{Buffer}=load("demo/shims/buffer.js"),{sha256}=load("src/adapters/common.js"),G=8,ay=10,bc=48,ar=50_000
+function A(){throw new Error('font not readable')}
+const c=(bf)=>bf||A()
+const F=(f,M)=>c(M<=f.length&&f.length-M<4&&f.subarray(M).every((m)=>m===0)),V=(...aI)=>sha256(JSON.stringify(aI))
+function E(p){p.sort((a,b)=>a[0]-b[0])
+p.forEach(([l,t],i)=>c(l<=t&&(i===0||l>p[i-1][1])))
+return(j)=>{let a$=0
+for(let bo=p.length;a$<bo;){const aO=(a$+bo)>>1
+if(p[aO][1]<j)a$=aO+1
+else bo=aO}
+return a$<p.length&&p[a$][0]<=j?p[a$]:null}}
+function aG(L,bz,C,h){c(Number.isFinite(bz))
+const p=[]
+h(L.length)
+for(let g=0;g<L.length;){const[l,af,bA]=L.slice(g,g+3)
+c(Number.isSafeInteger(l))
+if(Array.isArray(af)){h(af.length)
+const ax=af.map(C)
+c(ax.every(Number.isFinite))
+if(ax.length>0)p.push([l,l+ax.length-1,ax])
+g+=2}else{c(Number.isSafeInteger(af)&&Number.isFinite(C(bA)))
+p.push([l,af,C(bA)])
+g+=3}}
+const Q=E(p)
+return(be)=>{const r=Q(be)
+return r===null?bz:Array.isArray(r[2])?r[2][be-r[0]]:r[2]}}
+const a1=/%[^\r\n]*|\((?:[^()\\]|\\.)*\)|<<|>>|<([0-9A-Fa-f\s]*)>|\[|\]|\/?[^\s<>[\](){}/%]+|\s+/gy
+function aH(aT,k,h){h(aT.length)
+const w=[]
+let M=0
+for(const ah of aT.matchAll(a1)){M=ah.index+ah[0].length
+if(/^[%\s]/.test(ah[0]))continue
+w.push(ah[1]===undefined?ah[0]:{hex:ah[1].replace(/\s/g,'').toLowerCase()})}
+c(M===aT.length)
+const p=[]
+let g=0
+const j=()=>{const{hex}=w[g++]??{}
+c(hex?.length===k*2)
+return parseInt(hex,16)},bt=(N)=>(N?.hex&&N.hex.length%2===0?N.hex:A())
+while(g<w.length){const N=w[g++]
+if(N==='begincodespacerange'){c(j()===0&&j()===256**k-1&&w[g]==='endcodespacerange')}else if(N==='beginbfchar'){while(w[g]!=='endbfchar'){const H=j()
+p.push([H,H,[bt(w[g++])]])}}else if(N==='beginbfrange'){while(w[g]!=='endbfrange'){const[l,t]=[j(),j()]
+if(w[g]!=='['){p.push([l,t,bt(w[g++])])
 continue}
-const list=[]
-for(at+=1;tokens[at]!==']';at+=1)list.push(text(tokens[at]))
-need(list.length===last-first+1)
-ranges.push([first,last,list])
-at+=1}}else{need(token!=='usecmap'&&!/^begin(?:cid|notdef)/.test(token))}}
-const find=rangeLookup(ranges)
-return(value)=>{const found=find(value)
-if(found===null)return null
-const[first,,to]=found
-if(Array.isArray(to))return to[value-first]
-const last=parseInt(to.slice(-2),16)+value-first
-return last<=255?`${to.slice(0,-2)}${last.toString(16).padStart(2,'0')}`:`${to}+${value-first}`}}
-const SUBSET_FIELDS={head:[[8,12],[50,52]],hhea:[[34,36]],vhea:[[34,36]],maxp:[[4,14],[28,32]],'OS/2':[[2,4],[42,58],[64,68]],}
-const GLYPH_TABLES=['glyf','loca','hmtx','vmtx','hdmx','LTSH','cmap','post','Zapf']
-const MAC_NAMES=`
+const L=[]
+for(g+=1;w[g]!==']';g+=1)L.push(bt(w[g]))
+c(L.length===t-l+1)
+p.push([l,t,L])
+g+=1}}else{c(N!=='usecmap'&&!/^begin(?:cid|notdef)/.test(N))}}
+const Q=E(p)
+return(z)=>{const r=Q(z)
+if(r===null)return null
+const[l,,to]=r
+if(Array.isArray(to))return to[z-l]
+const t=parseInt(to.slice(-2),16)+z-l
+return t<=255?`${to.slice(0,-2)}${t.toString(16).padStart(2,'0')}`:`${to}+${z-l}`}}
+const aF={head:[[8,12],[50,52]],hhea:[[34,36]],vhea:[[34,36]],maxp:[[4,14],[28,32]],'OS/2':[[2,4],[42,58],[64,68]],},aL=['glyf','loca','hmtx','vmtx','hdmx','LTSH','cmap','post','Zapf'],aD=`
 .notdef .null nonmarkingreturn space exclam quotedbl numbersign dollar percent ampersand quotesingle parenleft
 parenright asterisk plus comma hyphen period slash zero one two three four five six seven eight nine colon semicolon
 less equal greater question at A B C D E F G H I J K L M N O P Q R S T U V W X Y Z bracketleft backslash bracketright
@@ -4558,832 +3948,635 @@ Ucircumflex Ugrave dotlessi circumflex tilde macron breve dotaccent ring cedilla
 lslash Scaron scaron Zcaron zcaron brokenbar Eth eth Yacute yacute Thorn thorn minus multiply onesuperior twosuperior
 threesuperior onehalf onequarter threequarters franc Gbreve gbreve Idotaccent Scedilla scedilla Cacute cacute Ccaron
 ccaron dcroat
-`.trim().split(/\s/)
-const OTHER_NAMES=new Map([...'€ŠšŽž¤¦²³¹¼½¾Ð×ÝÞðýþ'].map((char,i)=>[char,'Euro Scaron scaron Zcaron zcaron currency brokenbar twosuperior threesuperior onesuperior onequarter onehalf threequarters Eth multiply Yacute Thorn eth yacute thorn'.split(' ')[i]]))
-const glyphName=(char,mac)=>OTHER_NAMES.get(char)??MAC_NAMES[mac<0x7f?mac-29:mac-30]
-function readTrueType(data,spend){need([0x00010000,0x74727565].includes(data.readUInt32BE(0)))
-const tables=new Map()
-const places=[]
-const sums=[]
-for(let i=0;i<data.readUInt16BE(4);i+=1){const entry=12+16*i
-const tag=data.toString('latin1',entry,entry+4)
-const[offset,length]=[data.readUInt32BE(entry+8),data.readUInt32BE(entry+12)]
-need(!tables.has(tag)&&offset+length<=data.length)
-tables.set(tag,data.subarray(offset,offset+length))
-places.push([offset,offset+length])
-sums.push([tag,isSumRight(tag,tables.get(tag),data.readUInt32BE(entry+4))])}
-places.sort((a,b)=>a[0]-b[0])
-;[...places,[data.length]].forEach(([start],i)=>{const end=i===0?12+16*tables.size:places[i-1][1]
-need(start>=end&&data.subarray(end,start).every((byte)=>byte===0))})
-const[head,hhea,maxp,loca,glyf,hmtx]=['head','hhea','maxp','loca','glyf','hmtx'].map((tag)=>tables.get(tag)??fail())
-need(!tables.has('CFF ')&&!tables.has('CFF2'))
-need(head.length===54&&hhea.length===36&&maxp.length===32&&maxp.readUInt32BE(0)===0x00010000)
-need(head.readUInt32BE(0)===0x00010000&&head.readUInt32BE(12)===0x5f0f3cf5)
-const count=maxp.readUInt16BE(4)
-const long=head.readUInt16BE(50)
-need(count>0&&count<0xffff&&long<=1&&loca.length===(count+1)*(long?4:2))
-spend(count)
-const starts=Array.from({length:count+1},(_,i)=>(long?loca.readUInt32BE(4*i):2*loca.readUInt16BE(2*i)))
-starts.forEach((start,i)=>need(start<=glyf.length&&(i===0||start>=starts[i-1])))
-need(starts[0]===0)
-checkEnd(glyf,starts[count])
-const outline=(id)=>glyf.subarray(starts[id],starts[id+1])
-const metrics=[readMetrics(hmtx,hhea,count)]
-if(tables.has('vmtx'))metrics.push(readMetrics(tables.get('vmtx'),tables.get('vhea')??fail(),count))
-if(tables.has('hdmx'))metrics.push(readDeviceWidths(tables.get('hdmx'),count,spend))
-if(tables.has('LTSH')){const limits=tables.get('LTSH')
-need(limits.readUInt16BE(2)===count)
-checkEnd(limits,4+count)
-metrics.push((id)=>limits[4+id])}
-const maps=tables.has('cmap')?readCmap(tables.get('cmap'),count,spend):null
-const post=tables.has('post')?readNames(tables.get('post'),count,spend):null
-if(tables.has('Zapf'))checkZapf(tables.get('Zapf'),count)
-const parts=new Map()
-const sizes=[]
-spend(glyf.length)
-for(let id=0;id<count;id+=1){const found=checkOutline(outline(id),count)
-if(found.parts)parts.set(id,found.parts)
-need(found.points<=maxp.readUInt16BE(6)&&found.contours<=maxp.readUInt16BE(8)&&(found.parts?.length??0)<=maxp.readUInt16BE(28))
-sizes.push(found)}
-const depths=new Map()
-const depthOf=(id,level)=>{need(level<=MAX_COMPONENT_DEPTH)
-if(!parts.has(id))return 0
-if(!depths.has(id)){depths.set(id,1+Math.max(...parts.get(id).map((part)=>depthOf(part.id,level+1))))
-for(const key of['points','contours'])sizes[id][key]=parts.get(id).reduce((sum,part)=>sum+sizes[part.id][key],0)
-need(sizes[id].points<=maxp.readUInt16BE(10)&&sizes[id].contours<=maxp.readUInt16BE(12)&&depths.get(id)<=maxp.readUInt16BE(30))}
-need(level+depths.get(id)<=MAX_COMPONENT_DEPTH)
-return depths.get(id)}
-for(const id of parts.keys())depthOf(id,0)
-const known=new Map()
-const glyph=(id)=>{need(id<count)
-if(!known.has(id)){const whole=outline(id)
-const{end}=sizes[id]
-const isFilled=whole.length-end<4&&whole.subarray(end).every((byte)=>byte===0)
-const bytes=Buffer.from(isFilled?whole.subarray(0,end):whole)
-const inside=parts.get(id)??[]
-for(const{at}of inside)bytes.writeUInt16BE(0,at)
-known.set(id,digest(sha256(bytes),metrics.map((read)=>read(id)),inside.map((part)=>glyph(part.id))))}
-return known.get(id)}
-const frame=[...tables].filter(([tag])=>!GLYPH_TABLES.includes(tag)).sort(([a],[b])=>(a<b?-1:1)).map(([tag,table])=>{const kept=Buffer.from(table)
-if(tag==='OS/2')need(table.length>=78&&table.readUInt16BE(64)<=table.readUInt16BE(66))
-for(const[from,to]of SUBSET_FIELDS[tag]??[])kept.fill(0,from,to)
-return[tag,sha256(kept)]})
-const rows=tables.has('hdmx')?metrics.at(tables.has('LTSH')?-2:-1).sizes:null
-return{frame:digest('truetype',data.toString('hex',0,12),sums.sort(),post?.facts??null,maps?.map(({kind,format})=>[kind,format])??null,frame,rows,tables.has('vmtx'),tables.has('LTSH')),glyph,named:post?.named??null,cmap:()=>maps??fail()}}
-function isSumRight(tag,table,expected){let sum=0
-for(let at=0;at<table.length;at+=4){if(tag==='head'&&at===8)continue
-sum=(sum+(at+4<=table.length?table.readUInt32BE(at):table.readUIntBE(at,table.length-at)*256**(4-table.length+at)))>>>0}
-return sum===expected}
-function readNames(table,count,spend){const version=table.readUInt32BE(0)
-const facts=table.toString('hex',0,16)
-if(version===0x00030000){need(table.length===32)
-return{facts,named:null}}
-need(version===0x00020000&&table.readUInt16BE(32)===count&&table.length>=34+2*count)
-spend(table.length)
-const numbers=Array.from({length:count},(_,id)=>table.readUInt16BE(34+2*id))
-const names=[...MAC_NAMES]
-const total=numbers.reduce((most,number)=>Math.max(most,number+1),0)
-let at=34+2*count
-while(names.length<total){const end=at+1+(table[at]??fail())
-names.push(table.toString('latin1',at+1,end))
-at=end}
-checkEnd(table,at)
-const ids=new Map()
-numbers.forEach((number,id)=>ids.set(names[number],ids.has(names[number])?0:id))
-return{facts,named:(name)=>ids.get(name)??0}}
-function checkZapf(table,count){need([0x00010000,0x00020000].includes(table.readUInt32BE(0))&&table.readUInt32BE(4)<=table.length&&table.length>=8+4*count)
-for(let id=0;id<count;id+=1){const place=table.readUInt32BE(8+4*id)
-need(place===0xffffffff||(place>=8+4*count&&place<table.length))}}
-function readMetrics(table,header,count){const full=header.readUInt16BE(34)
-need(full>=1&&full<=count)
-checkEnd(table,full*4+(count-full)*2)
-return(id)=>(id<full?[table.readUInt16BE(4*id),table.readInt16BE(4*id+2)]:[table.readUInt16BE(4*full-4),table.readInt16BE(4*full+2*(id-full))])}
-function readDeviceWidths(table,count,spend){const[records,size]=[table.readUInt16BE(2),table.readUInt32BE(4)]
-need(table.readUInt16BE(0)===0&&records<=256&&size>=count+2&&size<count+6)
-checkEnd(table,8+records*size)
-const rows=Array.from({length:records},(_,i)=>8+i*size)
-const read=(id)=>{spend(records)
-return rows.map((row)=>table[row+2+id])}
-read.sizes=rows.map((row)=>table[row])
-return read}
-function checkOutline(bytes,count){if(bytes.length===0)return{points:0,contours:0,end:0}
-const contours=bytes.readInt16BE(0)
-need(bytes.readInt16BE(2)<=bytes.readInt16BE(6)&&bytes.readInt16BE(4)<=bytes.readInt16BE(8))
-let at=10
-if(contours<0){need(contours===-1)
-const parts=[]
-let flags
-do{flags=bytes.readUInt16BE(at)
-const id=bytes.readUInt16BE(at+2)
-need(id<count&&parts.length<256)
-parts.push({id,at:at+2})
-at+=4+(flags&0x0001?4:2)+(flags&0x0008?2:flags&0x0040?4:flags&0x0080?8:0)}while(flags&0x0020)
-if(flags&0x0100)at+=2+bytes.readUInt16BE(at)
-need(at<=bytes.length)
-return{points:0,contours:0,end:at,parts}}
-need(contours>0)
-let points=0
-for(let i=0;i<contours;i+=1,at+=2){const next=bytes.readUInt16BE(at)+1
-need(next>points)
-points=next}
-at+=2+bytes.readUInt16BE(at)
-let coordinates=0
-for(let read=0;read<points;){const flag=bytes[at++]
-need(flag!==undefined&&!(flag&0x80))
-const repeat=flag&8?bytes[at++]:0
-read+=1+repeat
-need(read<=points)
-coordinates+=(1+repeat)*((flag&2?1:flag&16?0:2)+(flag&4?1:flag&32?0:2))}
-need(at+coordinates<=bytes.length)
-return{points,contours,end:at+coordinates}}
-function readCmap(table,count,spend){need(table.readUInt16BE(0)===0)
-const ends=[]
-const maps=Array.from({length:table.readUInt16BE(2)},(_,i)=>{const entry=4+8*i
-const map=table.subarray(table.readUInt32BE(entry+4))
-const format=map.readUInt16BE(0)
-const read={0:readByteMap,4:readSegmentMap,6:readTrimmedMap,12:readGroupMap}[format]??fail()
-const length=format===12?map.readUInt32BE(4):map.readUInt16BE(2)
-need(length<=map.length&&length%2===0&&(format===12?map.readUInt32BE(8):map.readUInt16BE(4))===0)
-ends.push(table.readUInt32BE(entry+4)+length)
-const find=read(map.subarray(0,length),spend,count)
-return{kind:`${table.readUInt16BE(entry)} ${table.readUInt16BE(entry+2)}`,format,find:(code)=>{const id=find(code)
-return id<count?id:fail()},}})
-need(maps.length>0&&new Set(maps.map(({kind})=>kind)).size===maps.length)
-checkEnd(table,Math.max(...ends))
-return maps}
-function readByteMap(map,spend,count){need(map.length===262&&map.subarray(6).every((id)=>id<count))
-return(code)=>(code<256?map[6+code]:0)}
-function readTrimmedMap(map,spend,count){const[first,size]=[map.readUInt16BE(6),map.readUInt16BE(8)]
-need(first+size<=65536)
-checkEnd(map,10+2*size)
-spend(size)
-for(let i=0;i<size;i+=1)need(map.readUInt16BE(10+2*i)<count)
-return(code)=>(code>=first&&code<first+size?map.readUInt16BE(10+2*(code-first)):0)}
-function readGroupMap(map,spend,count){const size=map.readUInt32BE(12)
-need(map.length===16+12*size)
-spend(size)
-const find=rangeLookup(Array.from({length:size},(_,i)=>{const[first,last,id]=[0,4,8].map((at)=>map.readUInt32BE(16+12*i+at))
-need(last<=0x10ffff&&id+last-first<count)
-return[first,last,id]}))
-return(code)=>{const found=find(code)
-return found===null?0:found[2]+code-found[0]}}
-function readSegmentMap(map,spend,count){const size=map.readUInt16BE(6)
-need(size>0&&size%2===0&&map.length>=16+4*size&&map.readUInt16BE(14+size)===0)
-const power=Math.floor(Math.log2(size/2))
-need(map.readUInt16BE(8)===2*2**power&&map.readUInt16BE(10)===power&&map.readUInt16BE(12)===size-2*2**power)
-spend(size)
-const ranges=Array.from({length:size/2},(_,i)=>[map.readUInt16BE(16+size+2*i),map.readUInt16BE(14+2*i),i])
-ranges.forEach(([first,last],i)=>need(first<=last&&(i===0||first>ranges[i-1][1])))
-need(ranges.at(-1)[1]===0xffff)
-const find=rangeLookup(ranges)
-const glyphOf=(code)=>{const found=find(code)
-if(found===null||code===0xffff)return 0
-const[first,,i]=found
-const delta=map.readUInt16BE(16+2*size+2*i)
-const place=16+3*size+2*i
-const offset=map.readUInt16BE(place)
-if(offset===0)return(code+delta)&0xffff
-const id=map.readUInt16BE(place+offset+2*(code-first))
-return id===0?0:(id+delta)&0xffff}
-spend(ranges.reduce((sum,[first,last])=>sum+last-first+1,0))
-for(const[first,last]of ranges)for(let code=first;code<=last;code+=1)need(glyphOf(code)<count)
-return glyphOf}
-const CFF_NAMES=[0,1,2,3,4,13,14,1200,1221,1222,1223,1230,1231,1232,1233,1234,1235,1238]
-const CFF_KEPT=[5,1201,1202,1203,1204,1205,1206,1207,1208]
-const PRIVATE_KEPT=[6,7,8,9,10,11,20,21,1209,1210,1211,1212,1213,1214,1217,1218,1219]
-function readCidCff(data,spend){need(data[0]===1&&data[2]>=4)
-const names=readIndex(data,data[2],spend)
-const tops=readIndex(data,names.end,spend)
-const strings=readIndex(data,tops.end,spend)
-const shared=readIndex(data,strings.end,spend)
-need(names.count===1&&tops.count===1)
-const top=readDict(tops.at(0),[...CFF_NAMES,...CFF_KEPT,15,17,1236,1237])
-need(top.has(1230)&&(top.get(1206)?.numbers[0]??2)===2)
-const[cidCount]=top.get(1234)?.numbers??[8720]
-const offset=(dict,key)=>{const[value]=dict.get(key)?.numbers??fail()
-return Number.isSafeInteger(value)&&value>0&&value<data.length?value:fail()}
-const kept=(dict,keys)=>keys.filter((key)=>dict.has(key)).map((key)=>[key,dict.get(key).raw])
-const texts=[names.at(0).toString('latin1').replace(/^[A-Z]{6}\+/,''),...Array.from({length:strings.count},(_,i)=>strings.at(i).toString('latin1'))]
-const glyphs=readIndex(data,offset(top,17),spend)
-need(glyphs.count>0)
-const byCid=readCharset(data,offset(top,15),glyphs.count)
-const groupOf=readGroups(data,offset(top,1237),glyphs.count)
-const list=readIndex(data,offset(top,1236),spend)
-need(list.count>0&&list.count<=256)
-const groups=Array.from({length:list.count},(_,i)=>{const dict=readDict(list.at(i),[...CFF_NAMES,...CFF_KEPT,18])
-const[size,start]=dict.get(18)?.numbers??fail()
-need([size,start].every((value)=>Number.isSafeInteger(value)&&value>=0)&&start+size<=data.length)
-const settings=readDict(data.subarray(start,start+size),[...PRIVATE_KEPT,19])
-const own=settings.has(19)?readIndex(data,start+offset(settings,19),spend):null
-return{own,facts:digest(kept(dict,[...CFF_NAMES,...CFF_KEPT]),kept(settings,PRIVATE_KEPT))}})
-const read=(id)=>{const group=groups[groupOf(id)]??fail()
-return digest(sha256(flatten(glyphs.at(id),group.own,shared,spend)),group.facts)}
-for(let id=0;id<glyphs.count;id+=1)read(id)
-return{frame:digest('cff',data.toString('hex',0,4),texts,kept(top,[...CFF_NAMES,...CFF_KEPT])),glyph:(cid)=>read(cid<cidCount?byCid.get(cid)??fail():fail())}}
-function readIndex(data,start,spend){const count=data.readUInt16BE(start)
-if(count===0)return{count,end:start+2,at:fail}
-const size=data[start+2]
-need(size>=1&&size<=4)
-spend(count)
-const base=start+2+(count+1)*size
-const place=(i)=>base+data.readUIntBE(start+3+i*size,size)
-need(place(0)===base+1)
-for(let i=0;i<count;i+=1)need(place(i)<=place(i+1))
-need(place(count)<=data.length)
-return{count,end:place(count),at:(i)=>(i>=0&&i<count?data.subarray(place(i),place(i+1)):fail())}}
-function readDict(data,allowed){const dict=new Map()
-let numbers=[]
-let from=0
-for(let at=0;at<data.length;){const byte=data[at++]
-if(byte<=21){const key=byte===12?1200+data[at++]:byte
-need(allowed.includes(key)&&!dict.has(key))
-dict.set(key,{numbers,raw:data.toString('hex',from,at)})
-numbers=[]
-from=at}else if(byte===28){numbers.push(data.readInt16BE(at))
-at+=2}else if(byte===29){numbers.push(data.readInt32BE(at))
-at+=4}else if(byte===30){while(at<data.length&&(data[at]&15)!==15&&data[at]>>4!==15)at+=1
-need(at<data.length)
-at+=1
-numbers.push(NaN)}else{need(byte>=32&&byte<=254)
-numbers.push(byte<=246?byte-139:byte<=250?(byte-247)*256+data[at++]+108:-(byte-251)*256-data[at++]-108)}}
-need(numbers.length===0)
-return dict}
-function readCharset(data,start,count){const format=data[start]
-need(format<=2)
-const byCid=new Map([[0,0]])
-for(let id=1,at=start+1;id<count;){const first=data.readUInt16BE(at)
-const more=format===0?0:format===1?data[at+2]:data.readUInt16BE(at+2)
-at+=2+format
-need(id+more<count)
-for(let i=0;i<=more;i+=1,id+=1){need(!byCid.has(first+i))
-byCid.set(first+i,id)}}
-return byCid}
-function readGroups(data,start,count){if(data[start]===0)return(id)=>data[start+1+id]
-need(data[start]===3)
-const size=data.readUInt16BE(start+1)
-const at=(i)=>data.readUInt16BE(start+3+3*i)
-need(size>0&&at(0)===0&&at(size)===count)
-return((find)=>(id)=>data[start+5+3*find(id)[2]])(rangeLookup(Array.from({length:size},(_,i)=>[at(i),at(i+1)-1,i])))}
+`.trim().split(/\s/),aV=new Map([...'€ŠšŽž¤¦²³¹¼½¾Ð×ÝÞðýþ'].map((bl,i)=>[bl,'Euro Scaron scaron Zcaron zcaron currency brokenbar twosuperior threesuperior onesuperior onequarter onehalf threequarters Eth multiply Yacute Thorn eth yacute thorn'.split(' ')[i]]))
+const bg=(bl,bL)=>aV.get(bl)??aD[bL<0x7f?bL-29:bL-30]
+function aR(f,h){c([0x00010000,0x74727565].includes(f.readUInt32BE(0)))
+const o=new Map(),aw=[],bP=[]
+for(let i=0;i<f.readUInt16BE(4);i+=1){const I=12+16*i,R=f.toString('latin1',I,I+4),[v,K]=[f.readUInt32BE(I+8),f.readUInt32BE(I+12)]
+c(!o.has(R)&&v+K<=f.length)
+o.set(R,f.subarray(v,v+K))
+aw.push([v,v+K])
+bP.push([R,a5(R,o.get(R),f.readUInt32BE(I+4))])}
+aw.sort((a,b)=>a[0]-b[0])
+;[...aw,[f.length]].forEach(([q],i)=>{const M=i===0?12+16*o.size:aw[i-1][1]
+c(q>=M&&f.subarray(M,q).every((m)=>m===0))})
+const[a4,bJ,aa,bq,a3,bW]=['head','hhea','maxp','loca','glyf','hmtx'].map((R)=>o.get(R)??A())
+c(!o.has('CFF ')&&!o.has('CFF2'))
+c(a4.length===54&&bJ.length===36&&aa.length===32&&aa.readUInt32BE(0)===0x00010000)
+c(a4.readUInt32BE(0)===0x00010000&&a4.readUInt32BE(12)===0x5f0f3cf5)
+const d=aa.readUInt16BE(4),br=a4.readUInt16BE(50)
+c(d>0&&d<0xffff&&br<=1&&bq.length===(d+1)*(br?4:2))
+h(d)
+const Y=Array.from({length:d+1},(_,i)=>(br?bq.readUInt32BE(4*i):2*bq.readUInt16BE(2*i)))
+Y.forEach((q,i)=>c(q<=a3.length&&(i===0||q>=Y[i-1])))
+c(Y[0]===0)
+F(a3,Y[d])
+const a_=(n)=>a3.subarray(Y[n],Y[n+1]),X=[al(bW,bJ,d)]
+if(o.has('vmtx'))X.push(al(o.get('vmtx'),o.get('vhea')??A(),d))
+if(o.has('hdmx'))X.push(ao(o.get('hdmx'),d,h))
+if(o.has('LTSH')){const aN=o.get('LTSH')
+c(aN.readUInt16BE(2)===d)
+F(aN,4+d)
+X.push((n)=>aN[4+n])}
+const an=o.has('cmap')?bs(o.get('cmap'),d,h):null,bN=o.has('post')?bj(o.get('post'),d,h):null
+if(o.has('Zapf'))bd(o.get('Zapf'),d)
+const J=new Map(),aj=[]
+h(a3.length)
+for(let n=0;n<d;n+=1){const r=aM(a_(n),d)
+if(r.parts)J.set(n,r.parts)
+c(r.points<=aa.readUInt16BE(6)&&r.contours<=aa.readUInt16BE(8)&&(r.parts?.length??0)<=aa.readUInt16BE(28))
+aj.push(r)}
+const ac=new Map(),aY=(n,a7)=>{c(a7<=G)
+if(!J.has(n))return 0
+if(!ac.has(n)){ac.set(n,1+Math.max(...J.get(n).map((aP)=>aY(aP.id,a7+1))))
+for(const W of['points','contours'])aj[n][W]=J.get(n).reduce((aU,aP)=>aU+aj[aP.id][W],0)
+c(aj[n].points<=aa.readUInt16BE(10)&&aj[n].contours<=aa.readUInt16BE(12)&&ac.get(n)<=aa.readUInt16BE(30))}
+c(a7+ac.get(n)<=G)
+return ac.get(n)}
+for(const n of J.keys())aY(n,0)
+const a6=new Map(),bw=(n)=>{c(n<d)
+if(!a6.has(n)){const aK=a_(n),{end:M}=aj[n],bp=aK.length-M<4&&aK.subarray(M).every((m)=>m===0),u=Buffer.from(bp?aK.subarray(0,M):aK),bh=J.get(n)??[]
+for(const{at:g}of bh)u.writeUInt16BE(0,g)
+a6.set(n,V(sha256(u),X.map((C)=>C(n)),bh.map((aP)=>bw(aP.id))))}
+return a6.get(n)},bQ=[...o].filter(([R])=>!aL.includes(R)).sort(([a],[b])=>(a<b?-1:1)).map(([R,e])=>{const az=Buffer.from(e)
+if(R==='OS/2')c(e.length>=78&&e.readUInt16BE(64)<=e.readUInt16BE(66))
+for(const[H,to]of aF[R]??[])az.fill(0,H,to)
+return[R,sha256(az)]}),bb=o.has('hdmx')?X.at(o.has('LTSH')?-2:-1).sizes:null
+return{frame:V('truetype',f.toString('hex',0,12),bP.sort(),bN?.facts??null,an?.map(({kind,format:B})=>[kind,B])??null,bQ,bb,o.has('vmtx'),o.has('LTSH')),glyph:bw,named:bN?.named??null,cmap:()=>an??A()}}
+function a5(R,e,bn){let aU=0
+for(let g=0;g<e.length;g+=4){if(R==='head'&&g===8)continue
+aU=(aU+(g+4<=e.length?e.readUInt32BE(g):e.readUIntBE(g,e.length-g)*256**(4-e.length+g)))>>>0}
+return aU===bn}
+function bj(e,d,h){const a0=e.readUInt32BE(0),aI=e.toString('hex',0,16)
+if(a0===0x00030000){c(e.length===32)
+return{facts:aI,named:null}}
+c(a0===0x00020000&&e.readUInt16BE(32)===d&&e.length>=34+2*d)
+h(e.length)
+const x=Array.from({length:d},(_,n)=>e.readUInt16BE(34+2*n)),T=[...aD],bS=x.reduce((bY,av)=>Math.max(bY,av+1),0)
+let g=34+2*d
+while(T.length<bS){const M=g+1+(e[g]??A())
+T.push(e.toString('latin1',g+1,M))
+g=M}
+F(e,g)
+const bK=new Map()
+x.forEach((av,n)=>bK.set(T[av],bK.has(T[av])?0:n))
+return{facts:aI,named:(bZ)=>bK.get(bZ)??0}}
+function bd(e,d){c([0x00010000,0x00020000].includes(e.readUInt32BE(0))&&e.readUInt32BE(4)<=e.length&&e.length>=8+4*d)
+for(let n=0;n<d;n+=1){const y=e.readUInt32BE(8+4*n)
+c(y===0xffffffff||(y>=8+4*d&&y<e.length))}}
+function al(e,bI,d){const ad=bI.readUInt16BE(34)
+c(ad>=1&&ad<=d)
+F(e,ad*4+(d-ad)*2)
+return(n)=>(n<ad?[e.readUInt16BE(4*n),e.readInt16BE(4*n+2)]:[e.readUInt16BE(4*ad-4),e.readInt16BE(4*ad+2*(n-ad))])}
+function ao(e,d,h){const[ai,k]=[e.readUInt16BE(2),e.readUInt32BE(4)]
+c(e.readUInt16BE(0)===0&&ai<=256&&k>=d+2&&k<d+6)
+F(e,8+ai*k)
+const bb=Array.from({length:ai},(_,i)=>8+i*k),C=(n)=>{h(ai)
+return bb.map((bO)=>e[bO+2+n])}
+C.sizes=bb.map((bO)=>e[bO])
+return C}
+function aM(u,d){if(u.length===0)return{points:0,contours:0,end:0}
+const O=u.readInt16BE(0)
+c(u.readInt16BE(2)<=u.readInt16BE(6)&&u.readInt16BE(4)<=u.readInt16BE(8))
+let g=10
+if(O<0){c(O===-1)
+const J=[]
+let $
+do{$=u.readUInt16BE(g)
+const n=u.readUInt16BE(g+2)
+c(n<d&&J.length<256)
+J.push({id:n,at:g+2})
+g+=4+($&0x0001?4:2)+($&0x0008?2:$&0x0040?4:$&0x0080?8:0)}while($&0x0020)
+if($&0x0100)g+=2+u.readUInt16BE(g)
+c(g<=u.length)
+return{points:0,contours:0,end:g,parts:J}}
+c(O>0)
+let ag=0
+for(let i=0;i<O;i+=1,g+=2){const af=u.readUInt16BE(g)+1
+c(af>ag)
+ag=af}
+g+=2+u.readUInt16BE(g)
+let U=0
+for(let C=0;C<ag;){const am=u[g++]
+c(am!==undefined&&!(am&0x80))
+const bk=am&8?u[g++]:0
+C+=1+bk
+c(C<=ag)
+U+=(1+bk)*((am&2?1:am&16?0:2)+(am&4?1:am&32?0:2))}
+c(g+U<=u.length)
+return{points:ag,contours:O,end:g+U}}
+function bs(e,d,h){c(e.readUInt16BE(0)===0)
+const bG=[],an=Array.from({length:e.readUInt16BE(2)},(_,i)=>{const I=4+8*i,s=e.subarray(e.readUInt32BE(I+4)),B=s.readUInt16BE(0),C={0:aW,4:aA,6:aB,12:aQ}[B]??A(),K=B===12?s.readUInt32BE(4):s.readUInt16BE(2)
+c(K<=s.length&&K%2===0&&(B===12?s.readUInt32BE(8):s.readUInt16BE(4))===0)
+bG.push(e.readUInt32BE(I+4)+K)
+const Q=C(s.subarray(0,K),h,d)
+return{kind:`${e.readUInt16BE(I)} ${e.readUInt16BE(I+2)}`,format:B,find:(j)=>{const n=Q(j)
+return n<d?n:A()},}})
+c(an.length>0&&new Set(an.map(({kind})=>kind)).size===an.length)
+F(e,Math.max(...bG))
+return an}
+function aW(s,h,d){c(s.length===262&&s.subarray(6).every((n)=>n<d))
+return(j)=>(j<256?s[6+j]:0)}
+function aB(s,h,d){const[l,k]=[s.readUInt16BE(6),s.readUInt16BE(8)]
+c(l+k<=65536)
+F(s,10+2*k)
+h(k)
+for(let i=0;i<k;i+=1)c(s.readUInt16BE(10+2*i)<d)
+return(j)=>(j>=l&&j<l+k?s.readUInt16BE(10+2*(j-l)):0)}
+function aQ(s,h,d){const k=s.readUInt32BE(12)
+c(s.length===16+12*k)
+h(k)
+const Q=E(Array.from({length:k},(_,i)=>{const[l,t,n]=[0,4,8].map((g)=>s.readUInt32BE(16+12*i+g))
+c(t<=0x10ffff&&n+t-l<d)
+return[l,t,n]}))
+return(j)=>{const r=Q(j)
+return r===null?0:r[2]+j-r[0]}}
+function aA(s,h,d){const k=s.readUInt16BE(6)
+c(k>0&&k%2===0&&s.length>=16+4*k&&s.readUInt16BE(14+k)===0)
+const a8=Math.floor(Math.log2(k/2))
+c(s.readUInt16BE(8)===2*2**a8&&s.readUInt16BE(10)===a8&&s.readUInt16BE(12)===k-2*2**a8)
+h(k)
+const p=Array.from({length:k/2},(_,i)=>[s.readUInt16BE(16+k+2*i),s.readUInt16BE(14+2*i),i])
+p.forEach(([l,t],i)=>c(l<=t&&(i===0||l>p[i-1][1])))
+c(p.at(-1)[1]===0xffff)
+const Q=E(p),aZ=(j)=>{const r=Q(j)
+if(r===null||j===0xffff)return 0
+const[l,,i]=r,bv=s.readUInt16BE(16+2*k+2*i),y=16+3*k+2*i,v=s.readUInt16BE(y)
+if(v===0)return(j+bv)&0xffff
+const n=s.readUInt16BE(y+v+2*(j-l))
+return n===0?0:(n+bv)&0xffff}
+h(p.reduce((aU,[l,t])=>aU+t-l+1,0))
+for(const[l,t]of p)for(let j=l;j<=t;j+=1)c(aZ(j)<d)
+return aZ}
+const S=[0,1,2,3,4,13,14,1200,1221,1222,1223,1230,1231,1232,1233,1234,1235,1238],Z=[5,1201,1202,1203,1204,1205,1206,1207,1208],ab=[6,7,8,9,10,11,20,21,1209,1210,1211,1212,1213,1214,1217,1218,1219]
+function a9(f,h){c(f[0]===1&&f[2]>=4)
+const T=D(f,f[2],h),bu=D(f,T.end,h),aC=D(f,bu.end,h),aS=D(f,aC.end,h)
+c(T.count===1&&bu.count===1)
+const aE=ap(bu.at(0),[...S,...Z,15,17,1236,1237])
+c(aE.has(1230)&&(aE.get(1206)?.numbers[0]??2)===2)
+const[bm]=aE.get(1234)?.numbers??[8720],v=(P,W)=>{const[z]=P.get(W)?.numbers??A()
+return Number.isSafeInteger(z)&&z>0&&z<f.length?z:A()},az=(P,bX)=>bX.filter((W)=>P.has(W)).map((W)=>[W,P.get(W).raw]),bR=[T.at(0).toString('latin1').replace(/^[A-Z]{6}\+/,''),...Array.from({length:aC.count},(_,i)=>aC.at(i).toString('latin1'))],ae=D(f,v(aE,17),h)
+c(ae.count>0)
+const as=aX(f,v(aE,15),ae.count),bD=ba(f,v(aE,1237),ae.count),L=D(f,v(aE,1236),h)
+c(L.count>0&&L.count<=256)
+const bH=Array.from({length:L.count},(_,i)=>{const P=ap(L.at(i),[...S,...Z,18]),[k,q]=P.get(18)?.numbers??A()
+c([k,q].every((z)=>Number.isSafeInteger(z)&&z>=0)&&q+k<=f.length)
+const aq=ap(f.subarray(q,q+k),[...ab,19]),own=aq.has(19)?D(f,q+v(aq,19),h):null
+return{own,facts:V(az(P,[...S,...Z]),az(aq,ab))}}),C=(n)=>{const bx=bH[bD(n)]??A()
+return V(sha256(bC(ae.at(n),bx.own,aS,h)),bx.facts)}
+for(let n=0;n<ae.count;n+=1)C(n)
+return{frame:V('cff',f.toString('hex',0,4),bR,az(aE,[...S,...Z])),glyph:(be)=>C(be<bm?as.get(be)??A():A())}}
+function D(f,q,h){const d=f.readUInt16BE(q)
+if(d===0)return{count:d,end:q+2,at:A}
+const k=f[q+2]
+c(k>=1&&k<=4)
+h(d)
+const bF=q+2+(d+1)*k,y=(i)=>bF+f.readUIntBE(q+3+i*k,k)
+c(y(0)===bF+1)
+for(let i=0;i<d;i+=1)c(y(i)<=y(i+1))
+c(y(d)<=f.length)
+return{count:d,end:y(d),at:(i)=>(i>=0&&i<d?f.subarray(y(i),y(i+1)):A())}}
+function ap(f,bB){const P=new Map()
+let x=[],H=0
+for(let g=0;g<f.length;){const m=f[g++]
+if(m<=21){const W=m===12?1200+f[g++]:m
+c(bB.includes(W)&&!P.has(W))
+P.set(W,{numbers:x,raw:f.toString('hex',H,g)})
+x=[]
+H=g}else if(m===28){x.push(f.readInt16BE(g))
+g+=2}else if(m===29){x.push(f.readInt32BE(g))
+g+=4}else if(m===30){while(g<f.length&&(f[g]&15)!==15&&f[g]>>4!==15)g+=1
+c(g<f.length)
+g+=1
+x.push(NaN)}else{c(m>=32&&m<=254)
+x.push(m<=246?m-139:m<=250?(m-247)*256+f[g++]+108:-(m-251)*256-f[g++]-108)}}
+c(x.length===0)
+return P}
+function aX(f,q,d){const B=f[q]
+c(B<=2)
+const as=new Map([[0,0]])
+for(let n=1,g=q+1;n<d;){const l=f.readUInt16BE(g),bM=B===0?0:B===1?f[g+2]:f.readUInt16BE(g+2)
+g+=2+B
+c(n+bM<d)
+for(let i=0;i<=bM;i+=1,n+=1){c(!as.has(l+i))
+as.set(l+i,n)}}
+return as}
+function ba(f,q,d){if(f[q]===0)return(n)=>f[q+1+n]
+c(f[q]===3)
+const k=f.readUInt16BE(q+1),g=(i)=>f.readUInt16BE(q+3+3*i)
+c(k>0&&g(0)===0&&g(k)===d)
+return((Q)=>(n)=>f[q+5+3*Q(n)[2]])(E(Array.from({length:k},(_,i)=>[g(i),g(i+1)-1,i])))}
 
-function flatten(program,own,shared,spend){const out=[]
-let stack=0
-let stems=0
-let last=null
-let ended=false
-const call=(index,depth)=>{need(last!==null&&index!==null&&depth<MAX_SUBR_DEPTH)
-const bias=index.count<1240?107:index.count<33900?1131:32768
-const code=index.at(last.value+bias)
-out.pop()
-stack-=1
-last=null
-run(code,depth+1)}
-const run=(code,depth)=>{spend(code.length+1)
-for(let at=0;at<code.length;){need(!ended&&out.length<MAX_GLYPH_PARTS)
-const from=at
-const byte=code[at++]
-if(byte>=32||byte===28){const size=byte===28?2:byte<247?0:byte<255?1:4
-at+=size
-need(at<=code.length&&stack<MAX_STACK)
-const value=byte===28?code.readInt16BE(from+1):byte<247?byte-139:byte<251?(byte-247)*256+code[from+1]+108:byte<255?-(byte-251)*256-code[from+1]-108:NaN
-stack+=1
-last={value}
-out.push(code.subarray(from,at))
+function bC(bE,own,aS,h){const bi=[]
+let ak=0,by=0,t=null,a2=false
+const bV=(aJ,au)=>{c(t!==null&&aJ!==null&&au<ay)
+const bU=aJ.count<1240?107:aJ.count<33900?1131:32768,j=aJ.at(t.value+bU)
+bi.pop()
+ak-=1
+t=null
+bT(j,au+1)},bT=(j,au)=>{h(j.length+1)
+for(let g=0;g<j.length;){c(!a2&&bi.length<ar)
+const H=g,m=j[g++]
+if(m>=32||m===28){const k=m===28?2:m<247?0:m<255?1:4
+g+=k
+c(g<=j.length&&ak<bc)
+const z=m===28?j.readInt16BE(H+1):m<247?m-139:m<251?(m-247)*256+j[H+1]+108:m<255?-(m-251)*256-j[H+1]-108:NaN
+ak+=1
+t={value:z}
+bi.push(j.subarray(H,g))
 continue}
-if(byte===10||byte===29){call(byte===10?own:shared,depth)
+if(m===10||m===29){bV(m===10?own:aS,au)
 continue}
-if(byte===11){need(depth>0&&at===code.length)
+if(m===11){c(au>0&&g===j.length)
 return}
-last=null
-if([1,3,18,23,19,20].includes(byte))stems+=stack>>1
-if(byte===19||byte===20)at+=Math.ceil(stems/8)
-else if(byte===12)need(code[at]>=34&&code[at++]<=37)
-else if(byte===14){need(stack<=1)
-ended=true}else need([1,3,4,5,6,7,8,18,21,22,23,24,25,26,27,30,31].includes(byte))
-need(at<=code.length)
-stack=0
-out.push(code.subarray(from,at))}
-need(ended)}
-run(program,0)
-return Buffer.concat(out)}
-Object.assign(exports, { fail, digest, readCidWidths, readToUnicode, glyphName, readTrueType, readCidCff })
+t=null
+if([1,3,18,23,19,20].includes(m))by+=ak>>1
+if(m===19||m===20)g+=Math.ceil(by/8)
+else if(m===12)c(j[g]>=34&&j[g++]<=37)
+else if(m===14){c(ak<=1)
+a2=true}else c([1,3,4,5,6,7,8,18,21,22,23,24,25,26,27,30,31].includes(m))
+c(g<=j.length)
+ak=0
+bi.push(j.subarray(H,g))}
+c(a2)}
+bT(bE,0)
+return Buffer.concat(bi)}
+;Object.assign(exports,{fail:A,digest:V,readCidWidths:aG,readToUnicode:aH,glyphName:bg,readTrueType:aR,readCidCff:a9})
 },
 "src/adapters/pdf-text.js": (exports, load) => {
-const{Buffer}=load("demo/shims/buffer.js")
-const{readToUnicode}=load("src/adapters/pdf-fonts.js")
-const{baseEncoding,cmapDecoder,glyphNameToUnicode,standardFontWidths}=load("src/adapters/pdf-encodings.js")
-const MAX_CONTENT=8_000_000
-const MAX_WORK=50_000_000
-const MAX_GLYPH_CHARS=256
-const MAX_FORM_DEPTH=12
-const MAX_GSTATE_DEPTH=256
-const unread={status:'unread',text:null}
-const undecoded={status:'undecoded',text:null}
-const PAINT_PATH=new Set(['S','s','f','F','f*','B','B*','b','b*'])
-const CMAP_TOKEN=/%[^\r\n]*|\((?:[^()\\]|\\.)*\)|<<|>>|<([0-9A-Fa-f\s]*)>|\[|\]|\/?[^\s<>[\](){}/%]+|\s+/gy
-const INLINE_EI=/(?:^|[\0\t\n\f\r ])EI(?=[\0\t\n\f\r ()<>[\]{}/%]|$)/g
-const UTF16BE=new TextDecoder('utf-16be',{fatal:true})
-const isSpace=(c)=>c===32||(c>=9&&c<=13)||c===0
-const isDelim=(c)=>c===40||c===41||c===60||c===62||c===91||c===93||c===123||c===125||c===47||c===37
-function mul(m1,m2){return[m1[0]*m2[0]+m1[1]*m2[2],m1[0]*m2[1]+m1[1]*m2[3],m1[2]*m2[0]+m1[3]*m2[2],m1[2]*m2[1]+m1[3]*m2[3],m1[4]*m2[0]+m1[5]*m2[2]+m2[4],m1[4]*m2[1]+m1[5]*m2[3]+m2[5],]}
-function lzw(data,put,early){if(early!==0&&early!==1)return false
-const prefix=new Uint16Array(4096)
-const suffix=new Uint8Array(4096)
-const stack=new Uint8Array(4096)
-let next=258
-let width=9
-let previous=-1
-for(let bit=0;bit+width<=data.length*8;){const at=bit>>3
-const bits=(data[at]<<16)|((data[at+1]??0)<<8)|(data[at+2]??0)
-const code=(bits>>(24-width-(bit&7)))&((1<<width)-1)
-bit+=width
-if(code===257)return true
-if(code===256){next=258
-width=9
-previous=-1
-continue}
-if(code>next||(code===next&&previous<0))return false
-let first=code===next?previous:code
-let count=0
-while(first>=258){stack[count++]=suffix[first]
-first=prefix[first]}
-put(first)
-while(count>0)put(stack[--count])
-if(code===next)put(first)
-if(previous>=0&&next<4096){prefix[next]=previous
-suffix[next++]=first
-if(width<12&&next+early===1<<width)width+=1}
-previous=code}
-return false}
-function runLength(data,put){for(let at=0;at<data.length;){const code=data[at++]
-if(code===128)return true
-if(code<128){if(at+code>=data.length)return false
-for(let i=0;i<=code;i+=1)put(data[at++])}else{if(at>=data.length)return false
-for(let i=code;i<257;i+=1)put(data[at])
-at+=1}}
-return false}
-function ascii85(data,put){let value=0
-let count=0
-for(let at=0;at<data.length;at+=1){const c=data[at]
-if(!c||c===32||(c>=9&&c<=13))continue
-if(c===122&&!count){for(let i=0;i<4;i+=1)put(0)}else if(c===126&&data[at+1]===62){if(count===1)return false
-for(let i=count;i<5;i+=1)value=value*85+84
-if(count&&value>0xffffffff)return false
-for(let i=1;i<count;i+=1)put(value>>>(32-8*i))
-return true}else{if(c<33||c>117)return false
-value=value*85+c-33
-if(++count===5){if(value>0xffffffff)return false
-for(let shift=24;shift>=0;shift-=8)put(value>>>shift)
-value=count=0}}}
-return false}
-function decodeFilter(name,data,cap,early){let out=Buffer.alloc(Math.min(4096,cap))
-let size=0
-function put(byte){if(size>=cap)throw Object.assign(new Error(),{code:'ERR_BUFFER_TOO_LARGE'})
-if(size>=out.length){const larger=Buffer.alloc(Math.min(cap,out.length*2))
-larger.set(out)
-out=larger}
-out[size++]=byte}
-if(name==='ASCIIHexDecode'||name==='AHx'){const cleaned=data.toString('latin1').replace(/[\0\t\n\f\r ]/g,'')
-const end=cleaned.indexOf('>')
-const hex=end===-1?cleaned:cleaned.slice(0,end)
-if(end===-1||!/^[\da-f]*$/i.test(hex))return null
-const byteLen=Math.ceil(hex.length/2)
-if(byteLen>cap)throw Object.assign(new Error(),{code:'ERR_BUFFER_TOO_LARGE'})
-return Buffer.from(hex.length%2?`${hex}0`:hex,'hex')}
-const ok=name==='ASCII85Decode'||name==='A85'?ascii85(data,put)
-:name==='RunLengthDecode'||name==='RL'?runLength(data,put)
-:(name==='LZWDecode'||name==='LZW')&&lzw(data,put,early)
-return ok?out.subarray(0,size):null}
-function hexToUtf16(hex){if(!hex||hex.length%2!==0)return null
-if(hex.length>MAX_GLYPH_CHARS*4)throw new Error('text limit')
-if(hex.length===2){const v=parseInt(hex,16)
+const{Buffer}=load("demo/shims/buffer.js"),{readToUnicode}=load("src/adapters/pdf-fonts.js"),{baseEncoding,cmapDecoder,glyphNameToUnicode,standardFontWidths}=load("src/adapters/pdf-encodings.js"),W=8_000_000,bz=50_000_000,L=256,aR=12,aJ=256,by={status:'unread',text:null},ab={status:'undecoded',text:null},bo=new Set(['S','s','f','F','f*','B','B*','b','b*']),ae=/%[^\r\n]*|\((?:[^()\\]|\\.)*\)|<<|>>|<([0-9A-Fa-f\s]*)>|\[|\]|\/?[^\s<>[\](){}/%]+|\s+/gy,aA=/(?:^|[\0\t\n\f\r ])EI(?=[\0\t\n\f\r ()<>[\]{}/%]|$)/g,bN=new TextDecoder('utf-16be',{fatal:true}),aU=(c)=>c===32||(c>=9&&c<=13)||c===0,bk=(c)=>c===40||c===41||c===60||c===62||c===91||c===93||c===123||c===125||c===47||c===37
+function ao(m1,m2){return[m1[0]*m2[0]+m1[1]*m2[2],m1[0]*m2[1]+m1[1]*m2[3],m1[2]*m2[0]+m1[3]*m2[2],m1[2]*m2[1]+m1[3]*m2[3],m1[4]*m2[0]+m1[5]*m2[2]+m2[4],m1[4]*m2[1]+m1[5]*m2[3]+m2[5],]}
+function Q(E){if(!E||E.length%2!==0)return null
+if(E.length>L*4)throw new Error('text limit')
+if(E.length===2){const v=parseInt(E,16)
 return v===0?'':String.fromCharCode(v)}
-if(hex.length%4!==0)return null
-try{return UTF16BE.decode(Buffer.from(hex,'hex')).replace(/\0/g,'')}catch{return null}}
-function incrementHex(hex,delta){if(delta===0)return hex
-if(hex.length===2){const v=parseInt(hex,16)+delta
+if(E.length%4!==0)return null
+try{return bN.decode(Buffer.from(E,'hex')).replace(/\0/g,'')}catch{return null}}
+function aC(E,aK){if(aK===0)return E
+if(E.length===2){const v=parseInt(E,16)+aK
 return v<=0xff?v.toString(16).padStart(2,'0'):null}
-const width=hex.length>=4?4:2
-const head=hex.slice(0,-width)
-const tail=parseInt(hex.slice(-width),16)+delta
-if(tail>0xffff)return null
-return head+tail.toString(16).padStart(width,'0')}
-function parseTolerantToUnicode(source,spend){const tokens=[]
-CMAP_TOKEN.lastIndex=0
-for(let at=0;at<source.length;){CMAP_TOKEN.lastIndex=at
-const match=CMAP_TOKEN.exec(source)
-if(!match){at+=1
+const Y=E.length>=4?4:2,b9=E.slice(0,-Y),b0=parseInt(E.slice(-Y),16)+aK
+if(b0>0xffff)return null
+return b9+b0.toString(16).padStart(Y,'0')}
+function ak(f,l){const n=[]
+ae.lastIndex=0
+for(let g=0;g<f.length;){ae.lastIndex=g
+const au=ae.exec(f)
+if(!au){g+=1
 continue}
-at=CMAP_TOKEN.lastIndex
-if(/^[%\s]/.test(match[0]))continue
-tokens.push(match[1]===undefined?match[0]:{hex:match[1].replace(/\s/g,'').toLowerCase()})}
-spend(tokens.length)
-const codespaces=[]
-const exact=new Map()
-const ranges=new Map()
-let spaceCode=null
-const putExact=(len,code,text)=>{if(text===null)return
-if(spaceCode===null&&text===' ')spaceCode=code
-let map=exact.get(len)
-if(!map){map=new Map()
-exact.set(len,map)}
-map.set(code,text)}
-const hexBytes=(hex)=>{const bytes=new Uint8Array(hex.length/2)
-for(let i=0;i<bytes.length;i+=1)bytes[i]=parseInt(hex.slice(i*2,i*2+2),16)
-return bytes}
-let at=0
-while(at<tokens.length){const token=tokens[at++]
-if(token==='begincodespacerange'){while(at<tokens.length&&tokens[at]!=='endcodespacerange'){const low=tokens[at++]?.hex
-const high=tokens[at++]?.hex
-if(low&&high&&low.length===high.length&&low.length>=2&&low.length<=8&&low.length%2===0){codespaces.push({len:low.length/2,low:hexBytes(low),high:hexBytes(high)})}}
-if(tokens[at]==='endcodespacerange')at+=1}else if(token==='beginbfchar'){while(at<tokens.length&&tokens[at]!=='endbfchar'){const src=tokens[at++]?.hex
-const dst=tokens[at++]?.hex
-if(src&&dst&&src.length>=2&&src.length<=8&&src.length%2===0){spend(dst.length)
-putExact(src.length/2,parseInt(src,16),hexToUtf16(dst))}}
-if(tokens[at]==='endbfchar')at+=1}else if(token==='beginbfrange'){while(at<tokens.length&&tokens[at]!=='endbfrange'){const firstHex=tokens[at++]?.hex
-const lastHex=tokens[at++]?.hex
-if(!firstHex||!lastHex||firstHex.length!==lastHex.length||firstHex.length%2!==0)break
-const len=firstHex.length/2
-const first=parseInt(firstHex,16)
-const last=parseInt(lastHex,16)
-if(tokens[at]==='['){at+=1
-let cur=first
-while(at<tokens.length&&tokens[at]!==']'){const dst=tokens[at++]?.hex
-if(dst&&cur<=last)putExact(len,cur,hexToUtf16(dst))
-cur+=1}
-if(tokens[at]===']')at+=1}else{const dst=tokens[at++]?.hex
-if(dst&&first<=last){if(spaceCode===null&&(dst==='0020'||dst==='20'))spaceCode=first
-let list=ranges.get(len)
-if(!list){list=[]
-ranges.set(len,list)}
-list.push([first,last,dst])}}}
-if(tokens[at]==='endbfrange')at+=1}}
-codespaces.sort((a,b)=>a.len-b.len)
-return{codespaces,spaceCode,lookup(code,len){const hit=exact.get(len)?.get(code)
-if(hit!==undefined)return hit
-const list=ranges.get(len)
-if(!list)return null
-for(let i=list.length-1;i>=0;i-=1){const[first,last,dst]=list[i]
-if(code>=first&&code<=last){const next=incrementHex(dst,code-first)
-return next?hexToUtf16(next):null}}
+g=ae.lastIndex
+if(/^[%\s]/.test(au[0]))continue
+n.push(au[1]===undefined?au[0]:{hex:au[1].replace(/\s/g,'').toLowerCase()})}
+l(n.length)
+const M=[],br=new Map(),A=new Map()
+let G=null
+const bb=(H,m,t)=>{if(t===null)return
+if(G===null&&t===' ')G=m
+let bK=br.get(H)
+if(!bK){bK=new Map()
+br.set(H,bK)}
+bK.set(m,t)},a5=(E)=>{const r=new Uint8Array(E.length/2)
+for(let i=0;i<r.length;i+=1)r[i]=parseInt(E.slice(i*2,i*2+2),16)
+return r}
+let g=0
+while(g<n.length){const bu=n[g++]
+if(bu==='begincodespacerange'){while(g<n.length&&n[g]!=='endcodespacerange'){const I=n[g++]?.hex,as=n[g++]?.hex
+if(I&&as&&I.length===as.length&&I.length>=2&&I.length<=8&&I.length%2===0){M.push({len:I.length/2,low:a5(I),high:a5(as)})}}
+if(n[g]==='endcodespacerange')g+=1}else if(bu==='beginbfchar'){while(g<n.length&&n[g]!=='endbfchar'){const az=n[g++]?.hex,am=n[g++]?.hex
+if(az&&am&&az.length>=2&&az.length<=8&&az.length%2===0){l(am.length)
+bb(az.length/2,parseInt(az,16),Q(am))}}
+if(n[g]==='endbfchar')g+=1}else if(bu==='beginbfrange'){while(g<n.length&&n[g]!=='endbfrange'){const ag=n[g++]?.hex,aV=n[g++]?.hex
+if(!ag||!aV||ag.length!==aV.length||ag.length%2!==0)break
+const H=ag.length/2,D=parseInt(ag,16),a7=parseInt(aV,16)
+if(n[g]==='['){g+=1
+let bV=D
+while(g<n.length&&n[g]!==']'){const am=n[g++]?.hex
+if(am&&bV<=a7)bb(H,bV,Q(am))
+bV+=1}
+if(n[g]===']')g+=1}else{const am=n[g++]?.hex
+if(am&&D<=a7){if(G===null&&(am==='0020'||am==='20'))G=D
+let J=A.get(H)
+if(!J){J=[]
+A.set(H,J)}
+J.push([D,a7,am])}}}
+if(n[g]==='endbfrange')g+=1}}
+M.sort((a,b)=>a.len-b.len)
+return{codespaces:M,spaceCode:G,lookup(m,H){const b7=br.get(H)?.get(m)
+if(b7!==undefined)return b7
+const J=A.get(H)
+if(!J)return null
+for(let i=J.length-1;i>=0;i-=1){const[D,a7,am]=J[i]
+if(m>=D&&m<=a7){const ad=aC(am,m-D)
+return ad?Q(ad):null}}
 return null},}}
-function parseToUnicode(source,defaultSize,spend){let strict=null
-try{strict=readToUnicode(source,defaultSize,spend)}catch(error){if(error.message!=='font not readable')throw error
-return parseTolerantToUnicode(source,spend)}
-const low=new Uint8Array(defaultSize)
-const high=new Uint8Array(defaultSize).fill(0xff)
-let spaceCode=null
-for(let c=0;c<=255;c+=1){if(strict(c)==='0020'){spaceCode=c;break}}
-return{codespaces:[{len:defaultSize,low,high}],spaceCode,lookup(code,len){if(len!==defaultSize)return null
-const hex=strict(code)
-if(hex===null)return null
-if(!hex.includes('+'))return hexToUtf16(hex)
-const[base,delta]=hex.split('+')
-const next=incrementHex(base,Number(delta))
-return next?hexToUtf16(next):null},}}
-function readTolerantCidWidths(pdf,list,defaultWidth,spend){const ranges=[]
-if(Array.isArray(list)){spend(list.length)
-for(let at=0;at<list.length;){const first=pdf.resolve(list[at])
-const next=pdf.resolve(list[at+1])
-if(!Number.isSafeInteger(first)){at+=1;continue}
-if(Array.isArray(next)){spend(next.length)
-const widths=next.map((w)=>pdf.resolve(w))
-if(widths.length>0)ranges.push([first,first+widths.length-1,widths])
-at+=2}else{const width=pdf.resolve(list[at+2])
-if(Number.isSafeInteger(next)&&Number.isFinite(width)&&first<=next){ranges.push([first,next,width])}
-at+=3}}}
-ranges.sort((a,b)=>a[0]-b[0])
-return(cid)=>{let low=0
-for(let high=ranges.length;low<high;){const mid=(low+high)>>1
-if(ranges[mid][1]<cid)low=mid+1
-else high=mid}
-if(low<ranges.length&&ranges[low][0]<=cid&&cid<=ranges[low][1]){const entry=ranges[low][2]
-const w=Array.isArray(entry)?entry[cid-ranges[low][0]]:entry
+function aX(f,B,l){let be=null
+try{be=readToUnicode(f,B,l)}catch(ar){if(ar.message!=='font not readable')throw ar
+return ak(f,l)}
+const I=new Uint8Array(B),as=new Uint8Array(B).fill(0xff)
+let G=null
+for(let c=0;c<=255;c+=1){if(be(c)==='0020'){G=c;break}}
+return{codespaces:[{len:B,low:I,high:as}],spaceCode:G,lookup(m,H){if(H!==B)return null
+const E=be(m)
+if(E===null)return null
+if(!E.includes('+'))return Q(E)
+const[bp,aK]=E.split('+'),ad=aC(bp,Number(aK))
+return ad?Q(ad):null},}}
+function ap(p,J,a3,l){const A=[]
+if(Array.isArray(J)){l(J.length)
+for(let g=0;g<J.length;){const D=p.resolve(J[g]),ad=p.resolve(J[g+1])
+if(!Number.isSafeInteger(D)){g+=1;continue}
+if(Array.isArray(ad)){l(ad.length)
+const bg=ad.map((w)=>p.resolve(w))
+if(bg.length>0)A.push([D,D+bg.length-1,bg])
+g+=2}else{const Y=p.resolve(J[g+2])
+if(Number.isSafeInteger(ad)&&Number.isFinite(Y)&&D<=ad){A.push([D,ad,Y])}
+g+=3}}}
+A.sort((a,b)=>a[0]-b[0])
+return(bF)=>{let I=0
+for(let as=A.length;I<as;){const bY=(I+as)>>1
+if(A[bY][1]<bF)I=bY+1
+else as=bY}
+if(I<A.length&&A[I][0]<=bF&&bF<=A[I][1]){const X=A[I][2],w=Array.isArray(X)?X[bF-A[I][0]]:X
 if(Number.isFinite(w))return w}
-return defaultWidth}}
-function buildFont(dict,ctx){const{pdf,types,spend,data}=ctx
-const nameOf=(v)=>(v instanceof types.Name?v.value:null)
-const subtype=nameOf(pdf.resolve(dict.get('Subtype')))
-const baseFont=nameOf(pdf.resolve(dict.get('BaseFont')))
-const isType0=subtype==='Type0'
-const isType3=subtype==='Type3'
-let scale=0.001
-if(isType3){const fm=pdf.resolve(dict.get('FontMatrix'))
-if(Array.isArray(fm)&&fm.length>=1){const a=pdf.resolve(fm[0])
-if(Number.isFinite(a)&&Math.abs(a)>0)scale=Math.abs(a)}}
-let toUnicode=null
-const toUniObj=pdf.resolve(dict.get('ToUnicode'))
-if(toUniObj instanceof types.Stream){const bytes=data(toUniObj)
-if(bytes&&bytes.length<=MAX_CONTENT){toUnicode=parseToUnicode(bytes.toString('latin1'),isType0?2:1,spend)}}
-let simpleTable=null
-let cmap=null
-const enc=pdf.resolve(dict.get('Encoding'))
-if(isType0){cmap=cmapDecoder(nameOf(enc))}else{let baseName=null
-let diffs=null
-if(enc instanceof types.Name){baseName=enc.value}else if(enc instanceof Map){baseName=nameOf(pdf.resolve(enc.get('BaseEncoding')))
-diffs=pdf.resolve(enc.get('Differences'))}
-if(!baseName&&!isType3)baseName='StandardEncoding'
-const base=baseName?baseEncoding(baseName):null
-simpleTable=base?base.slice():new Array(256).fill(null)
-if(Array.isArray(diffs)){spend(diffs.length)
-let code=-1
-for(const raw of diffs){const entry=pdf.resolve(raw)
-if(Number.isSafeInteger(entry)&&entry>=0&&entry<=255){code=entry}else if(entry instanceof types.Name&&code>=0&&code<=255){simpleTable[code]=glyphNameToUnicode(entry.value)
-code+=1}}}}
-let widthOf
-let dw=500
-if(isType0){const descendants=pdf.resolve(dict.get('DescendantFonts'))
-const inner=Array.isArray(descendants)?pdf.resolve(descendants[0]):null
-const dwRaw=inner instanceof Map?pdf.resolve(inner.get('DW')):null
-dw=Number.isFinite(dwRaw)?dwRaw:1000
-const wList=inner instanceof Map?pdf.resolve(inner.get('W')):null
-widthOf=readTolerantCidWidths(pdf,wList,dw,spend)}else{const descriptor=pdf.resolve(dict.get('FontDescriptor'))
-const missingRaw=descriptor instanceof Map?pdf.resolve(descriptor.get('MissingWidth')):null
-const stdWidths=standardFontWidths(baseFont)
-const fallback=(code)=>{if(stdWidths)return stdWidths(code)
-if(Number.isFinite(missingRaw)&&missingRaw>0)return missingRaw
-return code===32?278:500}
-const first=pdf.resolve(dict.get('FirstChar'))
-const widthsRaw=pdf.resolve(dict.get('Widths'))
-if(Number.isSafeInteger(first)&&Array.isArray(widthsRaw)){spend(widthsRaw.length)
-const table=widthsRaw.map((w)=>pdf.resolve(w))
-widthOf=(code)=>{const idx=code-first
-if(idx>=0&&idx<table.length&&Number.isFinite(table[idx]))return table[idx]
-return fallback(code)}}else{widthOf=fallback}}
-let rawSpaceW=0
-if(toUnicode?.spaceCode!==null&&toUnicode?.spaceCode!==undefined){rawSpaceW=widthOf(toUnicode.spaceCode)*scale}else if(!isType0){const idx=simpleTable.indexOf(' ')
-rawSpaceW=widthOf(idx!==-1?idx:32)*scale}else{const w32=widthOf(32)
-if(w32>0&&w32!==dw)rawSpaceW=w32*scale}
-const spaceEm=rawSpaceW>0?Math.min(0.5,Math.max(0.18,rawSpaceW)):0.28
-return{isType0,scale,spaceEm,widthOf,glyphs(raw){spend(raw.length)
-if(toUnicode){return glyphsWithCMap(raw,toUnicode,isType0?2:1,simpleTable,cmap,widthOf,spend)}
-if(isType0){if(cmap?.kind==='utf16')return glyphsUtf16(raw,widthOf,spend)
-if(cmap?.kind==='cjk')return glyphsCjk(raw,cmap,widthOf,spend)
-const out=[]
-for(let i=0;i<raw.length;i+=2){const len=i+1<raw.length?2:1
-const code=len===2?(raw.charCodeAt(i)<<8)|raw.charCodeAt(i+1):raw.charCodeAt(i)
-out.push({code,len,text:'\uFFFD',width:widthOf(code),undecoded:1,total:1})}
-return out}
-const out=[]
-for(let i=0;i<raw.length;i+=1){const code=raw.charCodeAt(i)
-const ch=simpleTable[code]
-let text='\uFFFD'
-if(ch!==null){spend(ch.length)
-text=ch.normalize('NFKC')
-spend(text.length)}
-out.push({code,len:1,text,width:widthOf(code),undecoded:ch===null?1:0,total:1,})}
-return out},}}
-function matchCodespace(raw,at,codespaces){for(const cs of codespaces){if(at+cs.len>raw.length)continue
+return a3}}
+function bv(N,bG){const{pdf:p,types:s,spend:l,data}=bG,aM=(v)=>(v instanceof s.Name?v.value:null),bn=aM(p.resolve(N.get('Subtype'))),bA=aM(p.resolve(N.get('BaseFont'))),V=bn==='Type0',bl=bn==='Type3'
+let aO=0.001
+if(bl){const fm=p.resolve(N.get('FontMatrix'))
+if(Array.isArray(fm)&&fm.length>=1){const a=p.resolve(fm[0])
+if(Number.isFinite(a)&&Math.abs(a)>0)aO=Math.abs(a)}}
+let z=null
+const bf=p.resolve(N.get('ToUnicode'))
+if(bf instanceof s.Stream){const r=data(bf)
+if(r&&r.length<=W){z=aX(r.toString('latin1'),V?2:1,l)}}
+let u=null,af=null
+const bj=p.resolve(N.get('Encoding'))
+if(V){af=cmapDecoder(aM(bj))}else{let U=null,a0=null
+if(bj instanceof s.Name){U=bj.value}else if(bj instanceof Map){U=aM(p.resolve(bj.get('BaseEncoding')))
+a0=p.resolve(bj.get('Differences'))}
+if(!U&&!bl)U='StandardEncoding'
+const bp=U?baseEncoding(U):null
+u=bp?bp.slice():new Array(256).fill(null)
+if(Array.isArray(a0)){l(a0.length)
+let m=-1
+for(const q of a0){const X=p.resolve(q)
+if(Number.isSafeInteger(X)&&X>=0&&X<=255){m=X}else if(X instanceof s.Name&&m>=0&&m<=255){u[m]=glyphNameToUnicode(X.value)
+m+=1}}}}
+let j,dw=500
+if(V){const aH=p.resolve(N.get('DescendantFonts')),a1=Array.isArray(aH)?p.resolve(aH[0]):null,bH=a1 instanceof Map?p.resolve(a1.get('DW')):null
+dw=Number.isFinite(bH)?bH:1000
+const b5=a1 instanceof Map?p.resolve(a1.get('W')):null
+j=ap(p,b5,dw,l)}else{const aL=p.resolve(N.get('FontDescriptor')),av=aL instanceof Map?p.resolve(aL.get('MissingWidth')):null,aZ=standardFontWidths(bA),a4=(m)=>{if(aZ)return aZ(m)
+if(Number.isFinite(av)&&av>0)return av
+return m===32?278:500},D=p.resolve(N.get('FirstChar')),aD=p.resolve(N.get('Widths'))
+if(Number.isSafeInteger(D)&&Array.isArray(aD)){l(aD.length)
+const aG=aD.map((w)=>p.resolve(w))
+j=(m)=>{const a6=m-D
+if(a6>=0&&a6<aG.length&&Number.isFinite(aG[a6]))return aG[a6]
+return a4(m)}}else{j=a4}}
+let Z=0
+if(z?.spaceCode!==null&&z?.spaceCode!==undefined){Z=j(z.spaceCode)*aO}else if(!V){const a6=u.indexOf(' ')
+Z=j(a6!==-1?a6:32)*aO}else{const b1=j(32)
+if(b1>0&&b1!==dw)Z=b1*aO}
+const bR=Z>0?Math.min(0.5,Math.max(0.18,Z)):0.28
+return{isType0:V,scale:aO,spaceEm:bR,widthOf:j,glyphs(q){l(q.length)
+if(z){return aT(q,z,V?2:1,u,af,j,l)}
+if(V){if(af?.kind==='utf16')return bi(q,j,l)
+if(af?.kind==='cjk')return bw(q,af,j,l)
+const ah=[]
+for(let i=0;i<q.length;i+=2){const H=i+1<q.length?2:1,m=H===2?(q.charCodeAt(i)<<8)|q.charCodeAt(i+1):q.charCodeAt(i)
+ah.push({code:m,len:H,text:'\uFFFD',width:j(m),undecoded:1,total:1})}
+return ah}
+const ah=[]
+for(let i=0;i<q.length;i+=1){const m=q.charCodeAt(i),ch=u[m]
+let t='\uFFFD'
+if(ch!==null){l(ch.length)
+t=ch.normalize('NFKC')
+l(t.length)}
+ah.push({code:m,len:1,text:t,width:j(m),undecoded:ch===null?1:0,total:1,})}
+return ah},}}
+function aW(q,g,M){for(const cs of M){if(g+cs.len>q.length)continue
 let ok=true
-for(let k=0;k<cs.len;k+=1){const b=raw.charCodeAt(at+k)
+for(let k=0;k<cs.len;k+=1){const b=q.charCodeAt(g+k)
 if(b<cs.low[k]||b>cs.high[k]){ok=false;break}}
 if(ok)return cs.len}
 return 0}
-function glyphsWithCMap(raw,toUnicode,defaultSize,simpleTable,cmap,widthOf,spend){const out=[]
-for(let at=0;at<raw.length;){let len=toUnicode.codespaces.length>0?matchCodespace(raw,at,toUnicode.codespaces):0
-if(len===0)len=Math.min(defaultSize,raw.length-at)
-let code=0
-for(let k=0;k<len;k+=1)code=(code<<8)|raw.charCodeAt(at+k)
-let ch=toUnicode.lookup(code,len)
-if(ch===null&&simpleTable&&len===1)ch=simpleTable[code]
-if(ch===null&&cmap){const decoded=cmap.decode(Buffer.from(raw.slice(at,at+len),'latin1'))
-if(decoded&&!decoded.includes('\uFFFD'))ch=decoded}
-let text='\uFFFD'
-if(ch!==null){if(ch.length>MAX_GLYPH_CHARS)throw new Error('text limit')
-spend(ch.length)
-text=ch?ch.normalize('NFKC'):''
-if(text.length>MAX_GLYPH_CHARS)throw new Error('text limit')
-spend(text.length)}
-out.push({code,len,text,width:widthOf(code),undecoded:ch===null?1:0,total:1,})
-at+=len}
-return out}
-function glyphsUtf16(raw,widthOf,spend){const out=[]
-for(let i=0;i<raw.length;){if(i+1>=raw.length){const code=raw.charCodeAt(i)
-out.push({code,len:1,text:'\uFFFD',width:widthOf(code),undecoded:1,total:1})
+function aT(q,z,B,u,af,j,l){const ah=[]
+for(let g=0;g<q.length;){let H=z.codespaces.length>0?aW(q,g,z.codespaces):0
+if(H===0)H=Math.min(B,q.length-g)
+let m=0
+for(let k=0;k<H;k+=1)m=(m<<8)|q.charCodeAt(g+k)
+let ch=z.lookup(m,H)
+if(ch===null&&u&&H===1)ch=u[m]
+if(ch===null&&af){const al=af.decode(Buffer.from(q.slice(g,g+H),'latin1'))
+if(al&&!al.includes('\uFFFD'))ch=al}
+let t='\uFFFD'
+if(ch!==null){if(ch.length>L)throw new Error('text limit')
+l(ch.length)
+t=ch?ch.normalize('NFKC'):''
+if(t.length>L)throw new Error('text limit')
+l(t.length)}
+ah.push({code:m,len:H,text:t,width:j(m),undecoded:ch===null?1:0,total:1,})
+g+=H}
+return ah}
+function bi(q,j,l){const ah=[]
+for(let i=0;i<q.length;){if(i+1>=q.length){const m=q.charCodeAt(i)
+ah.push({code:m,len:1,text:'\uFFFD',width:j(m),undecoded:1,total:1})
 break}
-const unit=(raw.charCodeAt(i)<<8)|raw.charCodeAt(i+1)
+const K=(q.charCodeAt(i)<<8)|q.charCodeAt(i+1)
 i+=2
-if(unit>=0xd800&&unit<=0xdbff){if(i+1<raw.length){const low=(raw.charCodeAt(i)<<8)|raw.charCodeAt(i+1)
-if(low>=0xdc00&&low<=0xdfff){i+=2
-const text=String.fromCharCode(unit,low).normalize('NFKC')
-spend(text.length)
-out.push({code:unit,len:4,text,width:widthOf(unit)+widthOf(low),undecoded:0,total:1,})
+if(K>=0xd800&&K<=0xdbff){if(i+1<q.length){const I=(q.charCodeAt(i)<<8)|q.charCodeAt(i+1)
+if(I>=0xdc00&&I<=0xdfff){i+=2
+const t=String.fromCharCode(K,I).normalize('NFKC')
+l(t.length)
+ah.push({code:K,len:4,text:t,width:j(K)+j(I),undecoded:0,total:1,})
 continue}}
-out.push({code:unit,len:2,text:'\uFFFD',width:widthOf(unit),undecoded:1,total:1})}else if(unit>=0xdc00&&unit<=0xdfff){out.push({code:unit,len:2,text:'\uFFFD',width:widthOf(unit),undecoded:1,total:1})}else{const ch=unit===0?'':String.fromCharCode(unit).normalize('NFKC')
-spend(ch.length)
-out.push({code:unit,len:2,text:ch,width:widthOf(unit),undecoded:0,total:1})}}
-return out}
-function glyphsCjk(raw,cmap,widthOf,spend){const bytes=Buffer.from(raw,'latin1')
-const rawText=cmap.decode(bytes)
-spend(rawText.length)
-const text=rawText.normalize('NFKC')
-spend(text.length)
-let width=0
-let count=0
-for(let i=0;i<bytes.length;){const b=bytes[i]
-const single=b<0x80||(cmap.encoding==='shift_jis'&&b>=0xa1&&b<=0xdf)
-if(single||i+1>=bytes.length){width+=widthOf(b)
-i+=1}else{width+=widthOf((b<<8)|bytes[i+1])
+ah.push({code:K,len:2,text:'\uFFFD',width:j(K),undecoded:1,total:1})}else if(K>=0xdc00&&K<=0xdfff){ah.push({code:K,len:2,text:'\uFFFD',width:j(K),undecoded:1,total:1})}else{const ch=K===0?'':String.fromCharCode(K).normalize('NFKC')
+l(ch.length)
+ah.push({code:K,len:2,text:ch,width:j(K),undecoded:0,total:1})}}
+return ah}
+function bw(q,af,j,l){const r=Buffer.from(q,'latin1'),bm=af.decode(r)
+l(bm.length)
+const t=bm.normalize('NFKC')
+l(t.length)
+let Y=0,bq=0
+for(let i=0;i<r.length;){const b=r[i],b_=b<0x80||(af.encoding==='shift_jis'&&b>=0xa1&&b<=0xdf)
+if(b_||i+1>=r.length){Y+=j(b)
+i+=1}else{Y+=j((b<<8)|r[i+1])
 i+=2}
-count+=1}
-let undecodedCount=0
-for(const ch of text)if(ch==='\uFFFD')undecodedCount+=1
-return[{code:0,len:2,text,width,undecoded:undecodedCount,total:Math.max(count,1),charCount:count}]}
-function readContentToken(source,at,types){while(at<source.length){const c=source.charCodeAt(at)
-if(isSpace(c)){at+=1;continue}
-if(c===37){while(at<source.length&&source.charCodeAt(at)!==10&&source.charCodeAt(at)!==13)at+=1
+bq+=1}
+let aq=0
+for(const ch of t)if(ch==='\uFFFD')aq+=1
+return[{code:0,len:2,text:t,width:Y,undecoded:aq,total:Math.max(bq,1),charCount:bq}]}
+function ai(f,g,s){while(g<f.length){const c=f.charCodeAt(g)
+if(aU(c)){g+=1;continue}
+if(c===37){while(g<f.length&&f.charCodeAt(g)!==10&&f.charCodeAt(g)!==13)g+=1
 continue}
 break}
-if(at>=source.length)return null
-const c=source.charCodeAt(at)
-if(c===40){const parser=new types.Parser(source,at)
-const text=parser.literalString()
-return{kind:'str',value:text.value,next:parser.at}}
-if(c===60){if(source.charCodeAt(at+1)===60)return{kind:'dictStart',value:'<<',next:at+2}
-const end=source.indexOf('>',at+1)
-if(end===-1)return null
-const hex=source.slice(at+1,end).replace(/[\0\t\n\f\r ]/g,'')
-if(/[^0-9a-fA-F]/.test(hex))return null
-const padded=hex.length%2?`${hex}0`:hex
-return{kind:'str',value:Buffer.from(padded,'hex').toString('latin1'),next:end+1}}
-if(c===62&&source.charCodeAt(at+1)===62)return{kind:'dictEnd',value:'>>',next:at+2}
-if(c===91)return{kind:'arrStart',value:'[',next:at+1}
-if(c===93)return{kind:'arrEnd',value:']',next:at+1}
-if(c===47){let end=at+1
-while(end<source.length&&!isSpace(source.charCodeAt(end))&&!isDelim(source.charCodeAt(end)))end+=1
-const decoded=source.slice(at+1,end).replace(/#([0-9a-fA-F]{2})/g,(_,h)=>String.fromCharCode(parseInt(h,16)))
-return{kind:'name',value:decoded,next:end}}
-let end=at
-while(end<source.length&&!isSpace(source.charCodeAt(end))&&!isDelim(source.charCodeAt(end)))end+=1
-if(end===at)return{kind:'other',value:source[at],next:at+1}
-const word=source.slice(at,end)
-if(/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(word))return{kind:'num',value:Number(word),next:end}
-return{kind:'op',value:word,next:end}}
-function readOperandOrOp(source,at,types,depth=0){if(depth>32)return null
-const tok=readContentToken(source,at,types)
-if(!tok)return null
-if(tok.kind==='arrStart'){const items=[]
-let pos=tok.next
-while(pos<source.length){const item=readOperandOrOp(source,pos,types,depth+1)
-if(!item)return null
-pos=item.next
-if(item.kind==='arrEnd')return{kind:'arr',value:items,next:pos}
-items.push(item)}
+if(g>=f.length)return null
+const c=f.charCodeAt(g)
+if(c===40){const bx=new s.Parser(f,g),t=bx.literalString()
+return{kind:'str',value:t.value,next:bx.at}}
+if(c===60){if(f.charCodeAt(g+1)===60)return{kind:'dictStart',value:'<<',next:g+2}
+const O=f.indexOf('>',g+1)
+if(O===-1)return null
+const E=f.slice(g+1,O).replace(/[\0\t\n\f\r ]/g,'')
+if(/[^0-9a-fA-F]/.test(E))return null
+const bZ=E.length%2?`${E}0`:E
+return{kind:'str',value:Buffer.from(bZ,'hex').toString('latin1'),next:O+1}}
+if(c===62&&f.charCodeAt(g+1)===62)return{kind:'dictEnd',value:'>>',next:g+2}
+if(c===91)return{kind:'arrStart',value:'[',next:g+1}
+if(c===93)return{kind:'arrEnd',value:']',next:g+1}
+if(c===47){let O=g+1
+while(O<f.length&&!aU(f.charCodeAt(O))&&!bk(f.charCodeAt(O)))O+=1
+const al=f.slice(g+1,O).replace(/#([0-9a-fA-F]{2})/g,(_,h)=>String.fromCharCode(parseInt(h,16)))
+return{kind:'name',value:al,next:O}}
+let O=g
+while(O<f.length&&!aU(f.charCodeAt(O))&&!bk(f.charCodeAt(O)))O+=1
+if(O===g)return{kind:'other',value:f[g],next:g+1}
+const bD=f.slice(g,O)
+if(/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(bD))return{kind:'num',value:Number(bD),next:O}
+return{kind:'op',value:bD,next:O}}
+function T(f,g,s,aE=0){if(aE>32)return null
+const aa=ai(f,g,s)
+if(!aa)return null
+if(aa.kind==='arrStart'){const bJ=[]
+let S=aa.next
+while(S<f.length){const R=T(f,S,s,aE+1)
+if(!R)return null
+S=R.next
+if(R.kind==='arrEnd')return{kind:'arr',value:bJ,next:S}
+bJ.push(R)}
 return null}
-if(tok.kind==='dictStart'){let pos=tok.next
-while(pos<source.length){const item=readOperandOrOp(source,pos,types,depth+1)
-if(!item)return null
-pos=item.next
-if(item.kind==='dictEnd')return{kind:'dict',value:null,next:pos}}
+if(aa.kind==='dictStart'){let S=aa.next
+while(S<f.length){const R=T(f,S,s,aE+1)
+if(!R)return null
+S=R.next
+if(R.kind==='dictEnd')return{kind:'dict',value:null,next:S}}
 return null}
-return tok}
-function skipInlineImage(source,at,types){let pos=at
-while(pos<source.length){const tok=readContentToken(source,pos,types)
-if(!tok)return source.length
-pos=tok.next
-if(tok.kind==='op'&&tok.value==='ID'){if(source.charCodeAt(pos)===13&&source.charCodeAt(pos+1)===10)pos+=2
-else if(pos<source.length)pos+=1
-INLINE_EI.lastIndex=pos
-const match=INLINE_EI.exec(source)
-return match?INLINE_EI.lastIndex:source.length}}
-return source.length}
-function draw(source,rootResources,ctx){const{pdf,types,spend,data,fonts}=ctx
-const state={hasImage:false,hasDrawing:false,formUnread:false,formOverLimit:false,sawTextOp:false,totalCodes:0,undecodedCodes:0,out:'',prev:null,formStack:new Set(),}
-const makeGs=()=>({ctm:[1,0,0,1,0,0],font:null,fontSize:0,tc:0,tw:0,th:1,tl:0,rise:0,})
-const resolveResource=(resources,listName,key)=>{if(!(resources instanceof Map))return null
-const table=pdf.resolve(resources.get(listName))
-return table instanceof Map?pdf.resolve(table.get(key)):null}
-const getFont=(dict)=>{if(!(dict instanceof Map))return null
-let font=fonts.get(dict)
-if(!font){font=buildFont(dict,ctx)
-fonts.set(dict,font)}
-return font}
-function appendGlyph(glyph,gs,tm){const trm=mul([gs.fontSize*gs.th,0,0,gs.fontSize,0,gs.rise],mul(tm,gs.ctm))
-const sx=Math.hypot(trm[0],trm[1])
-const sy=Math.hypot(trm[2],trm[3])
-const em=Math.max(sx,sy)
-const chars=glyph.charCount??1
-const spaceAdd=!gs.font.isType0&&glyph.len===1&&glyph.code===32?gs.tw:0
-const tx=(glyph.width*gs.font.scale*gs.fontSize+chars*gs.tc+spaceAdd)*gs.th
-const nextTm=mul([1,0,0,1,tx,0],tm)
-if(glyph.text.length===0)return nextTm
-if(sx>0&&sy>0&&state.prev){const ux=trm[0]/sx
-const uy=trm[1]/sx
-const dx=trm[4]-state.prev.x
-const dy=trm[5]-state.prev.y
-const along=dx*state.prev.ux+dy*state.prev.uy
-const across=-dx*state.prev.uy+dy*state.prev.ux
-const refEm=Math.max(1e-3,Math.min(state.prev.em,em))
-const sameDir=ux*state.prev.ux+uy*state.prev.uy>0.9
-if(!sameDir||Math.abs(across)>0.5*refEm||along<-0.5*refEm){state.out=state.out.replace(/[ \t]+$/,'')
-if(state.out.length>0&&!state.out.endsWith('\n'))state.out+='\n'}else if(along>Math.max(0.18,0.6*state.prev.spaceEm)*refEm){if(state.out.length>0&&!/\s$/.test(state.out)&&!/^\s/.test(glyph.text)){state.out+=' '}}}
-const piece=glyph.text.replace(/[ \t]+/g,' ')
-if(state.out.length+piece.length+1>MAX_CONTENT)throw new Error('text limit')
-if(/^\s+$/.test(piece)){if(state.out.length>0&&!/\s$/.test(state.out))state.out+=' '}else if(piece.startsWith(' ')&&(state.out.length===0||/\s$/.test(state.out))){state.out+=piece.slice(1)}else{state.out+=piece}
-if(sx>0&&sy>0){const endM=mul([gs.fontSize*gs.th,0,0,gs.fontSize,0,gs.rise],mul(nextTm,gs.ctm))
-state.prev={x:endM[4],y:endM[5],ux:trm[0]/sx,uy:trm[1]/sx,em,spaceEm:gs.font.spaceEm,}}
-return nextTm}
-function runStream(src,resources,gs,depth){spend(Math.max(src.length,1))
-const stack=[]
-let tm=[1,0,0,1,0,0]
-let tlm=[1,0,0,1,0,0]
-let operands=[]
-const showRaw=(raw)=>{if(raw.length===0)return
-state.sawTextOp=true
-if(!gs.font){state.totalCodes+=raw.length
-state.undecodedCodes+=raw.length
+return aa}
+function aP(f,g,s){let S=g
+while(S<f.length){const aa=ai(f,S,s)
+if(!aa)return f.length
+S=aa.next
+if(aa.kind==='op'&&aa.value==='ID'){if(f.charCodeAt(S)===13&&f.charCodeAt(S+1)===10)S+=2
+else if(S<f.length)S+=1
+aA.lastIndex=S
+const au=aA.exec(f)
+return au?aA.lastIndex:f.length}}
+return f.length}
+function b8(f,a_,bG){const{pdf:p,types:s,spend:l,data,fonts:bI,images:an}=bG,e={hasImage:false,hasDrawing:false,formUnread:false,formOverLimit:false,sawTextOp:false,totalCodes:0,undecodedCodes:0,out:'',prev:null,formStack:new Set(),},bX=()=>({ctm:[1,0,0,1,0,0],font:null,fontSize:0,tc:0,tw:0,th:1,tl:0,rise:0,}),aj=(F,bB,cb)=>{if(!(F instanceof Map))return null
+const aG=p.resolve(F.get(bB))
+return aG instanceof Map?p.resolve(aG.get(cb)):null},bP=(N)=>{if(!(N instanceof Map))return null
+let bs=bI.get(N)
+if(!bs){bs=bv(N,bG)
+bI.set(N,bs)}
+return bs}
+function bh(P,C,tm){const aI=ao([C.fontSize*C.th,0,0,C.fontSize,0,C.rise],ao(tm,C.ctm)),sx=Math.hypot(aI[0],aI[1]),sy=Math.hypot(aI[2],aI[3]),em=Math.max(sx,sy),b2=P.charCount??1,bC=!C.font.isType0&&P.len===1&&P.code===32?C.tw:0,tx=(P.width*C.font.scale*C.fontSize+b2*C.tc+bC)*C.th,ba=ao([1,0,0,1,tx,0],tm)
+if(P.text.length===0)return ba
+if(sx>0&&sy>0&&e.prev){const ux=aI[0]/sx,uy=aI[1]/sx,dx=aI[4]-e.prev.x,dy=aI[5]-e.prev.y,bE=dx*e.prev.ux+dy*e.prev.uy,bU=-dx*e.prev.uy+dy*e.prev.ux,bt=Math.max(1e-3,Math.min(e.prev.em,em)),bQ=ux*e.prev.ux+uy*e.prev.uy>0.9
+if(!bQ||Math.abs(bU)>0.5*bt||bE<-0.5*bt){e.out=e.out.replace(/[ \t]+$/,'')
+if(e.out.length>0&&!e.out.endsWith('\n'))e.out+='\n'}else if(bE>Math.max(0.18,0.6*e.prev.spaceEm)*bt){if(e.out.length>0&&!/\s$/.test(e.out)&&!/^\s/.test(P.text)){e.out+=' '}}}
+const aN=P.text.replace(/[ \t]+/g,' ')
+if(e.out.length+aN.length+1>W)throw new Error('text limit')
+if(/^\s+$/.test(aN)){if(e.out.length>0&&!/\s$/.test(e.out))e.out+=' '}else if(aN.startsWith(' ')&&(e.out.length===0||/\s$/.test(e.out))){e.out+=aN.slice(1)}else{e.out+=aN}
+if(sx>0&&sy>0){const bW=ao([C.fontSize*C.th,0,0,C.fontSize,0,C.rise],ao(ba,C.ctm))
+e.prev={x:bW[4],y:bW[5],ux:aI[0]/sx,uy:aI[1]/sx,em,spaceEm:C.font.spaceEm,}}
+return ba}
+function aY(az,F,C,aE){l(Math.max(az.length,1))
+const a2=[]
+let tm=[1,0,0,1,0,0],$=[1,0,0,1,0,0],d=[]
+const aF=(q)=>{if(q.length===0)return
+e.sawTextOp=true
+if(!C.font){e.totalCodes+=q.length
+e.undecodedCodes+=q.length
 return}
-for(const glyph of gs.font.glyphs(raw)){state.totalCodes+=glyph.total
-state.undecodedCodes+=glyph.undecoded
-tm=appendGlyph(glyph,gs,tm)}}
-for(let at=0;at<src.length;){const tok=readOperandOrOp(src,at,types)
-if(!tok)break
-at=tok.next
-if(tok.kind!=='op'){operands.push(tok)
+for(const P of C.font.glyphs(q)){e.totalCodes+=P.total
+e.undecodedCodes+=P.undecoded
+tm=bh(P,C,tm)}}
+for(let g=0;g<az.length;){const aa=T(az,g,s)
+if(!aa)break
+g=aa.next
+if(aa.kind!=='op'){d.push(aa)
 continue}
-const op=tok.value
-if(op==='q'){if(stack.length<MAX_GSTATE_DEPTH)stack.push({...gs,ctm:gs.ctm.slice()})}else if(op==='Q'){if(stack.length>0)gs=stack.pop()}else if(op==='cm'&&operands.length>=6){const nums=operands.slice(-6).map((o)=>o.value)
-if(nums.every(Number.isFinite))gs.ctm=mul(nums,gs.ctm)}else if(op==='BT'){tm=[1,0,0,1,0,0]
-tlm=[1,0,0,1,0,0]}else if(op==='Tf'&&operands.length>=2){const name=operands[operands.length-2]
-const size=operands[operands.length-1]
-if(name.kind==='name'&&Number.isFinite(size.value)){gs.font=getFont(resolveResource(resources,'Font',name.value))
-gs.fontSize=size.value}}else if(op==='Tc'&&operands.length>=1){const v=operands.at(-1).value
-if(Number.isFinite(v))gs.tc=v}else if(op==='Tw'&&operands.length>=1){const v=operands.at(-1).value
-if(Number.isFinite(v))gs.tw=v}else if(op==='Tz'&&operands.length>=1){const v=operands.at(-1).value
-if(Number.isFinite(v))gs.th=v/100}else if(op==='TL'&&operands.length>=1){const v=operands.at(-1).value
-if(Number.isFinite(v))gs.tl=v}else if(op==='Ts'&&operands.length>=1){const v=operands.at(-1).value
-if(Number.isFinite(v))gs.rise=v}else if(op==='Td'&&operands.length>=2){const tx=operands[operands.length-2].value
-const ty=operands[operands.length-1].value
-if(Number.isFinite(tx)&&Number.isFinite(ty)){tlm=mul([1,0,0,1,tx,ty],tlm)
-tm=tlm.slice()}}else if(op==='TD'&&operands.length>=2){const tx=operands[operands.length-2].value
-const ty=operands[operands.length-1].value
-if(Number.isFinite(tx)&&Number.isFinite(ty)){gs.tl=-ty
-tlm=mul([1,0,0,1,tx,ty],tlm)
-tm=tlm.slice()}}else if(op==='Tm'&&operands.length>=6){const nums=operands.slice(-6).map((o)=>o.value)
-if(nums.every(Number.isFinite)){tm=nums
-tlm=nums.slice()}}else if(op==='T*'){tlm=mul([1,0,0,1,0,-gs.tl],tlm)
-tm=tlm.slice()}else if(op==='Tj'&&operands.length>=1){const str=operands.at(-1)
-if(str.kind==='str')showRaw(str.value)}else if(op==="'"&&operands.length>=1){tlm=mul([1,0,0,1,0,-gs.tl],tlm)
-tm=tlm.slice()
-const str=operands.at(-1)
-if(str.kind==='str')showRaw(str.value)}else if(op==='"'&&operands.length>=3){const aw=operands[operands.length-3].value
-const ac=operands[operands.length-2].value
-const str=operands.at(-1)
-if(Number.isFinite(aw))gs.tw=aw
-if(Number.isFinite(ac))gs.tc=ac
-tlm=mul([1,0,0,1,0,-gs.tl],tlm)
-tm=tlm.slice()
-if(str.kind==='str')showRaw(str.value)}else if(op==='TJ'&&operands.length>=1){const arr=operands.at(-1)
-if(arr.kind==='arr'){for(const item of arr.value){if(item.kind==='str'){showRaw(item.value)}else if(item.kind==='num'&&Number.isFinite(item.value)){const adj=(-item.value/1000)*gs.fontSize*gs.th
-tm=mul([1,0,0,1,adj,0],tm)}}}}else if(op==='Do'&&operands.length>=1){const name=operands.at(-1)
-if(name.kind==='name'){const xobj=resolveResource(resources,'XObject',name.value)
-if(xobj instanceof types.Stream){const sub=pdf.resolve(xobj.dict.get('Subtype'))
-if(sub instanceof types.Name&&sub.value==='Image'){state.hasImage=true}else if(sub instanceof types.Name&&sub.value==='Form'){if(depth>=MAX_FORM_DEPTH||state.formStack.has(xobj)){state.formOverLimit=true}else{const bytes=data(xobj)
-if(!bytes){state.formUnread=true}else if(bytes.length>MAX_CONTENT){state.formOverLimit=true}else{state.formStack.add(xobj)
-const childGs={...gs,ctm:gs.ctm.slice()}
-const matrix=pdf.resolve(xobj.dict.get('Matrix'))
-if(Array.isArray(matrix)&&matrix.length===6){const nums=matrix.map((v)=>pdf.resolve(v))
-if(nums.every(Number.isFinite))childGs.ctm=mul(nums,childGs.ctm)}
-const formRes=pdf.resolve(xobj.dict.get('Resources'))??resources
-runStream(bytes.toString('latin1'),formRes,childGs,depth+1)
-state.formStack.delete(xobj)}}}}}}else if(op==='BI'){state.hasImage=true
-at=skipInlineImage(src,at,types)}else if(op==='sh'||PAINT_PATH.has(op)){state.hasDrawing=true}
-operands=[]}}
-runStream(source,rootResources,makeGs(),0)
-const text=state.out.replace(/[ \t]+$/gm,'').trim()
-if(state.sawTextOp&&state.totalCodes>0){if(state.undecodedCodes===state.totalCodes||state.undecodedCodes*50>state.totalCodes){return undecoded}
-if(text.length>0&&text.replace(/\uFFFD/g,'').trim().length>0){return{status:'text',text}}
-if(state.undecodedCodes>0)return undecoded}
-if(state.formUnread)return unread
-if(state.formOverLimit)return undecoded
-if(state.hasImage)return{status:'image',text:null}
-if(state.hasDrawing)return{status:'drawing',text:null}
+const op=aa.value
+if(op==='q'){if(a2.length<aJ)a2.push({...C,ctm:C.ctm.slice()})}else if(op==='Q'){if(a2.length>0)C=a2.pop()}else if(op==='cm'&&d.length>=6){const ax=d.slice(-6).map((o)=>o.value)
+if(ax.every(Number.isFinite))C.ctm=ao(ax,C.ctm)}else if(op==='BT'){tm=[1,0,0,1,0,0]
+$=[1,0,0,1,0,0]}else if(op==='Tf'&&d.length>=2){const a9=d[d.length-2],bd=d[d.length-1]
+if(a9.kind==='name'&&Number.isFinite(bd.value)){C.font=bP(aj(F,'Font',a9.value))
+C.fontSize=bd.value}}else if(op==='Tc'&&d.length>=1){const v=d.at(-1).value
+if(Number.isFinite(v))C.tc=v}else if(op==='Tw'&&d.length>=1){const v=d.at(-1).value
+if(Number.isFinite(v))C.tw=v}else if(op==='Tz'&&d.length>=1){const v=d.at(-1).value
+if(Number.isFinite(v))C.th=v/100}else if(op==='TL'&&d.length>=1){const v=d.at(-1).value
+if(Number.isFinite(v))C.tl=v}else if(op==='Ts'&&d.length>=1){const v=d.at(-1).value
+if(Number.isFinite(v))C.rise=v}else if(op==='Td'&&d.length>=2){const tx=d[d.length-2].value,ty=d[d.length-1].value
+if(Number.isFinite(tx)&&Number.isFinite(ty)){$=ao([1,0,0,1,tx,ty],$)
+tm=$.slice()}}else if(op==='TD'&&d.length>=2){const tx=d[d.length-2].value,ty=d[d.length-1].value
+if(Number.isFinite(tx)&&Number.isFinite(ty)){C.tl=-ty
+$=ao([1,0,0,1,tx,ty],$)
+tm=$.slice()}}else if(op==='Tm'&&d.length>=6){const ax=d.slice(-6).map((o)=>o.value)
+if(ax.every(Number.isFinite)){tm=ax
+$=ax.slice()}}else if(op==='T*'){$=ao([1,0,0,1,0,-C.tl],$)
+tm=$.slice()}else if(op==='Tj'&&d.length>=1){const a$=d.at(-1)
+if(a$.kind==='str')aF(a$.value)}else if(op==="'"&&d.length>=1){$=ao([1,0,0,1,0,-C.tl],$)
+tm=$.slice()
+const a$=d.at(-1)
+if(a$.kind==='str')aF(a$.value)}else if(op==='"'&&d.length>=3){const aw=d[d.length-3].value,ac=d[d.length-2].value,a$=d.at(-1)
+if(Number.isFinite(aw))C.tw=aw
+if(Number.isFinite(ac))C.tc=ac
+$=ao([1,0,0,1,0,-C.tl],$)
+tm=$.slice()
+if(a$.kind==='str')aF(a$.value)}else if(op==='TJ'&&d.length>=1){const b6=d.at(-1)
+if(b6.kind==='arr'){for(const R of b6.value){if(R.kind==='str'){aF(R.value)}else if(R.kind==='num'&&Number.isFinite(R.value)){const ca=(-R.value/1000)*C.fontSize*C.th
+tm=ao([1,0,0,1,ca,0],tm)}}}}else if(op==='Do'&&d.length>=1){const a9=d.at(-1)
+if(a9.kind==='name'){const ay=aj(F,'XObject',a9.value)
+if(ay instanceof s.Stream){const bM=p.resolve(ay.dict.get('Subtype'))
+if(bM instanceof s.Name&&bM.value==='Image'){e.hasImage=true
+an?.add(ay)}else if(bM instanceof s.Name&&bM.value==='Form'){if(aE>=aR||e.formStack.has(ay)){e.formOverLimit=true}else{const r=data(ay)
+if(!r){e.formUnread=true}else if(r.length>W){e.formOverLimit=true}else{e.formStack.add(ay)
+const aS={...C,ctm:C.ctm.slice()},a8=p.resolve(ay.dict.get('Matrix'))
+if(Array.isArray(a8)&&a8.length===6){const ax=a8.map((v)=>p.resolve(v))
+if(ax.every(Number.isFinite))aS.ctm=ao(ax,aS.ctm)}
+const bO=p.resolve(ay.dict.get('Resources'))??F
+aY(r.toString('latin1'),bO,aS,aE+1)
+e.formStack.delete(ay)}}}}}}else if(op==='BI'){e.hasImage=true
+const b3=g
+g=aP(az,g,s)
+an?.add(az.slice(b3,g))}else if(op==='sh'||bo.has(op)){e.hasDrawing=true}
+d=[]}}
+aY(f,a_,bX(),0)
+if(an)an.complete=!e.formUnread&&!e.formOverLimit
+const t=e.out.replace(/[ \t]+$/gm,'').trim()
+if(e.sawTextOp&&e.totalCodes>0){if(e.undecodedCodes===e.totalCodes||e.undecodedCodes*50>e.totalCodes){return ab}
+if(t.length>0&&t.replace(/\uFFFD/g,'').trim().length>0){return{status:'text',text:t}}
+if(e.undecodedCodes>0)return ab}
+if(e.formUnread)return by
+if(e.formOverLimit)return ab
+if(e.hasImage)return{status:'image',text:null}
+if(e.hasDrawing)return{status:'drawing',text:null}
 return{status:'blank',text:''}}
-function readPageText(pdf,types,{streams,resources}){const{trouble,budget}=pdf
-const{remaining}=budget
-const state=pdf.textState??={work:MAX_WORK,fonts:new Map(),textBudget:pdf.limits.maxUncompressedBytes}
-const spend=(units)=>{state.work-=units
-if(state.work<0)throw new Error('text limit')}
-function data(stream){spend(stream.raw.length)
-budget.remaining=state.textBudget
-try{const result=pdf.decode(stream,(name,bytes,cap,param)=>{const early=param instanceof Map?pdf.resolve(param.get('EarlyChange'))??1:1
-return decodeFilter(name,bytes,cap,early)})
-state.textBudget=Math.max(0,budget.remaining)
-return result.data}catch(error){state.textBudget=Math.max(0,budget.remaining)
-throw error}}
-try{const parts=[]
-let size=0
-for(const stream of streams){const bytes=data(stream)
-if(!bytes)return unread
-size+=bytes.length
-if(size>MAX_CONTENT)return undecoded
-parts.push(bytes.toString('latin1'))}
-return draw(parts.join('\n'),pdf.resolve(resources),{pdf,types,spend,data,fonts:state.fonts})}catch(error){if(error.message.startsWith('document exceeds '))throw error
-return undecoded}finally{pdf.trouble=trouble
-budget.remaining=remaining}}
-Object.assign(exports, { readPageText })
+
+function bc(p,s,{streams:bS,resources:F,images:an}){const{trouble:bT,budget:aB}=p,{remaining}=aB,e=p.textState??={work:bz,fonts:new Map(),textBudget:p.limits.maxUncompressedBytes},l=(b4)=>{e.work-=b4
+if(e.work<0)throw new Error('text limit')}
+function data(aQ){l(aQ.raw.length)
+aB.remaining=e.textBudget
+try{const b$=p.decode(aQ,{mode:'all',strictTail:false})
+e.textBudget=Math.max(0,aB.remaining)
+return b$.data}catch(ar){e.textBudget=Math.max(0,aB.remaining)
+throw ar}}
+try{const bL=[]
+let bd=0
+for(const aQ of bS){const r=data(aQ)
+if(!r)return by
+bd+=r.length
+if(bd>W)return ab
+bL.push(r.toString('latin1'))}
+return b8(bL.join('\n'),p.resolve(F),{pdf:p,types:s,spend:l,data,fonts:e.fonts,images:an})}catch(ar){if(ar.message.startsWith('document exceeds '))throw ar
+return ab}finally{p.trouble=bT
+aB.remaining=remaining}}
+;Object.assign(exports,{readPageText:bc})
 },
 "src/adapters/pdf-encodings.js": (exports, load) => {
-const MAC_TAIL_NAMES=('space exclam quotedbl numbersign dollar percent ampersand quotesingle parenleft '+
+const g=('space exclam quotedbl numbersign dollar percent ampersand quotesingle parenleft '+
 'parenright asterisk plus comma hyphen period slash zero one two three four five six seven eight nine colon semicolon '+
 'less equal greater question at A B C D E F G H I J K L M N O P Q R S T U V W X Y Z bracketleft backslash bracketright '+
 'asciicircum underscore grave a b c d e f g h i j k l m n o p q r s t u v w x y z braceleft bar braceright asciitilde '+
@@ -5396,3212 +4589,3594 @@ const MAC_TAIL_NAMES=('space exclam quotedbl numbersign dollar percent ampersand
 'emdash quotedblleft quotedblright quoteleft quoteright divide lozenge ydieresis Ydieresis fraction currency '+
 'guilsinglleft guilsinglright fi fl daggerdbl periodcentered quotesinglbase quotedblbase perthousand Acircumflex '+
 'Ecircumflex Aacute Edieresis Egrave Iacute Icircumflex Idieresis Igrave Oacute Ocircumflex apple Ograve Uacute '+
-'Ucircumflex Ugrave dotlessi circumflex tilde macron breve dotaccent ring cedilla hungarumlaut ogonek caron').split(' ')
-const EXTRA_GLYPH_PAIRS=[['Lslash','\u0141'],['lslash','\u0142'],['Scaron','\u0160'],['scaron','\u0161'],['Zcaron','\u017d'],['zcaron','\u017e'],['brokenbar','\u00a6'],['Eth','\u00d0'],['eth','\u00f0'],['Yacute','\u00dd'],['yacute','\u00fd'],['Thorn','\u00de'],['thorn','\u00fe'],['minus','\u2212'],['multiply','\u00d7'],['onesuperior','\u00b9'],['twosuperior','\u00b2'],['threesuperior','\u00b3'],['onehalf','\u00bd'],['onequarter','\u00bc'],['threequarters','\u00be'],['franc','\u20a3'],['Gbreve','\u011e'],['gbreve','\u011f'],['Idotaccent','\u0130'],['Scedilla','\u015e'],['scedilla','\u015f'],['Cacute','\u0106'],['cacute','\u0107'],['Ccaron','\u010c'],['ccaron','\u010d'],['dcroat','\u0111'],['Dcroat','\u0110'],['Euro','\u20ac'],['currency','\u00a4'],['nbspace','\u00a0'],['nonbreakingspace','\u00a0'],['sfthyphen','\u00ad'],['softhyphen','\u00ad'],['hyphentwo','-'],['figuredash','\u2012'],['horizontalbar','\u2015'],['middot','\u00b7'],['dotlessj','\u0237'],['longs','\u017f'],['ff','ff'],['fi','fi'],['fl','fl'],['ffi','ffi'],['ffl','ffl'],['st','st'],['ct','ct'],['IJ','\u0132'],['ij','\u0133'],['Amacron','\u0100'],['amacron','\u0101'],['Abreve','\u0102'],['abreve','\u0103'],['Aogonek','\u0104'],['aogonek','\u0105'],['Dcaron','\u010e'],['dcaron','\u010f'],['Emacron','\u0112'],['emacron','\u0113'],['Ebreve','\u0114'],['ebreve','\u0115'],['Edotaccent','\u0116'],['edotaccent','\u0117'],['Eogonek','\u0118'],['eogonek','\u0119'],['Ecaron','\u011a'],['ecaron','\u011b'],['Imacron','\u012a'],['imacron','\u012b'],['Iogonek','\u012e'],['iogonek','\u012f'],['Lacute','\u0139'],['lacute','\u013a'],['Lcaron','\u013d'],['lcaron','\u013e'],['Nacute','\u0143'],['nacute','\u0144'],['Ncaron','\u0147'],['ncaron','\u0148'],['Omacron','\u014c'],['omacron','\u014d'],['Ohungarumlaut','\u0150'],['ohungarumlaut','\u0151'],['Racute','\u0154'],['racute','\u0155'],['Rcaron','\u0158'],['rcaron','\u0159'],['Sacute','\u015a'],['sacute','\u015b'],['Scommaaccent','\u0218'],['scommaaccent','\u0219'],['Tcaron','\u0164'],['tcaron','\u0165'],['Tcommaaccent','\u021a'],['tcommaaccent','\u021b'],['Umacron','\u016a'],['umacron','\u016b'],['Uring','\u016e'],['uring','\u016f'],['Uhungarumlaut','\u0170'],['uhungarumlaut','\u0171'],['Uogonek','\u0172'],['uogonek','\u0173'],['Zacute','\u0179'],['zacute','\u017a'],['Zdotaccent','\u017b'],['zdotaccent','\u017c'],['Alpha','\u0391'],['Beta','\u0392'],['Gamma','\u0393'],['Delta','\u0394'],['Epsilon','\u0395'],['Zeta','\u0396'],['Eta','\u0397'],['Theta','\u0398'],['Iota','\u0399'],['Kappa','\u039a'],['Lambda','\u039b'],['Mu','\u039c'],['Nu','\u039d'],['Xi','\u039e'],['Omicron','\u039f'],['Pi','\u03a0'],['Rho','\u03a1'],['Sigma','\u03a3'],['Tau','\u03a4'],['Upsilon','\u03a5'],['Phi','\u03a6'],['Chi','\u03a7'],['Psi','\u03a8'],['Omega','\u03a9'],['alpha','\u03b1'],['beta','\u03b2'],['gamma','\u03b3'],['delta','\u03b4'],['epsilon','\u03b5'],['zeta','\u03b6'],['eta','\u03b7'],['theta','\u03b8'],['iota','\u03b9'],['kappa','\u03ba'],['lambda','\u03bb'],['mu','\u03bc'],['nu','\u03bd'],['xi','\u03be'],['omicron','\u03bf'],['pi','\u03c0'],['rho','\u03c1'],['sigma1','\u03c2'],['sigma','\u03c3'],['tau','\u03c4'],['upsilon','\u03c5'],['phi','\u03c6'],['chi','\u03c7'],['psi','\u03c8'],['omega','\u03c9'],['theta1','\u03d1'],['phi1','\u03d5'],['omega1','\u03d6'],['arrowleft','\u2190'],['arrowup','\u2191'],['arrowright','\u2192'],['arrowdown','\u2193'],['arrowboth','\u2194'],['arrowdblleft','\u21d0'],['arrowdblright','\u21d2'],['arrowdblboth','\u21d4'],['element','\u2208'],['notelement','\u2209'],['equivalence','\u2261'],['similar','\u223c'],['congruent','\u2245'],['proportional','\u221d'],['emptyset','\u2205'],['intersection','\u2229'],['union','\u222a'],['logicaland','\u2227'],['logicalor','\u2228'],['universal','\u2200'],['existential','\u2203'],['therefore','\u2234'],['perpendicular','\u22a5'],['angle','\u2220'],['minute','\u2032'],['second','\u2033'],['dotmath','\u22c5'],['bulletoperator','\u2219'],['asteriskmath','\u2217'],['checkmark','\u2713'],['check','\u2713'],['CR',' '],]
-const STANDARD_EXTRA=[[0x27,'quoteright'],[0x60,'quoteleft'],[0xa1,'exclamdown'],[0xa2,'cent'],[0xa3,'sterling'],[0xa4,'fraction'],[0xa5,'yen'],[0xa6,'florin'],[0xa7,'section'],[0xa8,'currency'],[0xa9,'quotesingle'],[0xaa,'quotedblleft'],[0xab,'guillemotleft'],[0xac,'guilsinglleft'],[0xad,'guilsinglright'],[0xae,'fi'],[0xaf,'fl'],[0xb1,'endash'],[0xb2,'dagger'],[0xb3,'daggerdbl'],[0xb4,'periodcentered'],[0xb6,'paragraph'],[0xb7,'bullet'],[0xb8,'quotesinglbase'],[0xb9,'quotedblbase'],[0xba,'quotedblright'],[0xbb,'guillemotright'],[0xbc,'ellipsis'],[0xbd,'perthousand'],[0xbf,'questiondown'],[0xc1,'grave'],[0xc2,'acute'],[0xc3,'circumflex'],[0xc4,'tilde'],[0xc5,'macron'],[0xc6,'breve'],[0xc7,'dotaccent'],[0xc8,'dieresis'],[0xca,'ring'],[0xcb,'cedilla'],[0xcd,'hungarumlaut'],[0xce,'ogonek'],[0xcf,'caron'],[0xd0,'emdash'],[0xe1,'AE'],[0xe3,'ordfeminine'],[0xe8,'Lslash'],[0xe9,'Oslash'],[0xea,'OE'],[0xeb,'ordmasculine'],[0xf1,'ae'],[0xf5,'dotlessi'],[0xf8,'lslash'],[0xf9,'oslash'],[0xfa,'oe'],[0xfb,'germandbls'],]
-const WIN_UNDEF=new Set([0x7f,0x81,0x8d,0x8f,0x90,0x9d])
-let glyphMap=null
-function getGlyphMap(){if(glyphMap)return glyphMap
-const mac=new TextDecoder('macintosh')
-const map=new Map()
-for(let i=0;i<95;i+=1)map.set(MAC_TAIL_NAMES[i],String.fromCharCode(32+i))
-const hi=Uint8Array.from({length:128},(_,i)=>128+i)
-for(let i=0;i<128;i+=1){const name=MAC_TAIL_NAMES[95+i]
-if(name==='apple')continue
-map.set(name,mac.decode(hi.subarray(i,i+1)))}
-for(const[name,text]of EXTRA_GLYPH_PAIRS)map.set(name,text)
-glyphMap=map
-return map}
-function decodeUniHex(hex){let out=''
-for(let i=0;i<hex.length;i+=4){const unit=parseInt(hex.slice(i,i+4),16)
-if(unit>=0xd800&&unit<=0xdbff){if(i+8>hex.length)return null
-const low=parseInt(hex.slice(i+4,i+8),16)
-if(low<0xdc00||low>0xdfff)return null
-out+=String.fromCharCode(unit,low)
-i+=4}else if(unit>=0xdc00&&unit<=0xdfff){return null}else{out+=String.fromCharCode(unit)}}
-return out}
-function singleGlyphToUnicode(name,map){const known=map.get(name)
-if(known!==undefined)return known
-const uni=/^uni((?:[0-9A-Fa-f]{4})+)$/.exec(name)
-if(uni)return decodeUniHex(uni[1])
-const u=/^u([0-9A-Fa-f]{4,6})$/.exec(name)
-if(u){const cp=parseInt(u[1],16)
-if(cp<=0x10ffff&&(cp<0xd800||cp>0xdfff))return String.fromCodePoint(cp)}
+'Ucircumflex Ugrave dotlessi circumflex tilde macron breve dotaccent ring cedilla hungarumlaut ogonek caron').split(' '),n=[['Lslash','\u0141'],['lslash','\u0142'],['Scaron','\u0160'],['scaron','\u0161'],['Zcaron','\u017d'],['zcaron','\u017e'],['brokenbar','\u00a6'],['Eth','\u00d0'],['eth','\u00f0'],['Yacute','\u00dd'],['yacute','\u00fd'],['Thorn','\u00de'],['thorn','\u00fe'],['minus','\u2212'],['multiply','\u00d7'],['onesuperior','\u00b9'],['twosuperior','\u00b2'],['threesuperior','\u00b3'],['onehalf','\u00bd'],['onequarter','\u00bc'],['threequarters','\u00be'],['franc','\u20a3'],['Gbreve','\u011e'],['gbreve','\u011f'],['Idotaccent','\u0130'],['Scedilla','\u015e'],['scedilla','\u015f'],['Cacute','\u0106'],['cacute','\u0107'],['Ccaron','\u010c'],['ccaron','\u010d'],['dcroat','\u0111'],['Dcroat','\u0110'],['Euro','\u20ac'],['currency','\u00a4'],['nbspace','\u00a0'],['nonbreakingspace','\u00a0'],['sfthyphen','\u00ad'],['softhyphen','\u00ad'],['hyphentwo','-'],['figuredash','\u2012'],['horizontalbar','\u2015'],['middot','\u00b7'],['dotlessj','\u0237'],['longs','\u017f'],['ff','ff'],['fi','fi'],['fl','fl'],['ffi','ffi'],['ffl','ffl'],['st','st'],['ct','ct'],['IJ','\u0132'],['ij','\u0133'],['Amacron','\u0100'],['amacron','\u0101'],['Abreve','\u0102'],['abreve','\u0103'],['Aogonek','\u0104'],['aogonek','\u0105'],['Dcaron','\u010e'],['dcaron','\u010f'],['Emacron','\u0112'],['emacron','\u0113'],['Ebreve','\u0114'],['ebreve','\u0115'],['Edotaccent','\u0116'],['edotaccent','\u0117'],['Eogonek','\u0118'],['eogonek','\u0119'],['Ecaron','\u011a'],['ecaron','\u011b'],['Imacron','\u012a'],['imacron','\u012b'],['Iogonek','\u012e'],['iogonek','\u012f'],['Lacute','\u0139'],['lacute','\u013a'],['Lcaron','\u013d'],['lcaron','\u013e'],['Nacute','\u0143'],['nacute','\u0144'],['Ncaron','\u0147'],['ncaron','\u0148'],['Omacron','\u014c'],['omacron','\u014d'],['Ohungarumlaut','\u0150'],['ohungarumlaut','\u0151'],['Racute','\u0154'],['racute','\u0155'],['Rcaron','\u0158'],['rcaron','\u0159'],['Sacute','\u015a'],['sacute','\u015b'],['Scommaaccent','\u0218'],['scommaaccent','\u0219'],['Tcaron','\u0164'],['tcaron','\u0165'],['Tcommaaccent','\u021a'],['tcommaaccent','\u021b'],['Umacron','\u016a'],['umacron','\u016b'],['Uring','\u016e'],['uring','\u016f'],['Uhungarumlaut','\u0170'],['uhungarumlaut','\u0171'],['Uogonek','\u0172'],['uogonek','\u0173'],['Zacute','\u0179'],['zacute','\u017a'],['Zdotaccent','\u017b'],['zdotaccent','\u017c'],['Alpha','\u0391'],['Beta','\u0392'],['Gamma','\u0393'],['Delta','\u0394'],['Epsilon','\u0395'],['Zeta','\u0396'],['Eta','\u0397'],['Theta','\u0398'],['Iota','\u0399'],['Kappa','\u039a'],['Lambda','\u039b'],['Mu','\u039c'],['Nu','\u039d'],['Xi','\u039e'],['Omicron','\u039f'],['Pi','\u03a0'],['Rho','\u03a1'],['Sigma','\u03a3'],['Tau','\u03a4'],['Upsilon','\u03a5'],['Phi','\u03a6'],['Chi','\u03a7'],['Psi','\u03a8'],['Omega','\u03a9'],['alpha','\u03b1'],['beta','\u03b2'],['gamma','\u03b3'],['delta','\u03b4'],['epsilon','\u03b5'],['zeta','\u03b6'],['eta','\u03b7'],['theta','\u03b8'],['iota','\u03b9'],['kappa','\u03ba'],['lambda','\u03bb'],['mu','\u03bc'],['nu','\u03bd'],['xi','\u03be'],['omicron','\u03bf'],['pi','\u03c0'],['rho','\u03c1'],['sigma1','\u03c2'],['sigma','\u03c3'],['tau','\u03c4'],['upsilon','\u03c5'],['phi','\u03c6'],['chi','\u03c7'],['psi','\u03c8'],['omega','\u03c9'],['theta1','\u03d1'],['phi1','\u03d5'],['omega1','\u03d6'],['arrowleft','\u2190'],['arrowup','\u2191'],['arrowright','\u2192'],['arrowdown','\u2193'],['arrowboth','\u2194'],['arrowdblleft','\u21d0'],['arrowdblright','\u21d2'],['arrowdblboth','\u21d4'],['element','\u2208'],['notelement','\u2209'],['equivalence','\u2261'],['similar','\u223c'],['congruent','\u2245'],['proportional','\u221d'],['emptyset','\u2205'],['intersection','\u2229'],['union','\u222a'],['logicaland','\u2227'],['logicalor','\u2228'],['universal','\u2200'],['existential','\u2203'],['therefore','\u2234'],['perpendicular','\u22a5'],['angle','\u2220'],['minute','\u2032'],['second','\u2033'],['dotmath','\u22c5'],['bulletoperator','\u2219'],['asteriskmath','\u2217'],['checkmark','\u2713'],['check','\u2713'],['CR',' '],],s=[[0x27,'quoteright'],[0x60,'quoteleft'],[0xa1,'exclamdown'],[0xa2,'cent'],[0xa3,'sterling'],[0xa4,'fraction'],[0xa5,'yen'],[0xa6,'florin'],[0xa7,'section'],[0xa8,'currency'],[0xa9,'quotesingle'],[0xaa,'quotedblleft'],[0xab,'guillemotleft'],[0xac,'guilsinglleft'],[0xad,'guilsinglright'],[0xae,'fi'],[0xaf,'fl'],[0xb1,'endash'],[0xb2,'dagger'],[0xb3,'daggerdbl'],[0xb4,'periodcentered'],[0xb6,'paragraph'],[0xb7,'bullet'],[0xb8,'quotesinglbase'],[0xb9,'quotedblbase'],[0xba,'quotedblright'],[0xbb,'guillemotright'],[0xbc,'ellipsis'],[0xbd,'perthousand'],[0xbf,'questiondown'],[0xc1,'grave'],[0xc2,'acute'],[0xc3,'circumflex'],[0xc4,'tilde'],[0xc5,'macron'],[0xc6,'breve'],[0xc7,'dotaccent'],[0xc8,'dieresis'],[0xca,'ring'],[0xcb,'cedilla'],[0xcd,'hungarumlaut'],[0xce,'ogonek'],[0xcf,'caron'],[0xd0,'emdash'],[0xe1,'AE'],[0xe3,'ordfeminine'],[0xe8,'Lslash'],[0xe9,'Oslash'],[0xea,'OE'],[0xeb,'ordmasculine'],[0xf1,'ae'],[0xf5,'dotlessi'],[0xf8,'lslash'],[0xf9,'oslash'],[0xfa,'oe'],[0xfb,'germandbls'],],F=new Set([0x7f,0x81,0x8d,0x8f,0x90,0x9d])
+let p=null
+function B(){if(p)return p
+const T=new TextDecoder('macintosh'),k=new Map()
+for(let i=0;i<95;i+=1)k.set(g[i],String.fromCharCode(32+i))
+const U=Uint8Array.from({length:128},(_,i)=>128+i)
+for(let i=0;i<128;i+=1){const b=g[95+i]
+if(b==='apple')continue
+k.set(b,T.decode(U.subarray(i,i+1)))}
+for(const[b,S]of n)k.set(b,S)
+p=k
+return k}
+function y(I){let C=''
+for(let i=0;i<I.length;i+=4){const t=parseInt(I.slice(i,i+4),16)
+if(t>=0xd800&&t<=0xdbff){if(i+8>I.length)return null
+const M=parseInt(I.slice(i+4,i+8),16)
+if(M<0xdc00||M>0xdfff)return null
+C+=String.fromCharCode(t,M)
+i+=4}else if(t>=0xdc00&&t<=0xdfff){return null}else{C+=String.fromCharCode(t)}}
+return C}
+function c(b,k){const J=k.get(b)
+if(J!==undefined)return J
+const Q=/^uni((?:[0-9A-Fa-f]{4})+)$/.exec(b)
+if(Q)return y(Q[1])
+const u=/^u([0-9A-Fa-f]{4,6})$/.exec(b)
+if(u){const N=parseInt(u[1],16)
+if(N<=0x10ffff&&(N<0xd800||N>0xdfff))return String.fromCodePoint(N)}
 return null}
-function glyphNameToUnicode(rawName){if(!rawName||rawName.startsWith('.'))return null
-const map=getGlyphMap()
-const direct=singleGlyphToUnicode(rawName,map)
-if(direct!==null)return direct
-const base=rawName.split('.')[0]
-if(!base)return null
-if(base!==rawName){const stripped=singleGlyphToUnicode(base,map)
-if(stripped!==null)return stripped}
-if(!base.includes('_'))return null
-let out=''
-for(const part of base.split('_')){const piece=singleGlyphToUnicode(part,map)
-if(piece===null)return null
-out+=piece}
-return out||null}
-const encodingCache=new Map()
-function baseEncoding(name){if(encodingCache.has(name))return encodingCache.get(name)
-const table=new Array(256).fill(null)
-if(name==='WinAnsiEncoding'){const dec=new TextDecoder('windows-1252')
-const one=new Uint8Array(1)
-for(let code=32;code<256;code+=1){if(WIN_UNDEF.has(code))continue
-one[0]=code
-table[code]=dec.decode(one)}}else if(name==='MacRomanEncoding'){const dec=new TextDecoder('macintosh')
-const one=new Uint8Array(1)
-for(let code=32;code<256;code+=1){if(code===0x7f||code===0xf0)continue
-if(code===0xdb){table[code]='\u00a4';continue}
-if(code===0xde){table[code]='fi';continue}
-if(code===0xdf){table[code]='fl';continue}
-one[0]=code
-table[code]=dec.decode(one)}}else if(name==='StandardEncoding'){for(let code=32;code<127;code+=1)table[code]=String.fromCharCode(code)
-for(const[code,glyph]of STANDARD_EXTRA)table[code]=glyphNameToUnicode(glyph)}else if(name==='PDFDocEncoding'){for(let code=32;code<127;code+=1)table[code]=String.fromCharCode(code)
-for(let code=161;code<256;code+=1)if(code!==173)table[code]=String.fromCharCode(code)
-table[0xa0]='\u20ac'}else{return null}
-encodingCache.set(name,table)
-return table}
-const textDecoders=new Map()
-function getDecoder(label){let dec=textDecoders.get(label)
-if(!dec){dec=new TextDecoder(label)
-textDecoders.set(label,dec)}
-return dec}
-function cmapDecoder(name){if(!name)return null
-if(/^Uni.*-(?:UCS2|UTF16)(?:-|$)/.test(name)){const dec=getDecoder('utf-16be')
-return{kind:'utf16',decode:(bytes)=>dec.decode(bytes)}}
-const cjk=[[/^(?:90ms|90msp|90pv)-RKSJ(?:-|$)/,'shift_jis'],[/^(?:GBK|GBKp|GBpc|GB)-EUC(?:-|$)/,'gbk'],[/^(?:ETen|ETenms|B5pc|HKscs)-B5(?:-|$)/,'big5'],[/^(?:KSCms-UHC|KSCpc-EUC|KSC-EUC)(?:-|$)/,'euc-kr'],].find(([re])=>re.test(name))
-if(!cjk)return null
-const dec=getDecoder(cjk[1])
-return{kind:'cjk',encoding:cjk[1],decode:(bytes)=>dec.decode(bytes)}}
-const STANDARD_WIDTHS={Helvetica:[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584],'Helvetica-Bold':[278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584],'Times-Roman':[250,333,408,500,500,833,778,180,333,333,500,564,250,333,250,278,500,500,500,500,500,500,500,500,500,500,278,278,564,564,564,444,921,722,667,667,722,611,556,722,722,333,389,722,611,889,722,722,556,722,667,556,611,722,722,944,722,722,611,333,278,333,469,500,333,444,500,444,500,444,333,500,500,278,278,500,278,778,500,500,500,500,333,389,278,500,500,722,500,500,444,480,200,480,541],'Times-Bold':[250,333,555,500,500,1000,833,278,333,333,500,570,250,333,250,278,500,500,500,500,500,500,500,500,500,500,333,333,570,570,570,500,930,722,667,722,722,667,611,778,778,389,500,778,667,944,722,778,611,778,722,556,667,722,722,1000,722,722,667,333,278,333,581,500,333,500,556,444,556,444,333,500,556,278,333,556,278,833,556,500,556,556,444,389,333,556,500,722,500,500,444,394,220,394,520],'Times-Italic':[250,333,420,500,500,833,778,214,333,333,500,675,250,333,250,278,500,500,500,500,500,500,500,500,500,500,333,333,675,675,675,500,920,611,611,667,722,611,611,722,722,333,444,667,556,833,667,722,611,722,611,500,556,722,611,833,611,556,556,389,278,389,422,500,333,500,500,444,500,444,278,500,500,278,278,444,278,722,500,500,500,500,389,389,278,500,444,667,444,444,389,400,275,400,541],'Times-BoldItalic':[250,389,555,500,500,833,778,278,333,333,500,570,250,333,250,278,500,500,500,500,500,500,500,500,500,500,333,333,570,570,570,500,832,667,667,667,722,667,667,722,778,389,500,667,611,889,722,722,611,722,667,556,611,722,667,889,667,611,611,333,278,333,570,500,333,500,500,444,500,444,333,500,556,278,278,500,278,778,556,500,500,500,389,389,278,556,444,667,500,444,389,348,220,348,570],}
-const FONT_ALIASES=new Map([['Helvetica','Helvetica'],['Helvetica-Oblique','Helvetica'],['Arial','Helvetica'],['ArialMT','Helvetica'],['Helvetica-Bold','Helvetica-Bold'],['Helvetica-BoldOblique','Helvetica-Bold'],['Arial-BoldMT','Helvetica-Bold'],['Times-Roman','Times-Roman'],['Times','Times-Roman'],['TimesNewRoman','Times-Roman'],['TimesNewRomanPSMT','Times-Roman'],['Times-Bold','Times-Bold'],['TimesNewRomanPS-BoldMT','Times-Bold'],['Times-Italic','Times-Italic'],['TimesNewRomanPS-ItalicMT','Times-Italic'],['Times-BoldItalic','Times-BoldItalic'],['TimesNewRomanPS-BoldItalicMT','Times-BoldItalic'],])
-function standardFontWidths(rawBaseFont){if(!rawBaseFont)return null
-const name=rawBaseFont.replace(/^[A-Z]{6}\+/,'')
-if(/^Courier(?:New)?(?:PS)?(?:-(?:Bold)?(?:Oblique|Italic)?(?:MT)?)?$/.test(name)){return()=>600}
-const key=FONT_ALIASES.get(name)
-if(!key)return null
-const table=STANDARD_WIDTHS[key]
-return(code)=>(code>=32&&code<=126?table[code-32]:556)}
-Object.assign(exports, { glyphNameToUnicode, baseEncoding, cmapDecoder, standardFontWidths })
+function e(h){if(!h||h.startsWith('.'))return null
+const k=B(),G=c(h,k)
+if(G!==null)return G
+const w=h.split('.')[0]
+if(!w)return null
+if(w!==h){const z=c(w,k)
+if(z!==null)return z}
+if(!w.includes('_'))return null
+let C=''
+for(const R of w.split('_')){const K=c(R,k)
+if(K===null)return null
+C+=K}
+return C||null}
+const f=new Map()
+function x(b){if(f.has(b))return f.get(b)
+const d=new Array(256).fill(null)
+if(b==='WinAnsiEncoding'){const j=new TextDecoder('windows-1252'),H=new Uint8Array(1)
+for(let a=32;a<256;a+=1){if(F.has(a))continue
+H[0]=a
+d[a]=j.decode(H)}}else if(b==='MacRomanEncoding'){const j=new TextDecoder('macintosh'),H=new Uint8Array(1)
+for(let a=32;a<256;a+=1){if(a===0x7f||a===0xf0)continue
+if(a===0xdb){d[a]='\u00a4';continue}
+if(a===0xde){d[a]='fi';continue}
+if(a===0xdf){d[a]='fl';continue}
+H[0]=a
+d[a]=j.decode(H)}}else if(b==='StandardEncoding'){for(let a=32;a<127;a+=1)d[a]=String.fromCharCode(a)
+for(const[a,O]of s)d[a]=e(O)}else if(b==='PDFDocEncoding'){for(let a=32;a<127;a+=1)d[a]=String.fromCharCode(a)
+for(let a=161;a<256;a+=1)if(a!==173)d[a]=String.fromCharCode(a)
+d[0xa0]='\u20ac'}else{return null}
+f.set(b,d)
+return d}
+const m=new Map()
+function r(E){let j=m.get(E)
+if(!j){j=new TextDecoder(E)
+m.set(E,j)}
+return j}
+function A(b){if(!b)return null
+if(/^Uni.*-(?:UCS2|UTF16)(?:-|$)/.test(b)){const j=r('utf-16be')
+return{kind:'utf16',decode:(D)=>j.decode(D)}}
+const L=[[/^(?:90ms|90msp|90pv)-RKSJ(?:-|$)/,'shift_jis'],[/^(?:GBK|GBKp|GBpc|GB)-EUC(?:-|$)/,'gbk'],[/^(?:ETen|ETenms|B5pc|HKscs)-B5(?:-|$)/,'big5'],[/^(?:KSCms-UHC|KSCpc-EUC|KSC-EUC)(?:-|$)/,'euc-kr'],].find(([V])=>V.test(b))
+if(!L)return null
+const j=r(L[1])
+return{kind:'cjk',encoding:L[1],decode:(D)=>j.decode(D)}}
+const q={Helvetica:[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584],'Helvetica-Bold':[278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584],'Times-Roman':[250,333,408,500,500,833,778,180,333,333,500,564,250,333,250,278,500,500,500,500,500,500,500,500,500,500,278,278,564,564,564,444,921,722,667,667,722,611,556,722,722,333,389,722,611,889,722,722,556,722,667,556,611,722,722,944,722,722,611,333,278,333,469,500,333,444,500,444,500,444,333,500,500,278,278,500,278,778,500,500,500,500,333,389,278,500,500,722,500,500,444,480,200,480,541],'Times-Bold':[250,333,555,500,500,1000,833,278,333,333,500,570,250,333,250,278,500,500,500,500,500,500,500,500,500,500,333,333,570,570,570,500,930,722,667,722,722,667,611,778,778,389,500,778,667,944,722,778,611,778,722,556,667,722,722,1000,722,722,667,333,278,333,581,500,333,500,556,444,556,444,333,500,556,278,333,556,278,833,556,500,556,556,444,389,333,556,500,722,500,500,444,394,220,394,520],'Times-Italic':[250,333,420,500,500,833,778,214,333,333,500,675,250,333,250,278,500,500,500,500,500,500,500,500,500,500,333,333,675,675,675,500,920,611,611,667,722,611,611,722,722,333,444,667,556,833,667,722,611,722,611,500,556,722,611,833,611,556,556,389,278,389,422,500,333,500,500,444,500,444,278,500,500,278,278,444,278,722,500,500,500,500,389,389,278,500,444,667,444,444,389,400,275,400,541],'Times-BoldItalic':[250,389,555,500,500,833,778,278,333,333,500,570,250,333,250,278,500,500,500,500,500,500,500,500,500,500,333,333,570,570,570,500,832,667,667,667,722,667,667,722,778,389,500,667,611,889,722,722,611,722,667,556,611,722,667,889,667,611,611,333,278,333,570,500,333,500,500,444,500,444,333,500,556,278,278,500,278,778,556,500,500,500,389,389,278,556,444,667,500,444,389,348,220,348,570],},v=new Map([['Helvetica','Helvetica'],['Helvetica-Oblique','Helvetica'],['Arial','Helvetica'],['ArialMT','Helvetica'],['Helvetica-Bold','Helvetica-Bold'],['Helvetica-BoldOblique','Helvetica-Bold'],['Arial-BoldMT','Helvetica-Bold'],['Times-Roman','Times-Roman'],['Times','Times-Roman'],['TimesNewRoman','Times-Roman'],['TimesNewRomanPSMT','Times-Roman'],['Times-Bold','Times-Bold'],['TimesNewRomanPS-BoldMT','Times-Bold'],['Times-Italic','Times-Italic'],['TimesNewRomanPS-ItalicMT','Times-Italic'],['Times-BoldItalic','Times-BoldItalic'],['TimesNewRomanPS-BoldItalicMT','Times-BoldItalic'],])
+function l(o){if(!o)return null
+const b=o.replace(/^[A-Z]{6}\+/,'')
+if(/^Courier(?:New)?(?:PS)?(?:-(?:Bold)?(?:Oblique|Italic)?(?:MT)?)?$/.test(b)){return()=>600}
+const P=v.get(b)
+if(!P)return null
+const d=q[P]
+return(a)=>(a>=32&&a<=126?d[a-32]:556)}
+;Object.assign(exports,{glyphNameToUnicode:e,baseEncoding:x,cmapDecoder:A,standardFontWidths:l})
 },
 "src/bundle/features.js": (exports, load) => {
 {const m=load("src/adapters/xlsx-cells.js");exports.compareXlsxCells=m.compareXlsxCells}
 {const m=load("src/reorganize.js");exports.proposeBundleReorganization=m.proposeBundleReorganization}
-const movedPages={matchMovedEdited:true}
-Object.assign(exports, { movedPages })
+const a={matchMovedEdited:true}
+;Object.assign(exports,{movedPages:a})
 },
 "src/adapters/xlsx-cells.js": (exports, load) => {
-const{Buffer}=load("demo/shims/buffer.js")
-const{hash}=load("demo/shims/crypto.js")
-const{crc32}=load("demo/shims/zlib.js")
-const{isUint8Array}=load("src/bytes.js")
-const{isPlainObject}=load("src/validation.js")
-const{parseOptions}=load("src/adapters/common.js")
-const{inflateRawChunks}=load("demo/shims/inflate.js")
-const{OfficePackage,attributeOf}=load("src/adapters/ooxml.js")
-const{FLAG_FORMULA,FLAG_ONE_CELL,FLAG_SMALL,MAX_GAP_CELLS,MAX_GAP_PAIRS,alignRows,getBit,pairRows,releaseArray}=load("src/adapters/xlsx-align.js")
-const{MAX_COL,MAX_ROW,colToNumber,expandFormula,formulaSkeleton,formulaSkeletonText,numberToCol,parseFormula,relativeRowBounds,sameFormula}=load("src/adapters/xlsx-formula.js")
-const{localName}=load("src/adapters/xml.js")
-const{createXmlParser}=load("src/adapters/xml-stream.js")
-const CFB_SIGNATURE=Buffer.from('d0cf11e0a1b11ae1','hex')
-const ENCRYPTED_STREAM=Buffer.from('EncryptedPackage','utf16le')
-const DEFAULT_MAX_CELLS=2_000_000
-const DEFAULT_MAX_CHANGES=100_000
-const CHUNK_BYTES=64*1024
-const MAX_TEXT=4_000_000
-const MAX_ROW_DISPLAY_CELLS=50
-const OPTION_KEYS=new Set(['limits','maxChanges','signal'])
-const VALID_CELL_TYPES=new Set(['n','s','inlineStr','str','b','e','d'])
-const WORKSHEET_REL=/\/worksheet$/i
-const NON_WORKSHEET_REL=/\/(?:chartsheet|dialogsheet|xlMacrosheet|macrosheet)$/i
-const XML_NUMBER=/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
-const KEEP_SUMMARY_ROW_LIMIT=100_000
-const invalidDoc=()=>new Error('invalid office document')
-const invalidZip=()=>new Error('invalid zip archive')
-const tooLong=()=>new Error('document exceeds text limit')
-const detach=(text)=>(text===null||text.length<13?text:Buffer.from(text,'utf8').toString('utf8'))
-const isPasswordProtected=(bytes)=>bytes.subarray(0,8).equals(CFB_SIGNATURE)&&bytes.includes(ENCRYPTED_STREAM)
-const isAbortSignal=(value)=>
-typeof value==='object'&&value!==null&&typeof value.aborted==='boolean'&&typeof value.throwIfAborted==='function'&&typeof value.addEventListener==='function'
-const setBit=(bits,i)=>{bits[i>>>5]|=1<<(i&31)}
-function parseCompareOptions(options){if(options===undefined){return{limits:parseOptions({scope:'_',bundle:'_',version:'_',limits:{maxCells:DEFAULT_MAX_CELLS}}).limits,maxChanges:DEFAULT_MAX_CHANGES,signal:null}}
-if(!isPlainObject(options))throw new Error('invalid options')
-for(const key of Object.keys(options))if(!OPTION_KEYS.has(key))throw new Error('invalid options')
-const{limits={},maxChanges=DEFAULT_MAX_CHANGES,signal=null}=options
-if(!Number.isSafeInteger(maxChanges)||maxChanges<=0)throw new Error('invalid options')
-if(signal!==null&&!isAbortSignal(signal))throw new Error('invalid options')
-if(!isPlainObject(limits))throw new Error('invalid options')
-const merged=Object.hasOwn(limits,'maxCells')?limits:{maxCells:DEFAULT_MAX_CELLS,...limits}
-const parsed=parseOptions({scope:'_',bundle:'_',version:'_',limits:merged})
-return{limits:parsed.limits,maxChanges,signal}}
-function asBufferView(input,limits){if(!isUint8Array(input))throw new Error('invalid document input')
-if(input.byteLength>limits.maxBytes)throw new Error('document exceeds maxBytes')
-return Buffer.isBuffer(input)?input:Buffer.from(input.buffer,input.byteOffset,input.byteLength)}
-function openWorkbook(bytes,limits){const pkg=new OfficePackage(bytes,limits)
-const workbook=pkg.mainPart()
-const events=[...pkg.events(workbook)]
-const root=events[0]
-if(!root||root.type!=='open')throw invalidDoc()
-const rootName=localName(root.name)
-if(rootName==='document')throw new Error('unexpected document format')
-if(rootName!=='workbook')throw new Error('unsupported document format')
-const relationships=pkg.relationships(workbook)
-const partOf=({target})=>{const part=target===null?undefined:pkg.find(target)
-if(!part)throw invalidDoc()
-return part}
-const ofType=(suffix)=>[...relationships.values()].find((rel)=>!rel.external&&rel.type.endsWith(suffix))
-const stringsLink=ofType('/sharedStrings')
-const chainLink=ofType('/calcChain')
-const stringsPart=stringsLink&&partOf(stringsLink)
-const stringsEntry=stringsPart?pkg.entries.get(stringsPart):null
-if(stringsPart&&!stringsEntry)throw invalidDoc()
-const sheets=[]
-const sheetIds=new Set()
-const sheetNames=new Set()
-const covered=new Set([stringsPart,chainLink?.target&&pkg.find(chainLink.target)])
-let sheetCount=0
-for(let i=0;i<events.length;i+=1){const event=events[i]
-if(event.type!=='open'||localName(event.name)!=='sheet')continue
-if(sheetCount===limits.maxSheets)throw new Error('document exceeds maxSheets')
-sheetCount+=1
-const name=event.attributes.get('name')
-const sheetId=event.attributes.get('sheetId')
-const state=event.attributes.get('state')??'visible'
-const relationship=relationships.get(attributeOf(event.attributes,'id'))
-if(!name?.trim()||!sheetId||!relationship||relationship.external)throw invalidDoc()
-const lowerName=name.toLowerCase()
-const part=partOf(relationship)
-if(sheetIds.has(sheetId)||sheetNames.has(lowerName)||covered.has(part))throw invalidDoc()
-const entry=pkg.entries.get(part)
-if(!entry)throw invalidDoc()
-sheetIds.add(sheetId)
-sheetNames.add(lowerName)
-covered.add(part)
-if(NON_WORKSHEET_REL.test(relationship.type))continue
-if(!WORKSHEET_REL.test(relationship.type))throw invalidDoc()
-sheets.push({index:sheets.length,sheetId,name,state,part,entry,totalCells:0,cellsCounted:false})}
-return{sheets,stringsEntry}}
-async function*streamEntry(entry,signal){let crc=0
-let total=0
-if(entry.method===0){let yieldAt=0
-for(let at=0;at<entry.raw.length;at+=CHUNK_BYTES){signal?.throwIfAborted()
-const chunk=entry.raw.subarray(at,Math.min(entry.raw.length,at+CHUNK_BYTES))
-crc=crc32(chunk,crc)
-total+=chunk.length
-yield chunk
-yieldAt+=1
-if(signal&&(yieldAt&7)===0)await new Promise((resolve)=>setTimeout(resolve,0))}}else{try{for await(const chunk of inflateRawChunks(entry.raw,{size:entry.size})){signal?.throwIfAborted()
-crc=crc32(chunk,crc)
-total+=chunk.length
-if(total>entry.size)throw invalidZip()
-yield chunk}}catch(error){if(signal?.aborted)throw error
-if(error instanceof Error&&error.message==='invalid zip archive')throw error
-throw invalidZip()}}
-if(total!==entry.size||crc!==entry.crc)throw invalidZip()}
-const encoder=new TextEncoder()
-const u32Hex=(n)=>(n>>>0).toString(16).padStart(8,'0')
-const hexDigit=(c)=>(c<=57?c-48:(c|32)-87)
-const hexU32=(s,o)=>
-((hexDigit(s.charCodeAt(o))<<28)|(hexDigit(s.charCodeAt(o+1))<<24)|(hexDigit(s.charCodeAt(o+2))<<20)|(hexDigit(s.charCodeAt(o+3))<<16)|(hexDigit(s.charCodeAt(o+4))<<12)|(hexDigit(s.charCodeAt(o+5))<<8)|(hexDigit(s.charCodeAt(o+6))<<4)|hexDigit(s.charCodeAt(o+7)))>>>
+const{Buffer}=load("demo/shims/buffer.js"),{hash}=load("demo/shims/crypto.js"),{crc32}=load("demo/shims/zlib.js"),{isUint8Array}=load("src/bytes.js"),{isPlainObject}=load("src/validation.js"),{parseOptions}=load("src/adapters/common.js"),{inflateRawChunks}=load("demo/shims/inflate.js"),{OfficePackage,attributeOf}=load("src/adapters/ooxml.js"),{FLAG_FORMULA,FLAG_ONE_CELL,FLAG_SMALL,MAX_GAP_CELLS,MAX_GAP_PAIRS,alignRows,getBit,pairRows,releaseArray}=load("src/adapters/xlsx-align.js"),{alignColumns:alignSheetColumns,createColumnSketch,cutHeader,matchesColumn,matchesRange,otherColumn,referenceColumn,referenceRange,runOf,sharedColumn}=load("src/adapters/xlsx-columns.js"),{MAX_COL,MAX_ROW,colToNumber,expandFormula,formulaShape,formulaSkeleton,formulaSkeletonText,numberToCol,parseFormula,relativeRowBounds,sameFormula}=load("src/adapters/xlsx-formula.js"),{localName}=load("src/adapters/xml.js"),{createXmlParser}=load("src/adapters/xml-stream.js"),eP=Buffer.from('d0cf11e0a1b11ae1','hex'),dY=Buffer.from('EncryptedPackage','utf16le'),cx=2_000_000,bY=100_000,cV=64*1024,cD=4_000_000,c$=50,fq=new Set(['alignColumns','limits','maxChanges','signal']),dZ=new Set(['n','s','inlineStr','str','b','e','d']),eQ=/\/worksheet$/i,dN=/\/(?:chartsheet|dialogsheet|xlMacrosheet|macrosheet)$/i,fB=/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/,bC=100_000,e=()=>new Error('invalid office document'),di=()=>new Error('invalid zip archive'),c9=()=>new Error('document exceeds text limit'),cq=(F)=>(F===null||F.length<13?F:Buffer.from(F,'utf8').toString('utf8')),b$=(aq)=>aq.subarray(0,8).equals(eP)&&aq.includes(dY),eT=(K)=>
+typeof K==='object'&&K!==null&&typeof K.aborted==='boolean'&&typeof K.throwIfAborted==='function'&&typeof K.addEventListener==='function'
+const f8=(hb,i)=>{hb[i>>>5]|=1<<(i&31)}
+function b_(bQ){if(bQ===undefined){return{limits:parseOptions({scope:'_',bundle:'_',version:'_',limits:{maxCells:cx}}).limits,maxChanges:bY,signal:null,alignColumns:false}}
+if(!isPlainObject(bQ))throw new Error('invalid options')
+for(const bU of Object.keys(bQ))if(!fq.has(bU))throw new Error('invalid options')
+const{limits:R={},maxChanges:aa=bY,signal:g=null,alignColumns:aG=false}=bQ
+if(typeof aG!=='boolean')throw new Error('invalid options')
+if(!Number.isSafeInteger(aa)||aa<=0)throw new Error('invalid options')
+if(g!==null&&!eT(g))throw new Error('invalid options')
+if(!isPlainObject(R))throw new Error('invalid options')
+const gO=Object.hasOwn(R,'maxCells')?R:{maxCells:cx,...R},ej=parseOptions({scope:'_',bundle:'_',version:'_',limits:gO})
+return{limits:ej.limits,maxChanges:aa,signal:g,alignColumns:aG}}
+function cE(dh,R){if(!isUint8Array(dh))throw new Error('invalid document input')
+if(dh.byteLength>R.maxBytes)throw new Error('document exceeds maxBytes')
+return Buffer.isBuffer(dh)?dh:Buffer.from(dh.buffer,dh.byteOffset,dh.byteLength)}
+function cM(aq,R){const ff=new OfficePackage(aq,R),fo=ff.mainPart(),e7=[...ff.events(fo)],gi=e7[0]
+if(!gi||gi.type!=='open')throw e()
+const fk=localName(gi.name)
+if(fk==='document')throw new Error('unexpected document format')
+if(fk!=='workbook')throw new Error('unsupported document format')
+const dv=ff.relationships(fo),f7=({target:am})=>{const d4=am===null?undefined:ff.find(am)
+if(!d4)throw e()
+return d4},f6=(gV)=>[...dv.values()].find((g4)=>!g4.external&&g4.type.endsWith(gV)),dX=f6('/sharedStrings'),eH=f6('/calcChain'),cp=dX&&f7(dX),dF=cp?ff.entries.get(cp):null
+if(cp&&!dF)throw e()
+const fm=[],fl=new Set(),eq=new Set(),fu=new Set([cp,eH?.target&&ff.find(eH.target)])
+let ep=0
+for(let i=0;i<e7.length;i+=1){const dI=e7[i]
+if(dI.type!=='open'||localName(dI.name)!=='sheet')continue
+if(ep===R.maxSheets)throw new Error('document exceeds maxSheets')
+ep+=1
+const aJ=dI.attributes.get('name'),dM=dI.attributes.get('sheetId'),state=dI.attributes.get('state')??'visible',bp=dv.get(attributeOf(dI.attributes,'id'))
+if(!aJ?.trim()||!dM||!bp||bp.external)throw e()
+const eJ=aJ.toLowerCase(),d4=f7(bp)
+if(fl.has(dM)||eq.has(eJ)||fu.has(d4))throw e()
+const z=ff.entries.get(d4)
+if(!z)throw e()
+fl.add(dM)
+eq.add(eJ)
+fu.add(d4)
+if(dN.test(bp.type))continue
+if(!eQ.test(bp.type))throw e()
+fm.push({index:fm.length,sheetId:dM,name:aJ,state,part:d4,entry:z,totalCells:0,cellsCounted:false,columns:null})}
+return{sheets:fm,stringsEntry:dF}}
+async function*bG(z,g){let f1=0,e_=0
+if(z.method===0){let fA=0
+for(let at=0;at<z.raw.length;at+=cV){g?.throwIfAborted()
+const ax=z.raw.subarray(at,Math.min(z.raw.length,at+cV))
+f1=crc32(ax,f1)
+e_+=ax.length
+yield ax
+fA+=1
+if(g&&(fA&7)===0)await new Promise((gz)=>setTimeout(gz,0))}}else{try{for await(const ax of inflateRawChunks(z.raw,{size:z.size})){g?.throwIfAborted()
+f1=crc32(ax,f1)
+e_+=ax.length
+if(e_>z.size)throw di()
+yield ax}}catch(eW){if(g?.aborted)throw eW
+if(eW instanceof Error&&eW.message==='invalid zip archive')throw eW
+throw di()}}
+if(e_!==z.size||f1!==z.crc)throw di()}
+const fv=new TextEncoder(),cu=(n)=>(n>>>0).toString(16).padStart(8,'0'),bn=(c)=>(c<=57?c-48:(c|32)-87),gJ=(s,o)=>
+((bn(s.charCodeAt(o))<<28)|(bn(s.charCodeAt(o+1))<<24)|(bn(s.charCodeAt(o+2))<<20)|(bn(s.charCodeAt(o+3))<<16)|(bn(s.charCodeAt(o+4))<<12)|(bn(s.charCodeAt(o+5))<<8)|(bn(s.charCodeAt(o+6))<<4)|bn(s.charCodeAt(o+7)))>>>
 0
-const hashBytesInto=(bytes,target,off,words)=>{const hex=hash('sha256',bytes,'hex')
-for(let i=0;i<words;i+=1)target[off+i]=hexU32(hex,i*8)}
-function createByteWriter(initial=4096){let bytes=new Uint8Array(initial)
-let view=new DataView(bytes.buffer)
-let len=0
-const ensure=(extra)=>{const need=len+extra
-if(need<=bytes.length)return
-let next=bytes.length
-while(next<need)next=next<1_048_576?next*2:next+1_048_576
-const grown=new Uint8Array(next)
-grown.set(bytes.subarray(0,len))
-bytes=grown
-view=new DataView(bytes.buffer)}
-return{get bytes(){return bytes},get length(){return len},reset(){len=0
-if(bytes.length>262_144){bytes=new Uint8Array(initial)
-view=new DataView(bytes.buffer)}},u8(v){ensure(1);bytes[len]=v;len+=1},u32(v){ensure(4);view.setUint32(len,v,true);len+=4},f64(v){ensure(8);view.setFloat64(len,v,true);len+=8},utf8(text){if(text.length===0)return 0
-ensure(text.length*3)
-const{written}=encoder.encodeInto(text,bytes.subarray(len))
-len+=written
-return written},utf8Prefixed(text){ensure(4+text.length*3)
-const pos=len
-const{written}=encoder.encodeInto(text,bytes.subarray(pos+4))
-view.setUint32(pos,written,true)
-len=pos+4+written},reserve(n){ensure(n)
-const pos=len
-len+=n
-return pos},writeU32At(pos,v){view.setUint32(pos,v,true)},}}
-const hashHex128=(text,scratch)=>{if(!scratch)return hash('sha256',text,'hex').slice(0,32)
-scratch.reset()
-const n=scratch.utf8(text)
-return hash('sha256',scratch.bytes.subarray(0,n),'hex').slice(0,32)}
-const hashTextInto=(text,scratch,target,off,words)=>{scratch.reset()
-const n=scratch.utf8(text)
-hashBytesInto(scratch.bytes.subarray(0,n),target,off,words)}
-const stringKeyHex=(strings,index)=>{const off=index*4
-const h=strings.hashes
-return u32Hex(h[off])+u32Hex(h[off+1])+u32Hex(h[off+2])+u32Hex(h[off+3])}
-async function readSharedStringHashes(entry,signal){if(!entry)return{count:0,hashes:new Uint32Array(0)}
-let cap=Math.max(64,Math.min(262_144,Math.floor(entry.size/16)+16))
-const maxBytes=Math.max(cap*16,Math.min(64*1024*1024,Math.ceil(entry.size/9)*16+1024))
-let buf=new ArrayBuffer(cap*16,{maxByteLength:maxBytes})
-let hashes=new Uint32Array(buf)
-const scratch=createByteWriter(4096)
-let count=0
-let inSi=false
-let inText=false
-let skipDepth=0
-let current=''
-const parser=createXmlParser({onOpen(name){const local=localName(name)
-if(!inSi){if(local==='si'){inSi=true
-inText=false
-skipDepth=0
-current=''}
+const a6=(aq,am,c3,fT)=>{const hh=hash('sha256',aq,'hex')
+for(let i=0;i<fT;i+=1)am[c3+i]=gJ(hh,i*8)}
+function bK(fw=4096){let aq=new Uint8Array(fw),eE=new DataView(aq.buffer),aM=0
+const c0=(g_)=>{const gP=aM+g_
+if(gP<=aq.length)return
+let cL=aq.length
+while(cL<gP)cL=cL<1_048_576?cL*2:cL+1_048_576
+const gq=new Uint8Array(cL)
+gq.set(aq.subarray(0,aM))
+aq=gq
+eE=new DataView(aq.buffer)}
+return{get bytes(){return aq},get length(){return aM},reset(){aM=0
+if(aq.length>262_144){aq=new Uint8Array(fw)
+eE=new DataView(aq.buffer)}},u8(v){c0(1);aq[aM]=v;aM+=1},u32(v){c0(4);eE.setUint32(aM,v,true);aM+=4},f64(v){c0(8);eE.setFloat64(aM,v,true);aM+=8},utf8(F){if(F.length===0)return 0
+c0(F.length*3)
+const{written:da}=fv.encodeInto(F,aq.subarray(aM))
+aM+=da
+return da},utf8Prefixed(F){c0(4+F.length*3)
+const bX=aM,{written:da}=fv.encodeInto(F,aq.subarray(bX+4))
+eE.setUint32(bX,da,true)
+aM=bX+4+da},reserve(n){c0(n)
+const bX=aM
+aM+=n
+return bX},writeU32At(bX,v){eE.setUint32(bX,v,true)},}}
+const bS=(F,O)=>{if(!O)return hash('sha256',F,'hex').slice(0,32)
+O.reset()
+const n=O.utf8(F)
+return hash('sha256',O.bytes.subarray(0,n),'hex').slice(0,32)},aI=(F,O,am,c3,fT)=>{O.reset()
+const n=O.utf8(F)
+a6(O.bytes.subarray(0,n),am,c3,fT)},cR=(as,cm)=>{const c3=cm*4,h=as.hashes
+return cu(h[c3])+cu(h[c3+1])+cu(h[c3+2])+cu(h[c3+3])}
+async function aW(z,g){if(!z)return{count:0,hashes:new Uint32Array(0)}
+let a_=Math.max(64,Math.min(262_144,Math.floor(z.size/16)+16))
+const gf=Math.max(a_*16,Math.min(64*1024*1024,Math.ceil(z.size/9)*16+1024))
+let c_=new ArrayBuffer(a_*16,{maxByteLength:gf}),ed=new Uint32Array(c_)
+const O=bK(4096)
+let D=0,dg=false,bT=false,af=0,aZ=''
+const aK=createXmlParser({onOpen(aJ){const Q=localName(aJ)
+if(!dg){if(Q==='si'){dg=true
+bT=false
+af=0
+aZ=''}
 return}
-if(skipDepth>0){skipDepth+=1
+if(af>0){af+=1
 return}
-if(local==='rPh'||local==='phoneticPr'){skipDepth=1
+if(Q==='rPh'||Q==='phoneticPr'){af=1
 return}
-if(local==='t')inText=true},onClose(name){if(!inSi)return
-const local=localName(name)
-if(skipDepth>0){skipDepth-=1
+if(Q==='t')bT=true},onClose(aJ){if(!dg)return
+const Q=localName(aJ)
+if(af>0){af-=1
 return}
-if(local==='t'){inText=false}else if(local==='si'){if(count===cap){cap=Math.ceil(cap*1.5)
-if(cap*16<=buf.maxByteLength){buf.resize(cap*16)}else{const nextBuf=new ArrayBuffer(cap*16,{maxByteLength:cap*32})
-const next=new Uint32Array(nextBuf)
-next.set(hashes)
-buf.resize(0)
-buf=nextBuf
-hashes=next}}
-hashTextInto(current,scratch,hashes,count*4,4)
-count+=1
-inSi=false
-current=''}},onText(text){if(!inText)return
-if(current.length+text.length>MAX_TEXT)throw tooLong()
-current+=text},})
-for await(const chunk of streamEntry(entry,signal))parser.pushBytes(chunk)
-parser.end()
-if(count*16<buf.byteLength)buf.resize(count*16)
-return{count,hashes}}
-async function fillSharedStrings(entry,needed,signal){if(!entry||needed.size===0)return
-let index=0
-let remaining=needed.size
-let inSi=false
-let inText=false
-let skipDepth=0
-let wanted=false
-let current=''
-const parser=createXmlParser({onOpen(name){const local=localName(name)
-if(!inSi){if(local==='si'){inSi=true
-inText=false
-skipDepth=0
-wanted=needed.has(index)
-current=''}
+if(Q==='t'){bT=false}else if(Q==='si'){if(D===a_){a_=Math.ceil(a_*1.5)
+if(a_*16<=c_.maxByteLength){c_.resize(a_*16)}else{const fx=new ArrayBuffer(a_*16,{maxByteLength:a_*32}),cL=new Uint32Array(fx)
+cL.set(ed)
+c_.resize(0)
+c_=fx
+ed=cL}}
+aI(aZ,O,ed,D*4,4)
+D+=1
+dg=false
+aZ=''}},onText(F){if(!bT)return
+if(aZ.length+F.length>cD)throw c9()
+aZ+=F},})
+for await(const ax of bG(z,g))aK.pushBytes(ax)
+aK.end()
+if(D*16<c_.byteLength)c_.resize(D*16)
+return{count:D,hashes:ed}}
+async function cy(z,bE,g){if(!z||bE.size===0)return
+let cm=0,eM=bE.size,dg=false,bT=false,af=0,cS=false,aZ=''
+const aK=createXmlParser({onOpen(aJ){const Q=localName(aJ)
+if(!dg){if(Q==='si'){dg=true
+bT=false
+af=0
+cS=bE.has(cm)
+aZ=''}
 return}
-if(!wanted)return
-if(skipDepth>0){skipDepth+=1
+if(!cS)return
+if(af>0){af+=1
 return}
-if(local==='rPh'||local==='phoneticPr'){skipDepth=1
+if(Q==='rPh'||Q==='phoneticPr'){af=1
 return}
-if(local==='t')inText=true},onClose(name){if(!inSi)return
-const local=localName(name)
-if(wanted&&skipDepth>0){skipDepth-=1
+if(Q==='t')bT=true},onClose(aJ){if(!dg)return
+const Q=localName(aJ)
+if(cS&&af>0){af-=1
 return}
-if(wanted&&local==='t'){inText=false}else if(local==='si'){if(wanted){const targets=needed.get(index)
-const value=detach(current)
-for(let i=0;i<targets.length;i+=1){const[obj,prop]=targets[i]
-obj[prop]=value}
-needed.delete(index)
-remaining-=1}
-index+=1
-inSi=false
-wanted=false
-current=''}},onText(text){if(!wanted||!inText)return
-if(current.length+text.length>MAX_TEXT)throw tooLong()
-current+=text},})
-for await(const chunk of streamEntry(entry,signal))parser.pushBytes(chunk)
-parser.end()
-if(remaining>0)throw invalidDoc()}
-function parseCellRef(ref){let split=0
-while(split<ref.length&&split<3){const ch=ref.charCodeAt(split)
-if((ch>=65&&ch<=90)||(ch>=97&&ch<=122))split+=1
+if(cS&&Q==='t'){bT=false}else if(Q==='si'){if(cS){const fz=bE.get(cm),K=cq(aZ)
+for(let i=0;i<fz.length;i+=1){const[gS,gg]=fz[i]
+gS[gg]=K}
+bE.delete(cm)
+eM-=1}
+cm+=1
+dg=false
+cS=false
+aZ=''}},onText(F){if(!cS||!bT)return
+if(aZ.length+F.length>cD)throw c9()
+aZ+=F},})
+for await(const ax of bG(z,g))aK.pushBytes(ax)
+aK.end()
+if(eM>0)throw e()}
+function fe(dV){let cB=0
+while(cB<dV.length&&cB<3){const ch=dV.charCodeAt(cB)
+if((ch>=65&&ch<=90)||(ch>=97&&ch<=122))cB+=1
 else break}
-if(split===0||split===ref.length)throw invalidDoc()
-const col=colToNumber(ref,0,split)
-if(col===0)throw invalidDoc()
-if(ref.charCodeAt(split)===48)throw invalidDoc()
-let row=0
-for(let i=split;i<ref.length;i+=1){const d=ref.charCodeAt(i)-48
-if(d<0||d>9)throw invalidDoc()
-row=row*10+d
-if(row>MAX_ROW)throw invalidDoc()}
-if(row===0)throw invalidDoc()
-return{col,row}}
-function parseRowNumber(raw){if(!raw||raw.charCodeAt(0)===48)throw invalidDoc()
-let row=0
-for(let i=0;i<raw.length;i+=1){const d=raw.charCodeAt(i)-48
-if(d<0||d>9)throw invalidDoc()
-row=row*10+d
-if(row>MAX_ROW)throw invalidDoc()}
-if(row===0)throw invalidDoc()
-return row}
-function parseSharedIndex(raw,count){if(raw.length===0)return-1
-let idx=0
-for(let i=0;i<raw.length;i+=1){const d=raw.charCodeAt(i)-48
-if(d<0||d>9)throw invalidDoc()
-idx=idx*10+d
-if(idx>=count)throw invalidDoc()}
-return idx}
-const cellKeyString=(col,typeTag,valKey,skel)=>`${col}:${typeTag}:${valKey.length}:${valKey}:${skel.length}:${skel}`
-const cellRefString=(col,row)=>`${numberToCol(col)}${row}`
-function makeSheetHandlers({strings,budget,formulaBudget,mode,wantRow,onRow}){const sharedFormulas=new Map()
-const shortInlineHash=mode==='full'?null:new Map()
-const scratch=mode==='full'?null:createByteWriter(4096)
-const rowWriter=mode==='hash'?createByteWriter(4096):null
-const tmpHash=mode==='hash'?new Uint32Array(4):null
-const cellEnds=mode==='hash'?[]:null
-let maxSharedLen=0
-let depth=0
-let sheetDataDepth=0
-let inRow=false
-let inCell=false
-let childMode=0
-let inIsText=false
-let isSkipDepth=0
-let prevRowNum=0
-let curRowNum=0
-let rowIndex=0
-let captureMode=mode==='hash'?2:0
-let implicitCol=0
-let prevCol=0
-let rowNonEmpty=0
-let rowUnsorted=false
-let rowHasFormula=false
-const rowCols=[]
-const rowKeys=[]
-const rowCells=[]
-let cellCol=0
-let cellAttrType=''
-let hasV=false
-let vText=''
-let hasF=false
-let fType=''
-let fSi=''
-let fHasRef=false
-let fText=''
-let hasIs=false
-let isText=''
-const inlineHashHexFor=(text)=>{if(text.length>12)return hashHex128(text,scratch)
-let cached=shortInlineHash.get(text)
-if(cached===undefined){if(shortInlineHash.size>=256)shortInlineHash.clear()
-cached=hashHex128(text,scratch)
-shortInlineHash.set(text,cached)}
-return cached}
-const inlineHashWordsInto=(text,target)=>{if(text.length>12){hashTextInto(text,scratch,target,0,4)
+if(cB===0||cB===dV.length)throw e()
+const bO=colToNumber(dV,0,cB)
+if(bO===0)throw e()
+if(dV.charCodeAt(cB)===48)throw e()
+let m=0
+for(let i=cB;i<dV.length;i+=1){const d=dV.charCodeAt(i)-48
+if(d<0||d>9)throw e()
+m=m*10+d
+if(m>MAX_ROW)throw e()}
+if(m===0)throw e()
+return{col:bO,row:m}}
+function ey(eL){if(!eL||eL.charCodeAt(0)===48)throw e()
+let m=0
+for(let i=0;i<eL.length;i+=1){const d=eL.charCodeAt(i)-48
+if(d<0||d>9)throw e()
+m=m*10+d
+if(m>MAX_ROW)throw e()}
+if(m===0)throw e()
+return m}
+function d3(eL,D){if(eL.length===0)return-1
+let E=0
+for(let i=0;i<eL.length;i+=1){const d=eL.charCodeAt(i)-48
+if(d<0||d>9)throw e()
+E=E*10+d
+if(E>=D)throw e()}
+return E}
+const eR=(bO,a8,bt,eB)=>`${bO}:${a8}:${bt.length}:${bt}:${eB.length}:${eB}`,a5=(bO,m)=>`${numberToCol(bO)}${m}`
+const ek=(bO,m)=>(bO>MAX_COL?null:a5(bO,m))
+
+function bA({strings:as,budget:cG,formulaBudget:az,mode:N,wantRow:eF,onRow:eh,columns:bP=null}){const by=N==='hash'||N==='columns',cW=bP===null?null:bP.axis,er=(c8)=>(N==='columns'?formulaShape(c8):formulaSkeleton(c8,bP)),cg=(F)=>(N==='columns'||bP!==null?er(parseFormula(F)):formulaSkeletonText(F)),c7=new Map(),Z=N==='full'?null:new Map(),O=N==='full'?null:bK(4096),u=N==='hash'?bK(4096):null,P=by?new Uint32Array(4):null,dm=N==='columns'?new DataView(new ArrayBuffer(8)):null,b5=N==='hash'?[]:null
+let cK=0,bJ=0,C=0,eX=false,ee=false,Y=0,cI=false,aV=0,dn=0,ap=0,b9=0,aE=by?2:0,cY=0,ez=0,co=0,bF=false,aP=false
+const T=[],cC=[],aX=[],gj=[],gk=[],cZ=[],dE=[],dq=[],dD=[]
+let an=0,dw='',dz=false,U='',ge=false,fJ='',f3='',ev=false,cl='',fM=false,c1=''
+const cJ=(F)=>{if(F.length>12)return bS(F,O)
+let aY=Z.get(F)
+if(aY===undefined){if(Z.size>=256)Z.clear()
+aY=bS(F,O)
+Z.set(F,aY)}
+return aY},bZ=(F,am)=>{if(F.length>12){aI(F,O,am,0,4)
 return}
-let cached=shortInlineHash.get(text)
-if(cached===undefined){if(shortInlineHash.size>=256)shortInlineHash.clear()
-cached=new Uint32Array(4)
-hashTextInto(text,scratch,cached,0,4)
-shortInlineHash.set(text,cached)}
-target[0]=cached[0]
-target[1]=cached[1]
-target[2]=cached[2]
-target[3]=cached[3]}
-const chargeFormula=(chars)=>{if(!formulaBudget||chars<=0)return
-formulaBudget.remaining-=chars
-if(formulaBudget.remaining<0)throw new Error('document exceeds maxUncompressedBytes')}
-function finishCell(){let formula=null
-let skeleton=''
-let cellSkelHash=null
-let cellSkelHex=''
-let isFormula=false
-if(hasF){if(fType==='shared'){if(!fSi)throw invalidDoc()
-if(fHasRef){const clean=detach(fText.startsWith('=')?fText.slice(1):fText)
-const tokens=parseFormula(clean)
-const bounds=relativeRowBounds(tokens)
-let skel=''
-let skelHash=null
-let skelHex=''
-if(mode!=='full'){skel=formulaSkeleton(tokens)
-skelHash=new Uint32Array(4)
-hashTextInto(skel,scratch,skelHash,0,4)
-if(mode==='keys')skelHex=u32Hex(skelHash[0])+u32Hex(skelHash[1])+u32Hex(skelHash[2])+u32Hex(skelHash[3])}
-sharedFormulas.set(fSi,{row:curRowNum,col:cellCol,tokens,textLen:clean.length,skelHash,skelHex,minRel:bounds.min,maxRel:bounds.max})
-if(clean.length>maxSharedLen)maxSharedLen=clean.length
-formula=clean
-skeleton=skel
-cellSkelHash=skelHash
-cellSkelHex=skelHex
-isFormula=true}else{const master=sharedFormulas.get(fSi)
-if(!master)throw invalidDoc()
-isFormula=true
-const dRow=curRowNum-master.row
-const dCol=cellCol-master.col
-if(mode==='full'&&captureMode>0){chargeFormula(master.textLen)
-formula=expandFormula(master.tokens,dRow,dCol)
-if(formula.length>master.textLen)chargeFormula(formula.length-master.textLen)}else if(captureMode>0){if(dCol===0&&(master.maxRel===0||(master.minRel+dRow>=1&&master.maxRel+dRow<=MAX_ROW))){cellSkelHash=master.skelHash
-cellSkelHex=master.skelHex}else{chargeFormula(master.textLen)
-const expanded=expandFormula(master.tokens,dRow,dCol)
-if(expanded.length>master.textLen)chargeFormula(expanded.length-master.textLen)
-skeleton=formulaSkeletonText(expanded)}}}}else if(fText.length>0){isFormula=true
-if(captureMode>0){const clean=fText.startsWith('=')?fText.slice(1):fText
-if(mode==='full')formula=detach(clean)
-else skeleton=formulaSkeletonText(clean)}}}
-const t=cellAttrType
-let hasValue=false
-let type='empty'
-let typeTag='0'
-let value=null
-let sIdx=-1
-let valKey=''
-const wantValue=captureMode===2||(captureMode===1&&isFormula)
-let typeCode=0
-if(t===''||t==='n'){if(hasV&&vText.length>0){const needsTrim=vText.charCodeAt(0)<=32||vText.charCodeAt(vText.length-1)<=32
-const rawNum=needsTrim?vText.trim():vText
-if(rawNum.length>0){hasValue=true
-if(wantValue||mode==='hash'){if(!XML_NUMBER.test(rawNum))throw invalidDoc()
-const num=Number(rawNum)
-if(!Number.isFinite(num))throw invalidDoc()
-const norm=num===0?0:num
-type='number'
-typeTag='n'
-typeCode=1
-value=norm
-if(mode==='keys'&&wantValue)valKey=String(norm)}}}}else if(t==='s'){if(hasV&&vText.length>0){hasValue=true
-if(wantValue||mode==='hash'){const idx=parseSharedIndex(vText,strings.count)
-if(idx>=0){type='text'
-typeTag='t'
-typeCode=2
-sIdx=idx
-if(mode==='keys'&&wantValue)valKey=stringKeyHex(strings,idx)}}}}else if(t==='inlineStr'){if(hasIs){hasValue=true
-if(wantValue){type='text'
-typeTag='t'
-typeCode=2
-if(mode==='full')value=detach(isText)
-else if(mode==='keys')valKey=inlineHashHexFor(isText)
-else value=isText}}}else if(t==='str'){if(hasV){hasValue=true
-if(wantValue){type='text'
-typeTag='t'
-typeCode=2
-if(mode==='full')value=detach(vText)
-else if(mode==='keys')valKey=inlineHashHexFor(vText)
-else value=vText}}}else if(t==='b'){if(hasV&&vText.length>0){hasValue=true
-if(wantValue||mode==='hash'){if(vText==='1'||vText==='true')value=true
-else if(vText==='0'||vText==='false')value=false
-else throw invalidDoc()
-type='boolean'
-typeTag='b'
-typeCode=3
-if(mode==='keys'&&wantValue)valKey=value?'1':'0'}}}else if(t==='e'){if(hasV&&vText.length>0){hasValue=true
-if(wantValue){type='error'
-typeTag='e'
-typeCode=4
-if(mode==='full')value=detach(vText)
-else if(mode==='keys')valKey=vText
-else value=vText}}}else if(t==='d'){if(hasV&&vText.length>0){hasValue=true
-if(wantValue){type='date'
-typeTag='d'
-typeCode=5
-if(mode==='full')value=detach(vText)
-else if(mode==='keys')valKey=vText
-else value=vText}}}
-if(!hasValue&&!isFormula)return
-rowNonEmpty+=1
-if(isFormula)rowHasFormula=true
-if(cellCol<=prevCol)rowUnsorted=true
-prevCol=cellCol
-if(!wantValue)return
-if(mode==='hash'){rowWriter.u32(cellCol)
-rowWriter.u8(typeCode)
-if(typeCode===1){rowWriter.f64(value)}else if(typeCode===2){if(sIdx>=0){const off=sIdx*4
-const h=strings.hashes
-rowWriter.u32(h[off])
-rowWriter.u32(h[off+1])
-rowWriter.u32(h[off+2])
-rowWriter.u32(h[off+3])}else{inlineHashWordsInto(value,tmpHash)
-rowWriter.u32(tmpHash[0])
-rowWriter.u32(tmpHash[1])
-rowWriter.u32(tmpHash[2])
-rowWriter.u32(tmpHash[3])}}else if(typeCode===3){rowWriter.u8(value?1:0)}else if(typeCode===4||typeCode===5){rowWriter.utf8Prefixed(value)}
-if(isFormula){rowWriter.u8(1)
-const sh=cellSkelHash??(hashTextInto(skeleton,scratch,tmpHash,0,4),tmpHash)
-rowWriter.u32(sh[0])
-rowWriter.u32(sh[1])
-rowWriter.u32(sh[2])
-rowWriter.u32(sh[3])}else{rowWriter.u8(0)}
-rowCols.push(cellCol)
-cellEnds.push(rowWriter.length)}else if(mode==='full'){rowCells.push({col:cellCol,type,value,sIdx,valKey:'',formula})}else{const skelKey=isFormula?(cellSkelHex||hashHex128(skeleton,scratch)):''
-rowCols.push(cellCol)
-rowKeys.push(cellKeyString(cellCol,typeTag,valKey,skelKey))}}
-function finishRow(){if(rowNonEmpty===0)return
-if(captureMode>0){if(mode==='hash'){const n=rowCols.length
-const totalBytes=rowWriter.length
-if(rowUnsorted&&n>1){const order=Array.from({length:n},(_,i)=>i).sort((a,b)=>rowCols[a]-rowCols[b])
-const sorted=new Uint8Array(totalBytes)
-const src=rowWriter.bytes
-let pos=0
-let firstEnd=0
-for(let i=0;i<n;i+=1){const idx=order[i]
-if(i>0&&rowCols[idx]===rowCols[order[i-1]])throw invalidDoc()
-const start=idx===0?0:cellEnds[idx-1]
-const end=cellEnds[idx]
-sorted.set(src.subarray(start,end),pos)
-pos+=end-start
-if(i===0)firstEnd=pos}
-onRow(rowIndex,curRowNum,sorted,firstEnd,pos,n,rowHasFormula)}else{onRow(rowIndex,curRowNum,rowWriter.bytes,cellEnds[0],totalBytes,n,rowHasFormula)}
-rowWriter.reset()
-rowCols.length=0
-cellEnds.length=0}else if(mode==='full'){if(rowUnsorted&&rowCells.length>1){rowCells.sort((a,b)=>a.col-b.col)
-for(let i=1;i<rowCells.length;i+=1){if(rowCells[i].col===rowCells[i-1].col)throw invalidDoc()}}
-onRow({index:rowIndex,rowNum:curRowNum,totalCells:rowNonEmpty,cells:rowCells.slice()})
-rowCells.length=0}else{const n=rowCols.length
-if(rowUnsorted&&n>1){const order=Array.from({length:n},(_,i)=>i).sort((a,b)=>rowCols[a]-rowCols[b])
-const sCols=new Array(n)
-const sKeys=new Array(n)
-for(let i=0;i<n;i+=1){sCols[i]=rowCols[order[i]]
-sKeys[i]=rowKeys[order[i]]
-if(i>0&&sCols[i]===sCols[i-1])throw invalidDoc()}
-for(let i=0;i<n;i+=1){rowCols[i]=sCols[i]
-rowKeys[i]=sKeys[i]}}
-const cols=new Int32Array(n)
-const keys=new Array(n)
-for(let i=0;i<n;i+=1){cols[i]=rowCols[i]
-keys[i]=detach(rowKeys[i])}
-onRow({index:rowIndex,rowNum:curRowNum,cols,keys})
-rowCols.length=0
-rowKeys.length=0}}
-rowIndex+=1}
-return{getMaxSharedLen(){return maxSharedLen},onOpen(name,attrs){depth+=1
-const local=localName(name)
-if(depth===1&&local!=='worksheet')throw invalidDoc()
-if(sheetDataDepth===0){if(local==='sheetData')sheetDataDepth=depth
+let aY=Z.get(F)
+if(aY===undefined){if(Z.size>=256)Z.clear()
+aY=new Uint32Array(4)
+aI(F,O,aY,0,4)
+Z.set(F,aY)}
+am[0]=aY[0]
+am[1]=aY[1]
+am[2]=aY[2]
+am[3]=aY[3]},bH=(go)=>{if(!az||go<=0)return
+az.remaining-=go
+if(az.remaining<0)throw new Error('document exceeds maxUncompressedBytes')}
+function fK(){let b8=null,bM='',bj=null,cX='',aF=false
+if(ge){if(fJ==='shared'){if(!f3)throw e()
+if(ev){const cA=cq(cl.startsWith('=')?cl.slice(1):cl),c8=parseFormula(cA),f$=relativeRowBounds(c8)
+let eB='',bs=null,eC=''
+if(N!=='full'){eB=er(c8)
+bs=new Uint32Array(4)
+aI(eB,O,bs,0,4)
+if(N==='keys')eC=cu(bs[0])+cu(bs[1])+cu(bs[2])+cu(bs[3])}
+c7.set(f3,{row:ap,col:an,tokens:c8,textLen:cA.length,skelHash:bs,skelHex:eC,minRel:f$.min,maxRel:f$.max})
+if(cA.length>cK)cK=cA.length
+b8=cA
+bM=eB
+bj=bs
+cX=eC
+aF=true}else{const aA=c7.get(f3)
+if(!aA)throw e()
+aF=true
+const fG=ap-aA.row,gc=an-aA.col
+if(N==='full'&&aE>0){bH(aA.textLen)
+b8=expandFormula(aA.tokens,fG,gc)
+if(b8.length>aA.textLen)bH(b8.length-aA.textLen)}else if(aE>0){if(N==='columns'||(gc===0&&(aA.maxRel===0||(aA.minRel+fG>=1&&aA.maxRel+fG<=MAX_ROW)))){bj=aA.skelHash
+cX=aA.skelHex}else{bH(aA.textLen)
+const d_=expandFormula(aA.tokens,fG,gc)
+if(d_.length>aA.textLen)bH(d_.length-aA.textLen)
+bM=cg(d_)}}}}else if(cl.length>0){aF=true
+if(aE>0){const cA=cl.startsWith('=')?cl.slice(1):cl
+if(N==='full')b8=cq(cA)
+else if(N==='columns')bM=cA
+else bM=cg(cA)}}}
+const t=dw
+let bm=false,ds='empty',a8='0',K=null,dr=-1,bt=''
+const aw=aE===2||(aE===1&&aF)
+let J=0
+if(t===''||t==='n'){if(dz&&U.length>0){const f5=U.charCodeAt(0)<=32||U.charCodeAt(U.length-1)<=32,fi=f5?U.trim():U
+if(fi.length>0){bm=true
+if(aw||by){if(!fB.test(fi))throw e()
+const gR=Number(fi)
+if(!Number.isFinite(gR))throw e()
+const gQ=gR===0?0:gR
+ds='number'
+a8='n'
+J=1
+K=gQ
+if(N==='keys'&&aw)bt=String(gQ)}}}}else if(t==='s'){if(dz&&U.length>0){bm=true
+if(aw||by){const E=d3(U,as.count)
+if(E>=0){ds='text'
+a8='t'
+J=2
+dr=E
+if(N==='keys'&&aw)bt=cR(as,E)}}}}else if(t==='inlineStr'){if(fM){bm=true
+if(aw){ds='text'
+a8='t'
+J=2
+if(N==='full')K=cq(c1)
+else if(N==='keys')bt=cJ(c1)
+else K=c1}}}else if(t==='str'){if(dz){bm=true
+if(aw){ds='text'
+a8='t'
+J=2
+if(N==='full')K=cq(U)
+else if(N==='keys')bt=cJ(U)
+else K=U}}}else if(t==='b'){if(dz&&U.length>0){bm=true
+if(aw||by){if(U==='1'||U==='true')K=true
+else if(U==='0'||U==='false')K=false
+else throw e()
+ds='boolean'
+a8='b'
+J=3
+if(N==='keys'&&aw)bt=K?'1':'0'}}}else if(t==='e'){if(dz&&U.length>0){bm=true
+if(aw){ds='error'
+a8='e'
+J=4
+if(N==='full')K=cq(U)
+else if(N==='keys')bt=U
+else K=U}}}else if(t==='d'){if(dz&&U.length>0){bm=true
+if(aw){ds='date'
+a8='d'
+J=5
+if(N==='full')K=cq(U)
+else if(N==='keys')bt=U
+else K=U}}}
+if(!bm&&!aF)return
+if(an<=ez)bF=true
+ez=an
+let bO=an,eZ=an
+if(cW!==null){const g5=runOf(cW,an)
+bO=sharedColumn(cW,g5,an)
+eZ=otherColumn(cW,g5,an)
+if(eZ===0){if(N==='full'&&aE===2)aX.push({col:an,shared:bO,other:eZ,type:ds,value:K,sIdx:dr,valKey:'',formula:b8})
+return}}
+co+=1
+if(aF)aP=true
+if(!aw)return
+if(N==='columns'){if(aF){if(bj!==null)P.set(bj)
+else aI(cg(bM),O,P,0,2)}
+cZ.push(aF?(P[0]|1)>>>0:0)
+if(J===1){dm.setFloat64(0,K)
+P[0]=dm.getUint32(0)
+P[1]=dm.getUint32(4)}else if(J===2){if(dr>=0){P[0]=as.hashes[dr*4]
+P[1]=as.hashes[dr*4+1]}else{bZ(K,P)}}else if(J===3){P[0]=K?1:0
+P[1]=0}else if(J!==0){aI(K,O,P,0,2)}
+T.push(an)
+gj.push(P[0])
+gk.push((P[1]^Math.imul(J+1,0x9e3779b1))>>>0)
+dE.push(K)
+dq.push(dr)
+dD.push(J===2)}else if(N==='hash'){u.u32(bO)
+u.u8(J)
+if(J===1){u.f64(K)}else if(J===2){if(dr>=0){const c3=dr*4,h=as.hashes
+u.u32(h[c3])
+u.u32(h[c3+1])
+u.u32(h[c3+2])
+u.u32(h[c3+3])}else{bZ(K,P)
+u.u32(P[0])
+u.u32(P[1])
+u.u32(P[2])
+u.u32(P[3])}}else if(J===3){u.u8(K?1:0)}else if(J===4||J===5){u.utf8Prefixed(K)}
+if(aF){u.u8(1)
+const sh=bj??(aI(bM,O,P,0,4),P)
+u.u32(sh[0])
+u.u32(sh[1])
+u.u32(sh[2])
+u.u32(sh[3])}else{u.u8(0)}
+T.push(bO)
+b5.push(u.length)}else if(N==='full'){aX.push({col:an,shared:bO,other:eZ,type:ds,value:K,sIdx:dr,valKey:'',formula:b8})}else{const gA=aF?(cX||bS(bM,O)):''
+T.push(bO)
+cC.push(eR(bO,a8,bt,gA))}}
+function f4(){if(co===0)return
+if(aE>0){if(N==='columns'){if(!eh(ap,T.length,T,gj,gk,cZ,dE,dq,dD))throw e()}else if(N==='hash'){const n=T.length,bx=u.length
+if(bF&&n>1){const ei=Array.from({length:n},(_,i)=>i).sort((a,b)=>T[a]-T[b]),ga=new Uint8Array(bx),hl=u.bytes
+let bX=0,cH=0
+for(let i=0;i<n;i+=1){const E=ei[i]
+if(i>0&&T[E]===T[ei[i-1]])throw e()
+const bb=E===0?0:b5[E-1],g2=b5[E]
+ga.set(hl.subarray(bb,g2),bX)
+bX+=g2-bb
+if(i===0)cH=bX}
+eh(b9,ap,ga,cH,bX,n,aP)}else{eh(b9,ap,u.bytes,b5[0],bx,n,aP)}
+u.reset()
+T.length=0
+b5.length=0}else if(N==='full'){if(bF&&aX.length>1){aX.sort((a,b)=>a.col-b.col)
+for(let i=1;i<aX.length;i+=1){if(aX[i].col===aX[i-1].col)throw e()}}
+eh({index:b9,rowNum:ap,totalCells:co,cells:aX.slice()})
+aX.length=0}else{const n=T.length
+if(bF&&n>1){const ei=Array.from({length:n},(_,i)=>i).sort((a,b)=>T[a]-T[b]),e$=new Array(n),gt=new Array(n)
+for(let i=0;i<n;i+=1){e$[i]=T[ei[i]]
+gt[i]=cC[ei[i]]
+if(i>0&&e$[i]===e$[i-1])throw e()}
+for(let i=0;i<n;i+=1){T[i]=e$[i]
+cC[i]=gt[i]}}
+const gI=new Int32Array(n),gN=new Array(n)
+for(let i=0;i<n;i+=1){gI[i]=T[i]
+gN[i]=cq(cC[i])}
+eh({index:b9,rowNum:ap,cols:gI,keys:gN})
+T.length=0
+cC.length=0}}
+b9+=1}
+return{getMaxSharedLen(){return cK},onOpen(aJ,dG){bJ+=1
+const Q=localName(aJ)
+if(bJ===1&&Q!=='worksheet')throw e()
+if(C===0){if(Q==='sheetData')C=bJ
 return}
-if(!inRow){if(depth===sheetDataDepth+1&&local==='row'){const rAttr=attrs.get('r')
-curRowNum=rAttr!==undefined?parseRowNumber(rAttr):prevRowNum+1
-if(curRowNum<=prevRowNum||curRowNum>MAX_ROW)throw invalidDoc()
-prevRowNum=curRowNum
-inRow=true
-implicitCol=0
-prevCol=0
-rowNonEmpty=0
-rowUnsorted=false
-rowHasFormula=false
-rowCols.length=0
-rowKeys.length=0
-rowCells.length=0
-if(rowWriter){rowWriter.reset();cellEnds.length=0}
-captureMode=mode==='hash'?2:Number(wantRow(rowIndex))}
+if(!eX){if(bJ===C+1&&Q==='row'){const gs=dG.get('r')
+ap=gs!==undefined?ey(gs):dn+1
+if(ap<=dn||ap>MAX_ROW)throw e()
+dn=ap
+eX=true
+cY=0
+ez=0
+co=0
+bF=false
+aP=false
+T.length=0
+cC.length=0
+aX.length=0
+if(N==='columns')gj.length=gk.length=cZ.length=dE.length=dq.length=dD.length=0
+if(u){u.reset();b5.length=0}
+aE=by?2:Number(eF(b9))}
 return}
-if(!inCell){if(depth===sheetDataDepth+2&&local==='c'){if(budget){budget.remaining-=1
-if(budget.remaining<0)throw new Error('document exceeds maxCells')}
-const ref=attrs.get('r')
-if(ref!==undefined){const parsed=parseCellRef(ref)
-if(parsed.row!==curRowNum)throw invalidDoc()
-cellCol=parsed.col}else{cellCol=implicitCol+1
-if(cellCol>MAX_COL)throw invalidDoc()}
-implicitCol=cellCol
-const t=attrs.get('t')??''
-if(t!==''&&!VALID_CELL_TYPES.has(t))throw invalidDoc()
-cellAttrType=t
-inCell=true
-childMode=0
-hasV=false
-vText=''
-hasF=false
-fType=''
-fSi=''
-fHasRef=false
-fText=''
-hasIs=false
-isText=''
-inIsText=false
-isSkipDepth=0}
+if(!ee){if(bJ===C+2&&Q==='c'){if(cG){cG.remaining-=1
+if(cG.remaining<0)throw new Error('document exceeds maxCells')}
+const dV=dG.get('r')
+if(dV!==undefined){const ej=fe(dV)
+if(ej.row!==ap)throw e()
+an=ej.col}else{an=cY+1
+if(an>MAX_COL)throw e()}
+cY=an
+const t=dG.get('t')??''
+if(t!==''&&!dZ.has(t))throw e()
+dw=t
+ee=true
+Y=0
+dz=false
+U=''
+ge=false
+fJ=''
+f3=''
+ev=false
+cl=''
+fM=false
+c1=''
+cI=false
+aV=0}
 return}
-if(childMode===0&&depth===sheetDataDepth+3){if(local==='v'){childMode=1
-hasV=true}else if(local==='f'){childMode=2
-hasF=true
-fType=attrs.get('t')??''
-fSi=attrs.get('si')??''
-fHasRef=attrs.has('ref')}else if(local==='is'){childMode=3
-hasIs=true}}else if(childMode===3){if(isSkipDepth>0){isSkipDepth+=1}else if(local==='rPh'||local==='phoneticPr'){isSkipDepth=1}else if(local==='t'){inIsText=true}}},onClose(name){const local=localName(name)
-if(childMode===3){if(depth===sheetDataDepth+3){childMode=0
-inIsText=false
-isSkipDepth=0}else if(isSkipDepth>0){isSkipDepth-=1}else if(local==='t'){inIsText=false}}else if((childMode===1||childMode===2)&&depth===sheetDataDepth+3){childMode=0}else if(inCell&&depth===sheetDataDepth+2){finishCell()
-inCell=false}else if(inRow&&depth===sheetDataDepth+1){finishRow()
-inRow=false}else if(sheetDataDepth>0&&depth===sheetDataDepth){sheetDataDepth=0}
-depth-=1},onText(text){if(childMode===1){if(vText.length+text.length>MAX_TEXT)throw tooLong()
-vText+=text}else if(childMode===2){if(fText.length+text.length>MAX_TEXT)throw tooLong()
-fText+=text}else if(childMode===3&&inIsText){if(isText.length+text.length>MAX_TEXT)throw tooLong()
-isText+=text}},}}
-async function scanSheetSummary(entry,strings,budget,formulaBudget,signal){let cap=Math.max(64,Math.min(65_536,Math.floor(entry.size/64)+16))
-let count=0
-let totalCells=0
-let hasFormula=false
-const whBuf=new ArrayBuffer(cap*16,{maxByteLength:MAX_ROW*16})
-const flBuf=new ArrayBuffer(cap,{maxByteLength:MAX_ROW})
-const whole=new Uint32Array(whBuf)
-const flags=new Uint8Array(flBuf)
-let rnBuf=null
-let rowNum=null
-let ccBuf=null
-let cellCount=null
-let kyBuf=null
-let key=null
-let rsBuf=null
-let rest=null
-const ensureRowNum=()=>{rnBuf=new ArrayBuffer(cap*4,{maxByteLength:MAX_ROW*4})
-rowNum=new Uint32Array(rnBuf)
-for(let i=0;i<count;i+=1)rowNum[i]=i+1}
-const ensureCellCount=()=>{ccBuf=new ArrayBuffer(cap*2,{maxByteLength:MAX_ROW*2})
-cellCount=new Uint16Array(ccBuf)
-for(let i=0;i<count;i+=1)cellCount[i]=1}
-const ensureKey=()=>{kyBuf=new ArrayBuffer(cap*8,{maxByteLength:MAX_ROW*8})
-key=new Uint32Array(kyBuf)
-for(let i=0;i<count;i+=1){key[i*2]=whole[i*4]
-key[i*2+1]=whole[i*4+1]}}
-const ensureRest=()=>{rsBuf=new ArrayBuffer(cap*8,{maxByteLength:MAX_ROW*8})
-rest=new Uint32Array(rsBuf)}
-const grow=()=>{cap=Math.min(MAX_ROW,Math.max(cap+16,Math.ceil(cap*1.5)))
-whBuf.resize(cap*16)
-flBuf.resize(cap)
-if(rnBuf)rnBuf.resize(cap*4)
-if(ccBuf)ccBuf.resize(cap*2)
-if(kyBuf)kyBuf.resize(cap*8)
-if(rsBuf)rsBuf.resize(cap*8)}
-const parser=createXmlParser(makeSheetHandlers({strings,budget,formulaBudget,mode:'hash',wantRow:null,onRow(idx,rNum,rowBytes,firstEnd,totalBytes,n,rowHasFormula){if(count===cap)grow()
-if(rowNum)rowNum[count]=rNum
-else if(rNum!==count+1){ensureRowNum();rowNum[count]=rNum}
-if(cellCount)cellCount[count]=n
-else if(n!==1){ensureCellCount();cellCount[count]=n}
-totalCells+=n
+if(Y===0&&bJ===C+3){if(Q==='v'){Y=1
+dz=true}else if(Q==='f'){Y=2
+ge=true
+fJ=dG.get('t')??''
+f3=dG.get('si')??''
+ev=dG.has('ref')}else if(Q==='is'){Y=3
+fM=true}}else if(Y===3){if(aV>0){aV+=1}else if(Q==='rPh'||Q==='phoneticPr'){aV=1}else if(Q==='t'){cI=true}}},onClose(aJ){const Q=localName(aJ)
+if(Y===3){if(bJ===C+3){Y=0
+cI=false
+aV=0}else if(aV>0){aV-=1}else if(Q==='t'){cI=false}}else if((Y===1||Y===2)&&bJ===C+3){Y=0}else if(ee&&bJ===C+2){fK()
+ee=false}else if(eX&&bJ===C+1){f4()
+eX=false}else if(C>0&&bJ===C){C=0}
+bJ-=1},onText(F){if(Y===1){if(U.length+F.length>cD)throw c9()
+U+=F}else if(Y===2){if(cl.length+F.length>cD)throw c9()
+cl+=F}else if(Y===3&&cI){if(c1.length+F.length>cD)throw c9()
+c1+=F}},}}
+async function dW(z,as,cG,g){const f9=createColumnSketch(),aK=createXmlParser(bA({strings:as,budget:cG,formulaBudget:null,mode:'columns',wantRow:null,onRow:f9.addRow}))
+for await(const ax of bG(z,g))aK.pushBytes(ax)
+aK.end()
+return f9.finish()}
+async function aL(z,as,cG,az,g,bP=null){let a_=Math.max(64,Math.min(65_536,Math.floor(z.size/64)+16)),D=0,es=0,ec=false
+const fS=new ArrayBuffer(a_*16,{maxByteLength:MAX_ROW*16}),fL=new ArrayBuffer(a_,{maxByteLength:MAX_ROW}),dt=new Uint32Array(fS),gp=new Uint8Array(fL)
+let dK=null,c6=null,dH=null,bN=null,dJ=null,bU=null,dL=null,fj=null
+const e6=()=>{dK=new ArrayBuffer(a_*4,{maxByteLength:MAX_ROW*4})
+c6=new Uint32Array(dK)
+for(let i=0;i<D;i+=1)c6[i]=i+1},eb=()=>{dH=new ArrayBuffer(a_*2,{maxByteLength:MAX_ROW*2})
+bN=new Uint16Array(dH)
+for(let i=0;i<D;i+=1)bN[i]=1},f2=()=>{dJ=new ArrayBuffer(a_*8,{maxByteLength:MAX_ROW*8})
+bU=new Uint32Array(dJ)
+for(let i=0;i<D;i+=1){bU[i*2]=dt[i*4]
+bU[i*2+1]=dt[i*4+1]}},fI=()=>{dL=new ArrayBuffer(a_*8,{maxByteLength:MAX_ROW*8})
+fj=new Uint32Array(dL)},hc=()=>{a_=Math.min(MAX_ROW,Math.max(a_+16,Math.ceil(a_*1.5)))
+fS.resize(a_*16)
+fL.resize(a_)
+if(dK)dK.resize(a_*4)
+if(dH)dH.resize(a_*2)
+if(dJ)dJ.resize(a_*8)
+if(dL)dL.resize(a_*8)},aK=createXmlParser(bA({strings:as,budget:cG,formulaBudget:az,mode:'hash',wantRow:null,columns:bP,onRow(E,gh,dp,cH,bx,n,aP){if(D===a_)hc()
+if(c6)c6[D]=gh
+else if(gh!==D+1){e6();c6[D]=gh}
+if(bN)bN[D]=n
+else if(n!==1){eb();bN[D]=n}
+es+=n
 let f=0
-if(rowHasFormula){f|=FLAG_FORMULA
-hasFormula=true}
+if(aP){f|=FLAG_FORMULA
+ec=true}
 if(n<=2)f|=FLAG_SMALL
 if(n===1)f|=FLAG_ONE_CELL
-flags[count]=f
-if(n===1){hashBytesInto(rowBytes.subarray(0,totalBytes),whole,count*4,4)
-if(key){key[count*2]=whole[count*4]
-key[count*2+1]=whole[count*4+1]}}else{if(!key)ensureKey()
-if(n>=3&&!rest)ensureRest()
-hashBytesInto(rowBytes.subarray(0,firstEnd),key,count*2,2)
-if(rest&&n>=3)hashBytesInto(rowBytes.subarray(firstEnd,totalBytes),rest,count*2,2)
-hashBytesInto(rowBytes.subarray(0,totalBytes),whole,count*4,4)}
-count+=1},}),)
-for await(const chunk of streamEntry(entry,signal))parser.pushBytes(chunk)
-parser.end()
-whBuf.resize(count*16)
-flBuf.resize(count)
-if(rnBuf)rnBuf.resize(count*4)
-if(ccBuf)ccBuf.resize(count*2)
-if(kyBuf)kyBuf.resize(count*8)
-if(rsBuf)rsBuf.resize(count*8)
-return{count,rowNum,whole,key,rest,flags,cellCount,totalCells,hasFormula}}
-const rowNumAt=(rn,i)=>(rn?rn[i]:i+1)
-const cellCountAt=(cc,i)=>(cc?cc[i]:1)
-function releaseSummary(summary){if(!summary)return
-releaseArray(summary.rowNum)
-releaseArray(summary.whole)
-releaseArray(summary.key)
-releaseArray(summary.rest)
-releaseArray(summary.flags)
-releaseArray(summary.cellCount)}
-function rowHashFingerprint(summary){const n=summary.count
-const out=new BigUint64Array(n)
-const w=summary.whole
-for(let i=0;i<n;i+=1){out[i]=(BigInt(w[i*4])<<32n)|BigInt(w[i*4+1])}
-out.sort()
-return out}
-function multisetOverlap(a,b){const na=a.length
-const nb=b.length
+gp[D]=f
+if(n===1){a6(dp.subarray(0,bx),dt,D*4,4)
+if(bU){bU[D*2]=dt[D*4]
+bU[D*2+1]=dt[D*4+1]}}else{if(!bU)f2()
+if(n>=3&&!fj)fI()
+a6(dp.subarray(0,cH),bU,D*2,2)
+if(fj&&n>=3)a6(dp.subarray(cH,bx),fj,D*2,2)
+a6(dp.subarray(0,bx),dt,D*4,4)}
+D+=1},}),)
+for await(const ax of bG(z,g))aK.pushBytes(ax)
+aK.end()
+fS.resize(D*16)
+fL.resize(D)
+if(dK)dK.resize(D*4)
+if(dH)dH.resize(D*2)
+if(dJ)dJ.resize(D*8)
+if(dL)dL.resize(D*8)
+return{count:D,rowNum:c6,whole:dt,key:bU,rest:fj,flags:gp,cellCount:bN,totalCells:es,hasFormula:ec}}
+const cd=(rn,i)=>(rn?rn[i]:i+1),a7=(cc,i)=>(cc?cc[i]:1)
+function ae(G){if(!G)return
+releaseArray(G.rowNum)
+releaseArray(G.whole)
+releaseArray(G.key)
+releaseArray(G.rest)
+releaseArray(G.flags)
+releaseArray(G.cellCount)}
+function cs(G){const n=G.count,ab=new BigUint64Array(n),w=G.whole
+for(let i=0;i<n;i+=1){ab[i]=(BigInt(w[i*4])<<32n)|BigInt(w[i*4+1])}
+ab.sort()
+return ab}
+function eg(a,b){const na=a.length,nb=b.length
 if(na===0||nb===0)return{common:0,ratio:0}
-let i=0
-let j=0
-let common=0
-while(i<na&&j<nb){if(a[i]===b[j]){common+=1
+let i=0,j=0,e5=0
+while(i<na&&j<nb){if(a[i]===b[j]){e5+=1
 i+=1
 j+=1}else if(a[i]<b[j]){i+=1}else{j+=1}}
-return{common,ratio:common/(na>nb?na:nb)}}
-async function pairSheets(before,after,bStrings,aStrings,bBudget,aBudget,bFormulaBudget,aFormulaBudget,signal){const bUsed=new Uint8Array(before.sheets.length)
-const aUsed=new Uint8Array(after.sheets.length)
-const pairs=[]
-for(let j=0;j<after.sheets.length;j+=1){const a=after.sheets[j]
-const i=before.sheets.findIndex((b,idx)=>!bUsed[idx]&&b.name===a.name&&b.sheetId===a.sheetId)
-if(i!==-1){bUsed[i]=1
-aUsed[j]=1
-pairs.push({before:before.sheets[i],after:a,renamed:false,bSummary:null,aSummary:null})}}
-for(let j=0;j<after.sheets.length;j+=1){if(aUsed[j])continue
-const a=after.sheets[j]
-const i=before.sheets.findIndex((b,idx)=>!bUsed[idx]&&b.name===a.name)
-if(i!==-1){bUsed[i]=1
-aUsed[j]=1
-pairs.push({before:before.sheets[i],after:a,renamed:false,bSummary:null,aSummary:null})}}
-const bFree=[]
-const aFree=[]
-let keptRows=0
-for(let i=0;i<before.sheets.length;i+=1){if(bUsed[i])continue
-const sheet=before.sheets[i]
-const summary=await scanSheetSummary(sheet.entry,bStrings,bBudget,bFormulaBudget,signal)
-sheet.totalCells=summary.totalCells
-sheet.cellsCounted=true
-const fp=rowHashFingerprint(summary)
-let kept=null
-if(keptRows+summary.count<=KEEP_SUMMARY_ROW_LIMIT){kept=summary
-keptRows+=summary.count}else{releaseSummary(summary)}
-bFree.push({sheet,fp,summary:kept,paired:false})}
-for(let j=0;j<after.sheets.length;j+=1){if(aUsed[j])continue
-const sheet=after.sheets[j]
-const summary=await scanSheetSummary(sheet.entry,aStrings,aBudget,aFormulaBudget,signal)
-sheet.totalCells=summary.totalCells
-sheet.cellsCounted=true
-const fp=rowHashFingerprint(summary)
-let kept=null
-if(keptRows+summary.count<=KEEP_SUMMARY_ROW_LIMIT){kept=summary
-keptRows+=summary.count}else{releaseSummary(summary)}
-aFree.push({sheet,fp,summary:kept,paired:false})}
-if(bFree.length>0&&aFree.length>0){const overlaps=new Map()
-const bHasHalf=new Set()
-const aHasHalf=new Set()
-for(let i=0;i<bFree.length;i+=1){signal?.throwIfAborted()
-const bLen=bFree[i].fp.length
-if(bLen===0)continue
-for(let j=0;j<aFree.length;j+=1){const aLen=aFree[j].fp.length
-if(aLen===0)continue
-if((bLen<aLen?bLen:aLen)*2<(bLen>aLen?bLen:aLen))continue
-const ov=multisetOverlap(bFree[i].fp,aFree[j].fp)
-if(ov.ratio>=0.5){overlaps.set(`${i}:${j}`,ov)
-bHasHalf.add(i)
-aHasHalf.add(j)}}}
-for(let j=0;j<aFree.length;j+=1){if(aFree[j].paired)continue
-const i=bFree.findIndex((b)=>!b.paired&&b.sheet.sheetId===aFree[j].sheet.sheetId)
+return{common:e5,ratio:e5/(na>nb?na:nb)}}
+async function fQ(aH,aQ,I,H,b4,b2,M,L,g){const ea=new Uint8Array(aH.sheets.length),eV=new Uint8Array(aQ.sheets.length),a3=[]
+for(let j=0;j<aQ.sheets.length;j+=1){const a=aQ.sheets[j],i=aH.sheets.findIndex((b,E)=>!ea[E]&&b.name===a.name&&b.sheetId===a.sheetId)
+if(i!==-1){ea[i]=1
+eV[j]=1
+a3.push({before:aH.sheets[i],after:a,renamed:false,bSummary:null,aSummary:null})}}
+for(let j=0;j<aQ.sheets.length;j+=1){if(eV[j])continue
+const a=aQ.sheets[j],i=aH.sheets.findIndex((b,E)=>!ea[E]&&b.name===a.name)
+if(i!==-1){ea[i]=1
+eV[j]=1
+a3.push({before:aH.sheets[i],after:a,renamed:false,bSummary:null,aSummary:null})}}
+const aR=[],aB=[]
+let dj=0
+for(let i=0;i<aH.sheets.length;i+=1){if(ea[i])continue
+const ag=aH.sheets[i],G=await aL(ag.entry,I,b4,M,g)
+ag.totalCells=G.totalCells
+ag.cellsCounted=true
+const fp=cs(G)
+let fb=null
+if(dj+G.count<=bC){fb=G
+dj+=G.count}else{ae(G)}
+aR.push({sheet:ag,fp,summary:fb,paired:false})}
+for(let j=0;j<aQ.sheets.length;j+=1){if(eV[j])continue
+const ag=aQ.sheets[j],G=await aL(ag.entry,H,b2,L,g)
+ag.totalCells=G.totalCells
+ag.cellsCounted=true
+const fp=cs(G)
+let fb=null
+if(dj+G.count<=bC){fb=G
+dj+=G.count}else{ae(G)}
+aB.push({sheet:ag,fp,summary:fb,paired:false})}
+if(aR.length>0&&aB.length>0){const d2=new Map(),e3=new Set(),e0=new Set()
+for(let i=0;i<aR.length;i+=1){g?.throwIfAborted()
+const e4=aR[i].fp.length
+if(e4===0)continue
+for(let j=0;j<aB.length;j+=1){const e1=aB[j].fp.length
+if(e1===0)continue
+if((e4<e1?e4:e1)*2<(e4>e1?e4:e1))continue
+const ov=eg(aR[i].fp,aB[j].fp)
+if(ov.ratio>=0.5){d2.set(`${i}:${j}`,ov)
+e3.add(i)
+e0.add(j)}}}
+for(let j=0;j<aB.length;j+=1){if(aB[j].paired)continue
+const i=aR.findIndex((b)=>!b.paired&&b.sheet.sheetId===aB[j].sheet.sheetId)
 if(i===-1)continue
-const ov=overlaps.get(`${i}:${j}`)
-if(!ov&&(bHasHalf.has(i)||aHasHalf.has(j)))continue
-bFree[i].paired=true
-aFree[j].paired=true
-pairs.push({before:bFree[i].sheet,after:aFree[j].sheet,renamed:true,bSummary:bFree[i].summary,aSummary:aFree[j].summary})}
-const candidates=[]
-for(const[key,ov]of overlaps){const sep=key.indexOf(':')
-const i=Number(key.slice(0,sep))
-const j=Number(key.slice(sep+1))
-if(!bFree[i].paired&&!aFree[j].paired)candidates.push({i,j,ratio:ov.ratio,common:ov.common})}
-candidates.sort((x,y)=>y.ratio-x.ratio||y.common-x.common||aFree[x.j].sheet.index-aFree[y.j].sheet.index||bFree[x.i].sheet.index-bFree[y.i].sheet.index)
-for(const c of candidates){if(bFree[c.i].paired||aFree[c.j].paired)continue
-bFree[c.i].paired=true
-aFree[c.j].paired=true
-pairs.push({before:bFree[c.i].sheet,after:aFree[c.j].sheet,renamed:true,bSummary:bFree[c.i].summary,aSummary:aFree[c.j].summary})}}
-pairs.sort((x,y)=>x.after.index-y.after.index)
-const added=[]
-const removed=[]
-for(const x of aFree){if(!x.paired){releaseSummary(x.summary)
-added.push(x.sheet)}}
-for(const x of bFree){if(!x.paired){releaseSummary(x.summary)
-removed.push(x.sheet)}}
-return{pairs,added,removed}}
-function createRowReader(entry,strings,formulaBudget,signal,mode,wantRow){async function*batches(){let batch=[]
-const handlers=makeSheetHandlers({strings,budget:null,formulaBudget,mode,wantRow,onRow(row){batch.push(row)},})
-const parser=createXmlParser(handlers)
-for await(const chunk of streamEntry(entry,signal)){const maxShared=handlers.getMaxSharedLen()
-if(maxShared<=1024){parser.pushBytes(chunk)
-if(batch.length>0){yield batch
-batch=[]}}else{const step=Math.max(128,Math.min(CHUNK_BYTES,Math.floor((256*1024)/maxShared)*32))
-for(let at=0;at<chunk.length;at+=step){parser.pushBytes(chunk.subarray(at,Math.min(chunk.length,at+step)))
-if(batch.length>0){yield batch
-batch=[]}}}}
-parser.end()
-if(batch.length>0)yield batch}
-const iter=batches()
-let buf=[]
-let pos=0
-let finished=false
-async function next(){while(pos>=buf.length){if(finished)return null
-const step=await iter.next()
-if(step.done){finished=true
-buf=[]
-pos=0
+const ov=d2.get(`${i}:${j}`)
+if(!ov&&(e3.has(i)||e0.has(j)))continue
+aR[i].paired=true
+aB[j].paired=true
+a3.push({before:aR[i].sheet,after:aB[j].sheet,renamed:true,bSummary:aR[i].summary,aSummary:aB[j].summary})}
+const dd=[]
+for(const[bU,ov]of d2){const g6=bU.indexOf(':'),i=Number(bU.slice(0,g6)),j=Number(bU.slice(g6+1))
+if(!aR[i].paired&&!aB[j].paired)dd.push({i,j,ratio:ov.ratio,common:ov.common})}
+dd.sort((x,y)=>y.ratio-x.ratio||y.common-x.common||aB[x.j].sheet.index-aB[y.j].sheet.index||aR[x.i].sheet.index-aR[y.i].sheet.index)
+for(const c of dd){if(aR[c.i].paired||aB[c.j].paired)continue
+aR[c.i].paired=true
+aB[c.j].paired=true
+a3.push({before:aR[c.i].sheet,after:aB[c.j].sheet,renamed:true,bSummary:aR[c.i].summary,aSummary:aB[c.j].summary})}}
+a3.sort((x,y)=>x.after.index-y.after.index)
+const d7=[],c5=[]
+for(const x of aB){if(!x.paired){ae(x.summary)
+d7.push(x.sheet)}}
+for(const x of aR){if(!x.paired){ae(x.summary)
+c5.push(x.sheet)}}
+return{pairs:a3,added:d7,removed:c5}}
+function ba(ag,as,az,g,N,eF){const{entry:z,columns:bP}=ag
+async function*gw(){let cz=[]
+const e9=bA({strings:as,budget:null,formulaBudget:az,mode:N,wantRow:eF,columns:bP,onRow(m){cz.push(m)},}),aK=createXmlParser(e9)
+for await(const ax of bG(z,g)){const eK=e9.getMaxSharedLen()
+if(eK<=1024){aK.pushBytes(ax)
+if(cz.length>0){yield cz
+cz=[]}}else{const fn=Math.max(128,Math.min(cV,Math.floor((256*1024)/eK)*32))
+for(let at=0;at<ax.length;at+=fn){aK.pushBytes(ax.subarray(at,Math.min(ax.length,at+fn)))
+if(cz.length>0){yield cz
+cz=[]}}}}
+aK.end()
+if(cz.length>0)yield cz}
+const gM=gw()
+let c_=[],bX=0,df=false
+async function cL(){while(bX>=c_.length){if(df)return null
+const fn=await gM.next()
+if(fn.done){df=true
+c_=[]
+bX=0
 return null}
-buf=step.value
-pos=0}
-const row=buf[pos]
-buf[pos]=null
-pos+=1
-return row}
-async function close(){if(!finished){finished=true
-await iter.return()}}
-return{next,close}}
-function hasOtherEqualCell(bRow,aRow){let i=1
-let j=1
-const bc=bRow.cols
-const ac=aRow.cols
-while(i<bc.length&&j<ac.length){if(bc[i]===ac[j]){if(bRow.keys[i]===aRow.keys[j])return true
+c_=fn.value
+bX=0}
+const m=c_[bX]
+c_[bX]=null
+bX+=1
+return m}
+async function close(){if(!df){df=true
+await gM.return()}}
+return{next:cL,close}}
+function dP(aC,ai){let i=1,j=1
+const bc=aC.cols,ac=ai.cols
+while(i<bc.length&&j<ac.length){if(bc[i]===ac[j]){if(aC.keys[i]===ai.keys[j])return true
 i+=1
 j+=1}else if(bc[i]<ac[j]){i+=1}else{j+=1}}
 return false}
-function sumCounts(counts,from,to){if(!counts)return to-from
-let sum=0
-for(let i=from;i<to;i+=1)sum+=counts[i]
-return sum}
-function makeRangePredicate(ranges){let cursor=0
-return(idx)=>{while(cursor<ranges.length&&idx>=ranges[cursor][1])cursor+=1
-return cursor<ranges.length&&idx>=ranges[cursor][0]}}
-function pushOp(ops,kind,b0,b1,a0,a1){if(b0===b1&&a0===a1)return
-const last=ops.length>0?ops[ops.length-1]:null
-if(last&&last.kind===kind&&last.b1===b0&&last.a1===a0){last.b1=b1
-last.a1=a1}else{ops.push({kind,b0,b1,a0,a1})}}
-async function resolveAlignment(plan,bSheet,aSheet,bSummary,aSummary,bStrings,aStrings,bFormulaBudget,aFormulaBudget,signal){const isFirm=(op)=>op.kind==='equal'||op.kind==='rest'||op.kind==='keySmall'
-const regions=[]
-let rStart=0
-const bRanges=[]
-const aRanges=[]
-const addRange=(list,from,to)=>{if(from>=to)return
-if(list.length>0&&list[list.length-1][1]===from)list[list.length-1][1]=to
-else list.push([from,to])}
-for(let i=0;i<=plan.ops.length;i+=1){if(i<plan.ops.length&&!isFirm(plan.ops[i]))continue
-if(i>rStart){const slice=plan.ops.slice(rStart,i)
-const hasKeyVerify=slice.some((op)=>op.kind==='keyVerify')
-const b0=slice[0].b0
-const b1=slice[slice.length-1].b1
-const a0=slice[0].a0
-const a1=slice[slice.length-1].a1
-const p=b1-b0
-const q=a1-a0
-const singleCellPair=p===1&&q===1&&(bSummary.flags[b0]&FLAG_ONE_CELL)&&(aSummary.flags[a0]&FLAG_ONE_CELL)
-if(!hasKeyVerify&&(p===0||q===0||singleCellPair||p*q>MAX_GAP_PAIRS||sumCounts(bSummary.cellCount,b0,b1)+sumCounts(aSummary.cellCount,a0,a1)>MAX_GAP_CELLS)){regions.push({type:'trivial',slice,b0,b1,a0,a1})}else{regions.push({type:'stream',slice,b0,b1,a0,a1})
-for(const op of slice){addRange(bRanges,op.b0,op.b1)
-addRange(aRanges,op.a0,op.a1)}}}
-if(i<plan.ops.length)regions.push({type:'firm',op:plan.ops[i]})
-rStart=i+1}
-const resolved=[]
-let notAligned=false
-const needStream=bRanges.length>0&&aRanges.length>0
-let bReader=null
-let aReader=null
-const bNeed=needStream?makeRangePredicate(bRanges):null
-const aNeed=needStream?makeRangePredicate(aRanges):null
-if(needStream){bReader=createRowReader(bSheet.entry,bStrings,bFormulaBudget,signal,'keys',(idx)=>(bNeed(idx)?2:0))
-aReader=createRowReader(aSheet.entry,aStrings,aFormulaBudget,signal,'keys',(idx)=>(aNeed(idx)?2:0))}
-let nextBRow=null
-let nextARow=null
-const takeB=async(idx)=>{while(true){const row=nextBRow??(await bReader.next())
-nextBRow=null
-if(!row||row.index===idx)return row
-if(row.index>idx){nextBRow=row
+function eO(f0,cw,to){if(!f0)return to-cw
+let g7=0
+for(let i=cw;i<to;i+=1)g7+=f0[i]
+return g7}
+function ad(eo){let dx=0
+return(E)=>{while(dx<eo.length&&E>=eo[dx][1])dx+=1
+return dx<eo.length&&E>=eo[dx][0]}}
+function V(fd,fO,b0,b1,a0,a1){if(b0===b1&&a0===a1)return
+const ex=fd.length>0?fd[fd.length-1]:null
+if(ex&&ex.kind===fO&&ex.b1===b0&&ex.a1===a0){ex.b1=b1
+ex.a1=a1}else{fd.push({kind:fO,b0,b1,a0,a1})}}
+async function d5($,a4,B,X,W,I,H,M,L,g){const gK=(l)=>l.kind==='equal'||l.kind==='rest'||l.kind==='keySmall',c4=[]
+let fh=0
+const eu=[],et=[],e2=(a9,cw,to)=>{if(cw>=to)return
+if(a9.length>0&&a9[a9.length-1][1]===cw)a9[a9.length-1][1]=to
+else a9.push([cw,to])}
+for(let i=0;i<=$.ops.length;i+=1){if(i<$.ops.length&&!gK($.ops[i]))continue
+if(i>fh){const bw=$.ops.slice(fh,i),fa=bw.some((l)=>l.kind==='keyVerify'),b0=bw[0].b0,b1=bw[bw.length-1].b1,a0=bw[0].a0,a1=bw[bw.length-1].a1,p=b1-b0,q=a1-a0,eA=p===1&&q===1&&(X.flags[b0]&FLAG_ONE_CELL)&&(W.flags[a0]&FLAG_ONE_CELL)
+if(!fa&&(p===0||q===0||eA||p*q>MAX_GAP_PAIRS||eO(X.cellCount,b0,b1)+eO(W.cellCount,a0,a1)>MAX_GAP_CELLS)){c4.push({type:'trivial',slice:bw,b0,b1,a0,a1})}else{c4.push({type:'stream',slice:bw,b0,b1,a0,a1})
+for(const l of bw){e2(eu,l.b0,l.b1)
+e2(et,l.a0,l.a1)}}}
+if(i<$.ops.length)c4.push({type:'firm',op:$.ops[i]})
+fh=i+1}
+const A=[]
+let a2=false
+const dl=eu.length>0&&et.length>0
+let aO=null,aN=null
+const gY=dl?ad(eu):null,gW=dl?ad(et):null
+if(dl){aO=ba(a4,I,M,g,'keys',(E)=>(gY(E)?2:0))
+aN=ba(B,H,L,g,'keys',(E)=>(gW(E)?2:0))}
+let d1=null,d0=null
+const gv=async(E)=>{while(true){const m=d1??(await aO.next())
+d1=null
+if(!m||m.index===E)return m
+if(m.index>E){d1=m
+return null}}},gu=async(E)=>{while(true){const m=d0??(await aN.next())
+d0=null
+if(!m||m.index===E)return m
+if(m.index>E){d0=m
 return null}}}
-const takeA=async(idx)=>{while(true){const row=nextARow??(await aReader.next())
-nextARow=null
-if(!row||row.index===idx)return row
-if(row.index>idx){nextARow=row
-return null}}}
-let pb0=0
-let pb1=0
-let pa0=0
-let pa1=0
-let pbRows=[]
-let paRows=[]
-let pendingCells=0
-let overflow=false
-const resetPending=(nb,na)=>{pb0=nb
-pb1=nb
-pa0=na
-pa1=na
-pbRows.length=0
-paRows.length=0
-pendingCells=0
-overflow=false}
-const checkOverflow=()=>{if(overflow)return
-if((pb1-pb0)*(pa1-pa0)>MAX_GAP_PAIRS||pendingCells>MAX_GAP_CELLS){overflow=true
-pbRows.length=0
-paRows.length=0}}
-const flushPending=()=>{const p=pb1-pb0
-const q=pa1-pa0
+let cN=0,cU=0,bW=0,dU=0,dC=[],dB=[],a$=0,bL=false
+const cO=(nb,na)=>{cN=nb
+cU=nb
+bW=na
+dU=na
+dC.length=0
+dB.length=0
+a$=0
+bL=false},cv=()=>{if(bL)return
+if((cU-cN)*(dU-bW)>MAX_GAP_PAIRS||a$>MAX_GAP_CELLS){bL=true
+dC.length=0
+dB.length=0}},dy=()=>{const p=cU-cN,q=dU-bW
 if(p===0&&q===0)return
-if(p===0){pushOp(resolved,'inserted',pb0,pb0,pa0,pa1)}else if(q===0){pushOp(resolved,'removed',pb0,pb1,pa0,pa0)}else if(!overflow&&p*q<=MAX_GAP_PAIRS&&pendingCells<=MAX_GAP_CELLS){const pairs=pairRows(pbRows,paRows,[],true)
-let cb=0
-let ca=0
-for(let k=0;k<pairs.length;k+=1){const[i,j,basis]=pairs[k]
-if(i>cb)pushOp(resolved,'removed',pb0+cb,pb0+i,pa0+ca,pa0+ca)
-if(j>ca)pushOp(resolved,'inserted',pb0+i,pb0+i,pa0+ca,pa0+j)
-pushOp(resolved,basis,pb0+i,pb0+i+1,pa0+j,pa0+j+1)
+if(p===0){V(A,'inserted',cN,cN,bW,dU)}else if(q===0){V(A,'removed',cN,cU,bW,bW)}else if(!bL&&p*q<=MAX_GAP_PAIRS&&a$<=MAX_GAP_CELLS){const a3=pairRows(dC,dB,[],true)
+let cb=0,ca=0
+for(let k=0;k<a3.length;k+=1){const[i,j,basis]=a3[k]
+if(i>cb)V(A,'removed',cN+cb,cN+i,bW+ca,bW+ca)
+if(j>ca)V(A,'inserted',cN+i,cN+i,bW+ca,bW+j)
+V(A,basis,cN+i,cN+i+1,bW+j,bW+j+1)
 cb=i+1
 ca=j+1}
-if(p>cb)pushOp(resolved,'removed',pb0+cb,pb1,pa0+ca,pa0+ca)
-if(q>ca)pushOp(resolved,'inserted',pb1,pb1,pa0+ca,pa1)}else if(p===q){pushOp(resolved,'samePosition',pb0,pb1,pa0,pa1)}else{notAligned=true
-pushOp(resolved,'removed',pb0,pb1,pa0,pa0)
-pushOp(resolved,'inserted',pb1,pb1,pa0,pa1)}
-resetPending(pb1,pa1)}
-try{for(let r=0;r<regions.length;r+=1){const reg=regions[r]
-if(reg.type==='firm'){const kind=reg.op.kind==='equal'?'equal':'sameRow'
-pushOp(resolved,kind,reg.op.b0,reg.op.b1,reg.op.a0,reg.op.a1)
+if(p>cb)V(A,'removed',cN+cb,cU,bW+ca,bW+ca)
+if(q>ca)V(A,'inserted',cU,cU,bW+ca,dU)}else if(p===q){V(A,'samePosition',cN,cU,bW,dU)}else{a2=true
+V(A,'removed',cN,cU,bW,bW)
+V(A,'inserted',cU,cU,bW,dU)}
+cO(cU,dU)}
+try{for(let r=0;r<c4.length;r+=1){const ay=c4[r]
+if(ay.type==='firm'){const fO=ay.op.kind==='equal'?'equal':'sameRow'
+V(A,fO,ay.op.b0,ay.op.b1,ay.op.a0,ay.op.a1)
 continue}
-if(reg.type==='trivial'){const p=reg.b1-reg.b0
-const q=reg.a1-reg.a0
-if(p===0)pushOp(resolved,'inserted',reg.b0,reg.b0,reg.a0,reg.a1)
-else if(q===0)pushOp(resolved,'removed',reg.b0,reg.b1,reg.a0,reg.a0)
-else if(p===q)pushOp(resolved,'samePosition',reg.b0,reg.b1,reg.a0,reg.a1)
-else{notAligned=true
-pushOp(resolved,'removed',reg.b0,reg.b1,reg.a0,reg.a0)
-pushOp(resolved,'inserted',reg.b1,reg.b1,reg.a0,reg.a1)}
+if(ay.type==='trivial'){const p=ay.b1-ay.b0,q=ay.a1-ay.a0
+if(p===0)V(A,'inserted',ay.b0,ay.b0,ay.a0,ay.a1)
+else if(q===0)V(A,'removed',ay.b0,ay.b1,ay.a0,ay.a0)
+else if(p===q)V(A,'samePosition',ay.b0,ay.b1,ay.a0,ay.a1)
+else{a2=true
+V(A,'removed',ay.b0,ay.b1,ay.a0,ay.a0)
+V(A,'inserted',ay.b1,ay.b1,ay.a0,ay.a1)}
 continue}
-resetPending(reg.b0,reg.a0)
-for(const op of reg.slice){if(op.kind==='keyVerify'){const len=op.b1-op.b0
-for(let k=0;k<len;k+=1){const bi=op.b0+k
-const aj=op.a0+k
-const bRow=await takeB(bi)
-const aRow=await takeA(aj)
-if(bRow&&aRow&&hasOtherEqualCell(bRow,aRow)){flushPending()
-pushOp(resolved,'sameRow',bi,bi+1,aj,aj+1)
-resetPending(bi+1,aj+1)}else{pb1=bi+1
-pa1=aj+1
-pendingCells+=cellCountAt(bSummary.cellCount,bi)+cellCountAt(aSummary.cellCount,aj)
-checkOverflow()
-if(!overflow){pbRows.push(bRow)
-paRows.push(aRow)}}}}else{for(let bi=op.b0;bi<op.b1;bi+=1){const row=await takeB(bi)
-pb1=bi+1
-pendingCells+=cellCountAt(bSummary.cellCount,bi)
-checkOverflow()
-if(!overflow)pbRows.push(row)}
-for(let aj=op.a0;aj<op.a1;aj+=1){const row=await takeA(aj)
-pa1=aj+1
-pendingCells+=cellCountAt(aSummary.cellCount,aj)
-checkOverflow()
-if(!overflow)paRows.push(row)}}}
-flushPending()}
-if(bReader)while((await bReader.next())!==null){}
-if(aReader)while((await aReader.next())!==null){}}finally{if(bReader)await bReader.close()
-if(aReader)await aReader.close()}
-return{resolved,notAligned}}
-function finalizeSheetPlan(resolved,notAligned,plan,bSummary,aSummary,bSheet,aSheet,renamed){const movedBefore=new Map()
-const movedAfter=new Map()
-if(plan.bUniqueMove.size>0){const insertedRanges=[]
-for(const op of resolved)if(op.kind==='inserted')insertedRanges.push([op.a0,op.a1])
-const isInserted=(aj)=>{let lo=0
-let hi=insertedRanges.length-1
-while(lo<=hi){const mid=(lo+hi)>>>1
-if(aj<insertedRanges[mid][0])hi=mid-1
-else if(aj>=insertedRanges[mid][1])lo=mid+1
+cO(ay.b0,ay.a0)
+for(const l of ay.slice){if(l.kind==='keyVerify'){const aM=l.b1-l.b0
+for(let k=0;k<aM;k+=1){const bi=l.b0+k,aj=l.a0+k,aC=await gv(bi),ai=await gu(aj)
+if(aC&&ai&&dP(aC,ai)){dy()
+V(A,'sameRow',bi,bi+1,aj,aj+1)
+cO(bi+1,aj+1)}else{cU=bi+1
+dU=aj+1
+a$+=a7(X.cellCount,bi)+a7(W.cellCount,aj)
+cv()
+if(!bL){dC.push(aC)
+dB.push(ai)}}}}else{for(let bi=l.b0;bi<l.b1;bi+=1){const m=await gv(bi)
+cU=bi+1
+a$+=a7(X.cellCount,bi)
+cv()
+if(!bL)dC.push(m)}
+for(let aj=l.a0;aj<l.a1;aj+=1){const m=await gu(aj)
+dU=aj+1
+a$+=a7(W.cellCount,aj)
+cv()
+if(!bL)dB.push(m)}}}
+dy()}
+if(aO)while((await aO.next())!==null){}
+if(aN)while((await aN.next())!==null){}}finally{if(aO)await aO.close()
+if(aN)await aN.close()}
+return{resolved:A,notAligned:a2}}
+function dO(A,a2,$,X,W,a4,B,gy,f_){const ak=new Map(),aD=new Map()
+if($.bUniqueMove.size>0){const bu=[]
+for(const l of A)if(l.kind==='inserted')bu.push([l.a0,l.a1])
+const fN=(aj)=>{let lo=0,hi=bu.length-1
+while(lo<=hi){const c2=(lo+hi)>>>1
+if(aj<bu[c2][0])hi=c2-1
+else if(aj>=bu[c2][1])lo=c2+1
 else return true}
 return false}
-for(const op of resolved){if(op.kind!=='removed')continue
-for(let bi=op.b0;bi<op.b1;bi+=1){const aj=plan.bUniqueMove.get(bi)
-if(aj!==undefined&&isInserted(aj)){movedBefore.set(bi,aj)
-movedAfter.set(aj,bi)}}}}
-const finalOps=movedBefore.size===0?resolved:[]
-if(movedBefore.size>0){for(const op of resolved){if(op.kind==='removed'){let start=op.b0
-for(let bi=op.b0;bi<op.b1;bi+=1){if(movedBefore.has(bi)){if(bi>start)pushOp(finalOps,'removed',start,bi,op.a0,op.a0)
-start=bi+1}}
-if(op.b1>start)pushOp(finalOps,'removed',start,op.b1,op.a0,op.a0)}else if(op.kind==='inserted'){let start=op.a0
-for(let aj=op.a0;aj<op.a1;aj+=1){if(movedAfter.has(aj)){if(aj>start)pushOp(finalOps,'inserted',op.b0,op.b0,start,aj)
-const bi=movedAfter.get(aj)
-finalOps.push({kind:'moved',b0:bi,b1:bi+1,a0:aj,a1:aj+1})
-start=aj+1}}
-if(op.a1>start)pushOp(finalOps,'inserted',op.b0,op.b0,start,op.a1)}else{pushOp(finalOps,op.kind,op.b0,op.b1,op.a0,op.a1)}}}
-const runTriples=[]
-let skippedUnchanged=0
-let needsPass2=false
-const bFormulaBits=new Uint32Array((bSummary.count+31)>>>5)
-const aFormulaBits=new Uint32Array((aSummary.count+31)>>>5)
-const bRN=bSummary.rowNum
-const aRN=aSummary.rowNum
-const bFl=bSummary.flags
-const aFl=aSummary.flags
-const bCC=bSummary.cellCount
-const aCC=aSummary.cellCount
-const movedRowMap=new Map()
-const movedMeta=new Map()
-for(let i=0;i<bSummary.count;i+=1)if(bFl[i]&FLAG_FORMULA)setBit(bFormulaBits,i)
-for(let j=0;j<aSummary.count;j+=1)if(aFl[j]&FLAG_FORMULA)setBit(aFormulaBits,j)
-const addRun=(br,ar)=>{const n=runTriples.length
-if(n>=3&&runTriples[n-3]+runTriples[n-1]===br&&runTriples[n-2]+runTriples[n-1]===ar){runTriples[n-1]+=1}else{runTriples.push(br,ar,1)}}
-for(const op of finalOps){if(op.kind==='equal'){const len=op.b1-op.b0
-for(let k=0;k<len;k+=1){const bi=op.b0+k
-const aj=op.a0+k
-addRun(rowNumAt(bRN,bi),rowNumAt(aRN,aj))
-if((bFl[bi]&FLAG_FORMULA)||(aFl[aj]&FLAG_FORMULA))needsPass2=true
-else skippedUnchanged+=cellCountAt(bCC,bi)}}else if(op.kind==='sameRow'||op.kind==='samePosition'){needsPass2=true
-const len=op.b1-op.b0
-for(let k=0;k<len;k+=1)addRun(rowNumAt(bRN,op.b0+k),rowNumAt(aRN,op.a0+k))}else if(op.kind==='moved'){needsPass2=true
-const bi=op.b0
-const aj=op.a0
-const hf=Boolean((bFl[bi]&FLAG_FORMULA)||(aFl[aj]&FLAG_FORMULA))
-const br=rowNumAt(bRN,bi)
-const ar=rowNumAt(aRN,aj)
-movedRowMap.set(br,ar)
-movedMeta.set(aj,{bRowNum:br,aRowNum:ar,cellCount:cellCountAt(aCC,aj),hasFormula:hf})}else{needsPass2=true}}
-const sheetMap={afterName:aSheet.name,runs:Int32Array.from(runTriples),moved:movedRowMap,ambiguousSpans:plan.ambiguousSpans,}
-return{bSheet,aSheet,renamed,notAligned,ops:finalOps,bAmbigBits:plan.bAmbigBits,aAmbigBits:plan.aAmbigBits,bFormulaBits,aFormulaBits,movedBefore,movedAfter,movedMeta,skippedUnchanged,needsPass2,sheetMap,}}
-function matchesSheetRow(sheetMap,x,y){if(sheetMap.moved.size>0){const target=sheetMap.moved.get(x)
-if(target!==undefined)return y===target}
-const spans=sheetMap.ambiguousSpans
-if(spans.length>0){let lo=0
-let hi=spans.length-1
-while(lo<=hi){const mid=(lo+hi)>>>1
-const s=spans[mid]
-if(x<s.bLo)hi=mid-1
-else if(x>s.bHi)lo=mid+1
-else if(s.bRows!==null){let rLo=0
-let rHi=s.bRows.length-1
-let k=-1
-while(rLo<=rHi){const rMid=(rLo+rHi)>>>1
-if(s.bRows[rMid]<x)rLo=rMid+1
-else if(s.bRows[rMid]>x)rHi=rMid-1
-else{k=rMid;break}}
+for(const l of A){if(l.kind!=='removed')continue
+for(let bi=l.b0;bi<l.b1;bi+=1){const aj=$.bUniqueMove.get(bi)
+if(aj!==undefined&&fN(aj)){ak.set(bi,aj)
+aD.set(aj,bi)}}}}
+const bl=ak.size===0?A:[]
+if(ak.size>0){for(const l of A){if(l.kind==='removed'){let bb=l.b0
+for(let bi=l.b0;bi<l.b1;bi+=1){if(ak.has(bi)){if(bi>bb)V(bl,'removed',bb,bi,l.a0,l.a0)
+bb=bi+1}}
+if(l.b1>bb)V(bl,'removed',bb,l.b1,l.a0,l.a0)}else if(l.kind==='inserted'){let bb=l.a0
+for(let aj=l.a0;aj<l.a1;aj+=1){if(aD.has(aj)){if(aj>bb)V(bl,'inserted',l.b0,l.b0,bb,aj)
+const bi=aD.get(aj)
+bl.push({kind:'moved',b0:bi,b1:bi+1,a0:aj,a1:aj+1})
+bb=aj+1}}
+if(l.a1>bb)V(bl,'inserted',l.b0,l.b0,bb,l.a1)}else{V(bl,l.kind,l.b0,l.b1,l.a0,l.a1)}}}
+const aT=[]
+let cP=0,bV=false
+const bf=new Uint32Array((X.count+31)>>>5),bd=new Uint32Array((W.count+31)>>>5),gG=X.rowNum,gE=W.rowNum,gF=X.flags,gB=W.flags,hg=X.cellCount,he=W.cellCount,dS=new Map(),cr=new Map()
+for(let i=0;i<X.count;i+=1)if(gF[i]&FLAG_FORMULA)f8(bf,i)
+for(let j=0;j<W.count;j+=1)if(gB[j]&FLAG_FORMULA)f8(bd,j)
+const fW=(br,ar)=>{const n=aT.length
+if(n>=3&&aT[n-3]+aT[n-1]===br&&aT[n-2]+aT[n-1]===ar){aT[n-1]+=1}else{aT.push(br,ar,1)}}
+for(const l of bl){if(l.kind==='equal'){const aM=l.b1-l.b0
+for(let k=0;k<aM;k+=1){const bi=l.b0+k,aj=l.a0+k
+fW(cd(gG,bi),cd(gE,aj))
+if((gF[bi]&FLAG_FORMULA)||(gB[aj]&FLAG_FORMULA))bV=true
+else cP+=a7(hg,bi)}}else if(l.kind==='sameRow'||l.kind==='samePosition'){bV=true
+const aM=l.b1-l.b0
+for(let k=0;k<aM;k+=1)fW(cd(gG,l.b0+k),cd(gE,l.a0+k))}else if(l.kind==='moved'){bV=true
+const bi=l.b0,aj=l.a0,hf=Boolean((gF[bi]&FLAG_FORMULA)||(gB[aj]&FLAG_FORMULA)),br=cd(gG,bi),ar=cd(gE,aj)
+dS.set(br,ar)
+cr.set(aj,{bRowNum:br,aRowNum:ar,cellCount:a7(he,aj),hasFormula:hf})}else{bV=true}}
+const bq={afterName:B.name,runs:Int32Array.from(aT),moved:dS,ambiguousSpans:$.ambiguousSpans,columns:f_,}
+return{bSheet:a4,aSheet:B,renamed:gy,notAligned:a2,ops:bl,bAmbigBits:$.bAmbigBits,aAmbigBits:$.aAmbigBits,bFormulaBits:bf,aFormulaBits:bd,movedBefore:ak,movedAfter:aD,movedMeta:cr,skippedUnchanged:cP,needsPass2:bV,sheetMap:bq,}}
+function ef(bq,x,y){if(bq.moved.size>0){const am=bq.moved.get(x)
+if(am!==undefined)return y===am}
+const fR=bq.ambiguousSpans
+if(fR.length>0){let lo=0,hi=fR.length-1
+while(lo<=hi){const c2=(lo+hi)>>>1,s=fR[c2]
+if(x<s.bLo)hi=c2-1
+else if(x>s.bHi)lo=c2+1
+else if(s.bRows!==null){let gU=0,gT=s.bRows.length-1,k=-1
+while(gU<=gT){const fg=(gU+gT)>>>1
+if(s.bRows[fg]<x)gU=fg+1
+else if(s.bRows[fg]>x)gT=fg-1
+else{k=fg;break}}
 if(k===-1)break
-const diff=s.aRows.length-s.bRows.length
-const jLo=Math.max(0,k+(diff<0?diff:0))
-const jHi=Math.min(s.aRows.length-1,k+(diff>0?diff:0))
-let aLo=jLo
-let aHi=jHi
-while(aLo<=aHi){const aMid=(aLo+aHi)>>>1
-if(s.aRows[aMid]<y)aLo=aMid+1
-else if(s.aRows[aMid]>y)aHi=aMid-1
+const fH=s.aRows.length-s.bRows.length,hk=Math.max(0,k+(fH<0?fH:0)),hj=Math.min(s.aRows.length-1,k+(fH>0?fH:0))
+let gD=hk,gC=hj
+while(gD<=gC){const fD=(gD+gC)>>>1
+if(s.aRows[fD]<y)gD=fD+1
+else if(s.aRows[fD]>y)gC=fD-1
 else return true}
 return false}else return y>=x+s.minShift&&y<=x+s.maxShift}}
-const runs=sheetMap.runs
-const n=runs.length/3
+const d6=bq.runs,n=d6.length/3
 if(n===0)return y===x
-let lo=0
-let hi=n-1
-let idx=-1
-while(lo<=hi){const mid=(lo+hi)>>>1
-if(runs[mid*3]<=x){idx=mid
-lo=mid+1}else{hi=mid-1}}
-if(idx>=0){const br=runs[idx*3]
-const ar=runs[idx*3+1]
-const len=runs[idx*3+2]
-if(x<br+len)return y===x+(ar-br)
+let lo=0,hi=n-1,E=-1
+while(lo<=hi){const c2=(lo+hi)>>>1
+if(d6[c2*3]<=x){E=c2
+lo=c2+1}else{hi=c2-1}}
+if(E>=0){const br=d6[E*3],ar=d6[E*3+1],aM=d6[E*3+2]
+if(x<br+aM)return y===x+(ar-br)
 if(y===x+(ar-br))return true}
-if(idx+1<n){const br=runs[(idx+1)*3]
-const ar=runs[(idx+1)*3+1]
+if(E+1<n){const br=d6[(E+1)*3],ar=d6[(E+1)*3+1]
 if(y===x+(ar-br))return true}
 return false}
-function makeFormulaContext(currentMap,mapByBeforeName){const self={name:null,matches:(x,y)=>matchesSheetRow(currentMap,x,y)}
-const cache=new Map()
-return{sheet(name){if(name===null)return self
-if(name.startsWith('['))return{name,matches:(x,y)=>x===y}
-const key=name.toLowerCase()
-let entry=cache.get(key)
-if(!entry){const target=mapByBeforeName.get(key)
-entry=target
-?{name:target.afterName,matches:(x,y)=>matchesSheetRow(target,x,y)}
-:{name,matches:(x,y)=>x===y}
-cache.set(key,entry)}
-return entry},}}
-function sameCellValue(b,a,bStrings,aStrings){if(b.type!==a.type)return false
+function dA(fF,al,bk){const fc=(aJ,du)=>({name:aJ,matches:(x,y)=>ef(du,x,y),matchesCol:du.columns===null?null:(x,y)=>matchesColumn(du.columns,x,y),matchesRange:du.columns===null?null:(x1,x2,y1,y2)=>matchesRange(du.columns,x1,x2,y1,y2),}),hd=fc(null,fF),gn=new Map()
+return{columns:bk,sheet(aJ){if(aJ===null)return hd
+if(aJ.startsWith('['))return{name:aJ,matches:(x,y)=>x===y}
+const bU=aJ.toLowerCase()
+let z=gn.get(bU)
+if(!z){const am=al.get(bU)
+z=am?fc(am.afterName,am):{name:aJ,matches:(x,y)=>x===y}
+gn.set(bU,z)}
+return z},}}
+function eU(b,a,I,H){if(b.type!==a.type)return false
 if(b.type!=='text')return b.value===a.value
 if(b.sIdx<0&&a.sIdx<0)return b.value===a.value
-if(b.sIdx>=0&&a.sIdx>=0){const bo=b.sIdx*4
-const ao=a.sIdx*4
-const bh=bStrings.hashes
-const ah=aStrings.hashes
+if(b.sIdx>=0&&a.sIdx>=0){const bo=b.sIdx*4,ao=a.sIdx*4,bh=I.hashes,ah=H.hashes
 return bh[bo]===ah[ao]&&bh[bo+1]===ah[ao+1]&&bh[bo+2]===ah[ao+2]&&bh[bo+3]===ah[ao+3]}
-const bKey=b.sIdx>=0?stringKeyHex(bStrings,b.sIdx):(b.valKey||(b.valKey=hashHex128(b.value)))
-const aKey=a.sIdx>=0?stringKeyHex(aStrings,a.sIdx):(a.valKey||(a.valKey=hashHex128(a.value)))
-return bKey===aKey}
-function registerString(needed,index,obj,prop){if(index<0)return
-let list=needed.get(index)
-if(!list){list=[]
-needed.set(index,list)}
-list.push([obj,prop])}
-function buildDisplayCells(row,needed){const limit=Math.min(MAX_ROW_DISPLAY_CELLS,row.cells.length)
-const out=new Array(limit)
-for(let i=0;i<limit;i+=1){const c=row.cells[i]
-const item={col:c.col,value:c.sIdx>=0?null:c.value,formula:c.formula}
-if(c.sIdx>=0)registerString(needed,c.sIdx,item,'value')
-out[i]=item}
-return out}
-async function emitSheetDiff(plan,bStrings,aStrings,bFormulaBudget,aFormulaBudget,mapByBeforeName,out,maxChanges,neededBefore,neededAfter,signal){const{bSheet,aSheet,ops,bAmbigBits,aAmbigBits,bFormulaBits,aFormulaBits,movedBefore,movedAfter,movedMeta,sheetMap}=plan
-const context=makeFormulaContext(sheetMap,mapByBeforeName)
-const cellsStart=out.cells.length
-let rowQuota=maxChanges-out.rows.length
-let omittedRows=0
-const bWantSet=new Set()
-const aWantSet=new Set()
-const movedNeedsDisplay=new Set()
-const bFormulaOnlyRanges=[]
-const aFormulaOnlyRanges=[]
-const bFullRanges=[]
-const aFullRanges=[]
-const pushRange=(list,from,to)=>{if(from>=to)return
-if(list.length>0&&list[list.length-1][1]===from)list[list.length-1][1]=to
-else list.push([from,to])}
-for(const op of ops){if(op.kind==='equal'){const len=op.b1-op.b0
-for(let k=0;k<len;k+=1){const bi=op.b0+k
-const aj=op.a0+k
-if(getBit(bFormulaBits,bi)||getBit(aFormulaBits,aj)){pushRange(bFormulaOnlyRanges,bi,bi+1)
-pushRange(aFormulaOnlyRanges,aj,aj+1)}}}else if(op.kind==='sameRow'||op.kind==='samePosition'){pushRange(bFullRanges,op.b0,op.b1)
-pushRange(aFullRanges,op.a0,op.a1)}else if(op.kind==='removed'){const take=Math.max(0,Math.min(rowQuota,op.b1-op.b0))
-if(take>0){pushRange(bFullRanges,op.b0,op.b0+take)
-rowQuota-=take}
-omittedRows+=op.b1-op.b0-take}else if(op.kind==='inserted'){const take=Math.max(0,Math.min(rowQuota,op.a1-op.a0))
-if(take>0){pushRange(aFullRanges,op.a0,op.a0+take)
-rowQuota-=take}
-omittedRows+=op.a1-op.a0-take}else if(op.kind==='moved'){const meta=movedMeta.get(op.a0)
-if(rowQuota>0){aWantSet.add(op.a0)
-movedNeedsDisplay.add(op.a0)
-rowQuota-=1}else{omittedRows+=1}
-if(meta.hasFormula){bWantSet.add(op.b0)
-aWantSet.add(op.a0)}}}
-out.changesOmitted+=omittedRows
-const bFullPred=makeRangePredicate(bFullRanges)
-const aFullPred=makeRangePredicate(aFullRanges)
-const bFormPred=makeRangePredicate(bFormulaOnlyRanges)
-const aFormPred=makeRangePredicate(aFormulaOnlyRanges)
-const bWant=(idx)=>(bFullPred(idx)||bWantSet.has(idx)?2:bFormPred(idx)?1:0)
-const aWant=(idx)=>(aFullPred(idx)||aWantSet.has(idx)?2:aFormPred(idx)?1:0)
-const needB=bFullRanges.length>0||bFormulaOnlyRanges.length>0||bWantSet.size>0
-const needA=aFullRanges.length>0||aFormulaOnlyRanges.length>0||aWantSet.size>0
-const bReader=needB?createRowReader(bSheet.entry,bStrings,bFormulaBudget,signal,'full',bWant):null
-const aReader=needA?createRowReader(aSheet.entry,aStrings,aFormulaBudget,signal,'full',aWant):null
-const stashB=new Map()
-const stashA=new Map()
-const comparedMoved=new Set()
-let peekB=null
-let peekA=null
-let hadMovedCellChange=false
-const emitCellChange=(change,bSIdx,aSIdx)=>{if(out.cells.length<maxChanges){if(bSIdx>=0)registerString(neededBefore,bSIdx,change,'beforeValue')
-if(aSIdx>=0)registerString(neededAfter,aSIdx,change,'afterValue')
-out.cells.push(change)}else{out.changesOmitted+=1}}
-const compareRowPair=(bRow,aRow,basis,isMoved)=>{const bc=bRow.cells
-const ac=aRow.cells
-let i=0
-let j=0
-while(i<bc.length||j<ac.length){if(j>=ac.length||(i<bc.length&&bc[i].col<ac[j].col)){const b=bc[i]
+const ha=b.sIdx>=0?cR(I,b.sIdx):(b.valKey||(b.valKey=bS(b.value))),g8=a.sIdx>=0?cR(H,a.sIdx):(a.valKey||(a.valKey=bS(a.value)))
+return ha===g8}
+function bv(bE,cm,gS,gg){if(cm<0)return
+let a9=bE.get(cm)
+if(!a9){a9=[]
+bE.set(cm,a9)}
+a9.push([gS,gg])}
+function bz(m,bE){const gr=Math.min(c$,m.cells.length),ab=new Array(gr)
+for(let i=0;i<gr;i+=1){const c=m.cells[i],gL={col:c.col,value:c.sIdx>=0?null:c.value,formula:c.formula}
+if(c.sIdx>=0)bv(bE,c.sIdx,gL,'value')
+ab[i]=gL}
+return ab}
+async function eS($,I,H,M,L,al,bk,ab,aa,av,au,g){const{bSheet:a4,aSheet:B,ops:fd,bAmbigBits:fE,aAmbigBits:fC,bFormulaBits:bf,aFormulaBits:bd,movedBefore:ak,movedAfter:aD,movedMeta:cr,sheetMap:bq}=$,gx=dA(bq,al,bk),de=ab.cells.length
+let ce=aa-ab.rows.length,cn=0
+const cF=new Set(),b3=new Set(),bB=new Set(),bg=[],be=[],ck=[],cj=[],bR=(a9,cw,to)=>{if(cw>=to)return
+if(a9.length>0&&a9[a9.length-1][1]===cw)a9[a9.length-1][1]=to
+else a9.push([cw,to])}
+for(const l of fd){if(l.kind==='equal'){const aM=l.b1-l.b0
+for(let k=0;k<aM;k+=1){const bi=l.b0+k,aj=l.a0+k
+if(getBit(bf,bi)||getBit(bd,aj)){bR(bg,bi,bi+1)
+bR(be,aj,aj+1)}}}else if(l.kind==='sameRow'||l.kind==='samePosition'){bR(ck,l.b0,l.b1)
+bR(cj,l.a0,l.a1)}else if(l.kind==='removed'){const ci=Math.max(0,Math.min(ce,l.b1-l.b0))
+if(ci>0){bR(ck,l.b0,l.b0+ci)
+ce-=ci}
+cn+=l.b1-l.b0-ci}else if(l.kind==='inserted'){const ci=Math.max(0,Math.min(ce,l.a1-l.a0))
+if(ci>0){bR(cj,l.a0,l.a0+ci)
+ce-=ci}
+cn+=l.a1-l.a0-ci}else if(l.kind==='moved'){const dk=cr.get(l.a0)
+if(ce>0){b3.add(l.a0)
+bB.add(l.a0)
+ce-=1}else{cn+=1}
+if(dk.hasFormula){cF.add(l.b0)
+b3.add(l.a0)}}}
+ab.changesOmitted+=cn
+const fZ=ad(ck),fV=ad(cj),fY=ad(bg),fU=ad(be),gZ=(E)=>(fZ(E)||cF.has(E)?2:fY(E)?1:0),gX=(E)=>(fV(E)||b3.has(E)?2:fU(E)?1:0),g1=ck.length>0||bg.length>0||cF.size>0,g0=cj.length>0||be.length>0||b3.size>0,aO=g1?ba(a4,I,M,g,'full',gZ):null,aN=g0?ba(B,H,L,g,'full',gX):null,cQ=new Map(),ct=new Map(),bI=new Set()
+let em=null,el=null,aS=false
+const b7=(bD,gm,gl)=>{if(ab.cells.length<aa){if(gm>=0)bv(av,gm,bD,'beforeValue')
+if(gl>=0)bv(au,gl,bD,'afterValue')
+ab.cells.push(bD)}else{ab.changesOmitted+=1}},b6=(aC,ai,basis,ew)=>{const bc=aC.cells,ac=ai.cells
+let i=0,j=0
+while(true){while(i<bc.length&&bc[i].other===0)i+=1
+while(j<ac.length&&ac[j].other===0)j+=1
+if(i>=bc.length&&j>=ac.length)break
+if(j>=ac.length||(i<bc.length&&bc[i].shared<ac[j].shared)){const b=bc[i]
 i+=1
-if(isMoved)hadMovedCellChange=true
-emitCellChange({kind:'removed',sheetId:aSheet.sheetId,sheetName:aSheet.name,beforeSheetName:bSheet.name,beforeRef:cellRefString(b.col,bRow.rowNum),afterRef:cellRefString(b.col,aRow.rowNum),row:aRow.rowNum,col:b.col,beforeValue:b.sIdx>=0?null:b.value,afterValue:null,beforeType:b.type,afterType:'empty',beforeFormula:b.formula,afterFormula:null,basis,},b.sIdx,-1,)}else if(i>=bc.length||ac[j].col<bc[i].col){const a=ac[j]
+if(ew)aS=true
+b7({kind:'removed',sheetId:B.sheetId,sheetName:B.name,beforeSheetName:a4.name,beforeRef:a5(b.col,aC.rowNum),afterRef:ek(b.other,ai.rowNum),row:ai.rowNum,col:b.other>MAX_COL?b.col:b.other,beforeValue:b.sIdx>=0?null:b.value,afterValue:null,beforeType:b.type,afterType:'empty',beforeFormula:b.formula,afterFormula:null,basis,},b.sIdx,-1,)}else if(i>=bc.length||ac[j].shared<bc[i].shared){const a=ac[j]
 j+=1
-if(isMoved)hadMovedCellChange=true
-emitCellChange({kind:'added',sheetId:aSheet.sheetId,sheetName:aSheet.name,beforeSheetName:bSheet.name,beforeRef:cellRefString(a.col,bRow.rowNum),afterRef:cellRefString(a.col,aRow.rowNum),row:aRow.rowNum,col:a.col,beforeValue:null,afterValue:a.sIdx>=0?null:a.value,beforeType:'empty',afterType:a.type,beforeFormula:null,afterFormula:a.formula,basis,},-1,a.sIdx,)}else{const b=bc[i]
-const a=ac[j]
+if(ew)aS=true
+b7({kind:'added',sheetId:B.sheetId,sheetName:B.name,beforeSheetName:a4.name,beforeRef:ek(a.other,aC.rowNum),afterRef:a5(a.col,ai.rowNum),row:ai.rowNum,col:a.col,beforeValue:null,afterValue:a.sIdx>=0?null:a.value,beforeType:'empty',afterType:a.type,beforeFormula:null,afterFormula:a.formula,basis,},-1,a.sIdx,)}else{const b=bc[i],a=ac[j]
 i+=1
 j+=1
-const valSame=sameCellValue(b,a,bStrings,aStrings)
-const formSame=(b.formula===null&&a.formula===null)||(b.formula!==null&&a.formula!==null&&sameFormula(b.formula,a.formula,context))
-if(valSame&&formSame){out.stats.unchangedCells+=1
+const eD=eU(b,a,I,H),e8=(b.formula===null&&a.formula===null)||(b.formula!==null&&a.formula!==null&&sameFormula(b.formula,a.formula,gx))
+if(eD&&e8){ab.stats.unchangedCells+=1
 continue}
-if(isMoved)hadMovedCellChange=true
-emitCellChange({kind:!valSame&&!formSame?'valueAndFormula':!valSame?'value':'formula',sheetId:aSheet.sheetId,sheetName:aSheet.name,beforeSheetName:bSheet.name,beforeRef:cellRefString(b.col,bRow.rowNum),afterRef:cellRefString(a.col,aRow.rowNum),row:aRow.rowNum,col:a.col,beforeValue:b.sIdx>=0?null:b.value,afterValue:a.sIdx>=0?null:a.value,beforeType:b.type,afterType:a.type,beforeFormula:b.formula,afterFormula:a.formula,basis,},b.sIdx,a.sIdx,)}}}
-const tryCompareMoved=(bi,aj)=>{if(comparedMoved.has(aj))return
-const bRow=stashB.get(bi)
-const aRow=stashA.get(aj)
-if(!bRow||!aRow)return
-comparedMoved.add(aj)
-stashB.delete(bi)
-if(!movedNeedsDisplay.has(aj))stashA.delete(aj)
-compareRowPair(bRow,aRow,'sameRow',true)}
-const nextB=async(idx)=>{if(stashB.has(idx)){const row=stashB.get(idx)
-stashB.delete(idx)
-return row}
-while(true){const row=peekB??(await bReader.next())
-peekB=null
-if(!row)return null
-if(row.index===idx)return row
-if(movedBefore.has(row.index)&&bWantSet.has(row.index)){stashB.set(row.index,row)
-tryCompareMoved(row.index,movedBefore.get(row.index))
+if(ew)aS=true
+b7({kind:!eD&&!e8?'valueAndFormula':!eD?'value':'formula',sheetId:B.sheetId,sheetName:B.name,beforeSheetName:a4.name,beforeRef:a5(b.col,aC.rowNum),afterRef:a5(a.col,ai.rowNum),row:ai.rowNum,col:a.col,beforeValue:b.sIdx>=0?null:b.value,afterValue:a.sIdx>=0?null:a.value,beforeType:b.type,afterType:a.type,beforeFormula:b.formula,afterFormula:a.formula,basis,},b.sIdx,a.sIdx,)}}},aU=(bi,aj)=>{if(bI.has(aj))return
+const aC=cQ.get(bi),ai=ct.get(aj)
+if(!aC||!ai)return
+bI.add(aj)
+cQ.delete(bi)
+if(!bB.has(aj))ct.delete(aj)
+b6(aC,ai,'sameRow',true)},fP=async(E)=>{if(cQ.has(E)){const m=cQ.get(E)
+cQ.delete(E)
+return m}
+while(true){const m=em??(await aO.next())
+em=null
+if(!m)return null
+if(m.index===E)return m
+if(ak.has(m.index)&&cF.has(m.index)){cQ.set(m.index,m)
+aU(m.index,ak.get(m.index))
 continue}
-if(row.index>idx){peekB=row
+if(m.index>E){em=m
+return null}}},eY=async(E)=>{if(ct.has(E))return ct.get(E)
+while(true){const m=el??(await aN.next())
+el=null
+if(!m)return null
+if(m.index===E)return m
+if(aD.has(m.index)&&b3.has(m.index)){ct.set(m.index,m)
+aU(aD.get(m.index),m.index)
+continue}
+if(m.index>E){el=m
 return null}}}
-const nextA=async(idx)=>{if(stashA.has(idx))return stashA.get(idx)
-while(true){const row=peekA??(await aReader.next())
-peekA=null
-if(!row)return null
-if(row.index===idx)return row
-if(movedAfter.has(row.index)&&aWantSet.has(row.index)){stashA.set(row.index,row)
-tryCompareMoved(movedAfter.get(row.index),row.index)
+try{let cf=aa-ab.rows.length
+for(const l of fd){if(l.kind==='equal'){const aM=l.b1-l.b0
+for(let k=0;k<aM;k+=1){const bi=l.b0+k,aj=l.a0+k
+if(!getBit(bf,bi)&&!getBit(bd,aj))continue
+const aC=await fP(bi),ai=await eY(aj)
+ab.stats.unchangedCells+=aC.totalCells-aC.cells.length
+b6(aC,ai,'sameRow',false)}}else if(l.kind==='sameRow'||l.kind==='samePosition'){const aM=l.b1-l.b0
+for(let k=0;k<aM;k+=1){const aC=await fP(l.b0+k),ai=await eY(l.a0+k)
+b6(aC,ai,l.kind,false)}}else if(l.kind==='removed'){const ci=Math.max(0,Math.min(cf,l.b1-l.b0))
+for(let k=0;k<ci;k+=1){const bi=l.b0+k,aC=await fP(bi)
+ab.rows.push({kind:'removed',sheetId:B.sheetId,sheetName:B.name,beforeRow:aC.rowNum,afterRow:null,cellCount:aC.cells.length,cells:bz(aC,av),ambiguous:getBit(fE,bi),})
+cf-=1}}else if(l.kind==='inserted'){const ci=Math.max(0,Math.min(cf,l.a1-l.a0))
+for(let k=0;k<ci;k+=1){const aj=l.a0+k,ai=await eY(aj)
+ab.rows.push({kind:'inserted',sheetId:B.sheetId,sheetName:B.name,beforeRow:null,afterRow:ai.rowNum,cellCount:ai.cells.length,cells:bz(ai,au),ambiguous:getBit(fC,aj),})
+cf-=1}}else if(l.kind==='moved'){const bi=l.b0,aj=l.a0,dk=cr.get(aj)
+if(!dk.hasFormula)ab.stats.unchangedCells+=dk.cellCount
+const dT=cf>0
+let ai=null
+if(dT||dk.hasFormula){ai=await eY(aj)
+if(dk.hasFormula&&!bI.has(aj)){ct.set(aj,ai)
+aU(bi,aj)}}
+if(dT){ab.rows.push({kind:'moved',sheetId:B.sheetId,sheetName:B.name,beforeRow:dk.bRowNum,afterRow:dk.aRowNum,cellCount:ai.cells.length,cells:bz(ai,au),ambiguous:false,})
+bB.delete(aj)
+if(!dk.hasFormula||bI.has(aj))ct.delete(aj)
+cf-=1}}}
+if(aO){while(true){const m=em??(await aO.next())
+em=null
+if(!m)break
+if(ak.has(m.index)&&cF.has(m.index)){cQ.set(m.index,m)
+aU(m.index,ak.get(m.index))}}}
+if(aN){while(true){const m=el??(await aN.next())
+el=null
+if(!m)break
+if(aD.has(m.index)&&b3.has(m.index)){ct.set(m.index,m)
+aU(aD.get(m.index),m.index)}}}}finally{if(aO)await aO.close()
+if(aN)await aN.close()}
+if(aS&&ab.cells.length-de>1){const bw=ab.cells.slice(de).sort((a,b)=>a.row-b.row||a.col-b.col)
+for(let i=0;i<bw.length;i+=1)ab.cells[de+i]=bw[i]}}
+async function dQ(aq,bQ){const{limits:R,signal:g}=b_(bQ),gH=cM(cE(aq,R),R),as=await aW(gH.stringsEntry,g),g$={remaining:R.maxCells},gd={remaining:R.maxUncompressedBytes}
+for(const ag of gH.sheets)await aL(ag.entry,as,g$,gd,g)}
+
+async function d9(a3,I,H,b4,b2,ab,aa,av,au,g){const db=new Map(),eG=new Map()
+for(const S of a3){g?.throwIfAborted()
+const{before:aH,after:aQ}=S,ft=await dW(aH.entry,I,aH.cellsCounted?null:b4,g),fs=await dW(aQ.entry,H,aQ.cellsCounted?null:b2,g)
+aH.cellsCounted=true
+aQ.cellsCounted=true
+aH.totalCells=ft.cells
+aQ.totalCells=fs.cells
+const du=alignSheetColumns(ft,fs)
+if(du===null)continue
+for(const z of du.entries){if(ab.columns.length===aa){ab.changesOmitted+=1
 continue}
-if(row.index>idx){peekA=row
-return null}}}
-try{let rowsLeft=maxChanges-out.rows.length
-for(const op of ops){if(op.kind==='equal'){const len=op.b1-op.b0
-for(let k=0;k<len;k+=1){const bi=op.b0+k
-const aj=op.a0+k
-if(!getBit(bFormulaBits,bi)&&!getBit(aFormulaBits,aj))continue
-const bRow=await nextB(bi)
-const aRow=await nextA(aj)
-out.stats.unchangedCells+=bRow.totalCells-bRow.cells.length
-compareRowPair(bRow,aRow,'sameRow',false)}}else if(op.kind==='sameRow'||op.kind==='samePosition'){const len=op.b1-op.b0
-for(let k=0;k<len;k+=1){const bRow=await nextB(op.b0+k)
-const aRow=await nextA(op.a0+k)
-compareRowPair(bRow,aRow,op.kind,false)}}else if(op.kind==='removed'){const take=Math.max(0,Math.min(rowsLeft,op.b1-op.b0))
-for(let k=0;k<take;k+=1){const bi=op.b0+k
-const bRow=await nextB(bi)
-out.rows.push({kind:'removed',sheetId:aSheet.sheetId,sheetName:aSheet.name,beforeRow:bRow.rowNum,afterRow:null,cellCount:bRow.cells.length,cells:buildDisplayCells(bRow,neededBefore),ambiguous:getBit(bAmbigBits,bi),})
-rowsLeft-=1}}else if(op.kind==='inserted'){const take=Math.max(0,Math.min(rowsLeft,op.a1-op.a0))
-for(let k=0;k<take;k+=1){const aj=op.a0+k
-const aRow=await nextA(aj)
-out.rows.push({kind:'inserted',sheetId:aSheet.sheetId,sheetName:aSheet.name,beforeRow:null,afterRow:aRow.rowNum,cellCount:aRow.cells.length,cells:buildDisplayCells(aRow,neededAfter),ambiguous:getBit(aAmbigBits,aj),})
-rowsLeft-=1}}else if(op.kind==='moved'){const bi=op.b0
-const aj=op.a0
-const meta=movedMeta.get(aj)
-if(!meta.hasFormula)out.stats.unchangedCells+=meta.cellCount
-const needDisplay=rowsLeft>0
-let aRow=null
-if(needDisplay||meta.hasFormula){aRow=await nextA(aj)
-if(meta.hasFormula&&!comparedMoved.has(aj)){stashA.set(aj,aRow)
-tryCompareMoved(bi,aj)}}
-if(needDisplay){out.rows.push({kind:'moved',sheetId:aSheet.sheetId,sheetName:aSheet.name,beforeRow:meta.bRowNum,afterRow:meta.aRowNum,cellCount:aRow.cells.length,cells:buildDisplayCells(aRow,neededAfter),ambiguous:false,})
-movedNeedsDisplay.delete(aj)
-if(!meta.hasFormula||comparedMoved.has(aj))stashA.delete(aj)
-rowsLeft-=1}}}
-if(bReader){while(true){const row=peekB??(await bReader.next())
-peekB=null
-if(!row)break
-if(movedBefore.has(row.index)&&bWantSet.has(row.index)){stashB.set(row.index,row)
-tryCompareMoved(row.index,movedBefore.get(row.index))}}}
-if(aReader){while(true){const row=peekA??(await aReader.next())
-peekA=null
-if(!row)break
-if(movedAfter.has(row.index)&&aWantSet.has(row.index)){stashA.set(row.index,row)
-tryCompareMoved(movedAfter.get(row.index),row.index)}}}}finally{if(bReader)await bReader.close()
-if(aReader)await aReader.close()}
-if(hadMovedCellChange&&out.cells.length-cellsStart>1){const slice=out.cells.slice(cellsStart).sort((a,b)=>a.row-b.row||a.col-b.col)
-for(let i=0;i<slice.length;i+=1)out.cells[cellsStart+i]=slice[i]}}
-async function validateXlsxCells(bytes,options){const{limits,signal}=parseCompareOptions(options)
-const book=openWorkbook(asBufferView(bytes,limits),limits)
-const strings=await readSharedStringHashes(book.stringsEntry,signal)
-const cells={remaining:limits.maxCells}
-const formulas={remaining:limits.maxUncompressedBytes}
-for(const sheet of book.sheets)await scanSheetSummary(sheet.entry,strings,cells,formulas,signal)}
-async function compareXlsxCells(before,after,options){const{limits,maxChanges,signal}=parseCompareOptions(options)
-signal?.throwIfAborted()
-const beforeBytes=asBufferView(before,limits)
-const afterBytes=asBufferView(after,limits)
-if(isPasswordProtected(beforeBytes)||isPasswordProtected(afterBytes)){throw new Error('unsupported encrypted document')}
-const beforeBook=openWorkbook(beforeBytes,limits)
-const afterBook=openWorkbook(afterBytes,limits)
-signal?.throwIfAborted()
-let bStrings=await readSharedStringHashes(beforeBook.stringsEntry,signal)
-let aStrings=await readSharedStringHashes(afterBook.stringsEntry,signal)
-const bBudget={remaining:limits.maxCells}
-const aBudget={remaining:limits.maxCells}
-const bFormulaBudget={remaining:limits.maxUncompressedBytes}
-const aFormulaBudget={remaining:limits.maxUncompressedBytes}
-const{pairs,added,removed}=await pairSheets(beforeBook,afterBook,bStrings,aStrings,bBudget,aBudget,bFormulaBudget,aFormulaBudget,signal)
-const out={sheets:[],rows:[],cells:[],changesOmitted:0,stats:{beforeCells:0,afterCells:0,unchangedCells:0},}
-for(const sheet of added)out.stats.afterCells+=sheet.totalCells
-for(const sheet of removed)out.stats.beforeCells+=sheet.totalCells
-const plans=[]
-const mapByBeforeName=new Map()
-for(const pair of pairs){signal?.throwIfAborted()
-const bSummary=pair.bSummary??(await scanSheetSummary(pair.before.entry,bStrings,pair.before.cellsCounted?null:bBudget,bFormulaBudget,signal))
-const aSummary=pair.aSummary??(await scanSheetSummary(pair.after.entry,aStrings,pair.after.cellsCounted?null:aBudget,aFormulaBudget,signal))
-pair.before.cellsCounted=true
-pair.after.cellsCounted=true
-pair.bSummary=null
-pair.aSummary=null
-pair.before.totalCells=bSummary.totalCells
-pair.after.totalCells=aSummary.totalCells
-out.stats.beforeCells+=bSummary.totalCells
-out.stats.afterCells+=aSummary.totalCells
-const rawPlan=alignRows(bSummary,aSummary,signal)
-const{resolved,notAligned}=await resolveAlignment(rawPlan,pair.before,pair.after,bSummary,aSummary,bStrings,aStrings,bFormulaBudget,aFormulaBudget,signal)
-const sheetPlan=finalizeSheetPlan(resolved,notAligned,rawPlan,bSummary,aSummary,pair.before,pair.after,pair.renamed)
-releaseSummary(bSummary)
-releaseSummary(aSummary)
-plans.push(sheetPlan)
-mapByBeforeName.set(pair.before.name.toLowerCase(),sheetPlan.sheetMap)}
-const planByAfter=new Map(plans.map((p)=>[p.aSheet.index,p]))
-const addedSet=new Set(added.map((s)=>s.index))
-for(const aSheet of afterBook.sheets){if(addedSet.has(aSheet.index)){out.sheets.push({kind:'added',beforeName:null,afterName:aSheet.name,sheetId:aSheet.sheetId,cellCount:aSheet.totalCells})
+const bD={kind:z.kind,sheetId:aQ.sheetId,sheetName:aQ.name,beforeCol:z.before===0?null:numberToCol(z.before),afterCol:z.after===0?null:numberToCol(z.after),header:z.header.text,cellCount:z.cells,ambiguous:z.ambiguous,}
+bv(z.kind==='removed'?av:au,z.header.string,bD,'header')
+ab.columns.push(bD)}
+du.entries=null
+S.columnMap=du
+db.set(aH.name.toLowerCase(),du.before)
+eG.set(aQ.name.toLowerCase(),du.after)}
+if(db.size===0)return false
+const eI=(g3,g9)=>{const fX=(ag)=>(ag===null?g3:g9.get(ag.toLowerCase()))
+return{axis:g3??null,columnOf(ag,bO){const cW=fX(ag)
+return cW?referenceColumn(cW,bO):bO},rangeOf(ag,cw,to){const cW=fX(ag)
+return cW?referenceRange(cW,cw,to):null},}}
+for(const S of a3){S.before.columns=eI(S.columnMap?.before,db)
+S.after.columns=eI(S.columnMap?.after,eG)
+ae(S.bSummary)
+ae(S.aSummary)
+S.bSummary=null
+S.aSummary=null}
+return true}
+async function d$(aH,aQ,bQ){const{limits:R,maxChanges:aa,signal:g,alignColumns:aG}=b_(bQ)
+g?.throwIfAborted()
+const dR=cE(aH,R),d8=cE(aQ,R)
+if(b$(dR)||b$(d8)){throw new Error('unsupported encrypted document')}
+const dc=cM(dR,R),cT=cM(d8,R)
+g?.throwIfAborted()
+let I=await aW(dc.stringsEntry,g),H=await aW(cT.stringsEntry,g)
+const b4={remaining:R.maxCells},b2={remaining:R.maxCells},M={remaining:R.maxUncompressedBytes},L={remaining:R.maxUncompressedBytes},{pairs:a3,added:d7,removed:c5}=await fQ(dc,cT,I,H,b4,b2,M,L,g),ab={sheets:[],rows:[],cells:[],changesOmitted:0,stats:{beforeCells:0,afterCells:0,unchangedCells:0},}
+if(aG)ab.columns=[]
+for(const ag of d7)ab.stats.afterCells+=ag.totalCells
+for(const ag of c5)ab.stats.beforeCells+=ag.totalCells
+const av=new Map(),au=new Map(),bk=aG&&(await d9(a3,I,H,b4,b2,ab,aa,av,au,g)),en=[],al=new Map()
+for(const S of a3){g?.throwIfAborted()
+const X=S.bSummary??(await aL(S.before.entry,I,S.before.cellsCounted?null:b4,M,g,S.before.columns)),W=S.aSummary??(await aL(S.after.entry,H,S.after.cellsCounted?null:b2,L,g,S.after.columns))
+S.before.cellsCounted=true
+S.after.cellsCounted=true
+S.bSummary=null
+S.aSummary=null
+if(!aG){S.before.totalCells=X.totalCells
+S.after.totalCells=W.totalCells}
+ab.stats.beforeCells+=S.before.totalCells
+ab.stats.afterCells+=S.after.totalCells
+const fy=alignRows(X,W,g),{resolved:A,notAligned:a2}=await d5(fy,S.before,S.after,X,W,I,H,M,L,g),eN=dO(A,a2,fy,X,W,S.before,S.after,S.renamed,S.columnMap??null)
+ae(X)
+ae(W)
+en.push(eN)
+al.set(S.before.name.toLowerCase(),eN.sheetMap)}
+const fr=new Map(en.map((p)=>[p.aSheet.index,p])),gb=new Set(d7.map((s)=>s.index))
+for(const B of cT.sheets){if(gb.has(B.index)){ab.sheets.push({kind:'added',beforeName:null,afterName:B.name,sheetId:B.sheetId,cellCount:B.totalCells})
 continue}
-const plan=planByAfter.get(aSheet.index)
-if(!plan)continue
-if(plan.renamed){out.sheets.push({kind:'renamed',beforeName:plan.bSheet.name,afterName:aSheet.name,sheetId:aSheet.sheetId,cellCount:aSheet.totalCells})}
-if(plan.notAligned){out.sheets.push({kind:'notAligned',beforeName:plan.bSheet.name,afterName:aSheet.name,sheetId:aSheet.sheetId,cellCount:aSheet.totalCells})}}
-for(const bSheet of removed){out.sheets.push({kind:'removed',beforeName:bSheet.name,afterName:null,sheetId:bSheet.sheetId,cellCount:bSheet.totalCells})}
-const neededBefore=new Map()
-const neededAfter=new Map()
-for(let i=0;i<plans.length;i+=1){const plan=plans[i]
-out.stats.unchangedCells+=plan.skippedUnchanged
-if(plan.needsPass2){await emitSheetDiff(plan,bStrings,aStrings,bFormulaBudget,aFormulaBudget,mapByBeforeName,out,maxChanges,neededBefore,neededAfter,signal)}
-plan.ops=null
-plan.bAmbigBits=null
-plan.aAmbigBits=null
-plan.bFormulaBits=null
-plan.aFormulaBits=null
-plan.movedBefore=null
-plan.movedAfter=null
-plan.movedMeta=null}
-plans.length=0
-mapByBeforeName.clear()
-releaseArray(bStrings.hashes)
-releaseArray(aStrings.hashes)
-bStrings=null
-aStrings=null
-await fillSharedStrings(beforeBook.stringsEntry,neededBefore,signal)
-await fillSharedStrings(afterBook.stringsEntry,neededAfter,signal)
-return out}
-Object.assign(exports, { validateXlsxCells, compareXlsxCells })
+const $=fr.get(B.index)
+if(!$)continue
+if($.renamed){ab.sheets.push({kind:'renamed',beforeName:$.bSheet.name,afterName:B.name,sheetId:B.sheetId,cellCount:B.totalCells})}
+if($.notAligned){ab.sheets.push({kind:'notAligned',beforeName:$.bSheet.name,afterName:B.name,sheetId:B.sheetId,cellCount:B.totalCells})}}
+for(const a4 of c5){ab.sheets.push({kind:'removed',beforeName:a4.name,afterName:null,sheetId:a4.sheetId,cellCount:a4.totalCells})}
+for(let i=0;i<en.length;i+=1){const $=en[i]
+ab.stats.unchangedCells+=$.skippedUnchanged
+if($.needsPass2){await eS($,I,H,M,L,al,bk,ab,aa,av,au,g)}
+$.ops=null
+$.bAmbigBits=null
+$.aAmbigBits=null
+$.bFormulaBits=null
+$.aFormulaBits=null
+$.movedBefore=null
+$.movedAfter=null
+$.movedMeta=null}
+en.length=0
+al.clear()
+releaseArray(I.hashes)
+releaseArray(H.hashes)
+I=null
+H=null
+await cy(dc.stringsEntry,av,g)
+await cy(cT.stringsEntry,au,g)
+if(aG)for(const bD of ab.columns)if(bD.header!==null)bD.header=cutHeader(bD.header)
+return ab}
+;Object.assign(exports,{validateXlsxCells:dQ,compareXlsxCells:d$})
 },
 "demo/shims/inflate.js": (exports, load) => {
-const{inflateRawSync}=load("demo/shims/zlib.js")
-async function*inflateRawChunks(raw,{size}){let stream
-try{stream=new DecompressionStream('deflate-raw')}catch{const bytes=inflateRawSync(raw,{maxOutputLength:Math.max(1,size)})
-if(bytes.length!==size)throw new Error('invalid compressed data')
-for(let i=0;i<size;i+=65536)yield bytes.subarray(i,i+65536)
+const{inflateRawSync:b}=load("demo/shims/zlib.js")
+async function*a(j,{size:c}){let g
+try{g=new DecompressionStream('deflate-raw')}catch{const h=b(j,{maxOutputLength:Math.max(1,c)})
+if(h.length!==c)throw new Error('invalid compressed data')
+for(let i=0;i<c;i+=65536)yield h.subarray(i,i+65536)
 return}
-const reader=new Blob([raw]).stream().pipeThrough(stream).getReader()
-let total=0
-try{while(true){const{value,done}=await reader.read()
-if(done)break
-total+=value.length
-if(total>size)throw new Error('invalid compressed data')
-for(let i=0;i<value.length;i+=65536)yield value.subarray(i,i+65536)}
-if(total!==size)throw new Error('invalid compressed data')}finally{await reader.cancel().catch(()=>{})}}
-Object.assign(exports, { inflateRawChunks })
+const f=new Blob([j]).stream().pipeThrough(g).getReader()
+let d=0
+try{while(true){const{value:e,done:k}=await f.read()
+if(k)break
+d+=e.length
+if(d>c)throw new Error('invalid compressed data')
+for(let i=0;i<e.length;i+=65536)yield e.subarray(i,i+65536)}
+if(d!==c)throw new Error('invalid compressed data')}finally{await f.cancel().catch(()=>{})}}
+;Object.assign(exports,{inflateRawChunks:a})
 },
 "src/adapters/xlsx-align.js": (exports, load) => {
-const FLAG_FORMULA=1
-const FLAG_SMALL=2
-const FLAG_ONE_CELL=4
-const MAX_GAP_PAIRS=4_000_000
-const MAX_GAP_CELLS=250_000
-const MYERS_MAX_D=1000
-const MYERS_MAX_STEPS=20_000_000
-const ANCHOR_MAX_STEPS=20_000_000
-const MAX_SPARSE_SPAN_ROWS=16_384
-const MAX_TABLE_CAP=1<<22
-const SCORE_EPS=1e-12
-const nextPow2=(n)=>{let cap=16
-while(cap<n&&cap<MAX_TABLE_CAP)cap<<=1
-return cap}
-const getBit=(bits,i)=>((bits[i>>>5]>>>(i&31))&1)!==0
-const setBit=(bits,i)=>{bits[i>>>5]|=1<<(i&31)}
-const releaseArray=(view)=>{if(view&&view.buffer&&view.buffer.resizable&&view.buffer.byteLength>0)view.buffer.resize(0)}
-function internWhole(bWhole,bCount,aWhole,aCount){const total=bCount+aCount
-const maxIds=total+1
-const maxSide=bCount>aCount?bCount:aCount
-let cap=nextPow2(Math.max(16,maxSide*2))
-let mask=cap-1
-let table=new Int32Array(new ArrayBuffer(cap*4,{maxByteLength:Math.max(cap,MAX_TABLE_CAP*2)*4}))
-const bIds=new Int32Array(new ArrayBuffer(bCount*4,{maxByteLength:Math.max(4,bCount*4)}))
-const aIds=new Int32Array(new ArrayBuffer(aCount*4,{maxByteLength:Math.max(4,aCount*4)}))
-let repCap=Math.max(16,Math.min(maxIds,Math.max(bCount,aCount)+Math.ceil(total*0.1)+16))
-const repBuf=new ArrayBuffer(repCap*4,{maxByteLength:Math.max(64,maxIds*4)})
-const bFreqBuf=new ArrayBuffer(repCap,{maxByteLength:Math.max(16,maxIds)})
-const aFreqBuf=new ArrayBuffer(repCap,{maxByteLength:Math.max(16,maxIds)})
-const rep=new Int32Array(repBuf)
-const bFreq=new Uint8Array(bFreqBuf)
-const aFreq=new Uint8Array(aFreqBuf)
-let numIds=0
-const hashOf=(arr,off)=>(Math.imul(arr[off],0x9e3779b1)^Math.imul(arr[off+1],0x85ebca77)^Math.imul(arr[off+2],0xc2b2ae3d)^arr[off+3])>>>0
-const equals=(arr,off,id)=>{const r=rep[id]
-const other=r>=0?bWhole:aWhole
-const oOff=(r>=0?r:~r)*4
-return arr[off]===other[oOff]&&arr[off+1]===other[oOff+1]&&arr[off+2]===other[oOff+2]&&arr[off+3]===other[oOff+3]}
-const growRep=()=>{repCap=Math.min(maxIds,Math.max(repCap+16,Math.ceil(repCap*1.5)))
-repBuf.resize(repCap*4)
-bFreqBuf.resize(repCap)
-aFreqBuf.resize(repCap)}
-const growTable=()=>{const next=cap*2
-const nTable=new Int32Array(new ArrayBuffer(next*4,{maxByteLength:next*4}))
-const nMask=next-1
-for(let id=1;id<=numIds;id+=1){const r=rep[id]
-const arr=r>=0?bWhole:aWhole
-let slot=hashOf(arr,(r>=0?r:~r)*4)&nMask
-while(nTable[slot]!==0)slot=(slot+1)&nMask
-nTable[slot]=id}
-releaseArray(table)
-table=nTable
-cap=next
-mask=nMask}
-for(let i=0;i<bCount;i+=1){const off=i*4
-let slot=hashOf(bWhole,off)&mask
-let id=0
-while((id=table[slot])!==0){if(equals(bWhole,off,id))break
-slot=(slot+1)&mask}
-if(id===0){if(numIds*4>=cap*3){growTable()
-slot=hashOf(bWhole,off)&mask
-while(table[slot]!==0)slot=(slot+1)&mask}
-numIds+=1
-if(numIds>=repCap)growRep()
-id=numIds
-rep[id]=i
-table[slot]=id}
-bIds[i]=id
-if(bFreq[id]<2)bFreq[id]+=1}
-for(let j=0;j<aCount;j+=1){const off=j*4
-let slot=hashOf(aWhole,off)&mask
-let id=0
-while((id=table[slot])!==0){if(equals(aWhole,off,id))break
-slot=(slot+1)&mask}
-if(id===0){if(numIds*4>=cap*3){growTable()
-slot=hashOf(aWhole,off)&mask
-while(table[slot]!==0)slot=(slot+1)&mask}
-numIds+=1
-if(numIds>=repCap)growRep()
-id=numIds
-rep[id]=~j
-table[slot]=id}
-aIds[j]=id
-if(aFreq[id]<2)aFreq[id]+=1}
-releaseArray(table)
-releaseArray(rep)
-return{bIds,aIds,bFreq,aFreq,numIds}}
-function lisPairs(bList,aList,count){if(count<=1)return count===1?[bList[0],aList[0]]:[]
-const tails=new Int32Array(count)
-const tailIdx=new Int32Array(count)
-const prev=new Int32Array(count)
-let length=0
-for(let i=0;i<count;i+=1){const val=aList[i]
-let lo=0
-let hi=length
-while(lo<hi){const mid=(lo+hi)>>>1
-if(tails[mid]<val)lo=mid+1
-else hi=mid}
-tails[lo]=val
-tailIdx[lo]=i
-prev[i]=lo>0?tailIdx[lo-1]:-1
-if(lo===length)length+=1}
-const out=new Int32Array(length*2)
-let cur=tailIdx[length-1]
-for(let k=length-1;k>=0;k-=1){out[k*2]=bList[cur]
-out[k*2+1]=aList[cur]
-cur=prev[cur]}
-return out}
-function uniqueSliceAnchors(bArr,aArr,stride,b0,b1,a0,a1,bFlags,aFlags,skipFlag){const n=b1-b0
-const m=a1-a0
+const bM=1,as=2,bE=4,aQ=4_000_000,ao=250_000,b2=1000,bj=20_000_000,ba=20_000_000,aK=16_384,aR=1<<22,bA=1e-12,bV=(n)=>{let ar=16
+while(ar<n&&ar<aR)ar<<=1
+return ar},cS=(cB,i)=>((cB[i>>>5]>>>(i&31))&1)!==0,cy=(cB,i)=>{cB[i>>>5]|=1<<(i&31)},c=(b_)=>{if(b_&&b_.buffer&&b_.buffer.resizable&&b_.buffer.byteLength>0)b_.buffer.resize(0)}
+function b3(aW,e,aV,f){const cM=e+f,a$=cM+1,cO=e>f?e:f
+let ar=bV(Math.max(16,cO*2)),W=ar-1,av=new Int32Array(new ArrayBuffer(ar*4,{maxByteLength:Math.max(ar,aR*2)*4}))
+const D=new Int32Array(new ArrayBuffer(e*4,{maxByteLength:Math.max(4,e*4)})),K=new Int32Array(new ArrayBuffer(f*4,{maxByteLength:Math.max(4,f*4)}))
+let T=Math.max(16,Math.min(a$,Math.max(e,f)+Math.ceil(cM*0.1)+16))
+const cx=new ArrayBuffer(T*4,{maxByteLength:Math.max(64,a$*4)}),bQ=new ArrayBuffer(T,{maxByteLength:Math.max(16,a$)}),bO=new ArrayBuffer(T,{maxByteLength:Math.max(16,a$)}),cw=new Int32Array(cx),ag=new Uint8Array(bQ),ae=new Uint8Array(bO)
+let M=0
+const aY=(af,S)=>(Math.imul(af[S],0x9e3779b1)^Math.imul(af[S+1],0x85ebca77)^Math.imul(af[S+2],0xc2b2ae3d)^af[S+3])>>>0,cr=(af,S,A)=>{const r=cw[A],bG=r>=0?aW:aV,cj=(r>=0?r:~r)*4
+return af[S]===bG[cj]&&af[S+1]===bG[cj+1]&&af[S+2]===bG[cj+2]&&af[S+3]===bG[cj+3]},b8=()=>{T=Math.min(a$,Math.max(T+16,Math.ceil(T*1.5)))
+cx.resize(T*4)
+bQ.resize(T)
+bO.resize(T)},bB=()=>{const ci=ar*2,bU=new Int32Array(new ArrayBuffer(ci*4,{maxByteLength:ci*4})),ch=ci-1
+for(let A=1;A<=M;A+=1){const r=cw[A],af=r>=0?aW:aV
+let l=aY(af,(r>=0?r:~r)*4)&ch
+while(bU[l]!==0)l=(l+1)&ch
+bU[l]=A}
+c(av)
+av=bU
+ar=ci
+W=ch}
+for(let i=0;i<e;i+=1){const S=i*4
+let l=aY(aW,S)&W,A=0
+while((A=av[l])!==0){if(cr(aW,S,A))break
+l=(l+1)&W}
+if(A===0){if(M*4>=ar*3){bB()
+l=aY(aW,S)&W
+while(av[l]!==0)l=(l+1)&W}
+M+=1
+if(M>=T)b8()
+A=M
+cw[A]=i
+av[l]=A}
+D[i]=A
+if(ag[A]<2)ag[A]+=1}
+for(let j=0;j<f;j+=1){const S=j*4
+let l=aY(aV,S)&W,A=0
+while((A=av[l])!==0){if(cr(aV,S,A))break
+l=(l+1)&W}
+if(A===0){if(M*4>=ar*3){bB()
+l=aY(aV,S)&W
+while(av[l]!==0)l=(l+1)&W}
+M+=1
+if(M>=T)b8()
+A=M
+cw[A]=~j
+av[l]=A}
+K[j]=A
+if(ae[A]<2)ae[A]+=1}
+c(av)
+c(cw)
+return{bIds:D,aIds:K,bFreq:ag,aFreq:ae,numIds:M}}
+function be(at,an,ah){if(ah<=1)return ah===1?[at[0],an[0]]:[]
+const cL=new Int32Array(ah),bz=new Int32Array(ah),a_=new Int32Array(ah)
+let aJ=0
+for(let i=0;i<ah;i+=1){const c4=an[i]
+let lo=0,hi=aJ
+while(lo<hi){const cU=(lo+hi)>>>1
+if(cL[cU]<c4)lo=cU+1
+else hi=cU}
+cL[lo]=c4
+bz[lo]=i
+a_[i]=lo>0?bz[lo-1]:-1
+if(lo===aJ)aJ+=1}
+const ad=new Int32Array(aJ*2)
+let Z=bz[aJ-1]
+for(let k=aJ-1;k>=0;k-=1){ad[k*2]=at[Z]
+ad[k*2+1]=an[Z]
+Z=a_[Z]}
+return ad}
+function I(bb,cP,O,R,N,U,P,cn,cQ,am){const n=N-R,m=P-U
 if(n===0||m===0)return[]
-const cap=nextPow2(Math.max(16,n*2))
-const mask=cap-1
-const keys=new Int32Array(cap)
-const state=new Int32Array(cap)
-const hash=(arr,idx)=>{if(stride===1)return Math.imul(arr[idx],0x9e3779b1)>>>0
-const off=idx*2
-return(Math.imul(arr[off],0x9e3779b1)^Math.imul(arr[off+1],0x85ebca77))>>>0}
-const eq=(arr,idx,bi)=>{if(stride===1)return arr[idx]===bArr[bi]
-const off=idx*2
-const bOff=bi*2
-return arr[off]===bArr[bOff]&&arr[off+1]===bArr[bOff+1]}
-for(let bi=b0;bi<b1;bi+=1){if(skipFlag&&(bFlags[bi]&skipFlag))continue
-let slot=hash(bArr,bi)&mask
-let cur=0
-while((cur=keys[slot])!==0){if(eq(bArr,bi,cur-1)){state[slot]=-1
+const ar=bV(Math.max(16,n*2)),W=ar-1,Q=new Int32Array(ar),aP=new Int32Array(ar),cD=(af,bt)=>{if(O===1)return Math.imul(af[bt],0x9e3779b1)>>>0
+const S=bt*2
+return(Math.imul(af[S],0x9e3779b1)^Math.imul(af[S+1],0x85ebca77))>>>0},eq=(af,bt,h)=>{if(O===1)return af[bt]===bb[h]
+const S=bt*2,cR=h*2
+return af[S]===bb[cR]&&af[S+1]===bb[cR+1]}
+for(let h=R;h<N;h+=1){if(am&&(cn[h]&am))continue
+let l=cD(bb,h)&W,Z=0
+while((Z=Q[l])!==0){if(eq(bb,h,Z-1)){aP[l]=-1
 break}
-slot=(slot+1)&mask}
-if(cur===0)keys[slot]=bi+1}
-let hits=0
-for(let aj=a0;aj<a1;aj+=1){if(skipFlag&&(aFlags[aj]&skipFlag))continue
-let slot=hash(aArr,aj)&mask
-let cur=0
-while((cur=keys[slot])!==0){if(eq(aArr,aj,cur-1)){if(state[slot]===0){state[slot]=aj+1
-hits+=1}else if(state[slot]>0){state[slot]=-1
-hits-=1}
+l=(l+1)&W}
+if(Z===0)Q[l]=h+1}
+let bR=0
+for(let v=U;v<P;v+=1){if(am&&(cQ[v]&am))continue
+let l=cD(cP,v)&W,Z=0
+while((Z=Q[l])!==0){if(eq(cP,v,Z-1)){if(aP[l]===0){aP[l]=v+1
+bR+=1}else if(aP[l]>0){aP[l]=-1
+bR-=1}
 break}
-slot=(slot+1)&mask}}
-if(hits===0)return[]
-const bList=new Int32Array(hits)
-const aList=new Int32Array(hits)
-let count=0
-for(let bi=b0;bi<b1;bi+=1){if(skipFlag&&(bFlags[bi]&skipFlag))continue
-let slot=hash(bArr,bi)&mask
-let cur=0
-while((cur=keys[slot])!==0){if(cur===bi+1){if(state[slot]>0){bList[count]=bi
-aList[count]=state[slot]-1
-count+=1}
+l=(l+1)&W}}
+if(bR===0)return[]
+const at=new Int32Array(bR),an=new Int32Array(bR)
+let ah=0
+for(let h=R;h<N;h+=1){if(am&&(cn[h]&am))continue
+let l=cD(bb,h)&W,Z=0
+while((Z=Q[l])!==0){if(Z===h+1){if(aP[l]>0){at[ah]=h
+an[ah]=aP[l]-1
+ah+=1}
 break}
-if(eq(bArr,bi,cur-1))break
-slot=(slot+1)&mask}}
-return lisPairs(bList,aList,count)}
-function myersDiff(bIds,aIds,b0,b1,a0,a1,budget){const n=b1-b0
-const m=a1-a0
+if(eq(bb,h,Z-1))break
+l=(l+1)&W}}
+return be(at,an,ah)}
+function cu(D,K,R,N,U,P,az){const n=N-R,m=P-U
 if(n===0||m===0)return[]
-const maxD=Math.min(MYERS_MAX_D,n+m)
-if(Math.abs(n-m)>maxD||budget.steps<=0)return null
-const trace=[]
-let prev=new Int32Array(1)
-{let x=0
-let y=0
-budget.steps-=1
-while(x<n&&y<m&&bIds[b0+x]===aIds[a0+y]){x+=1
+const cT=Math.min(b2,n+m)
+if(Math.abs(n-m)>cT||az.steps<=0)return null
+const bL=[]
+let a_=new Int32Array(1)
+{let x=0,y=0
+az.steps-=1
+while(x<n&&y<m&&D[R+x]===K[U+y]){x+=1
 y+=1
-budget.steps-=1}
-prev[0]=x
-trace.push(prev)
-if(x===n&&y===m){const out=new Int32Array(n*2)
-for(let i=0;i<n;i+=1){out[i*2]=b0+i
-out[i*2+1]=a0+i}
-return out}
-if(budget.steps<=0)return null}
-let foundD=-1
-for(let d=1;d<=maxD;d+=1){const cur=new Int32Array(d+1)
-let any=false
-for(let si=0;si<=d;si+=1){const k=2*si-d
-const downX=si<d?prev[si]:-1
-const downOk=downX>=0&&downX<=n&&downX-k<=m
-const rightPrev=si>0?prev[si-1]:-1
-const rightOk=rightPrev>=0&&rightPrev+1<=n&&rightPrev+1-k<=m
+az.steps-=1}
+a_[0]=x
+bL.push(a_)
+if(x===n&&y===m){const ad=new Int32Array(n*2)
+for(let i=0;i<n;i+=1){ad[i*2]=R+i
+ad[i*2+1]=U+i}
+return ad}
+if(az.steps<=0)return null}
+let bs=-1
+for(let d=1;d<=cT;d+=1){const Z=new Int32Array(d+1)
+let c1=false
+for(let si=0;si<=d;si+=1){const k=2*si-d,V=si<d?a_[si]:-1,bq=V>=0&&V<=n&&V-k<=m,B=si>0?a_[si-1]:-1,a6=B>=0&&B+1<=n&&B+1-k<=m
 let x=-1
-if(downOk&&rightOk)x=downX>rightPrev?downX:rightPrev+1
-else if(downOk)x=downX
-else if(rightOk)x=rightPrev+1
-if(x<0){cur[si]=-1
+if(bq&&a6)x=V>B?V:B+1
+else if(bq)x=V
+else if(a6)x=B+1
+if(x<0){Z[si]=-1
 continue}
-any=true
+c1=true
 let y=x-k
-budget.steps-=1
-while(x<n&&y<m&&bIds[b0+x]===aIds[a0+y]){x+=1
+az.steps-=1
+while(x<n&&y<m&&D[R+x]===K[U+y]){x+=1
 y+=1
-budget.steps-=1}
-cur[si]=x
-if(x===n&&y===m){trace.push(cur)
-foundD=d
+az.steps-=1}
+Z[si]=x
+if(x===n&&y===m){bL.push(Z)
+bs=d
 break}
-if(budget.steps<=0)return null}
-if(foundD!==-1)break
-if(!any)return null
-trace.push(cur)
-prev=cur}
-if(foundD===-1)return null
-const rev=[]
-let x=n
-let y=m
-for(let d=foundD;d>=1;d-=1){const p=trace[d-1]
-const k=x-y
-const si=(k+d)>>1
-const downX=si<d?p[si]:-1
-const downOk=downX>=0&&downX<=n&&downX-k<=m
-const rightPrev=si>0?p[si-1]:-1
-const rightOk=rightPrev>=0&&rightPrev+1<=n&&rightPrev+1-k<=m
-let prevX
-let prevY
-if(downOk&&(!rightOk||downX>rightPrev)){prevX=downX
-prevY=downX-(k+1)}else{prevX=rightPrev
-prevY=rightPrev-(k-1)}
-while(x>prevX&&y>prevY){x-=1
+if(az.steps<=0)return null}
+if(bs!==-1)break
+if(!c1)return null
+bL.push(Z)
+a_=Z}
+if(bs===-1)return null
+const cc=[]
+let x=n,y=m
+for(let d=bs;d>=1;d-=1){const p=bL[d-1],k=x-y,si=(k+d)>>1,V=si<d?p[si]:-1,bq=V>=0&&V<=n&&V-k<=m,B=si>0?p[si-1]:-1,a6=B>=0&&B+1<=n&&B+1-k<=m
+let bH,bI
+if(bq&&(!a6||V>B)){bH=V
+bI=V-(k+1)}else{bH=B
+bI=B-(k-1)}
+while(x>bH&&y>bI){x-=1
 y-=1
-rev.push(a0+y,b0+x)}
-x=prevX
-y=prevY}
+cc.push(U+y,R+x)}
+x=bH
+y=bI}
 while(x>0&&y>0){x-=1
 y-=1
-rev.push(a0+y,b0+x)}
-const out=new Int32Array(rev.length)
-for(let i=0;i<rev.length;i+=1)out[i]=rev[rev.length-1-i]
-return out}
-function collectGaps(matchA,bCount,aCount){const gaps=[]
-let bCur=0
-let aCur=0
-for(let bi=0;bi<bCount;bi+=1){const aj=matchA[bi]
-if(aj===-1)continue
-if(bi>bCur||aj>aCur)gaps.push([bCur,bi,aCur,aj])
-bCur=bi+1
-aCur=aj+1}
-if(bCount>bCur||aCount>aCur)gaps.push([bCur,bCount,aCur,aCount])
-return gaps}
-function findAmbiguousSpans(bIds,aIds,bRowNum,aRowNum,matchA,bCount,aCount){const spans=[]
-let runId=0
-let rB0=0
-let rB1=0
-let rA0=0
-let rA1=0
-const rowAt=(rn,i)=>(rn?rn[i]:i+1)
-const flush=()=>{const bLen=rB1-rB0
-const aLen=rA1-rA0
-if(runId>0&&bLen>0&&aLen>0&&bLen!==aLen){const bLo=rowAt(bRowNum,rB0)
-const bHi=rowAt(bRowNum,rB1-1)
-const aLo=rowAt(aRowNum,rA0)
-const aHi=rowAt(aRowNum,rA1-1)
-const dense=bHi-bLo===bLen-1&&aHi-aLo===aLen-1
-if(dense){const s1=aLo-bLo
-const s2=aHi-bHi
-spans.push({bLo,bHi,minShift:s1<s2?s1:s2,maxShift:s1>s2?s1:s2,bRows:null,aRows:null})}else if(bLen+aLen<=MAX_SPARSE_SPAN_ROWS){const bRows=new Int32Array(bLen)
-const aRows=new Int32Array(aLen)
-for(let k=0;k<bLen;k+=1)bRows[k]=rowAt(bRowNum,rB0+k)
-for(let k=0;k<aLen;k+=1)aRows[k]=rowAt(aRowNum,rA0+k)
-spans.push({bLo,bHi,minShift:0,maxShift:0,bRows,aRows})}else{const diff=aLen-bLen
-let minShift=Infinity
-let maxShift=-Infinity
-for(let k=0;k<bLen;k+=1){const br=rowAt(bRowNum,rB0+k)
-const jLo=Math.max(0,k+(diff<0?diff:0))
-const jHi=Math.min(aLen-1,k+(diff>0?diff:0))
-const sLo=rowAt(aRowNum,rA0+jLo)-br
-const sHi=rowAt(aRowNum,rA0+jHi)-br
-if(sLo<minShift)minShift=sLo
-if(sHi>maxShift)maxShift=sHi}
-spans.push({bLo,bHi,minShift,maxShift,bRows:null,aRows:null})}}
-runId=0}
-const stepBoth=(bi,aj)=>{const id=bIds[bi]
-if(id===runId&&rB1===bi&&rA1===aj){rB1=bi+1
-rA1=aj+1}else{flush()
-runId=id
-rB0=bi
-rB1=bi+1
-rA0=aj
-rA1=aj+1}}
-const stepGap=(b0,b1,a0,a1)=>{let bi=b0
-let aj=a0
-while(runId>0&&((bi<b1&&bIds[bi]===runId&&rB1===bi)||(aj<a1&&aIds[aj]===runId&&rA1===aj))){while(bi<b1&&bIds[bi]===runId&&rB1===bi){bi+=1
-rB1=bi}
-while(aj<a1&&aIds[aj]===runId&&rA1===aj){aj+=1
-rA1=aj}}
-let tb1=b1
-let ta1=a1
-const nextId=b1<bCount&&a1<aCount&&matchA[b1]===a1?bIds[b1]:0
-if(nextId>0&&nextId===runId&&bi===tb1&&aj===ta1)return
-while(nextId>0&&tb1>bi&&bIds[tb1-1]===nextId)tb1-=1
-while(nextId>0&&ta1>aj&&aIds[ta1-1]===nextId)ta1-=1
-if(bi<tb1||aj<ta1)flush()
-if(nextId>0&&(tb1<b1||ta1<a1)){if(runId!==nextId){flush()
-runId=nextId
-rB0=tb1
-rB1=b1
-rA0=ta1
-rA1=a1}else{rB1=b1
-rA1=a1}}}
-let bCur=0
-let aCur=0
-for(let bi=0;bi<bCount;bi+=1){const aj=matchA[bi]
-if(aj===-1)continue
-if(bi>bCur||aj>aCur)stepGap(bCur,bi,aCur,aj)
-stepBoth(bi,aj)
-bCur=bi+1
-aCur=aj+1}
-if(bCount>bCur||aCount>aCur)stepGap(bCur,bCount,aCur,aCount)
-flush()
-return spans}
-const KIND_NONE=0
-const KIND_EQUAL=1
-const KIND_REST=2
-const KIND_KEY_SMALL=3
-const KIND_KEY_VERIFY=4
-const KIND_NAME=['','equal','rest','keySmall','keyVerify']
-function alignRows(before,after,signal){const bCount=before.count
-const aCount=after.count
-const{bIds,aIds,bFreq,aFreq,numIds}=internWhole(before.whole,bCount,after.whole,aCount)
-releaseArray(before.whole)
-releaseArray(after.whole)
-before.whole=null
-after.whole=null
-signal?.throwIfAborted()
-const bAmbigBits=new Uint32Array((bCount+31)>>>5)
-const aAmbigBits=new Uint32Array((aCount+31)>>>5)
-for(let i=0;i<bCount;i+=1)if(aFreq[bIds[i]]>0)setBit(bAmbigBits,i)
-for(let j=0;j<aCount;j+=1)if(bFreq[aIds[j]]>0)setBit(aAmbigBits,j)
-const matchA=new Int32Array(new ArrayBuffer(bCount*4,{maxByteLength:Math.max(4,bCount*4)})).fill(-1)
-const matchKind=new Uint8Array(new ArrayBuffer(bCount,{maxByteLength:Math.max(1,bCount)}))
-let bStart=0
-let aStart=0
-while(bStart<bCount&&aStart<aCount&&bIds[bStart]===aIds[aStart]){matchA[bStart]=aStart
-matchKind[bStart]=KIND_EQUAL
-bStart+=1
-aStart+=1}
-let bEnd=bCount
-let aEnd=aCount
-while(bEnd>bStart&&aEnd>aStart&&bIds[bEnd-1]===aIds[aEnd-1]){bEnd-=1
-aEnd-=1
-matchA[bEnd]=aEnd
-matchKind[bEnd]=KIND_EQUAL}
-const aPos=new Int32Array(new ArrayBuffer((numIds+1)*4,{maxByteLength:Math.max(4,(numIds+1)*4)})).fill(-1)
-for(let j=aStart;j<aEnd;j+=1){const id=aIds[j]
-if(bFreq[id]===1&&aFreq[id]===1)aPos[id]=j}
-if(bStart<bEnd&&aStart<aEnd){let hitCount=0
-let lastA=-1
-let monotonic=true
-for(let i=bStart;i<bEnd;i+=1){const id=bIds[i]
-if(bFreq[id]===1&&aFreq[id]===1){const aj=aPos[id]
-if(aj!==-1){hitCount+=1
-if(aj<=lastA)monotonic=false
-lastA=aj}}}
-if(monotonic){for(let i=bStart;i<bEnd;i+=1){const id=bIds[i]
-if(bFreq[id]===1&&aFreq[id]===1){const aj=aPos[id]
-if(aj!==-1){matchA[i]=aj
-matchKind[i]=KIND_EQUAL}}}}else if(hitCount>0){const bList=new Int32Array(new ArrayBuffer(hitCount*4,{maxByteLength:hitCount*4}))
-const aList=new Int32Array(new ArrayBuffer(hitCount*4,{maxByteLength:hitCount*4}))
-let idx=0
-for(let i=bStart;i<bEnd;i+=1){const id=bIds[i]
-if(bFreq[id]===1&&aFreq[id]===1&&aPos[id]!==-1){bList[idx]=i
-aList[idx]=aPos[id]
-idx+=1}}
-const lis=lisPairs(bList,aList,hitCount)
-releaseArray(bList)
-releaseArray(aList)
-for(let k=0;k<lis.length;k+=2){matchA[lis[k]]=lis[k+1]
-matchKind[lis[k]]=KIND_EQUAL}}}
-signal?.throwIfAborted()
-const myersBudget={steps:MYERS_MAX_STEPS}
-let anchorSteps=ANCHOR_MAX_STEPS
-const stack=collectGaps(matchA,bCount,aCount)
-while(stack.length>0){signal?.throwIfAborted()
-let[b0,b1,a0,a1]=stack.pop()
-while(b0<b1&&a0<a1&&bIds[b0]===aIds[a0]){matchA[b0]=a0
-matchKind[b0]=KIND_EQUAL
-b0+=1
-a0+=1}
-while(b1>b0&&a1>a0&&bIds[b1-1]===aIds[a1-1]){b1-=1
-a1-=1
-matchA[b1]=a1
-matchKind[b1]=KIND_EQUAL}
-if(b0>=b1||a0>=a1)continue
-const gapWork=b1-b0+(a1-a0)
-const anchors=anchorSteps>=gapWork?((anchorSteps-=gapWork),uniqueSliceAnchors(bIds,aIds,1,b0,b1,a0,a1,null,null,0)):[]
-if(anchors.length>0){let cb=b0
-let ca=a0
-for(let k=0;k<anchors.length;k+=2){const bi=anchors[k]
-const aj=anchors[k+1]
-matchA[bi]=aj
-matchKind[bi]=KIND_EQUAL
-if(bi>cb&&aj>ca)stack.push([cb,bi,ca,aj])
-cb=bi+1
-ca=aj+1}
-if(b1>cb&&a1>ca)stack.push([cb,b1,ca,a1])
+cc.push(U+y,R+x)}
+const ad=new Int32Array(cc.length)
+for(let i=0;i<cc.length;i+=1)ad[i]=cc[cc.length-1-i]
+return ad}
+function aE(u,e,f){const cC=[]
+let o=0,s=0
+for(let h=0;h<e;h+=1){const v=u[h]
+if(v===-1)continue
+if(h>o||v>s)cC.push([o,h,s,v])
+o=h+1
+s=v+1}
+if(e>o||f>s)cC.push([o,e,s,f])
+return cC}
+function aX(D,K,a4,aH,u,e,f){const bJ=[]
+let _=0,b9=0,a9=0,bX=0,a8=0
+const au=(rn,i)=>(rn?rn[i]:i+1),bF=()=>{const aq=a9-b9,aD=a8-bX
+if(_>0&&aq>0&&aD>0&&aq!==aD){const bLo=au(a4,b9),bHi=au(a4,a9-1),c0=au(aH,bX),c_=au(aH,a8-1),cY=bHi-bLo===aq-1&&c_-c0===aD-1
+if(cY){const s1=c0-bLo,s2=c_-bHi
+bJ.push({bLo,bHi,minShift:s1<s2?s1:s2,maxShift:s1>s2?s1:s2,bRows:null,aRows:null})}else if(aq+aD<=aK){const cG=new Int32Array(aq),cF=new Int32Array(aD)
+for(let k=0;k<aq;k+=1)cG[k]=au(a4,b9+k)
+for(let k=0;k<aD;k+=1)cF[k]=au(aH,bX+k)
+bJ.push({bLo,bHi,minShift:0,maxShift:0,bRows:cG,aRows:cF})}else{const bc=aD-aq
+let bg=Infinity,bf=-Infinity
+for(let k=0;k<aq;k+=1){const br=au(a4,b9+k),c8=Math.max(0,k+(bc<0?bc:0)),c7=Math.min(aD-1,k+(bc>0?bc:0)),c3=au(aH,bX+c8)-br,c2=au(aH,bX+c7)-br
+if(c3<bg)bg=c3
+if(c2>bf)bf=c2}
+bJ.push({bLo,bHi,minShift:bg,maxShift:bf,bRows:null,aRows:null})}}
+_=0},cE=(h,v)=>{const A=D[h]
+if(A===_&&a9===h&&a8===v){a9=h+1
+a8=v+1}else{bF()
+_=A
+b9=h
+a9=h+1
+bX=v
+a8=v+1}},cd=(R,N,U,P)=>{let h=R,v=U
+while(_>0&&((h<N&&D[h]===_&&a9===h)||(v<P&&K[v]===_&&a8===v))){while(h<N&&D[h]===_&&a9===h){h+=1
+a9=h}
+while(v<P&&K[v]===_&&a8===v){v+=1
+a8=v}}
+let bZ=N,bY=P
+const ak=N<e&&P<f&&u[N]===P?D[N]:0
+if(ak>0&&ak===_&&h===bZ&&v===bY)return
+while(ak>0&&bZ>h&&D[bZ-1]===ak)bZ-=1
+while(ak>0&&bY>v&&K[bY-1]===ak)bY-=1
+if(h<bZ||v<bY)bF()
+if(ak>0&&(bZ<N||bY<P)){if(_!==ak){bF()
+_=ak
+b9=bZ
+a9=N
+bX=bY
+a8=P}else{a9=N
+a8=P}}}
+let o=0,s=0
+for(let h=0;h<e;h+=1){const v=u[h]
+if(v===-1)continue
+if(h>o||v>s)cd(o,h,s,v)
+cE(h,v)
+o=h+1
+s=v+1}
+if(e>o||f>s)cd(o,e,s,f)
+bF()
+return bJ}
+const c$=0,F=1,aT=2,aG=3,aB=4,cl=['','equal','rest','keySmall','keyVerify']
+function cm(E,J,a3){const e=E.count,f=J.count,{bIds:D,aIds:K,bFreq:ag,aFreq:ae,numIds:M}=b3(E.whole,e,J.whole,f)
+c(E.whole)
+c(J.whole)
+E.whole=null
+J.whole=null
+a3?.throwIfAborted()
+const bl=new Uint32Array((e+31)>>>5),bk=new Uint32Array((f+31)>>>5)
+for(let i=0;i<e;i+=1)if(ae[D[i]]>0)cy(bl,i)
+for(let j=0;j<f;j+=1)if(ag[K[j]]>0)cy(bk,j)
+const u=new Int32Array(new ArrayBuffer(e*4,{maxByteLength:Math.max(4,e*4)})).fill(-1),z=new Uint8Array(new ArrayBuffer(e,{maxByteLength:Math.max(1,e)}))
+let X=0,ay=0
+while(X<e&&ay<f&&D[X]===K[ay]){u[X]=ay
+z[X]=F
+X+=1
+ay+=1}
+let aM=e,bv=f
+while(aM>X&&bv>ay&&D[aM-1]===K[bv-1]){aM-=1
+bv-=1
+u[aM]=bv
+z[aM]=F}
+const aU=new Int32Array(new ArrayBuffer((M+1)*4,{maxByteLength:Math.max(4,(M+1)*4)})).fill(-1)
+for(let j=ay;j<bv;j+=1){const A=K[j]
+if(ag[A]===1&&ae[A]===1)aU[A]=j}
+if(X<aM&&ay<bv){let aa=0,cJ=-1,bC=true
+for(let i=X;i<aM;i+=1){const A=D[i]
+if(ag[A]===1&&ae[A]===1){const v=aU[A]
+if(v!==-1){aa+=1
+if(v<=cJ)bC=false
+cJ=v}}}
+if(bC){for(let i=X;i<aM;i+=1){const A=D[i]
+if(ag[A]===1&&ae[A]===1){const v=aU[A]
+if(v!==-1){u[i]=v
+z[i]=F}}}}else if(aa>0){const at=new Int32Array(new ArrayBuffer(aa*4,{maxByteLength:aa*4})),an=new Int32Array(new ArrayBuffer(aa*4,{maxByteLength:aa*4}))
+let bt=0
+for(let i=X;i<aM;i+=1){const A=D[i]
+if(ag[A]===1&&ae[A]===1&&aU[A]!==-1){at[bt]=i
+an[bt]=aU[A]
+bt+=1}}
+const cK=be(at,an,aa)
+c(at)
+c(an)
+for(let k=0;k<cK.length;k+=2){u[cK[k]]=cK[k+1]
+z[cK[k]]=F}}}
+a3?.throwIfAborted()
+const b4={steps:bj}
+let a7=ba
+const bK=aE(u,e,f)
+while(bK.length>0){a3?.throwIfAborted()
+let[R,N,U,P]=bK.pop()
+while(R<N&&U<P&&D[R]===K[U]){u[R]=U
+z[R]=F
+R+=1
+U+=1}
+while(N>R&&P>U&&D[N-1]===K[P-1]){N-=1
+P-=1
+u[N]=P
+z[N]=F}
+if(R>=N||U>=P)continue
+const b7=N-R+(P-U),ab=a7>=b7?((a7-=b7),I(D,K,1,R,N,U,P,null,null,0)):[]
+if(ab.length>0){let cb=R,ca=U
+for(let k=0;k<ab.length;k+=2){const h=ab[k],v=ab[k+1]
+u[h]=v
+z[h]=F
+if(h>cb&&v>ca)bK.push([cb,h,ca,v])
+cb=h+1
+ca=v+1}
+if(N>cb&&P>ca)bK.push([cb,N,ca,P])
 continue}
-const myers=myersDiff(bIds,aIds,b0,b1,a0,a1,myersBudget)
-if(myers){for(let k=0;k<myers.length;k+=2){matchA[myers[k]]=myers[k+1]
-matchKind[myers[k]]=KIND_EQUAL}}}
-const ambiguousSpans=findAmbiguousSpans(bIds,aIds,before.rowNum,after.rowNum,matchA,bCount,aCount)
-signal?.throwIfAborted()
-const canRest=before.rest!==null&&after.rest!==null
-const canKey=before.key!==null&&after.key!==null
-if(canRest){const gapsAfterWhole=collectGaps(matchA,bCount,aCount)
-for(let g=0;g<gapsAfterWhole.length;g+=1){const[b0,b1,a0,a1]=gapsAfterWhole[g]
-if(b0>=b1||a0>=a1)continue
-const restAnchors=uniqueSliceAnchors(before.rest,after.rest,2,b0,b1,a0,a1,before.flags,after.flags,FLAG_SMALL)
-if(restAnchors.length>0){const restCount=restAnchors.length>>>1
-const minLen=b1-b0<a1-a0?b1-b0:a1-a0
-if(restCount*4>=minLen||!canKey){for(let k=0;k<restAnchors.length;k+=2){matchA[restAnchors[k]]=restAnchors[k+1]
-matchKind[restAnchors[k]]=KIND_REST}
+const bu=cu(D,K,R,N,U,P,b4)
+if(bu){for(let k=0;k<bu.length;k+=2){u[bu[k]]=bu[k+1]
+z[bu[k]]=F}}}
+const bw=aX(D,K,E.rowNum,J.rowNum,u,e,f)
+a3?.throwIfAborted()
+const cN=E.rest!==null&&J.rest!==null,cp=E.key!==null&&J.key!==null
+if(cN){const aI=aE(u,e,f)
+for(let g=0;g<aI.length;g+=1){const[R,N,U,P]=aI[g]
+if(R>=N||U>=P)continue
+const C=I(E.rest,J.rest,2,R,N,U,P,E.flags,J.flags,as)
+if(C.length>0){const bD=C.length>>>1,ct=N-R<P-U?N-R:P-U
+if(bD*4>=ct||!cp){for(let k=0;k<C.length;k+=2){u[C[k]]=C[k+1]
+z[C[k]]=aT}
 continue}
-const keyAnchors=uniqueSliceAnchors(before.key,after.key,2,b0,b1,a0,a1,null,null,0)
-const keyCount=keyAnchors.length>>>1
-if(!(keyCount>restCount*4&&keyCount*2>=minLen)){for(let k=0;k<restAnchors.length;k+=2){matchA[restAnchors[k]]=restAnchors[k+1]
-matchKind[restAnchors[k]]=KIND_REST}}}}}
-releaseArray(before.rest)
-releaseArray(after.rest)
-before.rest=null
-after.rest=null
-signal?.throwIfAborted()
-if(canKey){const gapsAfterRest=collectGaps(matchA,bCount,aCount)
-for(let g=0;g<gapsAfterRest.length;g+=1){const[b0,b1,a0,a1]=gapsAfterRest[g]
-if(b0>=b1||a0>=a1)continue
-const anchors=uniqueSliceAnchors(before.key,after.key,2,b0,b1,a0,a1,null,null,0)
-for(let k=0;k<anchors.length;k+=2){const bi=anchors[k]
-const aj=anchors[k+1]
-matchA[bi]=aj
-matchKind[bi]=(before.flags[bi]&FLAG_SMALL)&&(after.flags[aj]&FLAG_SMALL)?KIND_KEY_SMALL:KIND_KEY_VERIFY}}}
-releaseArray(before.key)
-releaseArray(after.key)
-before.key=null
-after.key=null
-const ops=[]
-const bUniqueMove=new Map()
-let hasUnresolved=false
-const pushOp=(kind,b0,b1,a0,a1)=>{const last=ops.length>0?ops[ops.length-1]:null
-if(last&&last.kind===kind&&last.b1===b0&&last.a1===a0){last.b1=b1
-last.a1=a1}else{ops.push({kind,b0,b1,a0,a1})}}
-const recordMove=(bi)=>{const id=bIds[bi]
-if(bFreq[id]===1&&aFreq[id]===1&&aPos[id]!==-1)bUniqueMove.set(bi,aPos[id])}
-let bCur=0
-let aCur=0
-for(let bi=0;bi<bCount;bi+=1){const aj=matchA[bi]
-if(aj===-1)continue
-if(bi>bCur||aj>aCur){for(let i=bCur;i<bi;i+=1)recordMove(i)
-pushOp('gap',bCur,bi,aCur,aj)
-if(bi>bCur&&aj>aCur)hasUnresolved=true}
-const kind=matchKind[bi]
-if(kind===KIND_KEY_VERIFY){recordMove(bi)
-hasUnresolved=true}
-pushOp(KIND_NAME[kind],bi,bi+1,aj,aj+1)
-bCur=bi+1
-aCur=aj+1}
-if(bCount>bCur||aCount>aCur){for(let i=bCur;i<bCount;i+=1)recordMove(i)
-pushOp('gap',bCur,bCount,aCur,aCount)
-if(bCount>bCur&&aCount>aCur)hasUnresolved=true}
-if(bUniqueMove.size>0){const aFirm=new Uint8Array(new ArrayBuffer(aCount,{maxByteLength:Math.max(1,aCount)}))
-for(let i=0;i<bCount;i+=1){const k=matchKind[i]
-if(k===KIND_EQUAL||k===KIND_REST||k===KIND_KEY_SMALL)aFirm[matchA[i]]=1}
-for(const[bi,aj]of bUniqueMove){if(aFirm[aj])bUniqueMove.delete(bi)}
-releaseArray(aFirm)}
-releaseArray(bIds)
-releaseArray(aIds)
-releaseArray(bFreq)
-releaseArray(aFreq)
-releaseArray(aPos)
-releaseArray(matchA)
-releaseArray(matchKind)
-return{ops,bAmbigBits,aAmbigBits,bUniqueMove,ambiguousSpans,hasUnresolved}}
-function pairRows(beforeRows,afterRows,fixed=[],allowPosition=true){const p=beforeRows.length
-const q=afterRows.length
-if(p===0||q===0||p*q>MAX_GAP_PAIRS)return[]
-let totalCells=0
-for(let i=0;i<p;i+=1){totalCells+=beforeRows[i].cols.length
-if(totalCells>MAX_GAP_CELLS)return[]}
-for(let j=0;j<q;j+=1){totalCells+=afterRows[j].cols.length
-if(totalCells>MAX_GAP_CELLS)return[]}
-if(fixed.length>0){const sorted=[...fixed].sort((a,b)=>a[0]-b[0]||a[1]-b[1])
-const out=[]
-let bCur=0
-let aCur=0
-for(const[bi,aj]of sorted){if(bi>bCur&&aj>aCur){for(const[i,j,basis]of pairRows(beforeRows.slice(bCur,bi),afterRows.slice(aCur,aj),[],allowPosition)){out.push([bCur+i,aCur+j,basis])}}
-out.push([bi,aj,'sameRow'])
-bCur=bi+1
-aCur=aj+1}
-if(p>bCur&&q>aCur){for(const[i,j,basis]of pairRows(beforeRows.slice(bCur),afterRows.slice(aCur),[],allowPosition)){out.push([bCur+i,aCur+j,basis])}}
-return out}
-const freq=new Map()
-const afterIndex=new Map()
-const bFirst=new Map()
-const aFirst=new Map()
-for(let i=0;i<p;i+=1){const{cols,keys}=beforeRows[i]
-for(let k=0;k<cols.length;k+=1){const id=`${cols[k]}\0${keys[k]}`
-freq.set(id,(freq.get(id)??0)+1)}
-if(cols.length>0){const fid=`${cols[0]}\0${keys[0]}`
-bFirst.set(fid,bFirst.has(fid)?-1:i)}}
-for(let j=0;j<q;j+=1){const{cols,keys}=afterRows[j]
-for(let k=0;k<cols.length;k+=1){const id=`${cols[k]}\0${keys[k]}`
-freq.set(id,(freq.get(id)??0)+1)
-let list=afterIndex.get(id)
-if(!list){list=[]
-afterIndex.set(id,list)}
-list.push(j)}
-if(cols.length>0){const fid=`${cols[0]}\0${keys[0]}`
-aFirst.set(fid,aFirst.has(fid)?-1:j)}}
-const bWeight=new Float64Array(p)
-for(let i=0;i<p;i+=1){const{cols,keys}=beforeRows[i]
-let sum=0
-for(let k=0;k<cols.length;k+=1)sum+=1/freq.get(`${cols[k]}\0${keys[k]}`)
-bWeight[i]=sum}
-const aWeight=new Float64Array(q)
-for(let j=0;j<q;j+=1){const{cols,keys}=afterRows[j]
-let sum=0
-for(let k=0;k<cols.length;k+=1)sum+=1/freq.get(`${cols[k]}\0${keys[k]}`)
-aWeight[j]=sum}
-const stride=q+1
-const choice=new Uint8Array((p+1)*stride)
-let prevScore=new Float64Array(stride)
-let currScore=new Float64Array(stride)
-let prevDist=new Int32Array(stride)
-let currDist=new Int32Array(stride)
-let prevPos=new Int32Array(stride)
-let currPos=new Int32Array(stride)
-const commonCount=new Int32Array(q)
-const commonWeight=new Float64Array(q)
-const seenStamp=new Int32Array(q)
-const better=(s1,d1,p1,s2,d2,p2)=>{const diff=s1-s2
-if(diff>SCORE_EPS)return true
-if(diff<-SCORE_EPS)return false
+const cg=I(E.key,J.key,2,R,N,U,P,null,null,0),bS=cg.length>>>1
+if(!(bS>bD*4&&bS*2>=ct)){for(let k=0;k<C.length;k+=2){u[C[k]]=C[k+1]
+z[C[k]]=aT}}}}}
+c(E.rest)
+c(J.rest)
+E.rest=null
+J.rest=null
+a3?.throwIfAborted()
+if(cp){const aS=aE(u,e,f)
+for(let g=0;g<aS.length;g+=1){const[R,N,U,P]=aS[g]
+if(R>=N||U>=P)continue
+const ab=I(E.key,J.key,2,R,N,U,P,null,null,0)
+for(let k=0;k<ab.length;k+=2){const h=ab[k],v=ab[k+1]
+u[h]=v
+z[h]=(E.flags[h]&as)&&(J.flags[v]&as)?aG:aB}}}
+c(E.key)
+c(J.key)
+E.key=null
+J.key=null
+const cv=[],Y=new Map()
+let $=false
+const bW=(bT,R,N,U,P)=>{const bx=cv.length>0?cv[cv.length-1]:null
+if(bx&&bx.kind===bT&&bx.b1===R&&bx.a1===U){bx.b1=N
+bx.a1=P}else{cv.push({kind:bT,b0:R,b1:N,a0:U,a1:P})}},aO=(h)=>{const A=D[h]
+if(ag[A]===1&&ae[A]===1&&aU[A]!==-1)Y.set(h,aU[A])}
+let o=0,s=0
+for(let h=0;h<e;h+=1){const v=u[h]
+if(v===-1)continue
+if(h>o||v>s){for(let i=o;i<h;i+=1)aO(i)
+bW('gap',o,h,s,v)
+if(h>o&&v>s)$=true}
+const bT=z[h]
+if(bT===aB){aO(h)
+$=true}
+bW(cl[bT],h,h+1,v,v+1)
+o=h+1
+s=v+1}
+if(e>o||f>s){for(let i=o;i<e;i+=1)aO(i)
+bW('gap',o,e,s,f)
+if(e>o&&f>s)$=true}
+if(Y.size>0){const ce=new Uint8Array(new ArrayBuffer(f,{maxByteLength:Math.max(1,f)}))
+for(let i=0;i<e;i+=1){const k=z[i]
+if(k===F||k===aT||k===aG)ce[u[i]]=1}
+for(const[h,v]of Y){if(ce[v])Y.delete(h)}
+c(ce)}
+c(D)
+c(K)
+c(ag)
+c(ae)
+c(aU)
+c(u)
+c(z)
+return{ops:cv,bAmbigBits:bl,aAmbigBits:bk,bUniqueMove:Y,ambiguousSpans:bw,hasUnresolved:$}}
+function bh(G,H,cI=[],ap=true){const p=G.length,q=H.length
+if(p===0||q===0||p*q>aQ)return[]
+let aw=0
+for(let i=0;i<p;i+=1){aw+=G[i].cols.length
+if(aw>ao)return[]}
+for(let j=0;j<q;j+=1){aw+=H[j].cols.length
+if(aw>ao)return[]}
+if(cI.length>0){const cX=[...cI].sort((a,b)=>a[0]-b[0]||a[1]-b[1]),ad=[]
+let o=0,s=0
+for(const[h,v]of cX){if(h>o&&v>s){for(const[i,j,cf]of bh(G.slice(o,h),H.slice(s,v),[],ap)){ad.push([o+i,s+j,cf])}}
+ad.push([h,v,'sameRow'])
+o=h+1
+s=v+1}
+if(p>o&&q>s){for(const[i,j,cf]of bh(G.slice(o),H.slice(s),[],ap)){ad.push([o+i,s+j,cf])}}
+return ad}
+const bd=new Map(),aL=new Map(),bP=new Map(),bN=new Map()
+for(let i=0;i<p;i+=1){const{cols:L,keys:Q}=G[i]
+for(let k=0;k<L.length;k+=1){const A=`${L[k]}\0${Q[k]}`
+bd.set(A,(bd.get(A)??0)+1)}
+if(L.length>0){const cs=`${L[0]}\0${Q[0]}`
+bP.set(cs,bP.has(cs)?-1:i)}}
+for(let j=0;j<q;j+=1){const{cols:L,keys:Q}=H[j]
+for(let k=0;k<L.length;k+=1){const A=`${L[k]}\0${Q[k]}`
+bd.set(A,(bd.get(A)??0)+1)
+let aZ=aL.get(A)
+if(!aZ){aZ=[]
+aL.set(A,aZ)}
+aZ.push(j)}
+if(L.length>0){const cs=`${L[0]}\0${Q[0]}`
+bN.set(cs,bN.has(cs)?-1:j)}}
+const b6=new Float64Array(p)
+for(let i=0;i<p;i+=1){const{cols:L,keys:Q}=G[i]
+let cz=0
+for(let k=0;k<L.length;k+=1)cz+=1/bd.get(`${L[k]}\0${Q[k]}`)
+b6[i]=cz}
+const b5=new Float64Array(q)
+for(let j=0;j<q;j+=1){const{cols:L,keys:Q}=H[j]
+let cz=0
+for(let k=0;k<L.length;k+=1)cz+=1/bd.get(`${L[k]}\0${Q[k]}`)
+b5[j]=cz}
+const O=q+1,cq=new Uint8Array((p+1)*O)
+let aC=new Float64Array(O),ac=new Float64Array(O),aN=new Int32Array(O),al=new Int32Array(O),a5=new Int32Array(O),ax=new Int32Array(O)
+const aF=new Int32Array(q),aA=new Float64Array(q),a2=new Int32Array(q),co=(s1,d1,p1,s2,d2,p2)=>{const bc=s1-s2
+if(bc>bA)return true
+if(bc<-bA)return false
 if(d1!==d2)return d1<d2
 return p1<p2}
-for(let i=0;i<p;i+=1){const{cols,keys}=beforeRows[i]
-const bLen=cols.length
-const stamp=i+1
-for(let k=0;k<bLen;k+=1){const id=`${cols[k]}\0${keys[k]}`
-const list=afterIndex.get(id)
-if(!list)continue
-const w=1/freq.get(id)
-for(let t=0;t<list.length;t+=1){const j=list[t]
-if(seenStamp[j]!==stamp){seenStamp[j]=stamp
-commonCount[j]=1
-commonWeight[j]=w}else{commonCount[j]+=1
-commonWeight[j]+=w}}}
-const uniqueFirstJ=bLen>0&&bFirst.get(`${cols[0]}\0${keys[0]}`)===i?(aFirst.get(`${cols[0]}\0${keys[0]}`)??-1):-1
-const rowOff=(i+1)*stride
-currScore[0]=0
-currDist[0]=0
-currPos[0]=0
-for(let j=0;j<q;j+=1){let bestS=prevScore[j+1]
-let bestD=prevDist[j+1]
-let bestP=prevPos[j+1]
-let pick=0
-if(better(currScore[j],currDist[j],currPos[j],bestS,bestD,bestP)){bestS=currScore[j]
-bestD=currDist[j]
-bestP=currPos[j]
-pick=1}
-if(seenStamp[j]===stamp){const aLen=afterRows[j].cols.length
-const plain=(2*commonCount[j])/(bLen+aLen)
-if(plain>=0.3||j===uniqueFirstJ){const denom=bWeight[i]+aWeight[j]
-const sim=denom>0?(2*commonWeight[j])/denom:0
-const ms=prevScore[j]+sim
-const md=prevDist[j]+Math.abs(i-j)
-const mp=prevPos[j]+i+j
-if(better(ms,md,mp,bestS,bestD,bestP)){bestS=ms
-bestD=md
-bestP=mp
-pick=2}}}
-currScore[j+1]=bestS
-currDist[j+1]=bestD
-currPos[j+1]=bestP
-choice[rowOff+j+1]=pick}
-let tmp=prevScore;prevScore=currScore;currScore=tmp
-tmp=prevDist;prevDist=currDist;currDist=tmp
-tmp=prevPos;prevPos=currPos;currPos=tmp}
-const chosen=[]
-let i=p
-let j=q
-while(i>0&&j>0){const pick=choice[i*stride+j]
-if(pick===2){i-=1
+for(let i=0;i<p;i+=1){const{cols:L,keys:Q}=G[i],aq=L.length,ck=i+1
+for(let k=0;k<aq;k+=1){const A=`${L[k]}\0${Q[k]}`,aZ=aL.get(A)
+if(!aZ)continue
+const w=1/bd.get(A)
+for(let t=0;t<aZ.length;t+=1){const j=aZ[t]
+if(a2[j]!==ck){a2[j]=ck
+aF[j]=1
+aA[j]=w}else{aF[j]+=1
+aA[j]+=w}}}
+const b$=aq>0&&bP.get(`${L[0]}\0${Q[0]}`)===i?(bN.get(`${L[0]}\0${Q[0]}`)??-1):-1,cW=(i+1)*O
+ac[0]=0
+al[0]=0
+ax[0]=0
+for(let j=0;j<q;j+=1){let bo=aC[j+1],bm=aN[j+1],bn=a5[j+1],by=0
+if(co(ac[j],al[j],ax[j],bo,bm,bn)){bo=ac[j]
+bm=al[j]
+bn=ax[j]
+by=1}
+if(a2[j]===ck){const aD=H[j].cols.length,cZ=(2*aF[j])/(aq+aD)
+if(cZ>=0.3||j===b$){const cH=b6[i]+b5[j],c9=cH>0?(2*aA[j])/cH:0,ms=aC[j]+c9,md=aN[j]+Math.abs(i-j),mp=a5[j]+i+j
+if(co(ms,md,mp,bo,bm,bn)){bo=ms
+bm=md
+bn=mp
+by=2}}}
+ac[j+1]=bo
+al[j+1]=bm
+ax[j+1]=bn
+cq[cW+j+1]=by}
+let cA=aC;aC=ac;ac=cA
+cA=aN;aN=al;al=cA
+cA=a5;a5=ax;ax=cA}
+const bp=[]
+let i=p,j=q
+while(i>0&&j>0){const by=cq[i*O+j]
+if(by===2){i-=1
 j-=1
-chosen.push([i,j,'sameRow'])}else if(pick===0){i-=1}else{j-=1}}
-chosen.reverse()
-if(!allowPosition)return chosen
-const isSmallSlice=(rows,from,to)=>{for(let k=from;k<to;k+=1)if(rows[k].cols.length>2)return false
-return true}
-const out=[]
-let bCur=0
-let aCur=0
-for(const pair of chosen){const[bi,aj]=pair
-const dp=bi-bCur
-const dq=aj-aCur
-if(dp>0&&dp===dq&&isSmallSlice(beforeRows,bCur,bi)&&isSmallSlice(afterRows,aCur,aj)){for(let k=0;k<dp;k+=1)out.push([bCur+k,aCur+k,'samePosition'])}
-out.push(pair)
-bCur=bi+1
-aCur=aj+1}
-const dp=p-bCur
-const dq=q-aCur
-if(dp>0&&dp===dq&&isSmallSlice(beforeRows,bCur,p)&&isSmallSlice(afterRows,aCur,q)){for(let k=0;k<dp;k+=1)out.push([bCur+k,aCur+k,'samePosition'])}
-return out}
-Object.assign(exports, { FLAG_FORMULA, FLAG_SMALL, FLAG_ONE_CELL, MAX_GAP_PAIRS, MAX_GAP_CELLS, getBit, releaseArray, alignRows, pairRows })
+bp.push([i,j,'sameRow'])}else if(by===0){i-=1}else{j-=1}}
+bp.reverse()
+if(!ap)return bp
+const ai=(c6,c5,to)=>{for(let k=c5;k<to;k+=1)if(c6[k].cols.length>2)return false
+return true},ad=[]
+let o=0,s=0
+for(const cV of bp){const[h,v]=cV,dp=h-o,dq=v-s
+if(dp>0&&dp===dq&&ai(G,o,h)&&ai(H,s,v)){for(let k=0;k<dp;k+=1)ad.push([o+k,s+k,'samePosition'])}
+ad.push(cV)
+o=h+1
+s=v+1}
+const dp=p-o,dq=q-s
+if(dp>0&&dp===dq&&ai(G,o,p)&&ai(H,s,q)){for(let k=0;k<dp;k+=1)ad.push([o+k,s+k,'samePosition'])}
+return ad}
+;Object.assign(exports,{FLAG_FORMULA:bM,FLAG_SMALL:as,FLAG_ONE_CELL:bE,MAX_GAP_PAIRS:aQ,MAX_GAP_CELLS:ao,getBit:cS,releaseArray:c,lisPairs:be,alignRows:cm,pairRows:bh})
+},
+"src/adapters/xlsx-columns.js": (exports, load) => {
+const{Buffer}=load("demo/shims/buffer.js"),{MAX_COL}=load("src/adapters/xlsx-formula.js"),{lisPairs}=load("src/adapters/xlsx-align.js"),bX=64,bw=16,bj=512,u=3,bx=3,X=250_000,T=1000,bW=0.6,bV=0.3,bF=0.55,aY=0.25,Q=0.8,aG=0.5,aH=2,bi=0.15,bg=0.5,cC=1e-7
+function a3(bU){if(bU.length<=T)return bU
+const z=bU.charCodeAt(T-1)
+return bU.slice(0,z>=0xd800&&z<=0xdbff?T-1:T)}
+const av=(a,b)=>{let h=Math.imul(a^(b>>>15)^(b<<7),0x9e3779b1)
+h=Math.imul(h^(h>>>16)^b,0x85ebca6b)
+h=Math.imul(h^(h>>>13),0xc2b2ae35)
+return(h^(h>>>16))>>>0}
+function ar(){let v=bX,aA=bX*2*u,bz=16,S=0,ce=0,a9=0,bm=0
+const be=new Uint16Array(MAX_COL+1)
+let w=new Uint32Array(bz*9),aC=new Uint8Array(bz*u),D=new Uint32Array(bz*aA)
+const bA=[],cA=(aB,K)=>{const am=K*2*u,aw=new Uint32Array(aB*am),a5=new Uint8Array(aB*u)
+for(let g=0;g<S;g+=1){for(let f=0;f<u;f+=1){const H=g*aA+f*2*v,to=g*am+f*2*K,n=Math.min(K,aC[g*u+f])
+aw.set(D.subarray(H,H+n),to)
+aw.set(D.subarray(H+v,H+v+n),to+K)
+a5[g*u+f]=n}}
+const br=new Uint32Array(aB*9)
+br.set(w.subarray(0,S*9))
+w=br
+aC=a5
+D=aw
+bz=aB
+v=K
+aA=am},bM=(g,N,h)=>{const ab=g*aA+N*2*v,M=g*u+N,n=aC[M]
+if(n===v&&h>D[ab+n-1])return
+let lo=0,hi=n
+while(lo<hi){const aj=(lo+hi)>>>1
+if(D[ab+aj]<h)lo=aj+1
+else hi=aj}
+if(lo<n&&D[ab+lo]===h){D[ab+v+lo]+=1
+return}
+const z=n===v?n-1:n
+for(let i=z;i>lo;i-=1){D[ab+i]=D[ab+i-1]
+D[ab+v+i]=D[ab+v+i-1]}
+D[ab+lo]=h
+D[ab+v+lo]=1
+if(n<v)aC[M]=n+1},cc=(g)=>{if(g===-1)return true
+const cm=aC[g*u]
+return cm===v||cm*4>w[g*9+1]||w[g*9+1]<8}
+return{addRow(ak,n,cu,ba,bb,cb,aW,ct,cx){if(ce===0)bm=ak
+ce+=1
+a9+=n
+let bQ=0xffffffff,bR=0xffffffff,aL=false
+for(let i=0;i<n;i+=1){const ca=cc(be[cu[i]]-1)
+if(aL&&!ca)continue
+if(ca&&!aL){aL=true
+bQ=0xffffffff
+bR=0xffffffff}
+const h1=av(ba[i],bb[i]),h2=av(h1,0x5bd1e995)
+if(h1<bQ)bQ=h1
+if(h2<bR)bR=h2}
+for(let i=0;i<n;i+=1){const r=cu[i]
+let g=be[r]-1
+if(g===-1){if(S===bz)cA(bz*2,S>=bj?bw:v)
+g=S
+S+=1
+be[r]=g+1
+w[g*9]=r
+w[g*9+2]=ak
+const cq=aW[i]
+bA.push({string:ct[i],text:cq===null?null:Buffer.from(a3(String(cq)),'utf8').toString('utf8')})}
+const M=g*9
+if(w[M+3]===ak)return false
+w[M+1]+=1
+w[M+3]=ak
+const h=av(ba[i],bb[i])
+w[M+4]=av(av(w[M+4],ak),ba[i])
+w[M+5]=av(av(w[M+5],bb[i]),av(ak,cb[i]))
+w[M+6]=av(w[M+6],h)
+if(cx[i]&&w[M+8]===0&&w[M+1]<=bx){w[M+7]=ba[i]
+w[M+8]=bb[i]|1}
+bM(g,0,h)
+bM(g,1,av(h,bQ))
+bM(g,2,av(h,bR))}
+return true},finish(){const cn=Array.from({length:S},(_,g)=>g).sort((a,b)=>w[a*9]-w[b*9]),bv=new Map(),t=(g,i)=>w[g*9+i],aa=(g)=>(t(g,8)===0?null:t(g,7)*0x200000+(t(g,8)>>>11))
+for(const g of cn)bv.set(aa(g),(bv.get(aa(g))??0)+1)
+return{rows:ce,cells:a9,firstRow:bm,order:cn,sizes:aC,store:D,sample:v,stride:aA,slotAt:(r)=>(r>MAX_COL?-1:be[r]-1),column:(g)=>t(g,0),count:(g)=>t(g,1),topRow:(g)=>t(g,2),header:(g)=>bA[g],title:aa,uniqueTitle:(bo)=>bv.get(bo)===1,sequence:(g)=>t(g,6)*0x200000+(t(g,1)&0x1fffff),equal:(a,b)=>(a===-1||b===-1?a===b:t(a,1)===t(b,1)&&t(a,4)===t(b,4)&&t(a,5)===t(b,5)),same:(g,bP,s)=>t(g,1)===bP.count(s)&&t(g,4)===bP.raw(s,4)&&t(g,5)===bP.raw(s,5),raw:t,}},}}
+function I(c,b,d,a,N){const a8=b*c.stride+N*2*c.sample,aO=a*d.stride+N*2*d.sample,bn=c.sizes[b*u+N],an=d.sizes[a*u+N],bs=c.store,as=d.store
+let aR=0xffffffff
+if(bn===c.sample)aR=bs[a8+bn-1]
+if(an===d.sample&&as[aO+an-1]<aR)aR=as[aO+an-1]
+let i=0,j=0,bY=0,aV=0
+while(true){const bh=i<bn?bs[a8+i]:Infinity,ah=j<an?as[aO+j]:Infinity
+if(bh>aR&&ah>aR)break
+if(bh===ah){const bc=bs[a8+c.sample+i],ac=as[aO+d.sample+j]
+bY+=bc<ac?bc:ac
+aV+=bc+ac
+i+=1
+j+=1}else if(bh<ah){aV+=bs[a8+c.sample+i]
+i+=1}else{aV+=as[aO+d.sample+j]
+j+=1}}
+return aV===0?0:(2*bY)/aV}
+function W(c,b,d,a){const bd=c.rows<d.rows?c.rows:d.rows,co=(c.rows+d.rows)/(2*bd),aW=Math.min(1,I(c,b,d,a,0)*co)
+let aT=0
+if(aW>0){const cF=Math.max(I(c,b,d,a,1),I(c,b,d,a,2))
+aT=0.3*aW+0.7*Math.min(1,cF*co)}
+const bt=c.title(b),M=d.title(a)
+if(bt===null||M===null)return aT
+if(bt===M)return 0.9*aT+0.1
+const b$=(c.uniqueTitle(bt)&&d.uniqueTitle(bt))||(c.uniqueTitle(M)&&d.uniqueTitle(M))
+return b$?0.45*aT:0.9*aT}
+const a6=(c,b,d,a)=>{const aa=c.title(b)
+return aa!==null&&aa===d.title(a)&&c.uniqueTitle(aa)&&d.uniqueTitle(aa)},ai=(a9)=>bW*a9+bV
+function by(c,d,b0,b1,a0,a1,bD){const p=b1-b0,q=a1-a0
+if(p===0||q===0)return
+const aF=q+1,cd=new Float32Array(p*q),bl=new Uint8Array((p+1)*aF)
+let bO=new Float64Array(aF),aM=new Float64Array(aF),bZ=new Float64Array(aF)
+const r=(o,i)=>o.column(o.order[i])
+for(let j=1;j<=q;j+=1){aM[j]=aM[j-1]+ai(d.count(d.order[a0+j-1]))
+bl[j]=1}
+for(let i=1;i<=p;i+=1){const b=c.order[b0+i-1],C=c.count(b),bI=c.column(b)
+bZ[0]=aM[0]+ai(C)
+for(let j=1;j<=q;j+=1){const a=d.order[a0+j-1],E=d.count(a)
+let aK=aM[j]+ai(C),af=0
+const bS=bZ[j-1]+ai(E)
+if(bS<aK){aK=bS
+af=1}
+const s=W(c,b,d,a)
+cd[(i-1)*q+j-1]=s
+if(s>=aY||a6(c,b,d,a)){const a_=aM[j-1]+(C>E?C:E)*(1-s)+Math.abs(bI-d.column(a))*cC
+if(a_<=aK){aK=a_
+af=2}}
+if(i>1&&j>1&&cd[(i-1)*q+j-2]>=Q&&cd[(i-2)*q+j-1]>=Q&&bI-r(c,b0+i-2)===d.column(a)-r(d,a0+j-2)){const cK=C+E+c.count(c.order[b0+i-2])+d.count(d.order[a0+j-2]),cB=bO[j-2]+(cK/2)*bF
+if(cB<aK){aK=cB
+af=3}}
+bZ[j]=aK
+bl[i*aF+j]=af}
+const $=bO
+bO=aM
+aM=bZ
+bZ=$}
+const bN=[]
+let i=p,j=q
+while(i>0&&j>0){const af=bl[i*aF+j]
+if(af>=2){for(let k=1;k<af;k+=1)bN.push([r(c,b0+i-k),r(d,a0+j-k)])
+i-=af-1
+j-=af-1}else if(af===0)i-=1
+else j-=1}
+for(let k=bN.length-1;k>=0;k-=1)bD.push(bN[k])}
+function ae(c,d,b0,b1,a0,a1,bT,bD){if((b1-b0)*(a1-a0)<=X){by(c,d,b0,b1,a0,a1,bD)
+return}
+if(bT===2)return
+const cG=(o,i)=>(bT===0?o.sequence(o.order[i]):o.title(o.order[i])),b8=(o,H,to)=>{const cf=new Map()
+for(let i=H;i<to;i+=1){const bo=cG(o,i)
+if(bo!==null)cf.set(bo,cf.has(bo)?-1:i)}
+return cf},cE=b8(c,b0,b1),cD=b8(d,a0,a1),aP=[],ch=[]
+for(const[bo,i]of cE){const j=cD.get(bo)??-1
+if(i!==-1&&j!==-1)aP.push([i,j])}
+aP.sort((x,y)=>x[0]-y[0])
+for(const a_ of aP)ch.push(a_[1])
+const L=lisPairs(aP.map((a_)=>a_[0]),ch,aP.length)
+let b=b0,a=a0
+for(let k=0;k<L.length;k+=2){ae(c,d,b,L[k],a,L[k+1],bT+1,bD)
+bD.push([c.column(c.order[L[k]]),d.column(d.order[L[k+1]])])
+b=L[k]+1
+a=L[k+1]+1}
+ae(c,d,b,b1,a,a1,bT+1,bD)}
+const A=(o)=>(o.order.length===0?0:o.column(o.order[o.order.length-1]))
+const bB=(o,g)=>o.count(g)>=2&&(o.topRow(g)===o.firstRow||o.count(g)*4>=o.rows)
+
+function b4(c,d,V){const ag=[]
+let bE=false,b=1,a=1
+const aN=(a$,n,b9)=>{if(n===0)return
+const z=ag[ag.length-1]
+if(z&&z.kind===a$&&z.unsure===b9)z.n+=n
+else ag.push({kind:a$,b,a,n,unsure:b9})
+if(a$!=='inserted')b+=n
+if(a$!=='removed')a+=n},cL=(cJ,cI)=>{const p=cJ-b,q=cI-a
+if(p===q){aN('pair',p,false)
+return}
+bE=true
+const[o,H,n,cz,a$]=q>p?[d,a,q,q-p,'inserted']:[c,b,p,p-q,'removed'],ay=new Uint8Array(n)
+let F=cz,b2=0
+for(let k=n-1;k>=0;k-=1){if(o.slotAt(H+k)===-1)continue
+b2+=1
+if(F>0){ay[k]=1
+F-=1}}
+for(let k=n-1;k>=0&&F>0;k-=1){if(ay[k]===0){ay[k]=1
+F-=1}}
+for(let k=0;k<n;k+=1)aN(ay[k]?a$:'pair',1,ay[k]===1&&b2>cz)}
+for(const[bI,cH]of V){cL(bI,cH)
+aN('pair',1,false)}
+const cj=A(c),cg=A(d)
+aN('pair',Math.max(0,Math.min(cj-b,cg-a)+1),false)
+while(a<=cg){const g=d.slotAt(a)
+aN(g!==-1&&bB(d,g)?'inserted':'pair',1,false)}
+while(b<=cj){const g=c.slotAt(b)
+aN(g!==-1&&bB(c,g)?'removed':'pair',1,false)}
+aN('pair',Infinity,false)
+return{runs:ag,shifted:bE}}
+function cr(c,d,ag){let bL=0,bC=0,bu=0,J=0,Z=0,a4=0
+const b_=Math.max(A(c),A(d))
+for(const m of ag){for(let k=0;k<m.n&&(m.b+k<=b_||m.a+k<=b_);k+=1){const b=m.kind==='inserted'?-1:c.slotAt(m.b+k),a=m.kind==='removed'?-1:d.slotAt(m.a+k),C=b===-1?0:c.count(b),E=a===-1?0:d.count(a)
+if(m.kind!=='pair')bL+=ai(C+E)
+else if(b===-1||a===-1)bL+=C+E
+else{const s=W(c,b,d,a),S=C>E?C:E,au=(a6(c,b,d,a)?Math.max(s,0.6):s)*S
+bL+=S*(1-s)
+bC+=au
+bu+=S
+if(m.b!==m.a){J+=s*(C<E?C:E)
+Z+=1
+a4+=S}}}}
+return{cost:bL,fits:bu>0&&bC>=aG*bu,moved:J,movedCells:Z===0?0:a4/Z}}
+function bp(ag,o){const bS=o==='before'?'inserted':'removed',az=[],I=[],b5=[]
+let M=1
+for(const m of ag){if(m.kind!==bS){az.push(o==='before'?m.b:m.a)
+I.push(M)
+b5.push(m.kind==='pair'?(o==='before'?m.a:m.b):0)}
+M+=m.n}
+return{starts:az,shared:I,others:b5,spans:[]}}
+function aS(l,r){const{starts:az}=l
+let lo=0,hi=az.length-1
+while(lo<hi){const aj=(lo+hi+1)>>>1
+if(az[aj]<=r)lo=aj
+else hi=aj-1}
+return lo}
+const ax=(l,m,r)=>l.shared[m]+r-l.starts[m],aI=(l,m,r)=>(l.others[m]===0?0:l.others[m]+r-l.starts[m])
+function U(l,r){let m=aS(l,r)
+if(l.others[m]!==0)return r
+while(l.others[m]===0)m+=1
+return l.starts[m]}
+function O(l,r){let m=aS(l,r)
+if(l.others[m]!==0)return r
+while(m>=0&&l.others[m]===0)m-=1
+return m<0?0:l.starts[m+1]-1}
+const R=(l,r)=>(r===0?0:aI(l,aS(l,r),r)),aU=(l,r)=>{const{spans:bf}=l
+let lo=0,hi=bf.length-1
+while(lo<=hi){const aj=(lo+hi)>>>1
+if(r<bf[aj].from)hi=aj-1
+else if(r>bf[aj].to)lo=aj+1
+else return bf[aj]}
+return null}
+function B(l,r){return aU(l,r)?.shared??ax(l,aS(l,r),r)}
+
+function a2(l,H,to){const al=U(l,H),z=O(l,to)
+return al<=z?[B(l,al),B(l,z)]:[B(l,H),B(l,to)]}
+const aD=(P)=>P.otherTo-P.otherFrom-(P.to-P.from)
+function ad(P,x,y){const bd=P.otherFrom+x-P.from,$=aD(P)
+return y>=Math.max(P.otherFrom,bd+Math.min($,0))&&y<=Math.min(P.otherTo,bd+Math.max($,0))}
+function a7(ap,x,y){const P=aU(ap.before,x)
+return(P!==null&&ad(P,x,y))||R(ap.before,x)===y}
+
+function bq(ap,x1,x2,y1,y2){const l=ap.before,al=U(l,x1),z=O(l,x2),aE=R(l,al),b_=Math.min(R(l,z),MAX_COL)
+if(al<=z&&aE===y1&&b_===y2)return true
+const F=aU(l,x1),ao=aU(l,x2)
+if(F!==null&&F===ao){const J=y1-F.otherFrom-(x1-F.from),aQ=y2-y1-(x2-x1),$=aD(F)
+if(y1<F.otherFrom||y2>F.otherTo)return false
+return $>=0?J>=0&&aQ>=0&&J+aQ<=$&&(x1<x2||aQ===0):J<=0&&aQ<=0&&J+aQ>=$}
+const b6=(al<=z&&aE===y1)||(F!==null&&(ad(F,x1,y1)||(F.to-x1<-aD(F)&&R(l,U(l,F.to+1))===y1))),cs=(al<=z&&b_===y2)||(ao!==null&&(ad(ao,x2,y2)||(x2-ao.from<-aD(ao)&&ao.from>1&&R(l,O(l,ao.from-1))===y2)))
+return b6&&cs}
+function Y(o,l,z,G,t){let aZ=0,b7=false
+for(const cl of G){const r=cl[t]
+if(r===0)continue
+if(r>aZ){const g=o.slotAt(r)
+let H=r
+while(H>1&&o.equal(g,o.slotAt(H-1)))H-=1
+aZ=r
+while(aZ<z&&o.equal(g,o.slotAt(aZ+1)))aZ+=1
+b7=U(l,H)<=aZ}
+if(b7)cl.ambiguous=true}}
+
+function b3(c,d,ag,ap){const z=Math.max(A(c),A(d)),ci=(b,a)=>(b===-1||a===-1?b===a:W(c,b,d,a)>=Q)
+let M=1,I=0,b0=0,bn=0,a0=0,an=0,V=0,bK=-1,bH=-1
+const ck=()=>{if(V>0&&bn+an>2*V){ap.before.spans.push({from:b0,to:b0+bn-1,otherFrom:a0,otherTo:a0+an-1,shared:I})
+ap.after.spans.push({from:a0,to:a0+an-1,otherFrom:b0,otherTo:b0+bn-1,shared:I})}
+bn=an=V=0}
+for(const m of ag){for(let k=0;k<m.n;k+=1,M+=1){const b=m.kind==='inserted'?0:m.b+k,a=m.kind==='removed'?0:m.a+k
+if((b===0||b>z)&&(a===0||a>z))break
+const bJ=c.slotAt(b),bG=d.slotAt(a)
+let au=bn+an>0&&(b===0||bn===0||c.equal(bK,bJ))&&(a===0||an===0||d.equal(bH,bG))
+if(au&&((b!==0&&bn===0)||(a!==0&&an===0)))au=ci(bn===0?bJ:bK,an===0?bG:bH)
+if(!au){ck()
+I=M
+if(b!==0&&a!==0&&!ci(bJ,bG))continue}
+if(b!==0){if(bn===0){b0=b
+bK=bJ}
+bn+=1}
+if(a!==0){if(an===0){a0=a
+bH=bG}
+an+=1}
+if(b!==0&&a!==0)V+=1}}
+ck()}
+function bk(c,d){const p=c.order.length,q=d.order.length
+if(p===0||q===0)return null
+if(p===q&&c.order.every((g,i)=>c.column(g)===d.column(d.order[i])&&c.same(g,d,d.order[i])))return null
+const V=[]
+ae(c,d,0,p,0,q,0,V)
+const cp=b4(c,d,[]),aJ=cr(c,d,cp.runs)
+let aq=cp,au=aJ.fits
+const J=b4(c,d,V)
+if(J.shifted){const aX=cr(c,d,J.runs),cy=Math.max(bg,bi*aX.movedCells)
+if(aX.fits&&aX.moved>=aH&&aX.cost+cy<=aJ.cost){aq=J
+au=true}}
+if(!au)return null
+const G=[]
+for(const m of aq.runs){if(m.kind==='pair')continue
+const o=m.kind==='inserted'?d:c,aE=m.kind==='inserted'?m.a:m.b
+for(let k=0;k<m.n;k+=1){const g=o.slotAt(aE+k)
+G.push({kind:m.kind,before:m.kind==='removed'?aE+k:0,after:m.kind==='inserted'?aE+k:0,slot:g,header:g===-1?{string:-1,text:null}:o.header(g),cells:g===-1?0:o.count(g),ambiguous:m.unsure,})}}
+if(G.length===0)return null
+const ap={before:bp(aq.runs,'before'),after:bp(aq.runs,'after'),entries:G}
+Y(d,ap.after,A(d),G,'after')
+Y(c,ap.before,A(c),G,'before')
+b3(c,d,aq.runs,ap)
+const cw=G.filter((e)=>e.before!==0&&e.cells>0),cv=G.filter((e)=>e.after!==0&&e.cells>0)
+if(cw.length*cv.length<=X){for(const x of cw){for(const y of cv){if(W(c,x.slot,d,y.slot)>=Q){x.ambiguous=true
+y.ambiguous=true}}}}
+return ap}
+;Object.assign(exports,{cutHeader:a3,createColumnSketch:ar,runOf:aS,sharedColumn:ax,otherColumn:aI,referenceColumn:B,referenceRange:a2,matchesColumn:a7,matchesRange:bq,alignColumns:bk})
 },
 "src/adapters/xlsx-formula.js": (exports, load) => {
-const MAX_COL=16384
-const MAX_ROW=1_048_576
-const isDigit=(ch)=>ch>=48&&ch<=57
-const isLetter=(ch)=>(ch>=65&&ch<=90)||(ch>=97&&ch<=122)
-const isIdentChar=(ch)=>isLetter(ch)||isDigit(ch)||ch===95||ch===46||ch>=0x80
-const isSheetStart=(ch)=>isLetter(ch)||ch===95||ch===92||ch>=0x80
-const isSheetChar=(ch)=>isIdentChar(ch)||ch===92
-const isRefFollower=(ch)=>isIdentChar(ch)||ch===40||ch===91
-function colToNumber(text,start=0,end=text.length){const len=end-start
-if(len<1||len>3)return 0
-let col=0
-for(let i=start;i<end;i+=1){const ch=text.charCodeAt(i)
-const digit=ch>=65&&ch<=90?ch-64:ch>=97&&ch<=122?ch-96:0
-if(digit===0)return 0
-col=col*26+digit}
-return col<=MAX_COL?col:0}
-function numberToCol(col){let n=col
-let out=''
-while(n>0){const rem=(n-1)%26
-out=String.fromCharCode(65+rem)+out
+const V=16384,E=1_048_576,g=(v)=>v>=48&&v<=57,C=(v)=>(v>=65&&v<=90)||(v>=97&&v<=122),Q=(v)=>C(v)||g(v)||v===95||v===46||v>=0x80,w=(v)=>C(v)||v===95||v===92||v>=0x80,M=(v)=>Q(v)||v===92,F=(v)=>Q(v)||v===40||v===91
+function L(d,m=0,bq=d.length){const h=bq-m
+if(h<1||h>3)return 0
+let W=0
+for(let i=m;i<bq;i+=1){const v=d.charCodeAt(i),a8=v>=65&&v<=90?v-64:v>=97&&v<=122?v-96:0
+if(a8===0)return 0
+W=W*26+a8}
+return W<=V?W:0}
+function s(W){let n=W,D=''
+while(n>0){const bv=(n-1)%26
+D=String.fromCharCode(65+bv)+D
 n=Math.floor((n-1)/26)}
-return out}
-function readDigits(text,start){const len=text.length
-if(start>=len||text.charCodeAt(start)===48||!isDigit(text.charCodeAt(start)))return null
-let at=start
-let value=0
-while(at<len&&isDigit(text.charCodeAt(at))){value=value*10+(text.charCodeAt(at)-48)
-at+=1
-if(value>MAX_ROW)return null}
-return{value,end:at}}
-function tryReadRef(text,start,sheet,rawSheet,fullStart){const len=text.length
-let at=start
-const firstAbs=at<len&&text.charCodeAt(at)===36
-if(firstAbs)at+=1
-if(at>=len)return null
-const ch=text.charCodeAt(at)
-if(isDigit(ch)){const r1=readDigits(text,at)
-if(!r1||r1.end>=len||text.charCodeAt(r1.end)!==58)return null
+return D}
+function aa(d,m){const h=d.length
+if(m>=h||d.charCodeAt(m)===48||!g(d.charCodeAt(m)))return null
+let f=m,aG=0
+while(f<h&&g(d.charCodeAt(f))){aG=aG*10+(d.charCodeAt(f)-48)
+f+=1
+if(aG>E)return null}
+return{value:aG,end:f}}
+function J(d,m,T,H,ah){const h=d.length
+let f=m
+const Z=f<h&&d.charCodeAt(f)===36
+if(Z)f+=1
+if(f>=h)return null
+const v=d.charCodeAt(f)
+if(g(v)){const r1=aa(d,f)
+if(!r1||r1.end>=h||d.charCodeAt(r1.end)!==58)return null
 let p=r1.end+1
-const r2Abs=p<len&&text.charCodeAt(p)===36
-if(r2Abs)p+=1
-const r2=readDigits(text,p)
+const a9=p<h&&d.charCodeAt(p)===36
+if(a9)p+=1
+const r2=aa(d,p)
 if(!r2)return null
-if(r2.end<len&&isRefFollower(text.charCodeAt(r2.end)))return null
-return{end:r2.end,token:{type:'rowRange',sheet,rawSheet,r1Abs:firstAbs,r1:r1.value,r2Abs,r2:r2.value,text:text.slice(fullStart,r2.end)},}}
-if(!isLetter(ch))return null
-const cStart=at
-while(at<len&&at-cStart<3&&isLetter(text.charCodeAt(at)))at+=1
-if(at<len&&isLetter(text.charCodeAt(at)))return null
-const col=colToNumber(text,cStart,at)
-if(col===0)return null
-if(at<len&&text.charCodeAt(at)===58){let p=at+1
-const c2Abs=p<len&&text.charCodeAt(p)===36
-if(c2Abs)p+=1
-const c2Start=p
-while(p<len&&p-c2Start<3&&isLetter(text.charCodeAt(p)))p+=1
-if(p>c2Start&&(p>=len||!isRefFollower(text.charCodeAt(p)))){const col2=colToNumber(text,c2Start,p)
-if(col2>0){return{end:p,token:{type:'colRange',sheet,rawSheet,c1Abs:firstAbs,c1:col,c2Abs,c2:col2,text:text.slice(fullStart,p)},}}}}
-const rowAbs=at<len&&text.charCodeAt(at)===36
-if(rowAbs)at+=1
-const row=readDigits(text,at)
-if(!row)return null
-if(row.end<len&&isRefFollower(text.charCodeAt(row.end)))return null
-return{end:row.end,token:{type:'cell',sheet,rawSheet,colAbs:firstAbs,col,rowAbs,row:row.value,text:text.slice(fullStart,row.end)},}}
-function pushRaw(tokens,text){if(text.length===0)return
-if(text!==':'&&tokens.length>0&&tokens[tokens.length-1].type==='raw'&&tokens[tokens.length-1].text!==':'){tokens[tokens.length-1].text+=text}else{tokens.push({type:'raw',text})}}
-function parseFormula(text){const tokens=[]
-const len=text.length
-let at=0
-while(at<len){const ch=text.charCodeAt(at)
-if(ch===34){const start=at
-at+=1
-while(at<len){if(text.charCodeAt(at)===34){at+=1
-if(at<len&&text.charCodeAt(at)===34)at+=1
-else break}else{at+=1}}
-pushRaw(tokens,text.slice(start,at))
+if(r2.end<h&&F(d.charCodeAt(r2.end)))return null
+return{end:r2.end,token:{type:'rowRange',sheet:T,rawSheet:H,r1Abs:Z,r1:r1.value,r2Abs:a9,r2:r2.value,text:d.slice(ah,r2.end)},}}
+if(!C(v))return null
+const af=f
+while(f<h&&f-af<3&&C(d.charCodeAt(f)))f+=1
+if(f<h&&C(d.charCodeAt(f)))return null
+const W=L(d,af,f)
+if(W===0)return null
+if(f<h&&d.charCodeAt(f)===58){let p=f+1
+const a7=p<h&&d.charCodeAt(p)===36
+if(a7)p+=1
+const aA=p
+while(p<h&&p-aA<3&&C(d.charCodeAt(p)))p+=1
+if(p>aA&&(p>=h||!F(d.charCodeAt(p)))){const bf=L(d,aA,p)
+if(bf>0){return{end:p,token:{type:'colRange',sheet:T,rawSheet:H,c1Abs:Z,c1:W,c2Abs:a7,c2:bf,text:d.slice(ah,p)},}}}}
+const ak=f<h&&d.charCodeAt(f)===36
+if(ak)f+=1
+const ai=aa(d,f)
+if(!ai)return null
+if(ai.end<h&&F(d.charCodeAt(ai.end)))return null
+return{end:ai.end,token:{type:'cell',sheet:T,rawSheet:H,colAbs:Z,col:W,rowAbs:ak,row:ai.value,text:d.slice(ah,ai.end)},}}
+const aS=(a3)=>a3!==undefined&&a3.type==='raw'&&a3.text===':'
+function B(e,d){if(d.length===0)return
+if(d!==':'&&e.length>0&&e[e.length-1].type==='raw'&&e[e.length-1].text!==':'){e[e.length-1].text+=d}else{e.push({type:'raw',text:d})}}
+function z(d){const e=[],h=d.length
+let f=0
+while(f<h){const v=d.charCodeAt(f)
+if(v===34){const m=f
+f+=1
+while(f<h){if(d.charCodeAt(f)===34){f+=1
+if(f<h&&d.charCodeAt(f)===34)f+=1
+else break}else{f+=1}}
+B(e,d.slice(m,f))
 continue}
-if(ch===39){const start=at
-at+=1
-let unquoted=''
-let closed=false
-while(at<len){const c=text.charCodeAt(at)
-if(c===39){if(at+1<len&&text.charCodeAt(at+1)===39){unquoted+="'"
-at+=2}else{at+=1
-closed=true
-break}}else{unquoted+=text[at]
-at+=1}}
-if(closed&&at<len&&text.charCodeAt(at)===33){const bangEnd=at+1
-const ref=tryReadRef(text,bangEnd,unquoted,text.slice(start,bangEnd),start)
-if(ref){tokens.push(ref.token)
-at=ref.end
+if(v===39){const m=f
+f+=1
+let ay='',a4=false
+while(f<h){const c=d.charCodeAt(f)
+if(c===39){if(f+1<h&&d.charCodeAt(f+1)===39){ay+="'"
+f+=2}else{f+=1
+a4=true
+break}}else{ay+=d[f]
+f+=1}}
+if(a4&&f<h&&d.charCodeAt(f)===33){const ao=f+1,I=J(d,ao,ay,d.slice(m,ao),m)
+if(I){e.push(I.token)
+f=I.end
 continue}
-pushRaw(tokens,text.slice(start,bangEnd))
-at=bangEnd
+B(e,d.slice(m,ao))
+f=ao
 continue}
-pushRaw(tokens,text.slice(start,at))
+B(e,d.slice(m,f))
 continue}
-if(ch===91){const start=at
-let depth=1
-at+=1
-while(at<len&&depth>0){const c=text.charCodeAt(at)
-if(c===39&&at+1<len)at+=2
-else if(c===91){depth+=1
-at+=1}else if(c===93){depth-=1
-at+=1}else{at+=1}}
-if(depth===0&&at<len&&isSheetStart(text.charCodeAt(at))){let p=at+1
-while(p<len&&isSheetChar(text.charCodeAt(p)))p+=1
-let sheetEnd=p
-if(p<len&&text.charCodeAt(p)===58&&p+1<len&&isSheetStart(text.charCodeAt(p+1))){let q=p+2
-while(q<len&&isSheetChar(text.charCodeAt(q)))q+=1
-if(q<len&&text.charCodeAt(q)===33)sheetEnd=q}
-if(sheetEnd<len&&text.charCodeAt(sheetEnd)===33){const sheetName=text.slice(start,sheetEnd)
-const rawSheet=text.slice(start,sheetEnd+1)
-const ref=tryReadRef(text,sheetEnd+1,sheetName,rawSheet,start)
-if(ref){tokens.push(ref.token)
-at=ref.end
+if(v===91){const m=f
+let aF=1
+f+=1
+while(f<h&&aF>0){const c=d.charCodeAt(f)
+if(c===39&&f+1<h)f+=2
+else if(c===91){aF+=1
+f+=1}else if(c===93){aF-=1
+f+=1}else{f+=1}}
+if(aF===0&&f<h&&w(d.charCodeAt(f))){let p=f+1
+while(p<h&&M(d.charCodeAt(p)))p+=1
+let r=p
+if(p<h&&d.charCodeAt(p)===58&&p+1<h&&w(d.charCodeAt(p+1))){let q=p+2
+while(q<h&&M(d.charCodeAt(q)))q+=1
+if(q<h&&d.charCodeAt(q)===33)r=q}
+if(r<h&&d.charCodeAt(r)===33){const am=d.slice(m,r),H=d.slice(m,r+1),I=J(d,r+1,am,H,m)
+if(I){e.push(I.token)
+f=I.end
 continue}
-pushRaw(tokens,rawSheet)
-at=sheetEnd+1
+B(e,H)
+f=r+1
 continue}}
-pushRaw(tokens,text.slice(start,at))
+B(e,d.slice(m,f))
 continue}
-if(ch===35){const prev=tokens.length>0?tokens[tokens.length-1]:null
-if(prev&&prev.type==='cell'){pushRaw(tokens,'#')
-at+=1
+if(v===35){const bo=e.length>0?e[e.length-1]:null
+if(bo&&bo.type==='cell'){B(e,'#')
+f+=1
 continue}
-const errMatch=/^#(?:REF!|DIV\/0!|VALUE!|NAME\?|N\/A|NUM!|NULL!|SPILL!|CALC!|GETTING_DATA|FIELD!|CONNECT!|BLOCKED!|UNKNOWN!)/i.exec(text.slice(at,at+14))
-if(errMatch){pushRaw(tokens,errMatch[0])
-at+=errMatch[0].length}else{pushRaw(tokens,'#')
-at+=1}
+const ax=/^#(?:REF!|DIV\/0!|VALUE!|NAME\?|N\/A|NUM!|NULL!|SPILL!|CALC!|GETTING_DATA|FIELD!|CONNECT!|BLOCKED!|UNKNOWN!)/i.exec(d.slice(f,f+14))
+if(ax){B(e,ax[0])
+f+=ax[0].length}else{B(e,'#')
+f+=1}
 continue}
-if(ch===58){tokens.push({type:'raw',text:':'})
-at+=1
+if(v===58){e.push({type:'raw',text:':'})
+f+=1
 continue}
-if(isDigit(ch)){const ref=tryReadRef(text,at,null,'',at)
-if(ref){tokens.push(ref.token)
-at=ref.end
+if(g(v)){const I=J(d,f,null,'',f)
+if(I){e.push(I.token)
+f=I.end
 continue}
-const start=at
-while(at<len&&isDigit(text.charCodeAt(at)))at+=1
-if(at<len&&text.charCodeAt(at)===46){at+=1
-while(at<len&&isDigit(text.charCodeAt(at)))at+=1}
-if(at<len&&(text.charCodeAt(at)===69||text.charCodeAt(at)===101)){let p=at+1
-if(p<len&&(text.charCodeAt(p)===43||text.charCodeAt(p)===45))p+=1
-if(p<len&&isDigit(text.charCodeAt(p))){at=p
-while(at<len&&isDigit(text.charCodeAt(at)))at+=1}}
-pushRaw(tokens,text.slice(start,at))
+const m=f
+while(f<h&&g(d.charCodeAt(f)))f+=1
+if(f<h&&d.charCodeAt(f)===46){f+=1
+while(f<h&&g(d.charCodeAt(f)))f+=1}
+if(f<h&&(d.charCodeAt(f)===69||d.charCodeAt(f)===101)){let p=f+1
+if(p<h&&(d.charCodeAt(p)===43||d.charCodeAt(p)===45))p+=1
+if(p<h&&g(d.charCodeAt(p))){f=p
+while(f<h&&g(d.charCodeAt(f)))f+=1}}
+B(e,d.slice(m,f))
 continue}
-if(ch===36){const ref=tryReadRef(text,at,null,'',at)
-if(ref){tokens.push(ref.token)
-at=ref.end
+if(v===36){const I=J(d,f,null,'',f)
+if(I){e.push(I.token)
+f=I.end
 continue}
-pushRaw(tokens,'$')
-at+=1
+B(e,'$')
+f+=1
 continue}
-if(isSheetStart(ch)){const start=at
-let p=at+1
-while(p<len&&isSheetChar(text.charCodeAt(p)))p+=1
-let sheetEnd=p
-if(p<len&&text.charCodeAt(p)===58&&p+1<len&&isSheetStart(text.charCodeAt(p+1))){let q=p+2
-while(q<len&&isSheetChar(text.charCodeAt(q)))q+=1
-if(q<len&&text.charCodeAt(q)===33)sheetEnd=q}
-if(sheetEnd<len&&text.charCodeAt(sheetEnd)===33){const sheetName=text.slice(start,sheetEnd)
-const rawSheet=text.slice(start,sheetEnd+1)
-const ref=tryReadRef(text,sheetEnd+1,sheetName,rawSheet,start)
-if(ref){tokens.push(ref.token)
-at=ref.end
+if(w(v)){const m=f
+let p=f+1
+while(p<h&&M(d.charCodeAt(p)))p+=1
+let r=p
+if(p<h&&d.charCodeAt(p)===58&&p+1<h&&w(d.charCodeAt(p+1))){let q=p+2
+while(q<h&&M(d.charCodeAt(q)))q+=1
+if(q<h&&d.charCodeAt(q)===33)r=q}
+if(r<h&&d.charCodeAt(r)===33){const am=d.slice(m,r),H=d.slice(m,r+1),I=J(d,r+1,am,H,m)
+if(I){e.push(I.token)
+f=I.end
 continue}
-pushRaw(tokens,rawSheet)
-at=sheetEnd+1
+B(e,H)
+f=r+1
 continue}
-const ref=tryReadRef(text,at,null,'',at)
-if(ref){tokens.push(ref.token)
-at=ref.end
+const I=J(d,f,null,'',f)
+if(I){e.push(I.token)
+f=I.end
 continue}
-pushRaw(tokens,text.slice(start,p))
-at=p
+B(e,d.slice(m,p))
+f=p
 continue}
-const start=at
-at+=1
-while(at<len){const c=text.charCodeAt(at)
-if(c===34||c===39||c===91||c===35||c===58||c===36||isDigit(c)||isSheetStart(c))break
-at+=1}
-pushRaw(tokens,text.slice(start,at))}
-return tokens}
-function formulaSkeleton(tokens){let out=''
-for(let i=0;i<tokens.length;i+=1){const t=tokens[i]
-if(t.type==='raw'){out+=t.text}else if(t.type==='cell'){out+=(t.sheet!==null?'!':'')+(t.colAbs?'$':'')+numberToCol(t.col)+(t.rowAbs?'$':'')+'#'}else if(t.type==='rowRange'){out+=(t.sheet!==null?'!':'')+(t.r1Abs?'$':'')+'#:'+(t.r2Abs?'$':'')+'#'}else{out+=(t.sheet!==null?'!':'')+(t.c1Abs?'$':'')+numberToCol(t.c1)+':'+(t.c2Abs?'$':'')+numberToCol(t.c2)}}
-return out}
-function expandFormula(tokens,dRow,dCol){if(dRow===0&&dCol===0){let out=''
-for(let i=0;i<tokens.length;i+=1)out+=tokens[i].text
-return out}
-let out=''
-for(let i=0;i<tokens.length;i+=1){const t=tokens[i]
-if(t.type==='raw'){out+=t.text}else if(t.type==='cell'){const nr=t.rowAbs?t.row:t.row+dRow
-const nc=t.colAbs?t.col:t.col+dCol
-if(nr<1||nr>MAX_ROW||nc<1||nc>MAX_COL)out+='#REF!'
-else out+=t.rawSheet+(t.colAbs?'$':'')+numberToCol(nc)+(t.rowAbs?'$':'')+nr}else if(t.type==='rowRange'){const nr1=t.r1Abs?t.r1:t.r1+dRow
-const nr2=t.r2Abs?t.r2:t.r2+dRow
-if(nr1<1||nr1>MAX_ROW||nr2<1||nr2>MAX_ROW)out+='#REF!'
-else out+=t.rawSheet+(t.r1Abs?'$':'')+nr1+':'+(t.r2Abs?'$':'')+nr2}else{const nc1=t.c1Abs?t.c1:t.c1+dCol
-const nc2=t.c2Abs?t.c2:t.c2+dCol
-if(nc1<1||nc1>MAX_COL||nc2<1||nc2>MAX_COL)out+='#REF!'
-else out+=t.rawSheet+(t.c1Abs?'$':'')+numberToCol(nc1)+':'+(t.c2Abs?'$':'')+numberToCol(nc2)}}
-return out}
-function relativeRowBounds(tokens){let min=MAX_ROW+1
-let max=0
-for(let i=0;i<tokens.length;i+=1){const t=tokens[i]
-if(t.type==='cell'&&!t.rowAbs){if(t.row<min)min=t.row
-if(t.row>max)max=t.row}else if(t.type==='rowRange'){if(!t.r1Abs){if(t.r1<min)min=t.r1
-if(t.r1>max)max=t.r1}
-if(!t.r2Abs){if(t.r2<min)min=t.r2
-if(t.r2>max)max=t.r2}}}
-return{min,max}}
-function matchSheet(context,effB,effA){if((effB===null)!==(effA===null))return null
-const target=context.sheet(effB)
-if(!target)return null
-if(effB!==null&&(target.name===null||target.name.toLowerCase()!==effA.toLowerCase()))return null
-return target}
-function formulaSkeletonText(text){const len=text.length
-let out=''
-let plainStart=0
-let at=0
-while(at<len){const ch=text.charCodeAt(at)
-if(ch===34||ch===39||ch===91||ch===35||ch===33)return formulaSkeleton(parseFormula(text))
-if(isDigit(ch)){let p=at
-while(p<len&&isDigit(text.charCodeAt(p)))p+=1
-if(p<len&&text.charCodeAt(p)===58)return formulaSkeleton(parseFormula(text))
-if(p<len&&text.charCodeAt(p)===46){p+=1
-while(p<len&&isDigit(text.charCodeAt(p)))p+=1}
-if(p<len&&(text.charCodeAt(p)===69||text.charCodeAt(p)===101)){let q=p+1
-if(q<len&&(text.charCodeAt(q)===43||text.charCodeAt(q)===45))q+=1
-if(q<len&&isDigit(text.charCodeAt(q))){p=q
-while(p<len&&isDigit(text.charCodeAt(p)))p+=1}}
-at=p
+const m=f
+f+=1
+while(f<h){const c=d.charCodeAt(f)
+if(c===34||c===39||c===91||c===35||c===58||c===36||g(c)||w(c))break
+f+=1}
+B(e,d.slice(m,f))}
+return e}
+function U(e,i){const ag=e[i],to=e[i+2]
+if(ag.type!=='cell'||!aS(e[i+1])||to===undefined||to.type!=='cell')return false
+return to.sheet===null||(ag.sheet!==null&&ag.sheet.toLowerCase()===to.sheet.toLowerCase())}
+
+function A(e,X=null){let D='',T=null
+const ba=(P,ag,ad,to)=>{const a6=ag>to,aK=X===null?null:X.rangeOf(T,a6?to:ag,a6?ag:to)
+return aK===null?[P,ag,ad,to]:a6?[ad,aK[0],P,aK[1]]:[P,aK[0],ad,aK[1]]}
+for(let i=0;i<e.length;i+=1){const t=e[i]
+if(t.type==='raw'){D+=t.text
 continue}
-if(ch===36||isSheetStart(ch)){let p=at
-const colAbs=ch===36
-if(colAbs)p+=1
-if(p<len&&isLetter(text.charCodeAt(p))){const cStart=p
-while(p<len&&p-cStart<3&&isLetter(text.charCodeAt(p)))p+=1
-const cEnd=p
-if(p<len&&!isLetter(text.charCodeAt(p))){const afterCol=text.charCodeAt(p)
-if(afterCol===33||afterCol===58)return formulaSkeleton(parseFormula(text))
-const rowAbs=afterCol===36
-if(rowAbs)p+=1
-const rStart=p
-if(p<len&&text.charCodeAt(p)!==48&&isDigit(text.charCodeAt(p))){let row=0
-while(p<len&&isDigit(text.charCodeAt(p))){row=row*10+(text.charCodeAt(p)-48)
+const G=i>1&&aS(e[i-1])&&e[i-2].type!=='raw'
+T=t.sheet!==null?t.sheet:G?T:null
+if(t.sheet!==null)D+='!'
+if(t.type==='cell'&&X!==null&&U(e,i)){const to=e[i+2],[P,a_,ad,a5]=ba(t.colAbs,t.col,to.colAbs,to.col)
+D+=(P?'$':'')+s(a_)+(t.rowAbs?'$':'')+'#:'+(to.sheet!==null?'!':'')+(ad?'$':'')+s(a5)+(to.rowAbs?'$':'')+'#'
+i+=2}else if(t.type==='cell'){D+=(t.colAbs?'$':'')+s(X===null?t.col:X.columnOf(T,t.col))+(t.rowAbs?'$':'')+'#'}else if(t.type==='rowRange'){D+=(t.r1Abs?'$':'')+'#:'+(t.r2Abs?'$':'')+'#'}else{const[P,a_,ad,a5]=ba(t.c1Abs,t.c1,t.c2Abs,t.c2)
+D+=(P?'$':'')+s(a_)+':'+(ad?'$':'')+s(a5)}}
+return D}
+function aL(e){let D=''
+for(let i=0;i<e.length;i+=1)D+=e[i].type==='raw'?e[i].text:'\u0001'
+return D}
+function aD(e,a$,aZ){if(a$===0&&aZ===0){let D=''
+for(let i=0;i<e.length;i+=1)D+=e[i].text
+return D}
+let D=''
+for(let i=0;i<e.length;i+=1){const t=e[i]
+if(t.type==='raw'){D+=t.text}else if(t.type==='cell'){const nr=t.rowAbs?t.row:t.row+a$,nc=t.colAbs?t.col:t.col+aZ
+if(nr<1||nr>E||nc<1||nc>V)D+='#REF!'
+else D+=t.rawSheet+(t.colAbs?'$':'')+s(nc)+(t.rowAbs?'$':'')+nr}else if(t.type==='rowRange'){const bk=t.r1Abs?t.r1:t.r1+a$,bm=t.r2Abs?t.r2:t.r2+a$
+if(bk<1||bk>E||bm<1||bm>E)D+='#REF!'
+else D+=t.rawSheet+(t.r1Abs?'$':'')+bk+':'+(t.r2Abs?'$':'')+bm}else{const bh=t.c1Abs?t.c1:t.c1+aZ,bj=t.c2Abs?t.c2:t.c2+aZ
+if(bh<1||bh>V||bj<1||bj>V)D+='#REF!'
+else D+=t.rawSheet+(t.c1Abs?'$':'')+s(bh)+':'+(t.c2Abs?'$':'')+s(bj)}}
+return D}
+function ap(e){let aN=E+1,aM=0
+for(let i=0;i<e.length;i+=1){const t=e[i]
+if(t.type==='cell'&&!t.rowAbs){if(t.row<aN)aN=t.row
+if(t.row>aM)aM=t.row}else if(t.type==='rowRange'){if(!t.r1Abs){if(t.r1<aN)aN=t.r1
+if(t.r1>aM)aM=t.r1}
+if(!t.r2Abs){if(t.r2<aN)aN=t.r2
+if(t.r2>aM)aM=t.r2}}}
+return{min:aN,max:aM}}
+function a0(Y,aB,aJ){if((aB===null)!==(aJ===null))return null
+const l=Y.sheet(aB)
+if(!l)return null
+if(aB!==null&&(l.name===null||l.name.toLowerCase()!==aJ.toLowerCase()))return null
+return l}
+function ae(d){const h=d.length
+let D='',N=0,f=0
+while(f<h){const v=d.charCodeAt(f)
+if(v===34||v===39||v===91||v===35||v===33)return A(z(d))
+if(g(v)){let p=f
+while(p<h&&g(d.charCodeAt(p)))p+=1
+if(p<h&&d.charCodeAt(p)===58)return A(z(d))
+if(p<h&&d.charCodeAt(p)===46){p+=1
+while(p<h&&g(d.charCodeAt(p)))p+=1}
+if(p<h&&(d.charCodeAt(p)===69||d.charCodeAt(p)===101)){let q=p+1
+if(q<h&&(d.charCodeAt(q)===43||d.charCodeAt(q)===45))q+=1
+if(q<h&&g(d.charCodeAt(q))){p=q
+while(p<h&&g(d.charCodeAt(p)))p+=1}}
+f=p
+continue}
+if(v===36||w(v)){let p=f
+const R=v===36
+if(R)p+=1
+if(p<h&&C(d.charCodeAt(p))){const af=p
+while(p<h&&p-af<3&&C(d.charCodeAt(p)))p+=1
+const br=p
+if(p<h&&!C(d.charCodeAt(p))){const aw=d.charCodeAt(p)
+if(aw===33||aw===58)return A(z(d))
+const ak=aw===36
+if(ak)p+=1
+const bs=p
+if(p<h&&d.charCodeAt(p)!==48&&g(d.charCodeAt(p))){let ai=0
+while(p<h&&g(d.charCodeAt(p))){ai=ai*10+(d.charCodeAt(p)-48)
 p+=1
-if(row>MAX_ROW)break}
-if(row<=MAX_ROW&&(p>=len||!isRefFollower(text.charCodeAt(p)))){const col=colToNumber(text,cStart,cEnd)
-if(col>0){if(at>plainStart)out+=text.slice(plainStart,at)
-out+=(colAbs?'$':'')+numberToCol(col)+(rowAbs?'$':'')+'#'
-plainStart=p
-at=p
-continue}}}}}else if(colAbs&&p<len&&isDigit(text.charCodeAt(p))){return formulaSkeleton(parseFormula(text))}
-if(colAbs){at+=1}else{at+=1
-while(at<len&&isSheetChar(text.charCodeAt(at)))at+=1
-if(at<len&&text.charCodeAt(at)===33)return formulaSkeleton(parseFormula(text))}
+if(ai>E)break}
+if(ai<=E&&(p>=h||!F(d.charCodeAt(p)))){const W=L(d,af,br)
+if(W>0){if(f>N)D+=d.slice(N,f)
+D+=(R?'$':'')+s(W)+(ak?'$':'')+'#'
+N=p
+f=p
+continue}}}}}else if(R&&p<h&&g(d.charCodeAt(p))){return A(z(d))}
+if(R){f+=1}else{f+=1
+while(f<h&&M(d.charCodeAt(f)))f+=1
+if(f<h&&d.charCodeAt(f)===33)return A(z(d))}
 continue}
-at+=1}
-return plainStart===0?text:out+text.slice(plainStart)}
-function sameSimpleFormula(before,after,matches){if(before.includes('!')||after.includes('!'))return-1
-const bl=before.length
-const al=after.length
-let i=0
-let j=0
-while(i<bl&&j<al){const bc=before.charCodeAt(i)
-const ac=after.charCodeAt(j)
+f+=1}
+return N===0?d:D+d.slice(N)}
+function aq(o,u,bb){if(o.includes('!')||u.includes('!'))return-1
+const bl=o.length,al=u.length
+let i=0,j=0
+while(i<bl&&j<al){const bc=o.charCodeAt(i),ac=u.charCodeAt(j)
 if(bc===34||bc===39||bc===91||bc===35||bc===33||ac===34||ac===39||ac===91||ac===35||ac===33){return-1}
-if(bc===36||bc===46||isSheetStart(bc)||ac===36||ac===46||isSheetStart(ac)){if(bc!==ac){const bu=bc>=97&&bc<=122?bc-32:bc
-const au=ac>=97&&ac<=122?ac-32:ac
+if(bc===36||bc===46||w(bc)||ac===36||ac===46||w(ac)){if(bc!==ac){const bu=bc>=97&&bc<=122?bc-32:bc,au=ac>=97&&ac<=122?ac-32:ac
 if(bu!==au)return 0}
-let bi=i
-let aj=j
-const colAbs=bc===36
-if(colAbs){bi+=1;aj+=1}
-const bcs=bi
-while(bi<bl&&isLetter(before.charCodeAt(bi)))bi+=1
-const acs=aj
-while(aj<al&&isLetter(after.charCodeAt(aj)))aj+=1
-if(bi-bcs!==aj-acs)return-1
-for(let k=0;k<bi-bcs;k+=1){const c1=before.charCodeAt(bcs+k)
-const c2=after.charCodeAt(acs+k)
-const u1=c1>=97&&c1<=122?c1-32:c1
-const u2=c2>=97&&c2<=122?c2-32:c2
+let K=i,O=j
+const R=bc===36
+if(R){K+=1;O+=1}
+const aR=K
+while(K<bl&&C(o.charCodeAt(K)))K+=1
+const bp=O
+while(O<al&&C(u.charCodeAt(O)))O+=1
+if(K-aR!==O-bp)return-1
+for(let k=0;k<K-aR;k+=1){const c1=o.charCodeAt(aR+k),c2=u.charCodeAt(bp+k),u1=c1>=97&&c1<=122?c1-32:c1,u2=c2>=97&&c2<=122?c2-32:c2
 if(u1!==u2)return 0}
-if(bi>bcs&&bi-bcs<=3&&bi<bl&&aj<al){const bNext=before.charCodeAt(bi)
-const aNext=after.charCodeAt(aj)
-if(bNext===33||aNext===33||bNext===58||aNext===58)return-1
-const bRowAbs=bNext===36
-const aRowAbs=aNext===36
-if(bRowAbs===aRowAbs){let brp=bRowAbs?bi+1:bi
-let arp=aRowAbs?aj+1:aj
-if(brp<bl&&arp<al&&before.charCodeAt(brp)!==48&&after.charCodeAt(arp)!==48&&isDigit(before.charCodeAt(brp))&&isDigit(after.charCodeAt(arp))){let bRow=0
-while(brp<bl&&isDigit(before.charCodeAt(brp))){bRow=bRow*10+(before.charCodeAt(brp)-48);brp+=1;if(bRow>MAX_ROW)break}
-let aRow=0
-while(arp<al&&isDigit(after.charCodeAt(arp))){aRow=aRow*10+(after.charCodeAt(arp)-48);arp+=1;if(aRow>MAX_ROW)break}
-const bEndOk=brp>=bl||!isRefFollower(before.charCodeAt(brp))
-const aEndOk=arp>=al||!isRefFollower(after.charCodeAt(arp))
-if(bRow<=MAX_ROW&&aRow<=MAX_ROW&&bEndOk&&aEndOk&&colToNumber(before,bcs,bi)>0){if(!matches(bRow,aRow))return 0
-i=brp
-j=arp
+if(K>aR&&K-aR<=3&&K<bl&&O<al){const aY=o.charCodeAt(K),aV=u.charCodeAt(O)
+if(aY===33||aV===33||aY===58||aV===58)return-1
+const aQ=aY===36,aP=aV===36
+if(aQ===aP){let as=aQ?K+1:K,ar=aP?O+1:O
+if(as<bl&&ar<al&&o.charCodeAt(as)!==48&&u.charCodeAt(ar)!==48&&g(o.charCodeAt(as))&&g(u.charCodeAt(ar))){let aI=0
+while(as<bl&&g(o.charCodeAt(as))){aI=aI*10+(o.charCodeAt(as)-48);as+=1;if(aI>E)break}
+let aH=0
+while(ar<al&&g(u.charCodeAt(ar))){aH=aH*10+(u.charCodeAt(ar)-48);ar+=1;if(aH>E)break}
+const be=as>=bl||!F(o.charCodeAt(as)),bd=ar>=al||!F(u.charCodeAt(ar))
+if(aI<=E&&aH<=E&&be&&bd&&L(o,aR,K)>0){if(!bb(aI,aH))return 0
+i=as
+j=ar
 continue}}}}
-if(colAbs){if((bi<bl&&isDigit(before.charCodeAt(bi)))||(aj<al&&isDigit(after.charCodeAt(aj))))return-1
+if(R){if((K<bl&&g(o.charCodeAt(K)))||(O<al&&g(u.charCodeAt(O))))return-1
 i+=1
-j+=1}else{while(bi<bl&&isIdentChar(before.charCodeAt(bi)))bi+=1
-while(aj<al&&isIdentChar(after.charCodeAt(aj)))aj+=1
-if(bi===i||aj===j)return-1
-if(bi-i!==aj-j||before.slice(i,bi)!==after.slice(j,aj))return 0
-i=bi
-j=aj}
+j+=1}else{while(K<bl&&Q(o.charCodeAt(K)))K+=1
+while(O<al&&Q(u.charCodeAt(O)))O+=1
+if(K===i||O===j)return-1
+if(K-i!==O-j||o.slice(i,K)!==u.slice(j,O))return 0
+i=K
+j=O}
 continue}
-if(isDigit(bc)&&bc===ac){let bi=i
-let aj=j
-while(bi<bl&&isDigit(before.charCodeAt(bi)))bi+=1
-while(aj<al&&isDigit(after.charCodeAt(aj)))aj+=1
-const bn=bi<bl?before.charCodeAt(bi):0
-const an=aj<al?after.charCodeAt(aj):0
+if(g(bc)&&bc===ac){let K=i,O=j
+while(K<bl&&g(o.charCodeAt(K)))K+=1
+while(O<al&&g(u.charCodeAt(O)))O+=1
+const bn=K<bl?o.charCodeAt(K):0,an=O<al?u.charCodeAt(O):0
 if(bn===58||an===58||bn===46||an===46||bn===69||bn===101||an===69||an===101)return-1
-if(bi-i!==aj-j||before.slice(i,bi)!==after.slice(j,aj))return 0
-i=bi
-j=aj
+if(K-i!==O-j||o.slice(i,K)!==u.slice(j,O))return 0
+i=K
+j=O
 continue}
-if(bc!==ac)return isDigit(bc)||isDigit(ac)?-1:0
+if(bc!==ac)return g(bc)||g(ac)?-1:0
 i+=1
 j+=1}
 return i===bl&&j===al?1:0}
-function sameFormula(before,after,context){if(before===after)return true
-const fast=sameSimpleFormula(before,after,context.sheet(null).matches)
-if(fast!==-1)return fast===1
-const bt=parseFormula(before)
-const at=parseFormula(after)
-if(bt.length!==at.length)return false
-let hasPrev=false
-let prevBSheet=null
-let prevASheet=null
-let afterColon=false
-for(let i=0;i<bt.length;i+=1){const b=bt[i]
-const a=at[i]
+const ab=(l,x,y)=>(l.matchesCol?l.matchesCol(x,y):x===y),av=(l,b1,b2,a1,a2)=>
+b1.rowAbs===a1.rowAbs&&b2.rowAbs===a2.rowAbs&&l.matches(b1.row,a1.row)&&l.matches(b2.row,a2.row)
+
+function S(l,b1,aW,b2,aX,a1,aT,a2,aU){if(!l.matchesRange)return aW===aT&&aX===aU&&ab(l,b1,a1)&&ab(l,b2,a2)
+const az=b1>b2,aE=a1>a2||(a1===a2&&az)
+if((az?aX:aW)!==(aE?aU:aT)||(az?aW:aX)!==(aE?aT:aU))return false
+return l.matchesRange(az?b2:b1,az?b1:b2,aE?a2:a1,aE?a1:a2)}
+
+function aO(o,u,Y){if(o===u)return true
+if(!Y.columns){const bg=aq(o,u,Y.sheet(null).matches)
+if(bg!==-1)return bg===1}
+const bt=z(o),f=z(u)
+if(bt.length!==f.length)return false
+let aC=false,_=null,$=null,G=false
+for(let i=0;i<bt.length;i+=1){const b=bt[i],a=f[i]
 if(b.type!==a.type)return false
 if(b.type==='raw'){if(b.text!==a.text)return false
-if(b.text===':'&&hasPrev){afterColon=true}else{hasPrev=false
-prevBSheet=null
-prevASheet=null
-afterColon=false}
+if(b.text===':'&&aC){G=true}else{aC=false
+_=null
+$=null
+G=false}
 continue}
 if((b.sheet===null)!==(a.sheet===null))return false
-const effB=b.sheet!==null?b.sheet:afterColon?prevBSheet:null
-const effA=a.sheet!==null?a.sheet:afterColon?prevASheet:null
-const target=matchSheet(context,effB,effA)
-if(!target)return false
-if(b.type==='cell'){if(b.col!==a.col||b.colAbs!==a.colAbs||b.rowAbs!==a.rowAbs)return false
-if(!target.matches(b.row,a.row))return false}else if(b.type==='rowRange'){if(b.r1Abs!==a.r1Abs||b.r2Abs!==a.r2Abs)return false
-if(!target.matches(b.r1,a.r1)||!target.matches(b.r2,a.r2))return false}else if(b.c1!==a.c1||b.c2!==a.c2||b.c1Abs!==a.c1Abs||b.c2Abs!==a.c2Abs){return false}
-hasPrev=true
-prevBSheet=effB
-prevASheet=effA
-afterColon=false}
+const aB=b.sheet!==null?b.sheet:G?_:null,aJ=a.sheet!==null?a.sheet:G?$:null,l=a0(Y,aB,aJ)
+if(!l)return false
+if(b.type==='cell'&&l.matchesRange&&U(bt,i)&&U(f,i)){const b2=bt[i+2],a2=f[i+2]
+if((b2.sheet===null)!==(a2.sheet===null))return false
+if(!av(l,b,b2,a,a2)&&!av(l,b,b2,a2,a))return false
+if(!S(l,b.col,b.colAbs,b2.col,b2.colAbs,a.col,a.colAbs,a2.col,a2.colAbs))return false
+i+=2}else if(b.type==='cell'){if(b.colAbs!==a.colAbs||b.rowAbs!==a.rowAbs)return false
+if(!ab(l,b.col,a.col)||!l.matches(b.row,a.row))return false}else if(b.type==='rowRange'){if(b.r1Abs!==a.r1Abs||b.r2Abs!==a.r2Abs)return false
+if(!l.matches(b.r1,a.r1)||!l.matches(b.r2,a.r2))return false}else if(!S(l,b.c1,b.c1Abs,b.c2,b.c2Abs,a.c1,a.c1Abs,a.c2,a.c2Abs)){return false}
+aC=true
+_=aB
+$=aJ
+G=false}
 return true}
-Object.assign(exports, { MAX_COL, MAX_ROW, colToNumber, numberToCol, parseFormula, formulaSkeleton, expandFormula, relativeRowBounds, formulaSkeletonText, sameFormula })
+;Object.assign(exports,{MAX_COL:V,MAX_ROW:E,colToNumber:L,numberToCol:s,parseFormula:z,formulaSkeleton:A,formulaShape:aL,expandFormula:aD,relativeRowBounds:ap,formulaSkeletonText:ae,sameFormula:aO})
 },
 "src/adapters/xml-stream.js": (exports, load) => {
-const{Buffer}=load("demo/shims/buffer.js")
-const MAX_DEPTH=256
-const MAX_TEXT=4_000_000
-const ENTITIES={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"}
-const DATA=0
-const COMMENT=1
-const CDATA=2
-const PI=3
-const TAG=4
-const invalid=()=>new Error('invalid xml')
-const tooLong=()=>new Error('document exceeds text limit')
-const detach=(text)=>(text.length<13?text:Buffer.from(text,'utf8').toString('utf8'))
-const internShortName=(buf,start,end)=>{const n=end-start
-if(n===1){const ch=buf.charCodeAt(start)
-if(ch===99)return'c'
-if(ch===118)return'v'
-if(ch===102)return'f'
-if(ch===116)return't'
-if(ch===114)return'r'
-if(ch===115)return's'}else if(n===2){const c0=buf.charCodeAt(start)
-const c1=buf.charCodeAt(start+1)
+const{Buffer}=load("demo/shims/buffer.js"),af=256,d=4_000_000,aj={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"},ab=0,an=1,aA=2,PI=3,au=4,a=()=>new Error('invalid xml'),j=()=>new Error('document exceeds text limit'),s=(w)=>(w.length<13?w:Buffer.from(w,'utf8').toString('utf8')),l=(c,E,k)=>{const n=k-E
+if(n===1){const x=c.charCodeAt(E)
+if(x===99)return'c'
+if(x===118)return'v'
+if(x===102)return'f'
+if(x===116)return't'
+if(x===114)return'r'
+if(x===115)return's'}else if(n===2){const c0=c.charCodeAt(E),c1=c.charCodeAt(E+1)
 if(c0===105&&c1===115)return'is'
-if(c0===115&&c1===105)return'si'}else if(n===3){if(buf.charCodeAt(start)===114&&buf.charCodeAt(start+1)===111&&buf.charCodeAt(start+2)===119)return'row'}
-return buf.slice(start,end)}
-const isWs=(ch)=>ch===32||ch===9||ch===10||ch===13||ch===12||ch===11
-const isNameChar=(ch)=>
-ch>32&&ch!==47&&ch!==62&&ch!==61&&ch!==60&&ch!==34&&ch!==39&&ch!==38
-function decodeText(text){return text.replace(/&([^;&]{0,12});?/g,(match,name)=>{if(!match.endsWith(';'))throw invalid()
-if(Object.hasOwn(ENTITIES,name))return ENTITIES[name]
-const digits=/^#(?:x([0-9a-fA-F]{1,6})|([0-9]{1,7}))$/.exec(name)
-if(!digits)throw invalid()
-const code=digits[1]?parseInt(digits[1],16):Number(digits[2])
-if(code===0||code>0x10ffff||(code>=0xd800&&code<0xe000))throw invalid()
-return String.fromCodePoint(code)})}
-const encodingOf=(b0,b1)=>
+if(c0===115&&c1===105)return'si'}else if(n===3){if(c.charCodeAt(E)===114&&c.charCodeAt(E+1)===111&&c.charCodeAt(E+2)===119)return'row'}
+return c.slice(E,k)},T=(x)=>x===32||x===9||x===10||x===13||x===12||x===11,y=(x)=>
+x>32&&x!==47&&x!==62&&x!==61&&x!==60&&x!==34&&x!==39&&x!==38
+function R(w){return w.replace(/&([^;&]{0,12});?/g,(aE,g)=>{if(!aE.endsWith(';'))throw a()
+if(Object.hasOwn(aj,g))return aj[g]
+const aa=/^#(?:x([0-9a-fA-F]{1,6})|([0-9]{1,7}))$/.exec(g)
+if(!aa)throw a()
+const ak=aa[1]?parseInt(aa[1],16):Number(aa[2])
+if(ak===0||ak>0x10ffff||(ak>=0xd800&&ak<0xe000))throw a()
+return String.fromCodePoint(ak)})}
+const aq=(b0,b1)=>
 b0===0xff&&b1===0xfe?'utf-16le':b0===0xfe&&b1===0xff?'utf-16be':'utf-8'
-function createAttrBag(){const keys=new Array(16).fill('')
-const vals=new Array(16).fill('')
-let overflow=null
-const bag={size:0,clear(){if(overflow){overflow=null}else{for(let i=0;i<bag.size;i+=1){keys[i]=''
-vals[i]=''}}
-bag.size=0},has(name){if(overflow)return overflow.has(name)
-for(let i=0;i<bag.size;i+=1)if(keys[i]===name)return true
-return false},get(name){if(overflow)return overflow.get(name)
-for(let i=0;i<bag.size;i+=1)if(keys[i]===name)return vals[i]
-return undefined},set(name,value){if(overflow){overflow.set(name,value)
-bag.size=overflow.size
+function ah(){const ac=new Array(16).fill(''),am=new Array(16).fill('')
+let h=null
+const _={size:0,clear(){if(h){h=null}else{for(let i=0;i<_.size;i+=1){ac[i]=''
+am[i]=''}}
+_.size=0},has(g){if(h)return h.has(g)
+for(let i=0;i<_.size;i+=1)if(ac[i]===g)return true
+return false},get(g){if(h)return h.get(g)
+for(let i=0;i<_.size;i+=1)if(ac[i]===g)return am[i]
+return undefined},set(g,as){if(h){h.set(g,as)
+_.size=h.size
 return}
-const n=bag.size
-if(n===16){overflow=new Map()
-for(let i=0;i<16;i+=1){overflow.set(keys[i],vals[i])
-keys[i]=''
-vals[i]=''}
-overflow.set(name,value)
-bag.size=overflow.size
+const n=_.size
+if(n===16){h=new Map()
+for(let i=0;i<16;i+=1){h.set(ac[i],am[i])
+ac[i]=''
+am[i]=''}
+h.set(g,as)
+_.size=h.size
 return}
-keys[n]=name
-vals[n]=value
-bag.size=n+1},}
-return bag}
-function createXmlParser(handlers){const{onOpen,onClose,onText}=handlers
-const stack=[]
-const attrs=createAttrBag()
-let decoder=null
-let firstByte=-1
-let carry=''
-let mode=DATA
-let modeLen=0
-let textLen=0
-let rootSeen=false
-let tagParts=[]
-let tagLen=0
-let tagQuote=0
-function parseCompleteTag(src,start,end){if(end-start>MAX_TEXT)throw tooLong()
-let p=start+1
-if(p>=end)throw invalid()
-if(src.charCodeAt(p)===47){p+=1
-const nStart=p
-while(p<end&&isNameChar(src.charCodeAt(p)))p+=1
-if(p===nStart)throw invalid()
-const name=internShortName(src,nStart,p)
-while(p<end&&isWs(src.charCodeAt(p)))p+=1
-if(p!==end-1||src.charCodeAt(p)!==62)throw invalid()
-if(stack.length===0||stack.pop()!==name)throw invalid()
-textLen=0
-onClose(name)
+ac[n]=g
+am[n]=as
+_.size=n+1},}
+return _}
+function N(Y){const{onOpen:av,onClose:W,onText:al}=Y,z=[],H=ah()
+let G=null,t=-1,C='',B=ab,r=0,A=0,K=false,v=[],L=0,q=0
+function Z(F,E,k){if(k-E>d)throw j()
+let p=E+1
+if(p>=k)throw a()
+if(F.charCodeAt(p)===47){p+=1
+const u=p
+while(p<k&&y(F.charCodeAt(p)))p+=1
+if(p===u)throw a()
+const g=l(F,u,p)
+while(p<k&&T(F.charCodeAt(p)))p+=1
+if(p!==k-1||F.charCodeAt(p)!==62)throw a()
+if(z.length===0||z.pop()!==g)throw a()
+A=0
+W(g)
 return}
-const nStart=p
-while(p<end&&isNameChar(src.charCodeAt(p)))p+=1
-if(p===nStart)throw invalid()
-const name=internShortName(src,nStart,p)
-if(attrs.size>0)attrs.clear()
-let selfClose=false
-while(true){const wsStart=p
-while(p<end&&isWs(src.charCodeAt(p)))p+=1
-if(p>=end)throw invalid()
-const ch=src.charCodeAt(p)
-if(ch===62){if(p!==end-1)throw invalid()
+const u=p
+while(p<k&&y(F.charCodeAt(p)))p+=1
+if(p===u)throw a()
+const g=l(F,u,p)
+if(H.size>0)H.clear()
+let I=false
+while(true){const ae=p
+while(p<k&&T(F.charCodeAt(p)))p+=1
+if(p>=k)throw a()
+const x=F.charCodeAt(p)
+if(x===62){if(p!==k-1)throw a()
 break}
-if(ch===47){if(p!==end-2||src.charCodeAt(p+1)!==62)throw invalid()
-selfClose=true
+if(x===47){if(p!==k-2||F.charCodeAt(p+1)!==62)throw a()
+I=true
 break}
-if(p===wsStart)throw invalid()
-const aStart=p
-while(p<end&&isNameChar(src.charCodeAt(p)))p+=1
-if(p===aStart||p>=end)throw invalid()
-const aName=internShortName(src,aStart,p)
-while(p<end&&isWs(src.charCodeAt(p)))p+=1
-if(p>=end||src.charCodeAt(p)!==61)throw invalid()
+if(p===ae)throw a()
+const S=p
+while(p<k&&y(F.charCodeAt(p)))p+=1
+if(p===S||p>=k)throw a()
+const $=l(F,S,p)
+while(p<k&&T(F.charCodeAt(p)))p+=1
+if(p>=k||F.charCodeAt(p)!==61)throw a()
 p+=1
-while(p<end&&isWs(src.charCodeAt(p)))p+=1
-if(p>=end)throw invalid()
-const quote=src.charCodeAt(p)
-if(quote!==34&&quote!==39)throw invalid()
-const vStart=p+1
-const vEnd=src.indexOf(quote===34?'"':"'",vStart)
-if(vEnd===-1||vEnd>=end)throw invalid()
-const rawVal=src.slice(vStart,vEnd)
-if(rawVal.includes('<'))throw invalid()
-if(attrs.has(aName))throw invalid()
-attrs.set(aName,rawVal.includes('&')?decodeText(rawVal):rawVal)
-p=vEnd+1}
-if(stack.length===0&&rootSeen)throw invalid()
-if(stack.length+1>MAX_DEPTH)throw new Error('document exceeds nesting limit')
-rootSeen=true
-textLen=0
-onOpen(name,attrs)
-if(selfClose)onClose(name)
-else stack.push(detach(name))}
-function consume(text,final){const buf=carry?carry+text:text
-carry=''
-const len=buf.length
-let at=0
-while(at<len){if(mode===COMMENT){const end=buf.indexOf('-->',at)
-if(end===-1){const keep=final?0:Math.min(2,len-at)
-modeLen+=len-at-keep
-if(modeLen+keep>MAX_TEXT)throw tooLong()
-if(final)throw invalid()
-carry=detach(buf.slice(len-keep))
+while(p<k&&T(F.charCodeAt(p)))p+=1
+if(p>=k)throw a()
+const O=F.charCodeAt(p)
+if(O!==34&&O!==39)throw a()
+const Q=p+1,U=F.indexOf(O===34?'"':"'",Q)
+if(U===-1||U>=k)throw a()
+const D=F.slice(Q,U)
+if(D.includes('<'))throw a()
+if(H.has($))throw a()
+H.set($,D.includes('&')?R(D):D)
+p=U+1}
+if(z.length===0&&K)throw a()
+if(z.length+1>af)throw new Error('document exceeds nesting limit')
+K=true
+A=0
+av(g,H)
+if(I)W(g)
+else z.push(s(g))}
+function ao(w,m){const c=C?C+w:w
+C=''
+const f=c.length
+let b=0
+while(b<f){if(B===an){const k=c.indexOf('-->',b)
+if(k===-1){const J=m?0:Math.min(2,f-b)
+r+=f-b-J
+if(r+J>d)throw j()
+if(m)throw a()
+C=s(c.slice(f-J))
 return}
-modeLen+=end-at
-if(modeLen>MAX_TEXT)throw tooLong()
-at=end+3
-mode=DATA
+r+=k-b
+if(r>d)throw j()
+b=k+3
+B=ab
 continue}
-if(mode===CDATA){const end=buf.indexOf(']]>',at)
-if(end===-1){const keep=final?0:Math.min(2,len-at)
-const raw=buf.slice(at,len-keep)
-textLen+=raw.length
-if(textLen+keep>MAX_TEXT)throw tooLong()
-if(raw.length>0)onText(raw)
-if(final)throw invalid()
-carry=detach(buf.slice(len-keep))
+if(B===aA){const k=c.indexOf(']]>',b)
+if(k===-1){const J=m?0:Math.min(2,f-b),P=c.slice(b,f-J)
+A+=P.length
+if(A+J>d)throw j()
+if(P.length>0)al(P)
+if(m)throw a()
+C=s(c.slice(f-J))
 return}
-const raw=buf.slice(at,end)
-textLen+=raw.length
-if(textLen>MAX_TEXT)throw tooLong()
-if(raw.length>0)onText(raw)
-at=end+3
-mode=DATA
+const P=c.slice(b,k)
+A+=P.length
+if(A>d)throw j()
+if(P.length>0)al(P)
+b=k+3
+B=ab
 continue}
-if(mode===TAG){const scanStart=at
-let foundEnd=-1
-while(at<len){if(tagQuote!==0){const qEnd=buf.indexOf(tagQuote===34?'"':"'",at)
-if(qEnd===-1){if(buf.indexOf('<',at)!==-1)throw invalid()
-at=len
+if(B===au){const ax=b
+let X=-1
+while(b<f){if(q!==0){const ay=c.indexOf(q===34?'"':"'",b)
+if(ay===-1){if(c.indexOf('<',b)!==-1)throw a()
+b=f
 break}
-const lt=buf.indexOf('<',at)
-if(lt!==-1&&lt<qEnd)throw invalid()
-tagQuote=0
-at=qEnd+1
+const lt=c.indexOf('<',b)
+if(lt!==-1&&lt<ay)throw a()
+q=0
+b=ay+1
 continue}
-const ch=buf.charCodeAt(at)
-if(ch===34||ch===39){tagQuote=ch
-at+=1}else if(ch===60){throw invalid()}else if(ch===62){foundEnd=at+1
-at=foundEnd
-break}else{at+=1}}
-const slice=buf.slice(scanStart,at)
-tagLen+=slice.length
-if(tagLen>MAX_TEXT)throw tooLong()
-if(foundEnd===-1){if(final)throw invalid()
-if(slice.length>0)tagParts.push(detach(slice))
+const x=c.charCodeAt(b)
+if(x===34||x===39){q=x
+b+=1}else if(x===60){throw a()}else if(x===62){X=b+1
+b=X
+break}else{b+=1}}
+const ai=c.slice(ax,b)
+L+=ai.length
+if(L>d)throw j()
+if(X===-1){if(m)throw a()
+if(ai.length>0)v.push(s(ai))
 return}
-tagParts.push(slice)
-const fullTag=tagParts.join('')
-tagParts=[]
-tagLen=0
-tagQuote=0
-mode=DATA
-parseCompleteTag(fullTag,0,fullTag.length)
+v.push(ai)
+const ap=v.join('')
+v=[]
+L=0
+q=0
+B=ab
+Z(ap,0,ap.length)
 continue}
-if(mode===PI){const end=buf.indexOf('?>',at)
-if(end===-1){const keep=final?0:1
-modeLen+=len-at-keep
-if(modeLen+keep>MAX_TEXT)throw tooLong()
-if(final)throw invalid()
-carry=detach(buf.slice(len-keep))
+if(B===PI){const k=c.indexOf('?>',b)
+if(k===-1){const J=m?0:1
+r+=f-b-J
+if(r+J>d)throw j()
+if(m)throw a()
+C=s(c.slice(f-J))
 return}
-modeLen+=end-at
-if(modeLen>MAX_TEXT)throw tooLong()
-at=end+2
-mode=DATA
+r+=k-b
+if(r>d)throw j()
+b=k+2
+B=ab
 continue}
-if(buf.charCodeAt(at)!==60){const next=buf.indexOf('<',at)
-let end=next===-1?len:next
-if(!final&&next===-1){const amp=buf.lastIndexOf('&',len-1)
-if(amp>=at&&amp>=len-14&&buf.indexOf(';',amp+1)===-1)end=amp}
-const raw=buf.slice(at,end)
-textLen+=raw.length
-if(textLen>MAX_TEXT)throw tooLong()
-if(stack.length>0){if(raw.length>0)onText(raw.includes('&')?decodeText(raw):raw)}else if(raw.trim().length>0){throw invalid()}
-at=end
-if(at<len&&next===-1){carry=detach(buf.slice(at))
+if(c.charCodeAt(b)!==60){const ar=c.indexOf('<',b)
+let k=ar===-1?f:ar
+if(!m&&ar===-1){const aB=c.lastIndexOf('&',f-1)
+if(aB>=b&&aB>=f-14&&c.indexOf(';',aB+1)===-1)k=aB}
+const P=c.slice(b,k)
+A+=P.length
+if(A>d)throw j()
+if(z.length>0){if(P.length>0)al(P.includes('&')?R(P):P)}else if(P.trim().length>0){throw a()}
+b=k
+if(b<f&&ar===-1){C=s(c.slice(b))
 return}
 continue}
-if(at+1===len){if(final)throw invalid()
-carry='<'
+if(b+1===f){if(m)throw a()
+C='<'
 return}
-const c1=buf.charCodeAt(at+1)
-if(c1===33){const rem=len-at
-if(rem>=4&&buf.charCodeAt(at+2)===45&&buf.charCodeAt(at+3)===45){at+=4
-mode=COMMENT
-modeLen=0
+const c1=c.charCodeAt(b+1)
+if(c1===33){const aC=f-b
+if(aC>=4&&c.charCodeAt(b+2)===45&&c.charCodeAt(b+3)===45){b+=4
+B=an
+r=0
 continue}
-if(rem>=9&&buf.startsWith('<![CDATA[',at)){if(stack.length===0)throw invalid()
-at+=9
-mode=CDATA
+if(aC>=9&&c.startsWith('<![CDATA[',b)){if(z.length===0)throw a()
+b+=9
+B=aA
 continue}
-if(!final){const tail=buf.slice(at)
-if((rem<4&&'<!--'.startsWith(tail))||(rem<9&&'<![CDATA['.startsWith(tail))){carry=tail
+if(!m){const az=c.slice(b)
+if((aC<4&&'<!--'.startsWith(az))||(aC<9&&'<![CDATA['.startsWith(az))){C=az
 return}}
 throw new Error('unsupported xml declaration')}
-if(c1===63){at+=2
-mode=PI
-modeLen=0
+if(c1===63){b+=2
+B=PI
+r=0
 continue}
-textLen=0
-if(c1===47){const tagStart=at
-at+=2
-const nStart=at
-while(at<len&&isNameChar(buf.charCodeAt(at)))at+=1
-if(at===len&&!final){if(len-tagStart>MAX_TEXT)throw tooLong()
-tagParts=[detach(buf.slice(tagStart))]
-tagLen=len-tagStart
-tagQuote=0
-mode=TAG
+A=0
+if(c1===47){const e=b
+b+=2
+const u=b
+while(b<f&&y(c.charCodeAt(b)))b+=1
+if(b===f&&!m){if(f-e>d)throw j()
+v=[s(c.slice(e))]
+L=f-e
+q=0
+B=au
 return}
-if(at===nStart)throw invalid()
-const name=internShortName(buf,nStart,at)
-while(at<len&&isWs(buf.charCodeAt(at)))at+=1
-if(at===len&&!final){if(len-tagStart>MAX_TEXT)throw tooLong()
-tagParts=[detach(buf.slice(tagStart))]
-tagLen=len-tagStart
-tagQuote=0
-mode=TAG
+if(b===u)throw a()
+const g=l(c,u,b)
+while(b<f&&T(c.charCodeAt(b)))b+=1
+if(b===f&&!m){if(f-e>d)throw j()
+v=[s(c.slice(e))]
+L=f-e
+q=0
+B=au
 return}
-if(at===len||buf.charCodeAt(at)!==62)throw invalid()
-at+=1
-if(at-tagStart>MAX_TEXT)throw tooLong()
-if(stack.length===0||stack.pop()!==name)throw invalid()
-onClose(name)
+if(b===f||c.charCodeAt(b)!==62)throw a()
+b+=1
+if(b-e>d)throw j()
+if(z.length===0||z.pop()!==g)throw a()
+W(g)
 continue}
-const tagStart=at
-at+=1
-const nStart=at
-while(at<len&&isNameChar(buf.charCodeAt(at)))at+=1
-if(at===len&&!final){if(len-tagStart>MAX_TEXT)throw tooLong()
-tagParts=[detach(buf.slice(tagStart))]
-tagLen=len-tagStart
-tagQuote=0
-mode=TAG
+const e=b
+b+=1
+const u=b
+while(b<f&&y(c.charCodeAt(b)))b+=1
+if(b===f&&!m){if(f-e>d)throw j()
+v=[s(c.slice(e))]
+L=f-e
+q=0
+B=au
 return}
-if(at===nStart)throw invalid()
-const name=internShortName(buf,nStart,at)
-if(attrs.size>0)attrs.clear()
-let selfClose=false
-let incomplete=false
-let openQuote=0
-while(true){const wsStart=at
-while(at<len&&isWs(buf.charCodeAt(at)))at+=1
-if(at===len){if(final)throw invalid()
-incomplete=true
+if(b===u)throw a()
+const g=l(c,u,b)
+if(H.size>0)H.clear()
+let I=false,o=false,ag=0
+while(true){const ae=b
+while(b<f&&T(c.charCodeAt(b)))b+=1
+if(b===f){if(m)throw a()
+o=true
 break}
-const ch=buf.charCodeAt(at)
-if(ch===62){at+=1
+const x=c.charCodeAt(b)
+if(x===62){b+=1
 break}
-if(ch===47){if(at+1===len){if(final)throw invalid()
-incomplete=true
+if(x===47){if(b+1===f){if(m)throw a()
+o=true
 break}
-if(buf.charCodeAt(at+1)!==62)throw invalid()
-selfClose=true
-at+=2
+if(c.charCodeAt(b+1)!==62)throw a()
+I=true
+b+=2
 break}
-if(at===wsStart)throw invalid()
-const aStart=at
-while(at<len&&isNameChar(buf.charCodeAt(at)))at+=1
-if(at===len){if(final)throw invalid()
-incomplete=true
+if(b===ae)throw a()
+const S=b
+while(b<f&&y(c.charCodeAt(b)))b+=1
+if(b===f){if(m)throw a()
+o=true
 break}
-if(at===aStart)throw invalid()
-const aName=internShortName(buf,aStart,at)
-while(at<len&&isWs(buf.charCodeAt(at)))at+=1
-if(at===len){if(final)throw invalid()
-incomplete=true
+if(b===S)throw a()
+const $=l(c,S,b)
+while(b<f&&T(c.charCodeAt(b)))b+=1
+if(b===f){if(m)throw a()
+o=true
 break}
-if(buf.charCodeAt(at)!==61)throw invalid()
-at+=1
-while(at<len&&isWs(buf.charCodeAt(at)))at+=1
-if(at===len){if(final)throw invalid()
-incomplete=true
+if(c.charCodeAt(b)!==61)throw a()
+b+=1
+while(b<f&&T(c.charCodeAt(b)))b+=1
+if(b===f){if(m)throw a()
+o=true
 break}
-const quote=buf.charCodeAt(at)
-if(quote!==34&&quote!==39)throw invalid()
-const vStart=at+1
-const vEnd=buf.indexOf(quote===34?'"':"'",vStart)
-if(vEnd===-1){if(buf.indexOf('<',vStart)!==-1)throw invalid()
-if(final)throw invalid()
-incomplete=true
-openQuote=quote
+const O=c.charCodeAt(b)
+if(O!==34&&O!==39)throw a()
+const Q=b+1,U=c.indexOf(O===34?'"':"'",Q)
+if(U===-1){if(c.indexOf('<',Q)!==-1)throw a()
+if(m)throw a()
+o=true
+ag=O
 break}
-const rawVal=buf.slice(vStart,vEnd)
-if(rawVal.includes('<'))throw invalid()
-if(attrs.has(aName))throw invalid()
-attrs.set(aName,rawVal.includes('&')?decodeText(rawVal):rawVal)
-at=vEnd+1}
-if(incomplete){if(len-tagStart>MAX_TEXT)throw tooLong()
-tagParts=[detach(buf.slice(tagStart))]
-tagLen=len-tagStart
-tagQuote=openQuote
-mode=TAG
+const D=c.slice(Q,U)
+if(D.includes('<'))throw a()
+if(H.has($))throw a()
+H.set($,D.includes('&')?R(D):D)
+b=U+1}
+if(o){if(f-e>d)throw j()
+v=[s(c.slice(e))]
+L=f-e
+q=ag
+B=au
 return}
-if(at-tagStart>MAX_TEXT)throw tooLong()
-if(stack.length===0&&rootSeen)throw invalid()
-if(stack.length+1>MAX_DEPTH)throw new Error('document exceeds nesting limit')
-rootSeen=true
-onOpen(name,attrs)
-if(selfClose){onClose(name)}else{stack.push(detach(name))}}}
-return{pushBytes(chunk){if(chunk.length===0)return
-let bytes=chunk
-if(!decoder){if(firstByte===-1&&chunk.length===1){firstByte=chunk[0]
+if(b-e>d)throw j()
+if(z.length===0&&K)throw a()
+if(z.length+1>af)throw new Error('document exceeds nesting limit')
+K=true
+av(g,H)
+if(I){W(g)}else{z.push(s(g))}}}
+return{pushBytes(M){if(M.length===0)return
+let V=M
+if(!G){if(t===-1&&M.length===1){t=M[0]
 return}
-if(firstByte!==-1){bytes=new Uint8Array(1+chunk.length)
-bytes[0]=firstByte
-bytes.set(chunk,1)
-firstByte=-1}
-decoder=new TextDecoder(encodingOf(bytes[0],bytes[1]),{fatal:true})}
-let text
-try{text=decoder.decode(bytes,{stream:true})}catch{throw invalid()}
-if(text.length>0)consume(text,false)},end(){let text=''
-try{if(!decoder){if(firstByte!==-1){decoder=new TextDecoder('utf-8',{fatal:true})
-text=decoder.decode(new Uint8Array([firstByte]))}}else{text=decoder.decode()}}catch{throw invalid()}
-if(text.length>0||carry.length>0)consume(text,true)
-if(mode!==DATA||carry.length>0||stack.length>0||!rootSeen)throw invalid()},}}
-async function parseXmlStream(chunks,handlers){const parser=createXmlParser(handlers)
-for await(const chunk of chunks)parser.pushBytes(chunk)
-parser.end()}
-Object.assign(exports, { createXmlParser, parseXmlStream })
+if(t!==-1){V=new Uint8Array(1+M.length)
+V[0]=t
+V.set(M,1)
+t=-1}
+G=new TextDecoder(aq(V[0],V[1]),{fatal:true})}
+let w
+try{w=G.decode(V,{stream:true})}catch{throw a()}
+if(w.length>0)ao(w,false)},end(){let w=''
+try{if(!G){if(t!==-1){G=new TextDecoder('utf-8',{fatal:true})
+w=G.decode(new Uint8Array([t]))}}else{w=G.decode()}}catch{throw a()}
+if(w.length>0||C.length>0)ao(w,true)
+if(B!==ab||C.length>0||z.length>0||!K)throw a()},}}
+async function ad(aD,Y){const aw=N(Y)
+for await(const M of aD)aw.pushBytes(M)
+aw.end()}
+;Object.assign(exports,{createXmlParser:N,parseXmlStream:ad})
+},
+"src/bundle/notes.js": (exports, load) => {
+const{OfficePackage:w,stableEvents:B}=load("src/adapters/ooxml.js"),{localName}=load("src/adapters/xml.js"),{colToNumber,numberToCol}=load("src/adapters/xlsx-formula.js")
+function v(ab,ai){const _=[...ab.relationships(ai).values()].find((ac)=>!ac.external&&ac.target!==null&&ac.type.endsWith('/comments')),j=_&&ab.find(_.target),i=new Map()
+if(!j)return{part:null,notes:i,sure:true}
+const m=[],I=[]
+let l=true,c=null
+for(const g of B(ab.events(j))){if(g===0){if(I.pop()==='comment'&&c){if(c.author&&c.text.startsWith(`${c.author}:`))c.text=c.text.slice(c.author.length+1).trimStart()
+if(i.has(c.cell))l=false
+i.set(c.cell,c)
+c=null}
+continue}
+const T=I.at(-1)
+if(typeof g==='string'){if(T==='author')m[m.length-1]+=g
+else if(c&&T==='t'&&!I.includes('rPh'))c.text+=g
+else if(g.trim())l=false
+continue}
+const s=localName(g[0])
+I.push(s)
+if(s==='author')m.push('')
+else if(s==='comment'){const h=new Map(g.slice(1)),r=m[Number(h.get('authorId'))]
+if(r===undefined||!/^[A-Z]{1,3}[1-9]\d{0,6}$/.test(h.get('ref')??''))l=false
+c={cell:h.get('ref')??'',author:r||null,text:'',look:''}}else if(c){if(s!=='t'&&s!=='text')c.look+=JSON.stringify(g)}else if(!['comments','authors','commentList'].includes(s))l=false}
+return{part:j,notes:i,sure:l}}
+function V(H,{mapRow:aa,mapColumn:M=(e)=>e}){const[,U,L]=/^([A-Z]+)(\d+)$/.exec(H)??[]
+if(!L)return H
+const[e,S]=[M(colToNumber(U)),aa(Number(L))]
+return e===null||S===null?null:numberToCol(e)+S}
+function K(D,F,ah){const o=[],q=new Map(D.notes),d=new Map(F.notes)
+let l=D.sure&&F.sure,E=false
+const f=(kind,a,b)=>{if(a)q.delete(a.cell)
+if(b)d.delete(b.cell)
+if(a&&b&&a.look!==b.look)l=false
+if(kind){o.push({kind,beforeCell:a?.cell??null,afterCell:b?.cell??null,beforeAuthor:a?.author??null,afterAuthor:b?.author??null,before:a?.text??null,after:b?.text??null})}else E||=a.cell!==b.cell},P=(a,b)=>a.text===b.text&&a.author===b.author,N=new Map([...q.values()].map((a)=>[a,V(a.cell,ah)])),C=[...N].map(([a,H])=>[a,d.get(H)]).filter(([,b])=>b)
+for(const[a,b]of C)if(P(a,b))f(null,a,b)
+const Q=({author:r,text})=>JSON.stringify([r,text]),W=new Map([...Map.groupBy(d.values(),Q)].map(([ak,list])=>[ak,{list,at:0}])),u=(a)=>{const A=W.get(Q(a))
+while(A&&A.at<A.list.length){const b=A.list[A.at++]
+if(d.has(b.cell))return b}
+return null},ad=Map.groupBy(q.values(),(a)=>N.get(a)===null)
+for(const a of ad.get(false)??[]){const b=u(a)
+if(b)f('moved',a,b)}
+for(const[a,b]of C)if(q.has(a.cell)&&d.has(b.cell))f('edited',a,b)
+for(const a of ad.get(true)??[]){const O=d.get(a.cell),b=O&&P(a,O)?O:u(a)
+if(b)f(a.cell===b.cell?null:'moved',a,b)}
+for(const a of[...q.values()])f('removed',a,null)
+for(const b of[...d.values()])f('added',null,b)
+const R=({beforeCell:G,afterCell:J})=>{const[,e,S]=/^([A-Z]*)(\d*)/.exec(J??G)
+return[Number(S),e.length,e]}
+o.sort((a,b)=>{const[x,y]=[R(a),R(b)],n=x.findIndex((aj,k)=>aj!==y[k])
+return n<0?0:x[n]<y[n]?-1:1})
+return{changes:o,explained:l&&(o.length>0||E)}}
+function z(X,ae,ag,$){const[q,d]=[X,ae].map((af)=>new w(af,$)),i=[],t=new Set(),p=new Set()
+for(const f of ag){const[D,F]=[v(q,f.before.part),v(d,f.after.part)]
+if(!D.part&&!F.part)continue
+const Z=K(D,F,f)
+for(const{kind,...Y}of Z.changes)i.push({kind,sheetName:f.after.name,...Y})
+for(const j of[D.part,F.part])if(j)(Z.explained?t:p).add(j)}
+return{notes:i,parts:[...t].filter((j)=>!p.has(j))}}
+;Object.assign(exports,{compareNotes:z})
+},
+"src/bundle/pdf-notes.js": (exports, load) => {
+const Y=10_000,J=0.3
+function ae(c,e,d){const an=new Map(),ag=new Set(),N=new Set()
+for(const{beforeIndex:i,afterIndex:j}of d){if(i!==null&&j!==null)an.set(i,j)
+if(i!==null)N.add(i)
+if(j!==null)ag.add(j)}
+const az=c.filter(({index:F})=>!N.has(F)),ao=e.filter(({index:F})=>!ag.has(F))
+az.forEach(({index:F,content:ai},n)=>{if(ao[n]?.content===ai)an.set(F,ao[n].index)})
+return an}
+const aj=(aA)=>new Set(aA.toLowerCase().match(/[\p{L}\p{N}]+/gu))
+function X(G,I){let P=0
+for(const aB of G)if(I.has(aB))P+=1
+return P/(G.size+I.size-P||1)}
+function U(t,B){const $=(as,bs)=>Array.from({length:Math.max(as.length,bs.length)},(_,n)=>[as[n]??null,bs[n]??null])
+if(t.length*B.length>Y)return $(t,B)
+const[o,h]=[t,B].map((O)=>O.map(({contents:ac})=>aj(ac))),ap=o.flatMap((G,i)=>h.map((I,j)=>[X(G,I),i,j])).sort((a,b)=>b[0]-a[0]),[pairs,usedX,usedY]=[[],new Set(),new Set()]
+for(const[av,i,j]of ap){if(av<J||usedX.has(i)||usedY.has(j))continue
+usedX.add(i)
+usedY.add(j)
+pairs.push([t[i],B[j]])}
+const[V,W]=[t.filter((_,n)=>!usedX.has(n)),B.filter((_,n)=>!usedY.has(n))]
+return[...pairs,...(V.length===W.length?$(V,W):[...V.map((x)=>[x,null]),...W.map((y)=>[null,y])])]}
+function r(c,e,g){let o=c.map((A,T)=>({...A,at:g(A.page),order:T})),h=e.map((A,T)=>({...A,at:A.page,order:T}))
+const d=[],ak=(x,y)=>d.push({kind:!x?'added':!y?'removed':'edited',subtype:(y??x).subtype,beforePage:x?x.page+1:null,afterPage:y?y.page+1:null,beforeAuthor:x?.author??null,afterAuthor:y?.author??null,before:x?.contents??null,after:y?.contents??null,})
+const S=(aw,ay)=>{const m=(A)=>JSON.stringify(aw.map((s)=>A[s])),al=Map.groupBy(h,m),af=new Set()
+for(const[s,t]of Map.groupBy(o,m))for(const[x,y]of ay(t,al.get(s)??[])){if(!x||!y)continue
+af.add(x).add(y)
+if(x.contents!==y.contents||x.author!==y.author)ak(x,y)}
+o=o.filter((x)=>!af.has(x))
+h=h.filter((y)=>!af.has(y))}
+S(['at','subtype','author','contents'],(t,B)=>t.map((x,n)=>[x,B[n]]))
+S(['at','subtype','author'],U)
+S(['at','subtype','contents'],(t,B)=>t.map((x,n)=>[x,B[n]]))
+for(const x of o)ak(x,null)
+for(const y of h)ak(null,y)
+return d}
+function H(O,g){const k=new Map()
+for(const{page:q,name,fieldType,value,state:M}of O){const at=q===null?null:g(q),s=JSON.stringify([q!==null&&at===undefined?`old ${q}`:at,name])
+if(!k.has(s))k.set(s,{page:q,name,fieldType,value,states:[],widgets:0})
+k.get(s).widgets+=1
+if(M!==null)k.get(s).states.push(M)}
+for(const l of k.values()){const on=l.states.filter((M)=>M!=='Off')
+l.state=on.length?on.join(', '):l.states.length?'Off':null}
+return k}
+function L(c,e,g,v){const o=H(c,g),h=H(e,(q)=>q),d=[]
+for(const s of new Set([...o.keys(),...h.keys()])){const[x,y]=[o.get(s),h.get(s)]
+if(x&&y&&x.value===y.value&&x.state===y.state)continue
+const aa=(l)=>l&&l.page!==null?l.page+1:null,f={kind:!x?'added':!y?'removed':'changed',name:(y??x).name,fieldType:(y??x).fieldType,beforePage:aa(x),afterPage:aa(y),beforeValue:x?.value??null,afterValue:y?.value??null,beforeState:x?.state??null,afterState:y?.state??null,}
+v.set(f,Math.max(x?.widgets??0,y?.widgets??0))
+d.push(f)}
+return d}
+const Q=(a,b)=>(a.afterPage??a.beforePage??0)-(b.afterPage??b.beforePage??0)
+function w(t,B,m){const D=new Map()
+for(const y of B)D.set(m(y),(D.get(m(y))??0)+1)
+return t.filter((x)=>{const u=D.get(m(x))??0
+D.set(m(x),u-1)
+return u<=0})}
+
+function C(c,e,d){if(!c.annotations||!e.annotations)return{annotations:[],formFields:[],explains:()=>false}
+const au=ae(c.pageSet.pages,e.pageSet.pages,d),g=(q)=>au.get(q),v=new Map(),z=r(c.annotations,e.annotations,g).sort(Q),E=L(c.formFields,e.formFields,g,v).sort(Q),Z=(O)=>Map.groupBy(O,({beforePage:R,afterPage:K})=>K===null?`before ${R}`:`after ${K}`),[notesOn,fieldsOn]=[Z(z),Z(E)],ad=(i,j)=>{const[G,I]=[c.pageParts[i],e.pageParts[j]]
+if(!G?.marks||!I?.marks||G.drawn!==I.drawn)return false
+const ah=(p)=>JSON.stringify([p.kind,p.rest,p.look]),[N,come]=[w(G.marks,I.marks,ah),w(I.marks,G.marks,ah)]
+if(N.length+come.length===0)return false
+return Object.entries({note:notesOn,field:fieldsOn,other:new Map()}).every(([ax,ab])=>{const am=[...(ab.get(`after ${j+1}`)??[]),...(ab.get(`before ${i+1}`)??[])],u=(aq)=>am.filter(aq).reduce((aC,f)=>aC+(v.get(f)??1),0),[t,B]=[N,come].map((ar)=>ar.filter((p)=>p.kind===ax))
+return Math.max(t.length,B.length)<=u(()=>true)
+&&w(t,B,(p)=>p.rest).length<=u((f)=>f.kind==='removed')
+&&w(B,t,(p)=>p.rest).length<=u((f)=>f.kind==='added')})}
+return{annotations:z,formFields:E,explains:ad}}
+;Object.assign(exports,{comparePdfNotes:C})
+},
+"src/bundle/office-rest.js": (exports, load) => {
+const{attributeOf:o,OfficePackage:ap,stableEvents:O}=load("src/adapters/ooxml.js"),{colToNumber,MAX_COL,numberToCol}=load("src/adapters/xlsx-formula.js"),{localName,skipElements}=load("src/adapters/xml.js"),{compareText,readWords}=load("src/text.js"),{compareCodeUnits}=load("src/validation.js"),bv=(h)=>[...h].sort(compareCodeUnits),bC=(t,F)=>t.length===F.length&&t.every((T,n)=>T===F[n]),bb=new Set(['ins','del','moveFrom','moveTo']),bx=new Set([...bb,'hyperlink','smartTag','sdt','sdtContent','fldSimple','customXml','dir','bdo','AlternateContent','Choice']),bw=/^(?:ins|del|moveFrom|moveTo|cellIns|cellDel|cellMerge|bookmarkStart|.*Change|move(?:From|To)RangeStart)$/,ak=new Map([['tab','\t'],['ptab','\t'],['br','\n'],['cr','\n'],['noBreakHyphen','-']])
+function a7(J,I){const U=[],N=[],X=[],aO=[]
+let aL=null,aI=null
+const add=(c,z,bL)=>{const[bg,aZ]=[true,false].map((u)=>c.wraps.filter((bE)=>bE.tracked===u).map((bE)=>bE.token).join()),aH=aZ+(c.run?.format??''),W=c.items.at(-1)
+if(W&&W.object===undefined&&W.tracked===bg&&W.format===aH&&W.shown===bL)W.text+=z
+else c.items.push({tracked:bg,format:aH,text:z,shown:bL})}
+for(const d of O(skipElements(J.events(I),new Set(['Fallback'])))){const c=aO.at(-1)
+if(d===0){X.pop()?.()
+continue}
+if(typeof d==='string'){if(!c){if(d.trim())U.push(d)}else if(c.collect)c.collect(d)
+else if(aI)add(c,d,aI==='t'&&c.gone===0)
+continue}
+const[v,...e]=d
+if(aL===null){const[bM]=e.find(([r,T])=>/^xmlns(?::|$)/.test(r)&&/\/wordprocessingml\//.test(T))??['xmlns']
+aL=bM==='xmlns'?'':`${bM.slice(6)}:`
+X.push(null)
+continue}
+const A=v.startsWith(aL)?v.slice(aL.length):null
+if(A==='bookmarkEnd'||(A==='bookmarkStart'&&e.some(([,T])=>T==='_GoBack'))){X.push(null)
+continue}
+const C=JSON.stringify([v,...(bw.test(A??'')?e.filter(([r])=>localName(r)!=='id'):e)]),ac=(cj)=>{c.collect=cj
+X.push(()=>{c.collect=null})}
+if(A==='p'){const bf={slot:U.length,props:'',items:[],wraps:[],run:null,gone:0,collect:null}
+N.push(bf)
+aO.push(bf)
+X.push(()=>aO.pop())}else if(!c){U.push(C)
+X.push(()=>U.push('/'))}else if(c.collect){c.collect(C)
+X.push(()=>c.collect?.('/'))}else if(A==='pPr')ac((z)=>{c.props+=z})
+else if(A==='r'){c.run={format:''}
+X.push(()=>{c.run=null})}else if(A==='rPr'&&c.run){const{run}=c
+ac((z)=>{run.format+=z})}else if(A==='t'||A==='delText'){aI=A
+X.push(()=>{aI=null})}else if(bx.has(localName(v))){const M=A==='del'||A==='moveFrom'?1:0
+c.wraps.push({token:C,tracked:bb.has(A)})
+c.gone+=M
+X.push(()=>{c.wraps.pop()
+c.gone-=M})}else{if(ak.has(A))add(c,ak.get(A),c.gone===0)
+if(ak.has(A)&&!e.length)X.push(null)
+else{const l={object:C}
+c.items.push(l)
+ac((z)=>{l.object+=z})}}}
+for(const c of N)c.text=c.items.map((l)=>l.shown?l.text:'').join('')
+return{structure:U,paragraphs:N}}
+function a3(bP){const bt=[]
+for(const[r,z]of bP){if(bt.length&&bt.at(-1)[0]===r)bt.at(-1)[1]+=z
+else bt.push([r,z])}
+return JSON.stringify(bt)}
+function bp({props,items:av},al){let B=0
+const ax=[]
+for(const l of av){if(l.object!==undefined)ax.push(al?`${B} ${l.object}`:l.object)
+else if(l.shown)B+=l.text.length}
+const a_=av.filter((l)=>l.object===undefined)
+return{trackedChanges:a3(a_.filter((l)=>l.tracked||!l.shown).map((l)=>[l.tracked+l.shown,al||!l.shown?l.text:''])),formatting:props+a3(a_.filter((l)=>l.shown).map((l)=>[l.format,al?l.text:''])),objects:ax.join('\n'),}}
+function aW(p,q){const[aq,ab]=[p,q].map(({items:av,text:z})=>{const au=[]
+for(const l of av)if(l.shown)for(const _ of l.text)au.push(l.format)
+const{starts:b8}=readWords(z)
+return b8.map((S)=>({start:S,format:au[S]}))}),{hunks}=compareText(p.text,q.text),b$=(ci,bo)=>{let n=0
+return ci.filter(({start:S})=>{while(n<hunks.length&&hunks[n][bo].end<=S)n+=1
+return!(n<hunks.length&&hunks[n][bo].start<=S)})},[t,F]=[b$(aq,'before'),b$(ab,'after')]
+return t.some((co,n)=>co.format!==F[n]?.format)}
+const am=(c)=>c.loose??=bp(c,false)
+function Y(p,q,aJ){const al=p.text===q.text,[t,F]=al?[bp(p,true),bp(q,true)]:[{...am(p)},{...am(q)}]
+if(!al&&(!p.text||!q.text))[t.formatting,F.formatting]=[p.props,q.props]
+const L=Object.keys(t).filter((aE)=>t[aE]!==F[aE])
+if(!al&&!L.length&&!aJ.has('formatting')&&aW(p,q))L.push('formatting')
+return L}
+function bF(xs,ys,ce){const bI=new Map(),[a,b]=[xs,ys].map((af)=>af.map((T)=>{const r=ce(T)
+if(!bI.has(r))bI.set(r,bI.size.toString(36).padStart(7,'0'))
+return bI.get(r)}).join(' ')),ai=(cg)=>Math.ceil(cg/8),aa=[],bZ=[]
+let[i,j]=[0,0]
+const ca=(to)=>{while(i<to)aa.push([xs[i++],ys[j++]])}
+for(const{before:E,after:K}of compareText(a,b).hunks){ca(ai(E.start))
+bZ.push([xs.slice(i,ai(E.end)),ys.slice(j,ai(K.end))])
+i=ai(E.end)
+j=ai(K.end)}
+ca(xs.length)
+return{pairs:aa,gaps:bZ}}
+function be(c){const{trackedChanges:aR,formatting:bj,objects:ax}=am(c),r=(u,aH)=>JSON.stringify([u,aR,aH,ax])
+return{words:r('words',bj),empty:r('empty',c.props),any:r('any',c.props)}}
+
+function aU(an,bR){const aK=new Map()
+an.forEach((c,k)=>{const R=be(c)
+for(const r of[c.text?R.words:R.empty,R.any]){if(!aK.has(r))aK.set(r,{at:0,list:[]})
+aK.get(r).list.push(k)}})
+let bN=4*an.length
+return(t,ae,to)=>{const R=be(t)
+let L=-1
+for(const r of t.text?[R.words,R.empty]:[R.any]){const B=aK.get(r)
+if(!B)continue
+while(B.list[B.at]<ae)B.at+=1
+for(let n=B.at;n<B.list.length&&bN>0;n+=1){const k=B.list[n]
+if(k>to||(L!==-1&&k>L))break
+bN-=1
+if(bR(t,an[k])){L=k
+break}}}
+return L}}
+function V(xs,ys,h){const ar=[[],[]],b4=(p,q)=>{for(const aE of Y(p,q,h))h.add(aE)}
+for(const[a,b]of bF(xs,ys,({props,items:av})=>JSON.stringify([props,av])).gaps){const br=bF(a,b,({text:z})=>z)
+for(const[p,q]of br.pairs)b4(p,q)
+for(const bd of br.gaps){const bc=bd[0].length<=bd[1].length?0:1,an=bd[1-bc],ao=(t,$)=>bc?[$,t]:[t,$],bA=bd[bc].length&&aU(an,(t,$)=>!Y(...ao(t,$),h).length)
+let ag=0
+const bu=(k)=>{while(ag<k)ar[1-bc].push(an[ag++])}
+bd[bc].forEach((t,n)=>{const k=bA(t,ag,an.length-(bd[bc].length-n))
+if(k===-1)b4(...ao(t,an[ag]))
+else bu(k)
+ag+=1})
+bu(an.length)}}
+for(const c of ar.flat()){if(c.items.some((l)=>l.object!==undefined))h.add('objects')
+if(c.items.some((l)=>l.object===undefined&&(l.tracked||!l.shown)))h.add('trackedChanges')}
+return ar}
+function aC(E,K,cf,a5){const[aq,ab]=[E,K].map((bi)=>new ap(bi,a5)),L=new Map()
+for(const I of cf){const[t,F]=[aq,ab].map((J)=>J.entries.has(I)?a7(J,I):{structure:[],paragraphs:[]}),h=new Set()
+if(!bC(t.structure,F.structure)){h.add('structure')
+V(t.paragraphs,F.paragraphs,h)}else{const a$=[t,F].map(({paragraphs:N})=>Map.groupBy(N,({slot:aD})=>aD)),[M,ad]=[new Map(),new Map()]
+for(const aD of new Set([...a$[0].keys(),...a$[1].keys()])){const ar=V(a$[0].get(aD)??[],a$[1].get(aD)??[],h)
+for(const[a_,af]of[[M,ar[0]],[ad,ar[1]]])for(const{text:z}of af)if(z)a_.set(z,aD)}
+for(const[z,aD]of M)if(ad.has(z)&&ad.get(z)!==aD)h.add('structure')}
+if(h.size)L.set(I,bv(h))}
+return L}
+const aA=new Map(Object.entries({mergeCells:'mergedCells',conditionalFormatting:'conditionalFormatting',conditionalFormattings:'conditionalFormatting',dataValidations:'dataValidation',autoFilter:'filter',sortState:'filter',sheetProtection:'protection',protectedRanges:'protection',cols:'columnWidths',sheetFormatPr:'columnWidths',sheetViews:'view',hyperlinks:'hyperlinks',drawing:'objects',picture:'objects',oleObjects:'objects',controls:'objects',tableParts:'tables',pageMargins:'pageLayout',pageSetup:'pageLayout',headerFooter:'pageLayout',printOptions:'pageLayout',rowBreaks:'pageLayout',colBreaks:'pageLayout',})),a9=new Set(['mergedCells','conditionalFormatting','dataValidation','filter','protection','hyperlinks','other']),a0=new Set(['dimension','legacyDrawing','ignoredErrors']),bs=(J,b7,b9)=>{const b2=[...J.relationships(b7).values()].find((b6)=>!b6.external&&b6.target!==null&&b6.type.endsWith(b9))
+return b2&&J.find(b2.target)}
+function bl(J,Q){const I=bs(J,Q,'/styles')
+if(!I)return(aX)=>String(aX??0)
+const Z={fonts:[],fills:[],borders:[],numFmts:[],cellXfs:[]},w=[]
+for(const d of O(J.events(I))){const af=Z[w[1]]
+if(d===0){w.pop()
+if(af&&w.length>2)af.at(-1).push('/')}else if(typeof d==='string'){if(af&&w.length>2&&d.trim())af.at(-1).push(d)}else{w.push(localName(d[0]))
+if(w.length===3)Z[w[1]]?.push([d])
+else if(w.length>3)Z[w[1]]?.at(-1).push(d)}}
+const au=new Map(Z.numFmts.map(([d])=>[o(d.slice(1),'numFmtId'),o(d.slice(1),'formatCode')])),aj=Z.cellXfs.map(([[,...e],...cd])=>{const of=(v)=>o(e,v),rest=e.filter(([v])=>!/^(?:apply.*|xfId|numFmtId|fontId|fillId|borderId)$/.test(v))
+return JSON.stringify([au.get(of('numFmtId'))??of('numFmtId')??'0',Z.fonts[of('fontId')??0],Z.fills[of('fillId')??0],Z.borders[of('borderId')??0],rest,cd])})
+return(aX)=>aj[aX??0]??String(aX??0)}
+class a1{constructor(){this.markup=''
+this.pieces=[]}
+add(d){if(typeof d==='string')this.pieces.push(d)
+else if(d!==0&&localName(d[0])!=='t'){this.markup+=JSON.stringify(d)
+this.pieces.push('')}}
+get look(){return this.markup?{markup:this.markup,pieces:JSON.stringify(this.pieces),text:this.pieces.join('')}:null}}
+function aM(J,Q){const I=bs(J,Q,'/sharedStrings'),R=[]
+let aG=0,aQ=null
+if(I)for(const d of O(J.events(I))){if(d===0){aG-=1
+if(aG===1&&aQ)R.push(aQ.look)
+if(aG===1)aQ=null}else if(typeof d==='string')aQ?.add(d)
+else{aG+=1
+if(aG===2&&localName(d[0])==='si')aQ=new a1()
+else aQ?.add(d)}}
+return R}
+const a4=(bK)=>[.../^[A-Z]*/i.exec(bK)[0].toUpperCase()].reduce((cp, b1) => cp * 26 + b1.charCodeAt(0) - 64, 0)
+
+/**The settings of a sheet by kind,and the look of its rows and cells without their values.*/
+function aV(J, I, aj, bU) {
+  const P = new Map()
+  const G = new Map()
+  const bO = aj(0)
+  const w = []
+  let u = null
+  let m = null
+  let s = null
+  let f = 0
+  let W = 0
+  for (const d of O(J.events(I))) {
+    if (d === 0) {
+      const v = w.pop()
+      if (v === 'c' && s) {
+        const look = s.type === 's' && s.value ? bU[Number(s.value)] ?? null : s.rich?.look ?? null
+        const ay = s.style === bO ? '' : s.style
+        m.filled ||= s.filled
+        //Only cells that tell something:values are compared elsewhere.
+if(ay||look||s.extra||s.filled)m.cells.push([s.column,s.filled,ay+s.extra,look])
+s=null}else if(w.length>0&&u)P.get(u).push('/')
+if(w.length===1||(w[1]==='extLst'&&w.length<=3))u=null
+continue}
+if(typeof d==='string'){if(s){if(w.at(-1)==='v')s.value+=d
+if(['v','f','t'].includes(w.at(-1))&&d)s.filled=true
+s.rich?.add(d)}else if(u&&d.trim())P.get(u).push(d)
+continue}
+const v=localName(d[0]),e=d.slice(1)
+w.push(v)
+if(w[1]==='sheetData'){if(v==='row'&&w.length===3){W=Number(o(e,'r')??W+1)
+const cn=e.some(([r])=>r==='customHeight'),b0=e.filter(([r])=>!/^(?:r|spans|s|customFormat|.*dyDescent)$/.test(r)&&(r!=='ht'||cn)),ay=o(e,'s')
+m={number:W,filled:false,cells:[],layout:JSON.stringify(b0),style:ay===undefined||aj(ay)===bO?'':aj(ay)}
+G.set(W,m)
+f=0}else if(v==='c'&&m){const bK=o(e,'r')
+f=bK?a4(bK):f+1
+const bH=e.filter(([r])=>r==='cm'||r==='vm')
+s={column:f,type:o(e,'t'),style:aj(o(e,'s')),extra:bH.length?JSON.stringify(bH):'',value:'',filled:false,rich:null}}else if(s&&v==='is')s.rich=new a1()
+else if(s&&v==='f')s.filled=true
+else s?.rich?.add(d)
+continue}
+if(w.length===2)u=a0.has(v)||v==='extLst'?null:aA.get(v)??'other'
+if(w[1]==='extLst'&&w.length===4)u=aA.get(v)??'other'
+if(u){if(!P.has(u))P.set(u,[])
+P.get(u).push(JSON.stringify(d))}}
+return{settings:P,rows:[...G.values()].sort((a,b)=>a.number-b.number)}}
+function bS(E,K,as){const[M,ad,aw]=[new Set(),new Set(),new Map()]
+for(const{kind:u,beforeRow:aS,afterRow:a2}of as){if(u==='moved')aw.set(aS,a2)
+else if(u==='removed')M.add(aS)
+else ad.add(a2)}
+const bV=new Set(aw.values()),ae=E.filter((m)=>m.filled&&!M.has(m.number)&&!aw.has(m.number)).map((m)=>m.number),to=K.filter((m)=>m.filled&&!ad.has(m.number)&&!bV.has(m.number)).map((m)=>m.number)
+if(ae.length!==to.length)return null
+const map=(D,bX=false)=>{if(aw.has(D))return aw.get(D)
+let[aB,bB]=[0,ae.length]
+while(aB<bB){const a6=(aB+bB)>>>1
+if(ae[a6]<D)aB=a6+1
+else bB=a6}
+if(ae[aB]===D)return to[aB]
+if(M.has(D))return bX?to[aB-1]??D:to[aB]??D
+return aB>0?D+to[aB-1]-ae[aB-1]:D},aa=new Map([...ae.map((m,n)=>[m,to[n]]),...aw]),ch=new Set(aa.values())
+const bA=(D)=>{if(M.has(D))return null
+const H=map(D)
+return!aa.has(D)&&ch.has(H)?null:H}
+return{map,find:bA,gone:M,come:ad,pairs:aa}}
+function bk(as){const[M,ad]=['beforeCol','afterCol'].map((bo)=>as.map((bW)=>bW[bo]).filter((v)=>v!==null).map((v)=>colToNumber(v)).sort((a,b)=>a-b)),[isGone,isCome]=[new Set(M),new Set(ad)]
+const aJ=[],map=(f,bX=false)=>{if(isGone.has(f)){let ag=f
+while(isGone.has(ag))ag+=bX?-1:1
+return ag<1?f:map(ag)}
+if(aJ[f]===undefined){let H=f-M.filter(($)=>$<f).length
+for(const $ of ad)if($<=H)H+=1
+aJ[f]=H}
+return aJ[f]}
+return{moved:as.length>0,gone:isGone,come:isCome,map,find:(f)=>isGone.has(f)?null:map(f),keep:(f)=>isCome.has(f)?null:f}}
+const bq=/(?<![A-Za-z0-9_.])(:?)(\$?)([A-Z]{1,3})(\$?)(\d{1,7})(?![A-Za-z0-9_(])/g,bT=(z,G,g)=>z.replace(bq,(_,bG,cc,f,cm,m)=>{const bJ=bG===':'
+return`${bG}${cc}${g.moved?numberToCol(g.map(colToNumber(f),bJ)):f}${cm}${G.map(Number(m),bJ)}`})
+function ba(a8,g){let S=null
+return a8.map((C)=>{const d=C==='/'||C[0]!=='['?null:JSON.parse(C)
+if(d===null)return C
+if(localName(d[0])==='autoFilter')S=a4(o(d.slice(1),'ref')??'')
+if(localName(d[0])!=='filterColumn'||!S)return C
+return JSON.stringify([d[0],...d.slice(1).map(([r,T])=>r==='colId'?[r,`${g.map(S+Number(T))-g.map(S)}`]:[r,T])])})}
+function ah(a8,aP,aY){const cb=[],aN=[]
+for(const C of a8){const d=C==='/'?null:JSON.parse(C)
+if(d===null||localName(d[0])==='cols')continue
+const e=d.slice(1)
+if(localName(d[0])!=='col'){aN.push(C)
+continue}
+const[ae,to]=['min','max'].map((r)=>Number(o(e,r))),look=JSON.stringify(e.filter(([r])=>r!=='min'&&r!=='max'))
+for(let f=Math.max(1,ae);f<=Math.min(to,MAX_COL);f+=1){const B=aP(f)
+if(B!==null&&B<=aY)cb[B]=look}}
+return[...Array.from(cb,(look)=>look??''),...aN]}
+function aT(t,F,g){const b_=({cells},aP)=>new Map(cells.map((s)=>[aP(s[0]),s]).filter(([B])=>B!==null)),[aq,ab]=[b_(t,g.find),b_(F,g.keep)],b3=[0,false,'',null]
+for(const f of new Set([...aq.keys(),...ab.keys()])){const[,bQ,x,bm]=aq.get(f)??b3,[,hasRight,y,richY]=ab.get(f)??b3
+if(bQ!==hasRight)continue
+if(x!==y||bm?.markup!==richY?.markup)return true
+if(bm?.text===richY?.text&&bm?.pieces!==richY?.pieces)return true}
+return false}
+function bn(E,K,G,g,h){const aF=(t,F)=>{if(t.layout!==F.layout)h.add('rowLayout')
+if(t.style!==F.style||aT(t,F,g))h.add('cellFormatting')},aZ={layout:'[]',style:'',cells:[]},[aq,ab]=[E,K].map((af)=>new Map(af.map((m)=>[m.number,m]))),bD=new Set()
+for(const m of E){if(G.gone.has(m.number)){bD.add(G.map(m.number))
+continue}
+const H=G.pairs.get(m.number)??G.map(m.number)
+if(G.come.has(H))continue
+bD.add(H)
+aF(m,ab.get(H)??aZ)}
+for(const m of K)if(!m.filled&&!bD.has(m.number)&&!aq.get(m.number)?.filled)aF(aZ,m)}
+
+function az(E,K,aa,by,a5){const bh=[E,K].map((bi)=>{const J=new ap(bi,a5),Q=J.mainPart()
+return{pkg:J,styles:bl(J,Q),strings:aM(J,Q)}})
+return aa.map((ao)=>{const[t,F]=[ao.before,ao.after].map(({part:I},n)=>aV(bh[n].pkg,I,bh[n].styles,bh[n].strings)),h=new Set(),cl=by.sheets.some((aN)=>aN.kind==='notAligned'&&aN.sheetId===ao.after.sheetId),g=bk((by.columns??[]).filter((f)=>f.sheetId===ao.after.sheetId))
+for(const[look,b5]of g.moved?[[t,g.gone],[F,g.come]]:[]){for(const m of look.rows)m.filled=m.cells.some(([f,bY])=>bY&&!b5.has(f))}
+const G=cl?null:bS(t.rows,F.rows,by.rows.filter((m)=>m.sheetId===ao.after.sheetId))
+if(G)bn(t.rows,F.rows,G,g,h)
+else h.add('notCompared')
+for(const u of new Set([...t.settings.keys(),...F.settings.keys()])){const[x,y]=[t.settings.get(u)??[],F.settings.get(u)??[]]
+if(u==='columnWidths'&&g.moved){const aY=MAX_COL-g.gone.size-g.come.size
+if(!bC(ah(x,g.find,aY),ah(y,g.keep,aY)))h.add(u)
+continue}
+const ck=u==='filter'&&g.moved?ba(x,g):x,bz=G&&a9.has(u)?ck.map((C)=>bT(C,G,g)):ck
+if(!bC(bz,y))h.add(u)}
+return{...ao,aspects:bv(h),mapRow:G?.find??((m)=>m),mapColumn:g.find}})}
+;Object.assign(exports,{otherWordChanges:aC,otherSheetChanges:az})
+},
+"src/bundle/rtf.js": (exports, load) => {
+const{sha256:aj}=load("src/adapters/common.js"),{compareText,readWords}=load("src/text.js"),ad=new Map([[874,'windows-874'],[932,'shift_jis'],[936,'gbk'],[949,'euc-kr'],[950,'big5'],[10000,'macintosh'],[65001,'utf-8'],...[1250,1251,1252,1253,1254,1255,1256,1257,1258].map((ah)=>[ah,`windows-${ah}`])]),I=new Map([[77,10000],[128,932],[129,949],[134,936],[136,950],[161,1253],[162,1254],[163,1258],[177,1255],[178,1256],[186,1257],[204,1251],[222,874],[238,1250]]),v=new Map(Object.entries({par:'\n',line:'\n',sect:'\n',page:'\n',column:'\n',row:'\n',nestrow:'\n',tab:'\t',cell:'\t',nestcell:'\t',emdash:'—',endash:'–',lquote:'‘',rquote:'’',ldblquote:'“',rdblquote:'”',bullet:'•',emspace:'\u2003',enspace:'\u2002',qmspace:'\u2005',})),ab=new Map([['~','\u00a0'],['_','-'],['-',''],['\\','\\'],['{','{'],['}','}'],['\n','\n'],['\r','\n']]),J=new Set(['fonttbl','colortbl','stylesheet','info','pict','object','listtext','pntext','pntxta','pntxtb','nonshppict','sp','fldinst','filetbl','xe','tc','upr']),K=new Set(['shpinst','shptxt','ud']),U=/^(?:header|footer)[lrf]?$|^footnote$/,y=new Set(['info','generator','rsidtbl','xmlnstbl','themedata','colorschememapping','datastore','latentstyles']),D=/^(?:.*rsid.*|cocoa.*|view.*)$/,isRtf=(E)=>E.length>5&&E.toString('latin1',0,5)==='{\\rtf',$=/[^\\{}\r\n]+/y,X=/\\([a-zA-Z]+)(-?\d{1,10})? ?/y
+
+function ac(E){const i=E.toString('latin1'),ag={text:'',marks:[]},aa=[],S=new Map(),M=[]
+let z=1252,d={out:ag,page:null,fallback:1,deleted:false,skipped:null,fontTable:false},q='',m=0,B=false,Y=null,o=false,L=false
+const A=(t)=>d.out.marks.push({at:d.out.text.length,token:t})
+function x(f){if(d.skipped)d.skipped.content+=f
+else if(d.deleted)A(`deleted ${f}`)
+else d.out.text+=f}
+function F(){if(!q)return
+const w=q
+q=''
+if(!/[\x80-\xff]/.test(w))return x(w)
+const T=ad.get(d.page??z)
+if(!T&&!d.skipped)o=true
+x(T&&!d.skipped?new TextDecoder(T).decode(Uint8Array.from(w,(c)=>c.charCodeAt(0))):w)}
+function j(){if(m===0)return false
+m-=1
+return true}
+function W(e){d.skipped={name:e,content:''}
+d.owner=true}
+let p=0
+while(p<i.length&&!L){const u=i[p],C=B
+if(u!=='\r'&&u!=='\n')B=false
+if(u==='{'){F()
+m=0
+M.push(d)
+d={...d,owner:false}
+p+=1}else if(u==='}'){F()
+m=0
+const{owner,skipped:k}=d
+d=M.pop()
+if(owner&&k&&!y.has(k.name))A(`${k.name} ${k.content.length>100?aj(k.content):k.content}`)
+L=M.length===0
+p+=1}else if(u==='\r'||u==='\n'){p+=1}else if(u!=='\\'){$.lastIndex=p
+let[f]=$.exec(i)
+p+=f.length
+const Q=Math.min(m,f.length)
+m-=Q
+f=f.slice(Q)
+q+=f}else if(i[p+1]==="'"){const ae=Number.parseInt(i.slice(p+2,p+4),16)
+p+=4
+if(!j()&&ae>=0)q+=String.fromCharCode(ae)}else{X.lastIndex=p
+const h=X.exec(i)
+if(!h){const O=i[p+1]??''
+p+=O==='\r'&&i[p+2]==='\n'?3:2
+if(O==='*')B=true
+else if(!j()){F()
+x(ab.get(O)??'')}
+continue}
+F()
+p=X.lastIndex
+const e=h[1],g=h[2]===undefined?null:Number(h[2])
+if(e==='bin'){const am=p+Math.max(0,g??0)
+if(d.skipped)d.skipped.content+=i.slice(p,am)
+p=am
+continue}
+if(e==='u'&&g!==null){if(!j()){x(String.fromCharCode(g&0xffff))
+m=d.fallback}
+continue}
+if(e==='uc'){d.fallback=Math.max(0,g??1)
+continue}
+if(d.fontTable){if(e==='f')Y=g
+else if(e==='fcharset'&&I.has(g))S.set(Y,I.get(g))
+else if(e==='cpg')S.set(Y,g)}
+if(d.skipped){if(C&&e==='ud'&&d.skipped.name==='upr')Object.assign(d,{skipped:null,owner:false})
+else d.skipped.content+=h[0]
+continue}
+if(J.has(e)||(C&&!K.has(e))){W(e)
+d.fontTable=e==='fonttbl'
+continue}
+if(U.test(e)){A(e)
+d.out={text:'',marks:[]}
+aa.push(d.out)
+continue}
+if(v.has(e)){if(!j())x(v.get(e))
+continue}
+if(e==='ansicpg')z=g??z
+else if(e==='mac')z=10000
+else if(e==='pc')z=437
+else if(e==='pca')z=850
+else if(e==='f')d.page=S.get(g)??null
+else if(e==='plain')Object.assign(d,{page:null,deleted:false})
+else if(e==='deleted')d.deleted=g!==0
+if(!D.test(e))A(h[0].trim())}}
+if(!L)return null
+let f=''
+const G=[]
+for(const ai of[ag,...aa]){if(f&&!f.endsWith('\n'))f+='\n'
+for(const{at:al,token:t}of ai.marks)G.push({at:f.length+al,token:t})
+f+=ai.text}
+return{text:f.toWellFormed(),marks:G,unknownEncoding:o}}
+function P({text:f,marks:G},s){const{starts:N}=readWords(f),V=[]
+let Z=0,H=0,h=0,l=0,_=0
+for(const{at:p,token:t}of G){while(Z<p){Z+=f.codePointAt(Z)>0xffff?2:1
+H+=1}
+while(N[h]<H)h+=1
+while(l<s.length&&s[l].end<h){_+=s[l].end-s[l].start
+l+=1}
+V.push(s[l]?.start<=h?`edit ${l} ${t}`:`${h-_} ${l} ${t}`)}
+return V}
+function r(a,b){const{hunks}=compareText(a.text,b.text),[one,two]=[[a,'before'],[b,'after']].map(([af,ak])=>{const{starts:N}=readWords(af.text)
+let h=0
+const R=(H)=>{while(N[h]<H)h+=1
+return h}
+return P(af,hunks.map((l)=>({start:R(l[ak].start),end:R(l[ak].end)})))})
+return one.length!==two.length||one.some((A,n)=>A!==two[n])}
+;Object.assign(exports,{isRtf,readRtf:ac,hasOtherRtfChanges:r})
 },
 "src/bundle/sentences.js": (exports, load) => {
-const{compareText,readWords}=load("src/text.js")
-const LINE_BREAK=/\r\n|[\n\r\v\f\u0085\u2028\u2029]/
-const NUMBER=/\d+(?:[.,:'’]\d+)*/g
-const ALNUM=/[\p{L}\p{N}]/u
-const MAX_CANCEL_WORK=2_000_000
-const isWhole=(number)=>/^\d{1,9}$/.test(number)
-const isWrittenAlike=(one,two)=>
-one.length===two.length||![one,two].some((number)=>number.length>1&&number[0]==='0')
-function runThrough(places,values,enough){const known=new Map()
-const found=values.map((value,n)=>{if(!known.has(value))known.set(value,{pages:[],last:null})
-const entry=known.get(value)
-if(entry.last?.place!==places[n])entry.last={place:places[n],times:0,pages:entry.pages}
-entry.last.times+=1
-entry.pages[entry.last.times]=(entry.pages[entry.last.times]??0)+1
-return entry.last})
-return found.map(({times,pages})=>enough(pages[times]))}
-function indexNumbering(pageSet){if(!pageSet?.complete)return null
-const pages=pageSet.pages
-const pageCount=pages.length
-const linesByPage=new Map()
-const allLines=[]
-let withText=0
-const frameCounts=new Map()
-for(const page of pages){const raw=(page.text??'').split(LINE_BREAK)
-const entries=[]
-for(let rawIndex=0;rawIndex<raw.length;rawIndex+=1){const norm=raw[rawIndex].trim().replace(/\s+/g,' ')
-if(!norm)continue
-const numbers=[]
-const frame=norm.replaceAll('\0','\0z').replace(NUMBER,(number)=>{if(!isWhole(number))return number
-numbers.push(number)
+const{compareText:a_,readWords:au}=load("src/text.js"),ck=/\r\n|[\n\r\v\f\u0085\u2028\u2029]/,cU=/\d+(?:[.,:'’]\d+)*/g,bR=/[\p{L}\p{N}]/u,ar=2_000_000,a5=2_000_000,bv=200_000,cR=(L)=>/^\d{1,9}$/.test(L),bD=(bL,bO)=>
+bL.length===bO.length||![bL,bO].some((L)=>L.length>1&&L[0]==='0')
+function bq(u,c1,aO){const aE=new Map(),ac=c1.map((br,n)=>{if(!aE.has(br))aE.set(br,{pages:[],last:null})
+const T=aE.get(br)
+if(T.last?.place!==u[n])T.last={place:u[n],times:0,pages:T.pages}
+T.last.times+=1
+T.pages[T.last.times]=(T.pages[T.last.times]??0)+1
+return T.last})
+return ac.map(({times:aJ,pages:bT})=>aO(bT[aJ]))}
+function bB(cg){if(!cg?.complete)return null
+const bT=cg.pages,bM=bT.length,a0=new Map(),a6=[]
+let b8=0
+const ay=new Map()
+for(const aR of bT){const raw=(aR.text??'').split(ck),B=[]
+for(let aH=0;aH<raw.length;aH+=1){const M=raw[aH].trim().replace(/\s+/g,' ')
+if(!M)continue
+const ak=[],ai=M.replaceAll('\0','\0z').replace(cU,(L)=>{if(!cR(L))return L
+ak.push(L)
 return'\0#'})
-entries.push({rawIndex,frame,numbers,isPage:null,isEqual:null})}
-if(entries.length>0)withText+=1
-for(const frame of new Set(entries.map((entry)=>entry.frame))){frameCounts.set(frame,(frameCounts.get(frame)??0)+1)}
-linesByPage.set(page.index,{raw,entries})
-allLines.push({index:page.index,entries})}
-const enough=(count)=>count>=3&&count*2>=withText
-const byFrame=new Map()
-for(const{index,entries}of allLines){for(const line of entries){if(line.numbers.length===0||!enough(frameCounts.get(line.frame)))continue
-let list=byFrame.get(line.frame)
-if(!list)byFrame.set(line.frame,list=[])
-list.push({line,place:index})}}
-const lastNumber=new Map()
-for(const[frame,entries]of byFrame){const places=entries.map(({place})=>place)
-const slots=entries[0].line.numbers.map((_,slot)=>{const numbers=entries.map(({line})=>Number(line.numbers[slot]))
-const isPage=runThrough(places,numbers.map((number,n)=>number-places[n]),enough)
-numbers.forEach((number,n)=>{if(isPage[n])lastNumber.set(frame,Math.max(number,lastNumber.get(frame)??0))})
-return{isPage,isEqual:runThrough(places,numbers,enough)}})
-entries.forEach(({line},n)=>{line.isPage=slots.map(({isPage})=>isPage[n])
-line.isEqual=slots.map(({isEqual})=>isEqual[n])})}
-const numberingFramesByPage=new Map()
-for(const{index,entries}of allLines){const frames=new Set()
-for(const line of entries)if(line.isPage?.includes(true))frames.add(line.frame)
-numberingFramesByPage.set(index,frames)}
-const isCount=(line,slot)=>Boolean(line.isEqual?.[slot])
-&&(Number(line.numbers[slot])===pageCount||Number(line.numbers[slot])===lastNumber.get(line.frame))
-return{pageCount,linesByPage,numberingFramesByPage,isCount}}
-function stripNumberingPair(leftIndex,beforeIndex,rightIndex,afterIndex,beforeText,afterText){if(!leftIndex||!rightIndex)return[beforeText,afterText]
-const leftPage=leftIndex.linesByPage.get(beforeIndex)
-const rightPage=rightIndex.linesByPage.get(afterIndex)
-const leftFrames=leftIndex.numberingFramesByPage.get(beforeIndex)
-const rightFrames=rightIndex.numberingFramesByPage.get(afterIndex)
-if(!leftPage||!rightPage||!leftFrames||!rightFrames)return[beforeText,afterText]
-const sharedFrames=new Set([...leftFrames].filter((frame)=>rightFrames.has(frame)))
-if(sharedFrames.size===0)return[beforeText,afterText]
-const pageShift=afterIndex-beforeIndex
-const countShift=rightIndex.pageCount-leftIndex.pageCount
-const matchesShift=(a,b)=>{if(a.frame!==b.frame||a.numbers.length!==b.numbers.length)return false
+B.push({rawIndex:aH,frame:ai,numbers:ak,isPage:null,isEqual:null})}
+if(B.length>0)b8+=1
+for(const ai of new Set(B.map((T)=>T.frame))){ay.set(ai,(ay.get(ai)??0)+1)}
+a0.set(aR.index,{raw,entries:B})
+a6.push({index:aR.index,entries:B})}
+const aO=(cI)=>cI>=3&&cI*2>=b8,bx=new Map()
+for(const{index:aZ,entries:B}of a6){for(const s of B){if(s.numbers.length===0||!aO(ay.get(s.frame)))continue
+let bg=bx.get(s.frame)
+if(!bg)bx.set(s.frame,bg=[])
+bg.push({line:s,place:aZ})}}
+const aF=new Map()
+for(const[ai,B]of bx){const u=B.map(({place:cq})=>cq),cL=B[0].line.numbers.map((_,Y)=>{const ak=B.map(({line:s})=>Number(s.numbers[Y])),bk=bq(u,ak.map((L,n)=>L-u[n]),aO)
+ak.forEach((L,n)=>{if(bk[n])aF.set(ai,Math.max(L,aF.get(ai)??0))})
+return{isPage:bk,isEqual:bq(u,ak,aO)}})
+B.forEach(({line:s},n)=>{s.isPage=cL.map(({isPage:bk})=>bk[n])
+s.isEqual=cL.map(({isEqual:cQ})=>cQ[n])})}
+const R=new Map()
+for(const{index:aZ,entries:B}of a6){const cw=new Set()
+for(const s of B)if(s.isPage?.includes(true))cw.add(s.frame)
+R.set(aZ,cw)}
+const cP=(s,Y)=>Boolean(s.isEqual?.[Y])
+&&(Number(s.numbers[Y])===bM||Number(s.numbers[Y])===aF.get(s.frame))
+return{pageCount:bM,linesByPage:a0,numberingFramesByPage:R,isCount:cP}}
+function aV(af,aw,W,aD,ah,as){if(!af||!W)return[ah,as]
+const bf=af.linesByPage.get(aw),aT=W.linesByPage.get(aD),bm=af.numberingFramesByPage.get(aw),a2=W.numberingFramesByPage.get(aD)
+if(!bf||!aT||!bm||!a2)return[ah,as]
+const aq=new Set([...bm].filter((ai)=>a2.has(ai)))
+if(aq.size===0)return[ah,as]
+const cy=aD-aw,cm=W.pageCount-af.pageCount,b4=(a,b)=>{if(a.frame!==b.frame||a.numbers.length!==b.numbers.length)return false
 if(!a.isPage?.includes(true)||!b.isPage?.includes(true))return false
-let changed=0
-for(let slot=0;slot<a.numbers.length;slot+=1){const one=a.numbers[slot]
-const two=b.numbers[slot]
-if(one===two)continue
-const by=Number(two)-Number(one)
-const moved=by===pageShift&&a.isPage[slot]&&b.isPage[slot]
-const counted=by===countShift&&leftIndex.isCount(a,slot)&&rightIndex.isCount(b,slot)
-if(by===0||!(moved||counted)||!isWrittenAlike(one,two))return false
-changed+=1}
-return changed>0}
-const dropLeft=new Set()
-const dropRight=new Set()
-const rightByFrame=new Map()
-for(const line of rightPage.entries){if(!sharedFrames.has(line.frame)||!line.isPage?.includes(true))continue
-let list=rightByFrame.get(line.frame)
-if(!list)rightByFrame.set(line.frame,list=[])
-list.push(line)}
-for(const leftLine of leftPage.entries){if(!sharedFrames.has(leftLine.frame)||!leftLine.isPage?.includes(true))continue
-const candidates=rightByFrame.get(leftLine.frame)
-if(!candidates)continue
-const rightLine=candidates.find((candidate)=>!dropRight.has(candidate.rawIndex)&&matchesShift(leftLine,candidate))
-if(rightLine){dropLeft.add(leftLine.rawIndex)
-dropRight.add(rightLine.rawIndex)}}
-if(dropLeft.size===0)return[beforeText,afterText]
-return[leftPage.raw.filter((_,i)=>!dropLeft.has(i)).join('\n'),rightPage.raw.filter((_,i)=>!dropRight.has(i)).join('\n'),]}
-function split(text,lines){const chars=[...text]
-const spans=[]
-let start=0
-let line=1
-let firstLine=1
-let lineStart=0
-function finish(end){while(end>start&&/\s/u.test(chars[end-1]))end--
-if(end>start)spans.push({start,end,line:firstLine,marks:[]})}
-for(let i=0;i<chars.length;i++){const char=chars[i]
-let end=i+1
-let boundary=false
-if(char==='\n'){boundary=lines==='hard'||i-lineStart<40
-||/^[ \t]*(?:$|\n|[-+*•#|>]|\d+[.)]\s)/.test(chars.slice(i+1,i+80).join(''))
-lineStart=end
-line++}else if(/[.!?。！？]/u.test(char)){while(end<chars.length&&/[”’"')\]}»」』】]/u.test(chars[end]))end++
-boundary=end===chars.length||/\s/u.test(chars[end])||/[。！？]/u.test(char)}
-if(boundary){finish(end)
-start=end
-firstLine=line
-i=end-1}else if(start===i&&/\s/u.test(char)){start++
-firstLine=line}}
-finish(chars.length)
+let cd=0
+for(let Y=0;Y<a.numbers.length;Y+=1){const bL=a.numbers[Y],bO=b.numbers[Y]
+if(bL===bO)continue
+const by=Number(bO)-Number(bL),bS=by===cy&&a.isPage[Y]&&b.isPage[Y],cO=by===cm&&af.isCount(a,Y)&&W.isCount(b,Y)
+if(by===0||!(bS||cO)||!bD(bL,bO))return false
+cd+=1}
+return cd>0},ba=new Set(),aN=new Set(),ap=new Map()
+for(const s of aT.entries){if(!aq.has(s.frame)||!s.isPage?.includes(true))continue
+let bg=ap.get(s.frame)
+if(!bg)ap.set(s.frame,bg=[])
+bg.push(s)}
+for(const an of bf.entries){if(!aq.has(an.frame)||!an.isPage?.includes(true))continue
+const P=ap.get(an.frame)
+if(!P)continue
+const bN=P.find((bH)=>!aN.has(bH.rawIndex)&&b4(an,bH))
+if(bN){ba.add(an.rawIndex)
+aN.add(bN.rawIndex)}}
+if(ba.size===0)return[ah,as]
+return[bf.raw.filter((_,i)=>!ba.has(i)).join('\n'),aT.raw.filter((_,i)=>!aN.has(i)).join('\n'),]}
+const aL=/^[ \t]*(?:$|\n|[-+*•#|>]|\d+[.)]\s)/,cD=/[.!?。！？:;][”’"')\]}»」』】]*\s*$/u,bY=/^[.!?。！？”’"')\]}»」』】]$/u,bj=(D)=>[...D].length,cc='\\p{Script_Extensions=Han}\\p{Script_Extensions=Hiragana}\\p{Script_Extensions=Katakana}\\u3000-\\u303f\\uff00-\\uffef',a4=new RegExp(`[${cc}]`,'u'),bX=new RegExp(`[${cc}][,)\\d”’"'.]*\\s*$`,'u'),bu=new RegExp(`^\\s*(?:[${cc}\\d]|[("'“‘][${cc}])`,'u'),cN=new RegExp(`(?<=[${cc}],?) (?=[${cc}])`,'gu'),aM=(D)=>[...D].reduce((dc,bz)=>dc+(a4.test(bz)?2:1),0)
+function bQ(D){const E=D.split('\n')
+let bs=0
+if(a4.test(D))for(const s of E)bs=Math.max(bs,aM(s))
+const b3=new Set(),cs=[]
+let bW=0,at=0
+for(let n=0;n+1<E.length;n+=1){const aC=bj(E[n])
+at+=aC
+const aG=E[n+1]
+if(E[n].trim()&&aG.trim()&&!cD.test(E[n])){const aS=/^\s*\p{Ll}/u.test(aG)
+if(bs&&!aL.test(aG)&&bX.test(E[n])&&bu.test(aG)
+&&(/^\s*\d/.test(aG)||aM(E[n])*2>=bs))b3.add(at)
+if(aS)bW=Math.max(bW,aC)
+if(aS||!aL.test(aG))cs.push({at,length:aC,proven:aS,next:aG})}
+at+=1}
+for(const{at:cq,length:aC,proven:aS,next:aG}of cs){if(aS||(aC<=bW&&aC+1+bj(/\S+/.exec(aG)[0])>bW))b3.add(cq)}
+return b3}
+function bU(D,E){const e=[...D],c4=E==='page'?bQ(D):null,l=[]
+let r=0,s=1,aP=1,bK=0
+function cv(C){while(C>r&&/\s/u.test(e[C-1]))C--
+if(C>r)l.push({start:r,end:C,line:aP,marks:[]})}
+for(let i=0;i<e.length;i++){const bz=e[i]
+let C=i+1,a7=false
+if(bz==='\n'){a7=E==='hard'||(i-bK<40&&!c4?.has(i))
+||aL.test(e.slice(i+1,i+80).join(''))
+bK=C
+s++}else if(/[.!?。！？]/u.test(bz)){while(C<e.length&&/[”’"')\]}»」』】]/u.test(e[C]))C++
+a7=C===e.length||/\s/u.test(e[C])||/[。！？]/u.test(bz)}
+if(a7){cv(C)
+r=C
+aP=s
+i=C-1}else if(r===i&&/\s/u.test(bz)){r++
+aP=s}}
+cv(e.length)
 let at=0
-function touched({start,end}){while(at<spans.length&&spans[at].end<=start)at++
-const result=[]
-for(let i=at;i<spans.length&&spans[i].start<end;i++){const span=spans[i]
-span.marks.push({start:Math.max(start,span.start),end:Math.min(end,span.end)})
-result.push(span)}
-return result}
-function adjacent(hasBefore,hasAfter){const result=[]
-if(hasBefore&&at>0)result.push(spans[at-1])
-if(hasAfter&&at<spans.length)result.push(spans[at])
-return result}
-return{chars,spans,touched,adjacent}}
-function lowerBound(sorted,value){let lo=0
-let hi=sorted.length
-while(lo<hi){const mid=(lo+hi)>>>1
-if(sorted[mid]<value)lo=mid+1
-else hi=mid}
+function cS({start:r,end:C}){while(at<l.length&&l[at].end<=r)at++
+const V=[]
+for(let i=at;i<l.length&&l[i].start<C;i++){const c=l[i]
+c.marks.push({start:Math.max(r,c.start),end:Math.min(C,c.end)})
+V.push(c)}
+return V}
+function cE(cx,cF){const V=[]
+if(cx&&at>0)V.push(l[at-1])
+if(cF&&at<l.length)V.push(l[at])
+return V}
+return{chars:e,spans:l,touched:cS,adjacent:cE}}
+function J(cC,br){let lo=0,hi=cC.length
+while(lo<hi){const aQ=(lo+hi)>>>1
+if(cC[aQ]<br)lo=aQ+1
+else hi=aQ}
 return lo}
-function spansForRange(spans,start,end){let lo=0
-let hi=spans.length
-while(lo<hi){const mid=(lo+hi)>>>1
-if(spans[mid].end<=start)lo=mid+1
-else hi=mid}
-const result=[]
-for(let i=lo;i<spans.length&&spans[i].start<end;i+=1)result.push(spans[i])
-return result}
-function spanAtOffset(spans,offset){let lo=0
-let hi=spans.length
-while(lo<hi){const mid=(lo+hi)>>>1
-if(spans[mid].end<=offset)lo=mid+1
-else hi=mid}
-return lo<spans.length&&spans[lo].start<=offset?spans[lo]:null}
-function normalizedCounts(chars,spans){const counts=new Map()
-for(const span of spans){const key=chars.slice(span.start,span.end).join('').normalize('NFKC').replace(/\s+/g,' ').trim()
-counts.set(key,(counts.get(key)??0)+1)}
-return counts}
-function cancelMovedBlocks(a,b,hunks,lines){const leftWords=readWords(a)
-const rightWords=readWords(b)
-const aNorm=leftWords.values.map((word)=>word.normalize('NFKC'))
-const bNorm=rightWords.values.map((word)=>word.normalize('NFKC'))
-const aAlnum=aNorm.map((word)=>ALNUM.test(word))
-const bAlnum=bNorm.map((word)=>ALNUM.test(word))
-const dels=[]
-const inss=[]
-let delTotal=0
-let insTotal=0
-for(let h=0;h<hunks.length;h+=1){const{before,after}=hunks[h]
-if(before.start<before.end){const lo=lowerBound(leftWords.starts,before.start)
-const hi=lowerBound(leftWords.starts,before.end)
-if(lo<hi){dels.push({lo,hi,hunk:h})
-delTotal+=hi-lo}}
-if(after.start<after.end){const lo=lowerBound(rightWords.starts,after.start)
-const hi=lowerBound(rightWords.starts,after.end)
-if(lo<hi){inss.push({lo,hi,hunk:h})
-insTotal+=hi-lo}}}
-if(delTotal===0||insTotal===0||delTotal*insTotal>MAX_CANCEL_WORK)return null
-const cancelled=[]
-const touchedHunks=new Set()
-let steps=MAX_CANCEL_WORK
-while(steps>0){let best=null
-for(let di=0;di<dels.length;di+=1){const d=dels[di]
-const m=d.hi-d.lo
-for(let ii=0;ii<inss.length;ii+=1){const ins=inss[ii]
-if(d.hunk===ins.hunk)continue
-const n=ins.hi-ins.lo
-steps-=m*n
-if(steps<0)break
-for(let offset=-(n-1);offset<m;offset+=1){let i=offset>0?offset:0
-let j=offset<0?-offset:0
-let runLen=0
-let runAlnum=0
-while(i<m&&j<n){if(aNorm[d.lo+i]===bNorm[ins.lo+j]){runLen+=1
-if(aAlnum[d.lo+i])runAlnum+=1
-if(runAlnum>=3){const aLo=d.lo+i-runLen+1
-const bLo=ins.lo+j-runLen+1
-if(!best
-||runAlnum>best.alnum
-||(runAlnum===best.alnum&&(runLen>best.len
-||(runLen===best.len&&(aLo<best.aLo||(aLo===best.aLo&&bLo<best.bLo)))))){best={di,ii,aLo,aHi:aLo+runLen,bLo,bHi:bLo+runLen,alnum:runAlnum,len:runLen}}}}else{runLen=0
-runAlnum=0}
+function bP(l,r,C){let lo=0,hi=l.length
+while(lo<hi){const aQ=(lo+hi)>>>1
+if(l[aQ].end<=r)lo=aQ+1
+else hi=aQ}
+const V=[]
+for(let i=lo;i<l.length&&l[i].start<C;i+=1)V.push(l[i])
+return V}
+function aU(l,U){let lo=0,hi=l.length
+while(lo<hi){const aQ=(lo+hi)>>>1
+if(l[aQ].end<=U)lo=aQ+1
+else hi=aQ}
+return lo<l.length&&l[lo].start<=U?l[lo]:null}
+const b7=(e,c)=>e.slice(c.start,c.end).join(''),bF=(e,c)=>b7(e,c).normalize('NFKC').replace(/\s+/g,' ').trim().replace(cN,''),bn=(e,c)=>{let Q=0
+for(const K of au(b7(e,c)).values){if(bR.test(K)&&(Q+=1)===3)return true}
+return false}
+function ao(e,l,O){const am=new Map()
+for(const c of l){const bJ=O(e,c)
+am.set(bJ,(am.get(bJ)??0)+1)}
+return am}
+function b0(a,b){let u=null,av=a5
+const aZ=(M)=>{const ac=new Map()
+M.forEach((K,k)=>{if(!ac.has(K))ac.set(K,[])
+ac.get(K).push(k)})
+return ac}
+return(M,$,to)=>{u??=[aZ(a),aZ(b)]
+let cr=$,cu=Infinity
+for(let k=$;k<to;k+=1){const aJ=(u[0].get(M[k])?.length??0)+(u[1].get(M[k])?.length??0)
+if(aJ<cu)[cr,cu]=[k,aJ]}
+const cK=(aR,k)=>k<=0||bY.test(aR[k-1]),c6=cK(M,$),[bL,bO]=[a,b].map((aR,N)=>{let aJ=0
+for(const at of u[N].get(M[cr])??[]){if((av-=1)<0)return NaN
+if(c6&&!cK(aR,at-cr+$))continue
+let k=$
+while(k<to&&aR[at-cr+k]===M[k])k+=1
+av-=k-$
+if(k===to)aJ+=1}
+return aJ})
+return bL===bO}}
+function a$(a,b,aj,E){const I=au(a),F=au(b),aW=I.values.map((K)=>K.normalize('NFKC')),aY=F.values.map((K)=>K.normalize('NFKC')),bZ=aW.map((K)=>bR.test(K)),cW=aY.map((K)=>bR.test(K)),bA=[],bC=[]
+let a9=0,bc=0
+for(let h=0;h<aj.length;h+=1){const{before:az,after:aX}=aj[h]
+if(az.start<az.end){const lo=J(I.starts,az.start),hi=J(I.starts,az.end)
+if(lo<hi){bA.push({lo,hi,hunk:h})
+a9+=hi-lo}}
+if(aX.start<aX.end){const lo=J(F.starts,aX.start),hi=J(F.starts,aX.end)
+if(lo<hi){bC.push({lo,hi,hunk:h})
+bc+=hi-lo}}}
+if(a9===0||bc===0||a9*bc>ar)return null
+const ae=[],Z=new Set()
+let av=ar
+while(av>0){let v=null
+for(let di=0;di<bA.length;di+=1){const d=bA[di],m=d.hi-d.lo
+for(let ii=0;ii<bC.length;ii+=1){const aB=bC[ii]
+if(d.hunk===aB.hunk)continue
+const n=aB.hi-aB.lo
+av-=m*n
+if(av<0)break
+for(let U=-(n-1);U<m;U+=1){let i=U>0?U:0,j=U<0?-U:0,X=0,ab=0
+while(i<m&&j<n){if(aW[d.lo+i]===aY[aB.lo+j]){X+=1
+if(bZ[d.lo+i])ab+=1
+if(ab>=3){const cH=d.lo+i-X+1,bLo=aB.lo+j-X+1
+if(!v
+||ab>v.alnum
+||(ab===v.alnum&&(X>v.len
+||(X===v.len&&(cH<v.aLo||(cH===v.aLo&&bLo<v.bLo)))))){v={di,ii,aLo:cH,aHi:cH+X,bLo,bHi:bLo+X,alnum:ab,len:X}}}}else{X=0
+ab=0}
 i+=1
 j+=1}}}
-if(steps<0)break}
-if(steps<0||!best)break
-const d=dels[best.di]
-const ins=inss[best.ii]
-cancelled.push({aLo:best.aLo,aHi:best.aHi,bLo:best.bLo,bHi:best.bHi,alnum:best.alnum})
-touchedHunks.add(d.hunk)
-touchedHunks.add(ins.hunk)
-const dParts=[]
-if(d.lo<best.aLo)dParts.push({lo:d.lo,hi:best.aLo,hunk:d.hunk})
-if(best.aHi<d.hi)dParts.push({lo:best.aHi,hi:d.hi,hunk:d.hunk})
-dels.splice(best.di,1,...dParts)
-const iParts=[]
-if(ins.lo<best.bLo)iParts.push({lo:ins.lo,hi:best.bLo,hunk:ins.hunk})
-if(best.bHi<ins.hi)iParts.push({lo:best.bHi,hi:ins.hi,hunk:ins.hunk})
-inss.splice(best.ii,1,...iParts)}
-if(cancelled.length===0)return null
-const left=split(a,lines)
-const right=split(b,lines)
-const pairs=[]
-const pairedBefore=new Set()
-const pairedAfter=new Set()
-for(let h=0;h<hunks.length;h+=1){if(touchedHunks.has(h))continue
-const hunk=hunks[h]
-const p=left.touched(hunk.before)
-const q=right.touched(hunk.after)
-if(!p.length&&q.length)p.push(...left.adjacent(hunk.after.start>q[0].start,hunk.after.end<q.at(-1).end))
-if(!q.length&&p.length)q.push(...right.adjacent(hunk.before.start>p[0].start,hunk.before.end<p.at(-1).end))
-for(let i=0;i<Math.max(p.length,q.length);i+=1){const last=pairs.at(-1)
-if(!last||last[0]!==p[i]||last[1]!==q[i])pairs.push([p[i],q[i]])
-if(p[i])pairedBefore.add(p[i])
-if(q[i])pairedAfter.add(q[i])}}
-const collectSurviving=(segments,words,alnum,side,paired)=>{const surviving=new Map()
-for(const seg of segments){if(!touchedHunks.has(seg.hunk))continue
-const start=words.starts[seg.lo]
-const end=words.ends[seg.hi-1]
-let hasAlnum=false
-for(let k=seg.lo;k<seg.hi;k+=1){if(alnum[k]){hasAlnum=true
+if(av<0)break}
+if(av<0||!v)break
+const d=bA[v.di],aB=bC[v.ii]
+ae.push({aLo:v.aLo,aHi:v.aHi,bLo:v.bLo,bHi:v.bHi,alnum:v.alnum})
+Z.add(d.hunk)
+Z.add(aB.hunk)
+const b1=[]
+if(d.lo<v.aLo)b1.push({lo:d.lo,hi:v.aLo,hunk:d.hunk})
+if(v.aHi<d.hi)b1.push({lo:v.aHi,hi:d.hi,hunk:d.hunk})
+bA.splice(v.di,1,...b1)
+const b2=[]
+if(aB.lo<v.bLo)b2.push({lo:aB.lo,hi:v.bLo,hunk:aB.hunk})
+if(v.bHi<aB.hi)b2.push({lo:v.bHi,hi:aB.hi,hunk:aB.hunk})
+bC.splice(v.ii,1,...b2)}
+const z=bU(a,E),o=bU(b,E),bG=(da)=>{const aE=new Map()
+return(e,c)=>{if(!aE.has(c))aE.set(c,da(e,c))
+return aE.get(c)}},O=bG(bF)
+let am=null
+const ax=(e,c)=>{am??=[ao(z.chars,z.spans,O),ao(o.chars,o.spans,O)]
+const bJ=O(e,c)
+return(am[0].get(bJ)??0)===(am[1].get(bJ)??0)},S=bG((e,c)=>bn(e,c)&&ax(e,c)),bt=bG((e,c)=>{const ac=new Map()
+let cM=0
+for(const K of au(O(e,c)).values){if(!bR.test(K))continue
+ac.set(K,(ac.get(K)??0)+1)
+cM+=1}
+return{found:ac,total:cM}}),b_=(p,q)=>{if(O(z.chars,p)===O(o.chars,q))return false
+let[ct,bE]=[bt(z.chars,p),bt(o.chars,q)]
+if(ct.total>bE.total)[ct,bE]=[bE,ct]
+if(ct.total*2<=bE.total)return false
+let cB=0
+for(const[K,n]of ct.found)cB+=Math.min(n,bE.found.get(K)??0)
+return cB*2>bE.total},bl=new Map(),bi=(p,q)=>{let aK=bl.get(p)
+if(!aK)bl.set(p,aK=new Map())
+if(!aK.has(q))aK.set(q,b_(p,q))
+return aK.get(q)},H=[],t=new Set(),A=new Set(),cl=[]
+for(let h=0;h<aj.length;h+=1){if(Z.has(h))continue
+const aa=aj[h],$=z.touched(aa.before),to=o.touched(aa.after),p=$.filter((c)=>!S(z.chars,c)||to.some((bo)=>S(o.chars,bo)&&bi(c,bo))),q=to.filter((c)=>!S(o.chars,c)||$.some((bo)=>S(z.chars,bo)&&bi(bo,c)))
+if(!$.length&&q.length)p.push(...z.adjacent(aa.after.start>q[0].start,aa.after.end<q.at(-1).end))
+if(!to.length&&p.length)q.push(...o.adjacent(aa.before.start>p[0].start,aa.before.end<p.at(-1).end))
+for(let i=0;i<Math.max(p.length,q.length);i+=1){if(!q[i])cl.push([p[i],0])
+else if(!p[i])cl.push([q[i],1])
+else{const be=H.at(-1)
+if(!be||be[0]!==p[i]||be[1]!==q[i])H.push([p[i],q[i]])
+t.add(p[i])
+A.add(q[i])}}}
+const al=(cG,Q,c3,N,b5)=>{const G=new Map()
+for(const cj of cG){if(!Z.has(cj.hunk))continue
+const r=Q.starts[cj.lo],C=Q.ends[cj.hi-1]
+let k=cj.lo
+for(const c of bP(N.spans,r,C)){while(k<cj.hi&&Q.ends[k]<=c.start)k+=1
+let bb=false
+for(let w=k;w<cj.hi&&Q.starts[w]<c.end&&!bb;w+=1)bb=c3[w]
+if(b5.has(c))continue
+let ag=G.get(c)
+if(!ag)G.set(c,ag={hasAlnum:false,marks:[]})
+ag.hasAlnum||=bb
+ag.marks.push({start:Math.max(r,c.start),end:Math.min(C,c.end)})}}
+return G},f=al(bA,I,bZ,z,t),g=al(bC,F,cW,o,A),aA=(G,e)=>{const bS=new Map()
+for(const[c,ag]of G){if(ag.hasAlnum&&!bn(e,c))continue
+if(!ax(e,c))continue
+G.delete(c)
+if(ag.hasAlnum)bS.set(c,ag)}
+return bS},ca=aA(f,z.chars),cp=aA(g,o.chars),bp=(bw,b$,cV)=>{if(bw.size===0||b$.size===0)return
+const co=new Map()
+for(const cz of ae){for(let k=0;k<cz.aHi-cz.aLo;k+=1){if(!bZ[cz.aLo+k])continue
+const p=aU(z.spans,I.starts[cz.aLo+k])
+if(!p||!bw.has(p))continue
+const q=aU(o.spans,F.starts[cz.bLo+k])
+if(!q||!b$.has(q))continue
+let aK=co.get(p)
+if(!aK)co.set(p,aK=new Map())
+aK.set(q,(aK.get(q)??0)+1)}}
+const P=[]
+for(const[p,aK]of co){for(const[q,c2]of aK)P.push({p,q,weight:c2})}
+P.sort((x,y)=>y.weight-x.weight||x.p.start-y.p.start||x.q.start-y.q.start)
+for(const{p,q}of P){if(t.has(p)||A.has(q)||!cV(p,q))continue
+t.add(p)
+A.add(q)
+bw.delete(p)
+b$.delete(q)
+H.push([p,q])}}
+bp(ca,cp,bi)
+for(const[c,N]of cl){if(!(N?A:t).has(c))(N?g:f).set(c,{marks:c.marks})}
+const bd=(N,c)=>N===z
+?t.has(c)||f.has(c):A.has(c)||g.has(c),b6=(N)=>{const u=new Map()
+N.spans.forEach((c,k)=>{const D=O(N.chars,c)
+if(!u.has(D))u.set(D,[])
+u.get(D).push(k)})
+return u},[placesBefore,placesAfter]=[b6(z),b6(o)],a1=(p,q)=>{if(!p||!q||bd(z,p)||bd(o,q))return false
+t.add(p)
+A.add(q)
+H.push([p,q])
+return true}
+for(const[D,[k,...c9]]of placesBefore){const[at,...cY]=placesAfter.get(D)??[]
+if(at===undefined||c9.length||cY.length)continue
+for(const c_ of[1,-1]){const[p,q]=[z.spans[k+c_],o.spans[at+c_]]
+if(!p||!q||!S(z.chars,p)||!S(o.chars,q)||!bi(p,q)||!a1(p,q))continue
+const cX=(N,u,c8)=>u.get(c8)?.map((n)=>N.spans[n]).find((c)=>!bd(N,c))
+a1(cX(z,placesBefore,O(o.chars,q)),cX(o,placesAfter,O(z.chars,p)))}}
+const ad=new Map(),bV=(M,Q,by,l)=>{const c7=(k)=>ad.set(M[k],(ad.get(M[k])??0)+by)
+if(!l)return M.forEach((_,k)=>c7(k))
+for(const c of l)for(let k=J(Q.starts,c.start);Q.starts[k]<c.end;k+=1)c7(k)}
+bV(aY,F,1)
+bV(aW,I,-1)
+const cA=![...ad.values()].some(Boolean)
+bV(aY,F,-1,new Set([...A,...g.keys()]))
+bV(aW,I,1,new Set([...t,...f.keys()]))
+const cb=b0(aW,aY),aI=new Set(),ci=(N,Q,M,db,b5,G)=>{for(const c of N.spans){if(b5.has(c)||G.has(c)||ax(N.chars,c))continue
+const $=J(Q.starts,c.start)
+let to=$,bI=true
+for(;Q.starts[to]<c.end;to+=1)if(ad.get(M[to])*db>0)bI=false
+G.set(c,{marks:[{start:c.start,end:c.end}]})
+if((bI||cA)&&cb(M,$,to))aI.add(c)}}
+ci(z,I,aW,-1,t,f)
+ci(o,F,aY,1,A,g)
+bp(f,g,(p,q)=>!aI.has(p)||!aI.has(q))
+for(const c of aI){f.delete(c)
+g.delete(c)}
+let c5=bv
+for(const p of[...f.keys()]){for(const q of g.keys()){if((c5-=1)<0)break
+if(!bi(p,q))continue
+H.push([p,q])
+f.delete(p)
+g.delete(q)
 break}}
-for(const span of spansForRange(side.spans,start,end)){if(paired.has(span))continue
-let info=surviving.get(span)
-if(!info)surviving.set(span,info={hasAlnum:false,marks:[]})
-info.hasAlnum||=hasAlnum
-info.marks.push({start:Math.max(start,span.start),end:Math.min(end,span.end)})}}
-return surviving}
-const survivingBefore=collectSurviving(dels,leftWords,aAlnum,left,pairedBefore)
-const survivingAfter=collectSurviving(inss,rightWords,bAlnum,right,pairedAfter)
-if(survivingBefore.size>0||survivingAfter.size>0){const beforeCounts=normalizedCounts(left.chars,left.spans)
-const afterCounts=normalizedCounts(right.chars,right.spans)
-const dropStrayPunct=(surviving,chars)=>{for(const[span,info]of surviving){if(info.hasAlnum)continue
-const key=chars.slice(span.start,span.end).join('').normalize('NFKC').replace(/\s+/g,' ').trim()
-if((beforeCounts.get(key)??0)===(afterCounts.get(key)??0))surviving.delete(span)}}
-dropStrayPunct(survivingBefore,left.chars)
-dropStrayPunct(survivingAfter,right.chars)}
-if(survivingBefore.size>0&&survivingAfter.size>0){const links=new Map()
-for(const run of cancelled){for(let k=0;k<run.aHi-run.aLo;k+=1){if(!aAlnum[run.aLo+k])continue
-const p=spanAtOffset(left.spans,leftWords.starts[run.aLo+k])
-if(!p||!survivingBefore.has(p))continue
-const q=spanAtOffset(right.spans,rightWords.starts[run.bLo+k])
-if(!q||!survivingAfter.has(q))continue
-let row=links.get(p)
-if(!row)links.set(p,row=new Map())
-row.set(q,(row.get(q)??0)+1)}}
-const candidates=[]
-for(const[p,row]of links){for(const[q,weight]of row)candidates.push({p,q,weight})}
-candidates.sort((x,y)=>y.weight-x.weight||x.p.start-y.p.start||x.q.start-y.q.start)
-for(const{p,q}of candidates){if(pairedBefore.has(p)||pairedAfter.has(q))continue
-pairedBefore.add(p)
-pairedAfter.add(q)
-survivingBefore.delete(p)
-survivingAfter.delete(q)
-pairs.push([p,q])}}
-for(const[p,info]of survivingBefore){pairs.push([{...p,marks:info.marks},undefined])}
-for(const[q,info]of survivingAfter){pairs.push([undefined,{...q,marks:info.marks}])}
-pairs.sort(([p1,q1],[p2,q2])=>
+for(const[p,ag]of f){H.push([{...p,marks:ag.marks},undefined])}
+for(const[q,ag]of g){H.push([undefined,{...q,marks:ag.marks}])}
+H.sort(([p1,q1],[p2,q2])=>
 ((p1?p1.start:q1.start)-(p2?p2.start:q2.start))
 ||((p1?0:1)-(p2?0:1))
 ||((q1?.start??-1)-(q2?.start??-1)))
-const resolved=[]
-const seen=new Set()
-for(const[p,q]of pairs){const key=`${p?p.start:-1}:${q?q.start:-1}`
-if(seen.has(key))continue
-seen.add(key)
-if(p&&q){const sub=compareText(left.chars.slice(p.start,p.end).join(''),right.chars.slice(q.start,q.end).join(''))
-if(sub.hunks.length===0)continue
-resolved.push([{...p,marks:sub.hunks.map((h)=>({start:p.start+h.before.start,end:p.start+h.before.end}))},{...q,marks:sub.hunks.map((h)=>({start:q.start+h.after.start,end:q.start+h.after.end}))},])}else{resolved.push([p,q])}}
-return{left,right,pairs:resolved}}
-function excerpt(chars,span){if(!span)return{text:null,at:null,marks:[]}
-let{start,end,line,marks}=span
-if(end-start>500){start=Math.min(end-498,Math.max(start,(marks[0]?.start??start)-249))
-end=start+498}
-const prefix=start>span.start?'…':''
-const text=prefix+chars.slice(start,end).join('').replaceAll('\n',' ')+(end<span.end?'…':'')
-const offset=start-prefix.length
-const visible=marks.filter((m)=>m.start<end&&m.end>start).map((m)=>({start:Math.max(m.start,start)-offset,end:Math.min(m.end,end)-offset,}))
-return{text,at:{line},marks:visible}}
-function changedSentences(before,after,{lines='soft',limit=1000,cancelMoves=false}={}){const[a,b]=[before,after].map((text)=>text.replace(/\r\n?/g,'\n'))
-const{hunks,aligned}=compareText(a,b)
-if(!hunks.length)return{aligned,textChanges:[],textChangesOmitted:0}
-let left
-let right
-let pairs
-const cancelled=cancelMoves&&aligned&&hunks.length>1?cancelMovedBlocks(a,b,hunks,lines):null
-if(cancelled){({left,right,pairs}=cancelled)}else{left=split(a,lines)
-right=split(b,lines)
-pairs=[]
-for(const hunk of hunks){const p=left.touched(hunk.before)
-const q=right.touched(hunk.after)
-if(!p.length&&q.length){p.push(...left.adjacent(hunk.after.start>q[0].start,hunk.after.end<q.at(-1).end))}
-if(!q.length&&p.length){q.push(...right.adjacent(hunk.before.start>p[0].start,hunk.before.end<p.at(-1).end))}
-for(let i=0;i<Math.max(p.length,q.length);i++){const last=pairs.at(-1)
-if(!last||last[0]!==p[i]||last[1]!==q[i])pairs.push([p[i],q[i]])}}}
-const textChanges=pairs.slice(0,Math.max(0,limit)).map(([p,q])=>{const x=excerpt(left.chars,p)
-const y=excerpt(right.chars,q)
+const bh=[],c$=new Set()
+for(const[p,q]of H){const bJ=`${p?p.start:-1}:${q?q.start:-1}`
+if(c$.has(bJ))continue
+c$.add(bJ)
+if(p&&q){const c0=a_(z.chars.slice(p.start,p.end).join(''),o.chars.slice(q.start,q.end).join(''))
+if(c0.hunks.length===0)continue
+bh.push([{...p,marks:c0.hunks.map((h)=>({start:p.start+h.before.start,end:p.start+h.before.end}))},{...q,marks:c0.hunks.map((h)=>({start:q.start+h.after.start,end:q.start+h.after.end}))},])}else{bh.push([p,q])}}
+return{left:z,right:o,pairs:bh}}
+function cf(e,c){if(!c)return{text:null,at:null,marks:[]}
+let{start:r,end:C,line:s,marks:cJ}=c
+if(C-r>500){r=Math.min(C-498,Math.max(r,(cJ[0]?.start??r)-249))
+C=r+498}
+const cn=(k)=>k>=r&&k<C&&a4.test(e[k]),ce=[]
+let D=r>c.start?'…':''
+const cZ=D.length
+for(let k=r;k<C;k+=1){if(e[k]!=='\n')D+=e[k]
+else if(cn(k+1)&&(cn(k-1)||(e[k-1]===','&&cn(k-2))))ce.push(k)
+else D+=' '}
+if(C<c.end)D+='…'
+const ch=(at)=>at-r+cZ-J(ce,at),cT=cJ.filter((m)=>m.start<C&&m.end>r).map((m)=>({start:ch(Math.max(m.start,r)),end:ch(Math.min(m.end,C)),}))
+return{text:D,at:{line:s},marks:cT}}
+function a8(az,aX,{lines:E='soft',limit=1000,cancelMoves:b9=false}={}){const[a,b]=[az,aX].map((D)=>D.replace(/\r\n?/g,'\n')),{hunks:aj,aligned}=a_(a,b)
+if(!aj.length)return{aligned,textChanges:[],textChangesOmitted:0}
+let z,o,H
+const ae=b9&&aligned&&aj.length>1?a$(a,b,aj,E):null
+if(ae){({left:z,right:o,pairs:H}=ae)}else{z=bU(a,E)
+o=bU(b,E)
+H=[]
+for(const aa of aj){const p=z.touched(aa.before),q=o.touched(aa.after)
+if(!p.length&&q.length){p.push(...z.adjacent(aa.after.start>q[0].start,aa.after.end<q.at(-1).end))}
+if(!q.length&&p.length){q.push(...o.adjacent(aa.before.start>p[0].start,aa.before.end<p.at(-1).end))}
+for(let i=0;i<Math.max(p.length,q.length);i++){const be=H.at(-1)
+if(!be||be[0]!==p[i]||be[1]!==q[i])H.push([p[i],q[i]])}}}
+const a3=H.slice(0,Math.max(0,limit)).map(([p,q])=>{const x=cf(z.chars,p),y=cf(o.chars,q)
 return{before:x.text,after:y.text,beforeAt:x.at,afterAt:y.at,marks:{before:x.marks,after:y.marks}}})
-return{aligned,textChanges,textChangesOmitted:pairs.length-textChanges.length}}
-Object.assign(exports, { indexNumbering, stripNumberingPair, changedSentences })
+return{aligned,textChanges:a3,textChangesOmitted:H.length-a3.length}}
+;Object.assign(exports,{indexNumbering:bB,stripNumberingPair:aV,changedSentences:a8})
 },
 "src/bundle/source.js": (exports, load) => {
-const{parseAdapterLimits}=load("src/adapters/common.js")
-const{compareCodeUnits,isNonEmptyString,isPlainObject}=load("src/validation.js")
-const DEFAULT_LIMITS={maxEntries:10_000,maxDepth:64,maxFileBytes:64*1024*1024,maxTotalBytes:1024*1024*1024,maxCompressionRatio:200,}
-function parseLimits(limits={}){if(!isPlainObject(limits))throw new Error('invalid options')
-const{document={},...rest}=limits
-for(const[key,value]of Object.entries(rest)){if(!Object.hasOwn(DEFAULT_LIMITS,key)||!Number.isSafeInteger(value)||value<=0){throw new Error('invalid options')}}
-parseAdapterLimits(document)
-return{...DEFAULT_LIMITS,...rest,document:{...document}}}
-function sourceLimits(options,allowName=false){if(!isPlainObject(options))throw new Error('invalid options')
-for(const key of Object.keys(options)){if(key!=='limits'&&!(allowName&&key==='name'))throw new Error('invalid options')}
-if(allowName&&options.name!==undefined&&!isNonEmptyString(options.name))throw new Error('invalid options')
-return parseLimits(options.limits)}
-function baseName(raw,fallback='bundle'){const parts=String(raw).replace(/[\\/]+$/,'').split(/[\\/]/)
-return parts.at(-1)||fallback}
-function bundleError(code){const message={NOT_FOUND:'bundle not found',UNSAFE_PATH:'unsafe bundle archive',DUPLICATE_PATH:'unsafe bundle archive',INVALID_ARCHIVE:'invalid bundle archive',UNSUPPORTED_ARCHIVE:'unsupported bundle archive',LIMIT_EXCEEDED:'bundle exceeds limits',}[code]??'unreadable bundle entry'
-return Object.assign(new Error(message),{code})}
-const ignored=(name)=>name==='.git'||name==='__MACOSX'
-class Listing{constructor(kind,name,limits){this.source={kind,name:name.normalize('NFC'),entries:[],unlisted:[],skipped:[]}
-this.limits=limits
+const{parseAdapterLimits:k}=load("src/adapters/common.js"),{compareCodeUnits,isNonEmptyString,isPlainObject}=load("src/validation.js"),g={maxEntries:10_000,maxDepth:64,maxFileBytes:64*1024*1024,maxTotalBytes:1024*1024*1024,maxCompressionRatio:200,}
+function m(n={}){if(!isPlainObject(n))throw new Error('invalid options')
+const{document={},...C}=n
+for(const[w,x]of Object.entries(C)){if(!Object.hasOwn(g,w)||!Number.isSafeInteger(x)||x<=0){throw new Error('invalid options')}}
+k(document)
+return{...g,...C,document:{...document}}}
+function q(h,o=false){if(!isPlainObject(h))throw new Error('invalid options')
+for(const w of Object.keys(h)){if(w!=='limits'&&!(o&&w==='name'))throw new Error('invalid options')}
+if(o&&h.name!==undefined&&!isNonEmptyString(h.name))throw new Error('invalid options')
+return m(h.limits)}
+function t(G,u='bundle'){const l=String(G).replace(/[\\/]+$/,'').split(/[\\/]/)
+return l.at(-1)||u}
+function d(A){const z={NOT_FOUND:'bundle not found',UNSAFE_PATH:'unsafe bundle archive',DUPLICATE_PATH:'unsafe bundle archive',INVALID_ARCHIVE:'invalid bundle archive',UNSUPPORTED_ARCHIVE:'unsupported bundle archive',LIMIT_EXCEEDED:'bundle exceeds limits',MIXED_INPUTS:'cannot compare a single file with a folder or ZIP archive; pass two files, or two folders or ZIP archives',}[A]??'unreadable bundle entry'
+return Object.assign(new Error(z),{code:A})}
+const r=(j)=>j==='.git'||j==='__MACOSX'
+class y{constructor(F,j,n){this.source={kind:F,name:j.normalize('NFC'),entries:[],unlisted:[],skipped:[]}
+this.limits=n
 this.count=0
 this.total=0
 this.paths=new Set()
 this.directories=new Set()
 this.ignoredParents=new Set()}
-add(path,size,problem,read){const directory=!read
-const parts=path.split('/')
-const name=parts.at(-1)
+add(c,s,e,B){const f=!B,l=c.split('/'),j=l.at(-1)
 this.count+=1
-this.total+=size
-const depth=directory?parts.length:parts.length-1
-if(depth>this.limits.maxDepth||this.count>this.limits.maxEntries||this.total>this.limits.maxTotalBytes){throw bundleError('LIMIT_EXCEEDED')}
-if(this.paths.has(path))throw bundleError('DUPLICATE_PATH')
-this.paths.add(path)
-if(problem==='symlink')this.source.unlisted.push(path)
-if(parts.slice(0,-1).some(ignored)||(directory?ignored(name):['.DS_Store','Thumbs.db','desktop.ini'].includes(name)||name.startsWith('~$'))){for(let i=path.indexOf('/');i!==-1;i=path.indexOf('/',i+1)){this.ignoredParents.add(path.slice(0,i))}
-this.source.skipped.push(directory?`${path}/`:path)
+this.total+=s
+const E=f?l.length:l.length-1
+if(E>this.limits.maxDepth||this.count>this.limits.maxEntries||this.total>this.limits.maxTotalBytes){throw d('LIMIT_EXCEEDED')}
+if(this.paths.has(c))throw d('DUPLICATE_PATH')
+this.paths.add(c)
+if(e==='symlink')this.source.unlisted.push(c)
+if(l.slice(0,-1).some(r)||(f?r(j):['.DS_Store','Thumbs.db','desktop.ini'].includes(j)||j.startsWith('~$'))){for(let i=c.indexOf('/');i!==-1;i=c.indexOf('/',i+1)){this.ignoredParents.add(c.slice(0,i))}
+this.source.skipped.push(f?`${c}/`:c)
 return false}
-if(directory){this.directories.add(path)
+if(f){this.directories.add(c)
 return true}
-if(!problem&&size>this.limits.maxFileBytes)problem='tooLarge'
-this.source.entries.push({path,size,problem,async read(){if(problem)throw bundleError(problem)
-const bytes=await read()
-if(bytes.length!==size)throw bundleError('damaged')
-return bytes},})}
-finish(){const roots=new Set()
-for(const path of this.directories)if(!this.ignoredParents.has(path))roots.add(path.split('/')[0])
-for(const{path}of this.source.entries){const root=path.split('/')[0]
-if(this.directories.has(root))roots.add(root)}
-if(roots.size)this.source.rootDirectories=[...roots].sort(compareCodeUnits)
+if(!e&&s>this.limits.maxFileBytes)e='tooLarge'
+this.source.entries.push({path:c,size:s,problem:e,async read(){if(e)throw d(e)
+const v=await B()
+if(v.length!==s)throw d('damaged')
+return v},})}
+finish(){const p=new Set()
+for(const c of this.directories)if(!this.ignoredParents.has(c))p.add(c.split('/')[0])
+for(const{path:c}of this.source.entries){const D=c.split('/')[0]
+if(this.directories.has(D))p.add(D)}
+if(p.size)this.source.rootDirectories=[...p].sort(compareCodeUnits)
 this.source.entries.sort((a,b)=>compareCodeUnits(a.path,b.path))
 this.source.skipped.sort(compareCodeUnits)
 this.source.unlisted.sort(compareCodeUnits)
 return this.source}}
-Object.assign(exports, { parseLimits, sourceLimits, baseName, bundleError, Listing })
+;Object.assign(exports,{parseLimits:m,sourceLimits:q,baseName:t,bundleError:d,Listing:y})
+},
+"src/bundle/aspects.js": (exports, load) => {
+const a={trackedChanges:'tracked changes',formatting:'formatting',objects:'pictures, fields or other objects',structure:'tables, sections or layout',cellFormatting:'cell formatting',rowLayout:'row height or visibility',mergedCells:'merged cells',conditionalFormatting:'conditional formatting',dataValidation:'data validation',filter:'filter or sort',protection:'protection',columnWidths:'column widths',view:'view',hyperlinks:'links',tables:'tables',pageLayout:'page layout',other:'other settings',notCompared:'formatting that could not be compared',}
+;Object.assign(exports,{aspectLabels:a})
 },
 "src/bundle/files.js": (exports, load) => {
-const{bundleError,Listing,sourceLimits}=load("src/bundle/source.js")
-function openFilesBundle(fileList,options={}){const limits=sourceLimits(options)
-if(!fileList||typeof fileList[Symbol.iterator]!=='function')throw new Error('invalid options')
-const files=Array.from(fileList)
-const root=files[0]?.webkitRelativePath?.split('/')[0]||'files'
-const listing=new Listing('files',root,limits)
-for(const file of files){const path=file.webkitRelativePath?file.webkitRelativePath.slice(root.length+1):file.name
-if(!path||(file.webkitRelativePath&&!file.webkitRelativePath.startsWith(`${root}/`))||path.includes('\\')||/[\x00-\x1f\x7f-\x9f]/.test(path)||path.split('/').some((part)=>!part||part==='.'||part==='..')){throw bundleError('UNSAFE_PATH')}
-listing.add(path.normalize('NFC'),file.size,null,async()=>{try{return new Uint8Array(await file.arrayBuffer())}catch{throw bundleError('notPermitted')}})}
-return listing.finish()}
-Object.assign(exports, { openFilesBundle })
+const{bundleError:a,Listing:k,sourceLimits:f}=load("src/bundle/source.js")
+function d(c,l={}){const m=f(l)
+if(!c||typeof c[Symbol.iterator]!=='function')throw new Error('invalid options')
+const j=Array.from(c),i=j[0]?.webkitRelativePath?.split('/')[0]||'files',g=new k('files',i,m)
+for(const b of j){const e=b.webkitRelativePath?b.webkitRelativePath.slice(i.length+1):b.name
+if(!e||(b.webkitRelativePath&&!b.webkitRelativePath.startsWith(`${i}/`))||e.includes('\\')||/[\x00-\x1f\x7f-\x9f]/.test(e)||e.split('/').some((h)=>!h||h==='.'||h==='..')){throw a('UNSAFE_PATH')}
+g.add(e.normalize('NFC'),b.size,null,async()=>{try{return new Uint8Array(await b.arrayBuffer())}catch{throw a('notPermitted')}})}
+return g.finish()}
+;Object.assign(exports,{openFilesBundle:d})
 },
 "src/bundle/zip.js": (exports, load) => {
-const{crc32,inflateRawSync}=load("demo/shims/zlib.js")
-const{isUint8Array}=load("src/bytes.js")
-const{baseName,bundleError,Listing,sourceLimits}=load("src/bundle/source.js")
-const EOCD_SIGNATURE=0x06054b50
-const ZIP64_LOCATOR_SIGNATURE=0x07064b50
-const CENTRAL_SIGNATURE=0x02014b50
-const LOCAL_SIGNATURE=0x04034b50
-const RATIO_FLOOR_BYTES=1024*1024
-const utf8Fatal=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true})
-const CP437_HIGH='ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐'+
+const{crc32,inflateRawSync:V}=load("demo/shims/zlib.js"),{isUint8Array}=load("src/bytes.js"),{baseName,bundleError,Listing,sourceLimits}=load("src/bundle/source.js"),U=0x06054b50,v=0x07064b50,q=0x02014b50,Q=0x04034b50,r=1024*1024,ap=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}),ah='ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐'+
 '└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0'
-function decodeCp437(bytes){let text=''
-for(let i=0;i<bytes.length;i+=1){const byte=bytes[i]
-text+=byte<0x80?String.fromCharCode(byte):CP437_HIGH[byte-0x80]}
-return text}
-function decodeName(bytes,utf8Flag){try{return utf8Fatal.decode(bytes)}catch{if(utf8Flag)throw bundleError('INVALID_ARCHIVE')
-return decodeCp437(bytes)}}
-function findEndRecord(view,length){const lowest=Math.max(0,length-22-0xffff)
-for(let at=length-22;at>=lowest;at-=1){if(view.getUint32(at,true)===EOCD_SIGNATURE&&at+22+view.getUint16(at+20,true)===length){return at}}
+function M(d){let aA=''
+for(let i=0;i<d.length;i+=1){const aq=d[i]
+aA+=aq<0x80?String.fromCharCode(aq):ah[aq-0x80]}
+return aA}
+function aj(d,ar){try{return ap.decode(d)}catch{if(ar)throw bundleError('INVALID_ARCHIVE')
+return M(d)}}
+function F(c,k){const ax=Math.max(0,k-22-0xffff)
+for(let h=k-22;h>=ax;h-=1){if(c.getUint32(h,true)===U&&h+22+c.getUint16(h+20,true)===k){return h}}
 throw bundleError('INVALID_ARCHIVE')}
-function bytesEqual(bytes,offsetA,offsetB,length){for(let i=0;i<length;i+=1){if(bytes[offsetA+i]!==bytes[offsetB+i])return false}
+function ai(d,av,aw,k){for(let i=0;i<k;i+=1){if(d[av+i]!==d[aw+i])return false}
 return true}
-function parseEntryPath(rawName){if(!rawName||rawName.startsWith('/')||rawName.includes('\\')||/[\x00-\x1f\x7f-\x9f]/.test(rawName)||/^[a-zA-Z]:/.test(rawName)){throw bundleError('UNSAFE_PATH')}
-const rawParts=rawName.split('/')
-if(rawParts.includes('..'))throw bundleError('UNSAFE_PATH')
-const parts=rawParts.filter((part)=>part!==''&&part!=='.')
-if(parts.length===0||/^[a-zA-Z]:/.test(parts[0]))throw bundleError('UNSAFE_PATH')
-return parts.join('/').normalize('NFC')}
-function openZipBundle(bytes,options={}){const limits=sourceLimits(options,true)
-if(!isUint8Array(bytes))throw bundleError('INVALID_ARCHIVE')
-if(bytes.length<22)throw bundleError('INVALID_ARCHIVE')
-const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength)
-const end=findEndRecord(view,bytes.length)
-const diskNumber=view.getUint16(end+4,true)
-const cdDisk=view.getUint16(end+6,true)
-const diskEntries=view.getUint16(end+8,true)
-const totalEntries=view.getUint16(end+10,true)
-const cdSize=view.getUint32(end+12,true)
-const cdOffset=view.getUint32(end+16,true)
-if(diskNumber===0xffff||cdDisk===0xffff||diskEntries===0xffff||totalEntries===0xffff||cdSize===0xffffffff||cdOffset===0xffffffff||diskNumber!==0||cdDisk!==0||diskEntries!==totalEntries||(cdOffset+cdSize!==end&&end>=20&&view.getUint32(end-20,true)===ZIP64_LOCATOR_SIGNATURE)){throw bundleError('UNSUPPORTED_ARCHIVE')}
-if(cdOffset+cdSize!==end)throw bundleError('INVALID_ARCHIVE')
-if(totalEntries>limits.maxEntries)throw bundleError('LIMIT_EXCEEDED')
-const listing=new Listing('zip',baseName(options.name??'archive.zip','archive.zip'),limits)
-const seenEntries=new Set()
-const fileKeys=new Set()
-const ancestorDirs=new Set()
-const ranges=[]
-let totalUncompressed=0
-let totalCompressed=0
-let remaining=limits.maxTotalBytes
-let at=cdOffset
-for(let i=0;i<totalEntries;i+=1){if(at+46>end||view.getUint32(at,true)!==CENTRAL_SIGNATURE)throw bundleError('INVALID_ARCHIVE')
-const flags=view.getUint16(at+8,true)
-const method=view.getUint16(at+10,true)
-const crc=view.getUint32(at+16,true)
-const compressedSize=view.getUint32(at+20,true)
-const size=view.getUint32(at+24,true)
-const nameLength=view.getUint16(at+28,true)
-const extraLength=view.getUint16(at+30,true)
-const commentLength=view.getUint16(at+32,true)
-const diskStart=view.getUint16(at+34,true)
-const externalAttrs=view.getUint32(at+38,true)
-const localStart=view.getUint32(at+42,true)
-if(diskStart!==0||compressedSize===0xffffffff||size===0xffffffff||localStart===0xffffffff){throw bundleError('UNSUPPORTED_ARCHIVE')}
-const nameStart=at+46
-const nameEnd=nameStart+nameLength
-at=nameEnd+extraLength+commentLength
-if(at>end)throw bundleError('INVALID_ARCHIVE')
-if(localStart+30>cdOffset||view.getUint32(localStart,true)!==LOCAL_SIGNATURE){throw bundleError('INVALID_ARCHIVE')}
-const localNameLength=view.getUint16(localStart+26,true)
-const localExtraLength=view.getUint16(localStart+28,true)
-const localNameStart=localStart+30
-const dataStart=localNameStart+localNameLength+localExtraLength
-const dataEnd=dataStart+compressedSize
-if(dataEnd>cdOffset)throw bundleError('INVALID_ARCHIVE')
-if(localNameLength!==nameLength||!bytesEqual(bytes,localNameStart,nameStart,nameLength)){throw bundleError('INVALID_ARCHIVE')}
-ranges.push([localStart,dataEnd])
-const rawName=decodeName(bytes.subarray(nameStart,nameEnd),(flags&0x800)!==0)
-const normalized=parseEntryPath(rawName)
-const isSymlink=((externalAttrs>>>16)&0o170000)===0o120000
-const isDir=rawName.endsWith('/')&&!isSymlink
-const key=normalized.toLowerCase()
-const keyParts=key.split('/')
-const depth=isDir?keyParts.length:keyParts.length-1
-if(depth>limits.maxDepth)throw bundleError('LIMIT_EXCEEDED')
-if(seenEntries.has(key))throw bundleError('DUPLICATE_PATH')
-if(!isDir){if(ancestorDirs.has(key))throw bundleError('DUPLICATE_PATH')
-fileKeys.add(key)}
-let ancestor=''
-for(let p=0;p<keyParts.length-1;p+=1){ancestor=p===0?keyParts[0]:`${ancestor}/${keyParts[p]}`
-if(fileKeys.has(ancestor))throw bundleError('DUPLICATE_PATH')
-ancestorDirs.add(ancestor)}
-seenEntries.add(key)
-if(size>RATIO_FLOOR_BYTES&&size/Math.max(1,compressedSize)>limits.maxCompressionRatio){throw bundleError('LIMIT_EXCEEDED')}
-totalUncompressed+=size
-totalCompressed+=compressedSize
-if(isDir){listing.add(normalized,size,null,null)
+function X(g){if(!g||g.startsWith('/')||g.includes('\\')||/[\x00-\x1f\x7f-\x9f]/.test(g)||/^[a-zA-Z]:/.test(g)){throw bundleError('UNSAFE_PATH')}
+const ac=g.split('/')
+if(ac.includes('..'))throw bundleError('UNSAFE_PATH')
+const al=ac.filter((az)=>az!==''&&az!=='.')
+if(al.length===0||/^[a-zA-Z]:/.test(al[0]))throw bundleError('UNSAFE_PATH')
+return al.join('/').normalize('NFC')}
+
+function L(d){const c=new DataView(d.buffer,d.byteOffset,d.byteLength)
+let o
+try{o=F(c,d.length)}catch{return false}
+let h=c.getUint32(o+16,true)
+while(h+46<=o&&c.getUint32(h,true)===q){const k=c.getUint16(h+28,true),ay=k<20?M(d.subarray(h+46,h+46+k)).toLowerCase():''
+if(ay==='[content_types].xml'||ay==='mimetype')return true
+h+=46+k+c.getUint16(h+30,true)+c.getUint16(h+32,true)}
+return false}
+function _(d,af={}){const z=sourceLimits(af,true)
+if(!isUint8Array(d))throw bundleError('INVALID_ARCHIVE')
+if(d.length<22)throw bundleError('INVALID_ARCHIVE')
+const c=new DataView(d.buffer,d.byteOffset,d.byteLength),o=F(c,d.length),R=c.getUint16(o+4,true),am=c.getUint16(o+6,true),N=c.getUint16(o+8,true),m=c.getUint16(o+10,true),aa=c.getUint32(o+12,true),n=c.getUint32(o+16,true)
+if(R===0xffff||am===0xffff||N===0xffff||m===0xffff||aa===0xffffffff||n===0xffffffff||R!==0||am!==0||N!==m||(n+aa!==o&&o>=20&&c.getUint32(o-20,true)===v)){throw bundleError('UNSUPPORTED_ARCHIVE')}
+if(n+aa!==o)throw bundleError('INVALID_ARCHIVE')
+if(m>z.maxEntries)throw bundleError('LIMIT_EXCEEDED')
+const W=new Listing('zip',baseName(af.name??'archive.zip','archive.zip'),z),O=new Set(),ab=new Set(),G=new Set(),J=[]
+let j=0,y=0,x=z.maxTotalBytes,h=n
+for(let i=0;i<m;i+=1){if(h+46>o||c.getUint32(h,true)!==q)throw bundleError('INVALID_ARCHIVE')
+const au=c.getUint16(h+8,true),T=c.getUint16(h+10,true),aC=c.getUint32(h+16,true),e=c.getUint32(h+20,true),l=c.getUint32(h+24,true),D=c.getUint16(h+28,true),ad=c.getUint16(h+30,true),Z=c.getUint16(h+32,true),an=c.getUint16(h+34,true),$=c.getUint32(h+38,true),f=c.getUint32(h+42,true)
+if(an!==0||e===0xffffffff||l===0xffffffff||f===0xffffffff){throw bundleError('UNSUPPORTED_ARCHIVE')}
+const I=h+46,ae=I+D
+h=ae+ad+Z
+if(h>o)throw bundleError('INVALID_ARCHIVE')
+if(f+30>n||c.getUint32(f,true)!==Q){throw bundleError('INVALID_ARCHIVE')}
+const w=c.getUint16(f+26,true),P=c.getUint16(f+28,true),A=f+30,H=A+w+P,K=H+e
+if(K>n)throw bundleError('INVALID_ARCHIVE')
+if(w!==D||!ai(d,A,I,D)){throw bundleError('INVALID_ARCHIVE')}
+J.push([f,K])
+const g=aj(d.subarray(I,ae),(au&0x800)!==0),E=X(g),Y=(($>>>16)&0o170000)===0o120000,ak=g.endsWith('/')&&!Y,ao=E.toLowerCase(),u=ao.split('/'),aB=ak?u.length:u.length-1
+if(aB>z.maxDepth)throw bundleError('LIMIT_EXCEEDED')
+if(O.has(ao))throw bundleError('DUPLICATE_PATH')
+if(!ak){if(G.has(ao))throw bundleError('DUPLICATE_PATH')
+ab.add(ao)}
+let C=''
+for(let p=0;p<u.length-1;p+=1){C=p===0?u[0]:`${C}/${u[p]}`
+if(ab.has(C))throw bundleError('DUPLICATE_PATH')
+G.add(C)}
+O.add(ao)
+if(l>r&&l/Math.max(1,e)>z.maxCompressionRatio){throw bundleError('LIMIT_EXCEEDED')}
+j+=l
+y+=e
+if(ak){W.add(E,l,null,null)
 continue}
-let problem=null
-if(isSymlink)problem='symlink'
-else if(flags&1)problem='encrypted'
-else if(method!==0&&method!==8)problem='unsupportedCompression'
-else if(method===0&&size!==compressedSize)problem='damaged'
-let charged=false
-listing.add(normalized,size,problem,async()=>{let out
-if(method===0){const cap=charged?size:Math.min(size,remaining)
-if(compressedSize>cap)throw bundleError('damaged')
-out=bytes.slice(dataStart,dataEnd)
-if(!charged){remaining-=out.length
-charged=true}}else{const cap=charged?size:Math.min(size,remaining)
-if(size>0&&cap<1)throw bundleError('LIMIT_EXCEEDED')
-const maxOutputLength=size===0?1:cap
-let inflated
-try{inflated=inflateRawSync(bytes.subarray(dataStart,dataEnd),{maxOutputLength})}catch{throw bundleError('damaged')}
-if(!charged){remaining-=inflated.length
-charged=true}
-out=new Uint8Array(inflated.buffer,inflated.byteOffset,inflated.byteLength)}
-if(out.length!==size||crc32(out)!==crc)throw bundleError('damaged')
-return out})}
-if(at!==end)throw bundleError('INVALID_ARCHIVE')
-ranges.sort((a,b)=>a[0]-b[0]||a[1]-b[1])
-for(let i=1;i<ranges.length;i+=1){if(ranges[i][0]<ranges[i-1][1])throw bundleError('INVALID_ARCHIVE')}
-if(totalUncompressed>RATIO_FLOOR_BYTES&&totalUncompressed/Math.max(1,totalCompressed)>limits.maxCompressionRatio){throw bundleError('LIMIT_EXCEEDED')}
-return listing.finish()}
-Object.assign(exports, { openZipBundle })
+let B=null
+if(Y)B='symlink'
+else if(au&1)B='encrypted'
+else if(T!==0&&T!==8)B='unsupportedCompression'
+else if(T===0&&l!==e)B='damaged'
+let s=false
+W.add(E,l,B,async()=>{let ag
+if(T===0){const as=s?l:Math.min(l,x)
+if(e>as)throw bundleError('damaged')
+ag=d.slice(H,K)
+if(!s){x-=ag.length
+s=true}}else{const as=s?l:Math.min(l,x)
+if(l>0&&as<1)throw bundleError('LIMIT_EXCEEDED')
+const S=l===0?1:as
+let t
+try{t=V(d.subarray(H,K),{maxOutputLength:S})}catch{throw bundleError('damaged')}
+if(!s){x-=t.length
+s=true}
+ag=new Uint8Array(t.buffer,t.byteOffset,t.byteLength)}
+if(ag.length!==l||crc32(ag)!==aC)throw bundleError('damaged')
+return ag})}
+if(h!==o)throw bundleError('INVALID_ARCHIVE')
+J.sort((a,b)=>a[0]-b[0]||a[1]-b[1])
+for(let i=1;i<J.length;i+=1){if(J[i][0]<J[i-1][1])throw bundleError('INVALID_ARCHIVE')}
+if(j>r&&j/Math.max(1,y)>z.maxCompressionRatio){throw bundleError('LIMIT_EXCEEDED')}
+return W.finish()}
+;Object.assign(exports,{isDocumentPackage:L,openZipBundle:_})
 },
 "demo/sample.js": (exports, load) => {
-const FOLDERS={forms:'Forms',policies:'Policies',staff:'Staff'}
-const text={'enroll-1':['Enrollment form','Child’s full name','Home address','Return by March 28'],'enroll-2':['Enrollment form','Child’s full name','Home address','Emergency contact','Return by April 30'],'health-1':['Health form','Allergies','Doctor’s phone number'],'health-2':['Health form','Allergies','Medicines taken at school','Doctor’s phone number'],'bus-1':['Bus request','Stop closest to home','Morning, afternoon or both'],'conduct-1':['Code of conduct','Be kind','Arrive on time'],'privacy-1':['Privacy notice','We keep records for 7 years'],'privacy-2':['Privacy notice','We keep records for 5 years','Ask the office for a copy'],'contacts-1':['Contact list','Front office: ext. 100','Nurse: ext. 114'],'calendar-1':['Staff calendar','Training day: March 14'],'guide-1':['Volunteer guide','Sign in at the front desk','Wear your badge'],'meal-1':['Meal plan','Lunch is free for every student'],}
-const file=(id,label,content)=>({id,label,content})
-const folder=(id,items,complete=true)=>({id,complete,sealed:id==='policies',items})
-const version=(n,name,complete,forms,policies,staff)=>({name,manifest:{scope:'riverside-school',bundle:'enrollment-packet',version:`${n}`,revision:`r${n}`,parentRevision:n===1?null:`r${n-1}`,complete:true,partitions:[folder('forms',forms),folder('policies',policies),folder('staff',staff,complete)],},})
-const versions=[version(1,'March 3',true,[file('enroll','Enrollment form.pdf','enroll-1'),file('health','Health form.pdf','health-1'),file('bus','Bus request.pdf','bus-1')],[file('conduct','Code of conduct.pdf','conduct-1'),file('privacy','Privacy notice.pdf','privacy-1')],[file('contacts','Contact list.xlsx','contacts-1'),file('calendar','Staff calendar.xlsx','calendar-1'),file('guide','Volunteer guide.pdf','guide-1')]),version(2,'April 7',true,[file('enroll','Enrollment form 2026.pdf','enroll-2'),file('health','Health form.pdf','health-1'),file('bus','Bus pass request.pdf','bus-1'),file('guide','Volunteer guide.pdf','guide-1'),file('meal','Meal plan.pdf','meal-1')],[file('conduct','Code of conduct.pdf','conduct-1'),file('privacy','Privacy notice.pdf','privacy-2')],[file('contacts','Contact list.xlsx','contacts-1')]),version(3,'May 12',false,[file('enroll','Enrollment form 2026.pdf','enroll-2'),file('health','Health form.pdf','health-2'),file('bus','Bus pass request.pdf','bus-1'),file('guide','Volunteer guide.pdf','guide-1')],[file('privacy','Privacy notice.pdf','privacy-2')],[]),version(4,'June 9',true,[file('enroll','Enrollment form 2026.pdf','enroll-2'),file('health','Health form.pdf','health-2'),file('bus','Bus pass request.pdf','bus-1'),file('guide','Volunteer guide.pdf','guide-1')],[file('privacy','Privacy notice.pdf','privacy-2')],[file('contacts','Contact list.xlsx','contacts-1'),file('meal','Meal plan.pdf','meal-1')]),]
-const page=(index,content,title,extra)=>({index,content,title,...extra})
-const handbook={name:'Family handbook.pdf',before:{document:'handbook',version:'1',complete:true,pages:[page(0,'cover','Family handbook'),page(1,'welcome','Welcome'),page(2,'blank',''),page(3,'hours-1','School hours: 8:30 to 3:00'),page(4,'rules','Classroom rules'),page(5,'map','Campus map'),page(6,'blank',''),page(7,'scan','Signed letter (scan)',{text:'Dear farnilies',extractor:'ocr 1.0'}),],},after:{document:'handbook',version:'2',complete:true,pages:[page(0,'cover','Family handbook'),page(1,'letter','Letter from the principal'),page(2,'welcome','Welcome'),page(3,'blank',''),page(4,'hours-2','School hours: 8:15 to 2:45'),page(5,'map','Campus map',{rotation:90}),page(6,'scan','Signed letter (scan)',{text:'Dear families',extractor:'ocr 2.0'}),page(7,'rules','Classroom rules'),],},}
-const listing=(n,items)=>({scope:'riverside-school',bundle:'imported-packet',version:`${n}`,complete:true,items})
-const imported={before:listing(1,[file('101','Enrollment form.pdf','enroll-2'),file('102','Field trip slip.pdf','trip-1'),file('103','Map north.pdf','map-1'),file('104','Map south.pdf','map-1'),file('105','Fee list.xlsx','fees-1'),]),after:listing(2,[file('doc-a7','Enrollment form (final).pdf','enroll-2'),file('doc-b2','Field trip slip.pdf','trip-1'),file('doc-c9','Map north.pdf','map-1'),file('doc-d4','Map gym.pdf','map-1'),file('doc-e1','Fee list.xlsx','fees-2'),]),}
-const sample={folders:FOLDERS,text,versions,handbook,imported}
-Object.assign(exports, { sample })
+const m={forms:'Forms',policies:'Policies',staff:'Staff'},w={'enroll-1':['Enrollment form','Child’s full name','Home address','Return by March 28'],'enroll-2':['Enrollment form','Child’s full name','Home address','Emergency contact','Return by April 30'],'health-1':['Health form','Allergies','Doctor’s phone number'],'health-2':['Health form','Allergies','Medicines taken at school','Doctor’s phone number'],'bus-1':['Bus request','Stop closest to home','Morning, afternoon or both'],'conduct-1':['Code of conduct','Be kind','Arrive on time'],'privacy-1':['Privacy notice','We keep records for 7 years'],'privacy-2':['Privacy notice','We keep records for 5 years','Ask the office for a copy'],'contacts-1':['Contact list','Front office: ext. 100','Nurse: ext. 114'],'calendar-1':['Staff calendar','Training day: March 14'],'guide-1':['Volunteer guide','Sign in at the front desk','Wear your badge'],'meal-1':['Meal plan','Lunch is free for every student'],},a=(id,s,e)=>({id,label:s,content:e}),f=(id,h,d=true)=>({id,complete:d,sealed:id==='policies',items:h}),c=(n,v,d,q,k,t)=>({name:v,manifest:{scope:'riverside-school',bundle:'enrollment-packet',version:`${n}`,revision:`r${n}`,parentRevision:n===1?null:`r${n-1}`,complete:true,partitions:[f('forms',q),f('policies',k),f('staff',t,d)],},}),l=[c(1,'March 3',true,[a('enroll','Enrollment form.pdf','enroll-1'),a('health','Health form.pdf','health-1'),a('bus','Bus request.pdf','bus-1')],[a('conduct','Code of conduct.pdf','conduct-1'),a('privacy','Privacy notice.pdf','privacy-1')],[a('contacts','Contact list.xlsx','contacts-1'),a('calendar','Staff calendar.xlsx','calendar-1'),a('guide','Volunteer guide.pdf','guide-1')]),c(2,'April 7',true,[a('enroll','Enrollment form 2026.pdf','enroll-2'),a('health','Health form.pdf','health-1'),a('bus','Bus pass request.pdf','bus-1'),a('guide','Volunteer guide.pdf','guide-1'),a('meal','Meal plan.pdf','meal-1')],[a('conduct','Code of conduct.pdf','conduct-1'),a('privacy','Privacy notice.pdf','privacy-2')],[a('contacts','Contact list.xlsx','contacts-1')]),c(3,'May 12',false,[a('enroll','Enrollment form 2026.pdf','enroll-2'),a('health','Health form.pdf','health-2'),a('bus','Bus pass request.pdf','bus-1'),a('guide','Volunteer guide.pdf','guide-1')],[a('privacy','Privacy notice.pdf','privacy-2')],[]),c(4,'June 9',true,[a('enroll','Enrollment form 2026.pdf','enroll-2'),a('health','Health form.pdf','health-2'),a('bus','Bus pass request.pdf','bus-1'),a('guide','Volunteer guide.pdf','guide-1')],[a('privacy','Privacy notice.pdf','privacy-2')],[a('contacts','Contact list.xlsx','contacts-1'),a('meal','Meal plan.pdf','meal-1')]),],b=(r,e,u,p)=>({index:r,content:e,title:u,...p}),i={name:'Family handbook.pdf',before:{document:'handbook',version:'1',complete:true,pages:[b(0,'cover','Family handbook'),b(1,'welcome','Welcome'),b(2,'blank',''),b(3,'hours-1','School hours: 8:30 to 3:00'),b(4,'rules','Classroom rules'),b(5,'map','Campus map'),b(6,'blank',''),b(7,'scan','Signed letter (scan)',{text:'Dear farnilies',extractor:'ocr 1.0'}),],},after:{document:'handbook',version:'2',complete:true,pages:[b(0,'cover','Family handbook'),b(1,'letter','Letter from the principal'),b(2,'welcome','Welcome'),b(3,'blank',''),b(4,'hours-2','School hours: 8:15 to 2:45'),b(5,'map','Campus map',{rotation:90}),b(6,'scan','Signed letter (scan)',{text:'Dear families',extractor:'ocr 2.0'}),b(7,'rules','Classroom rules'),],},},g=(n,h)=>({scope:'riverside-school',bundle:'imported-packet',version:`${n}`,complete:true,items:h}),j={before:g(1,[a('101','Enrollment form.pdf','enroll-2'),a('102','Field trip slip.pdf','trip-1'),a('103','Map north.pdf','map-1'),a('104','Map south.pdf','map-1'),a('105','Fee list.xlsx','fees-1'),]),after:g(2,[a('doc-a7','Enrollment form (final).pdf','enroll-2'),a('doc-b2','Field trip slip.pdf','trip-1'),a('doc-c9','Map north.pdf','map-1'),a('doc-d4','Map gym.pdf','map-1'),a('doc-e1','Fee list.xlsx','fees-2'),]),},o={folders:m,text:w,versions:l,handbook:i,imported:j}
+;Object.assign(exports,{sample:o})
 },
 }
 load("demo/app.js")

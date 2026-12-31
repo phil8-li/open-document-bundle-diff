@@ -132,7 +132,7 @@ function internWhole(bWhole, bCount, aWhole, aCount) {
 }
 
 /** Longest strictly increasing subsequence of `aj` for `(bi, aj)` pairs already sorted by `bi`. */
-function lisPairs(bList, aList, count) {
+export function lisPairs(bList, aList, count) {
   if (count <= 1) return count === 1 ? [bList[0], aList[0]] : []
   const tails = new Int32Array(count)
   const tailIdx = new Int32Array(count)

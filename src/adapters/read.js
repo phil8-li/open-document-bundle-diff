@@ -23,9 +23,17 @@ function encryptedManifest(bytes, opts, format) {
   return buildManifest({ bytes, format, opts, items: [], unsupported, anythingRead: false })
 }
 
+const PDF_OPTIONS = ['fontKeys', 'pdfText', 'decodeFilters', 'pageLinks', 'annotations', 'normalizeOffsets']
+
 export function extractPdf(input, options) {
-  const opts = parseOptions(options, ['fontKeys', 'pdfText'])
+  const opts = parseOptions(options, PDF_OPTIONS)
   return readPdf(readInput(input, opts.limits), opts)
+}
+
+/** For bundle reports only. `pageParts` says for each page what it draws without its annotations, what those are, and which pictures and web links it has. */
+export function extractPdfParts(input, options) {
+  const opts = parseOptions(options, PDF_OPTIONS)
+  return readPdf(readInput(input, opts.limits), { ...opts, pageParts: true })
 }
 
 export function extractDocx(input, options) {

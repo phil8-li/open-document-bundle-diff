@@ -107,7 +107,7 @@
         "@id": "https://phil8-li.github.io/open-document-bundle-diff/#breadcrumbs"
       },
       "inLanguage": "en",
-      "dateModified": "2026-12-29"
+      "dateModified": "2026-12-31"
     },
     {
       "@type": "BreadcrumbList",
@@ -362,14 +362,16 @@ const { transitions } = compareAdjacent(march, april)
         <p class="band-intro">Current scope and explicit boundaries documented in <code>docs/ABOUT.md</code> and <code>docs/ARCHITECTURE.md</code>.</p>
         <div class="limits-grid">
           <div class="maturity-box">
-            <h3>Release maturity (2026-12-29)</h3>
+            <h3>Release maturity (2026-12-31)</h3>
             <p><strong>Version 0.6.0</strong> reference implementation (<code>v0.1.0</code> tagged; tickets BD-01 through BD-25 implemented on <code>main</code>).</p>
             <p>The package sets <code>"private": true</code> and is installed via local source checkout or <code>npm pack</code> tarball. Nothing in this library executes file macros, fetches external resources, or authorizes actions.</p>
           </div>
           <ul class="limits-list">
             <li><strong>No OCR on scans:</strong> Scanned image-only PDFs, encrypted files, and damaged files are classified as <code>unread</code> rather than <code>unchanged</code> or <code>removed</code>.</li>
-            <li><strong>PDF stream filters and encryption:</strong> Page keys decode Flate streams only (optional PDF text extraction also decodes ASCII85, ASCIIHex, RunLength, and LZW). Password-protected PDF and Office files return incomplete manifests.</li>
-            <li><strong>Spreadsheet columns and formulas:</strong> <code>compareXlsxCells</code> aligns rows across inserts/deletes without evaluating formulas, but does not detect inserted or removed columns.</li>
+            <li><strong>PDF stream filters and encryption:</strong> Page keys decode Flate streams only, unless <code>decodeFilters: 'all'</code> adds ASCII85, ASCIIHex, RunLength, and LZW. Password-protected PDF and Office files return incomplete manifests.</li>
+            <li><strong>PDF notes and forms:</strong> Bundle reports list changed notes and AcroForm fields, but not XFA forms, replies between notes, or changed link targets.</li>
+            <li><strong>Spreadsheet columns and formulas:</strong> <code>compareXlsxCells</code> aligns rows without evaluating formulas. Inserted and removed columns are aligned by default in bundle reports, and with <code>alignColumns: true</code> in <code>compareXlsxCells</code>.</li>
+            <li><strong>OpenDocument:</strong> <code>.odt</code>, <code>.ods</code>, and <code>.odp</code> files are listed as unread.</li>
             <li><strong>No cross-language page matching:</strong> The BD-15 translated-page alignment prototype was scored and intentionally not shipped.</li>
             <li><strong>In-memory default:</strong> Functions other than <code>compareJsonlStreams</code> and <code>compareXlsxCells</code> hold both inputs in memory.</li>
             <li><strong>Page-edit and numbering bounds:</strong> With <code>matchEdited: true</code> alone, a page that both moved and was edited stays unpaired; add <code>matchMovedEdited: true</code> to pair it. <code>numberingOnly</code> requires at least 3 complete pages and does not inspect images.</li>

@@ -43,6 +43,7 @@ export function bundleError(code) {
     INVALID_ARCHIVE: 'invalid bundle archive',
     UNSUPPORTED_ARCHIVE: 'unsupported bundle archive',
     LIMIT_EXCEEDED: 'bundle exceeds limits',
+    MIXED_INPUTS: 'cannot compare a single file with a folder or ZIP archive; pass two files, or two folders or ZIP archives',
   }[code] ?? 'unreadable bundle entry'
   return Object.assign(new Error(message), { code })
 }

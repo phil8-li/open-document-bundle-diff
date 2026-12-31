@@ -35,6 +35,35 @@ export type PdfTextExtractor = ((bytes: Uint8Array) => readonly (string | null)[
 export type PdfTextStatus = 'text' | 'blank' | 'image' | 'drawing' | 'undecoded' | 'unread'
 export type PdfTextOption = 'builtin' | PdfTextExtractor
 export type DocumentOptions = AdapterOptions & { pdfText?: PdfTextOption }
+export type PdfPageLink = {
+  /** 0-based page index where the Link annotation appears. */
+  page: number
+  /** 0-based index among Link annotations on that page. */
+  link: number
+  kind: 'page' | 'named' | 'unresolved'
+  /** 0-based target page index, or null when unresolved. */
+  targetPage: number | null
+}
+
+export type PdfAnnotation = {
+  /** 0-based page index where the annotation appears. */
+  page: number
+  subtype: string
+  author: string | null
+  contents: string
+}
+
+export type PdfFormField = {
+  /** 0-based page index of the field widget, or null if not attached to a page. */
+  page: number | null
+  /** Full dotted AcroForm field name (`parent.child`). */
+  name: string
+  fieldType: string | null
+  value: string | null
+  /** Checkbox/radio appearance state (`/AS`), or null if absent. */
+  state: string | null
+}
+
 export type PdfOptions = DocumentOptions & {
   /**
    * What a font adds to the key of a page. `bytes` (default): the whole font program. `glyphs`: only the characters
@@ -43,6 +72,28 @@ export type PdfOptions = DocumentOptions & {
    * only: keys of different kinds are never equal.
    */
   fontKeys?: 'bytes' | 'glyphs'
+  /**
+   * Which stream filters to decode for page content keys. `flate` (default): FlateDecode only.
+   * `all`: also decode ASCII85Decode, ASCIIHexDecode, RunLengthDecode and LZWDecode (including filter chains).
+   */
+  decodeFilters?: 'flate' | 'all'
+  /**
+   * Report internal page links (`Dest` and `GoTo` Link annotations) with their resolved 0-based target page.
+   * Default `false`. Never affects page content keys.
+   */
+  pageLinks?: boolean
+  /**
+   * Extract page annotation notes (`annotations`) and AcroForm field values (`formFields`).
+   * Default `false`. Never affects page content keys.
+   */
+  annotations?: boolean
+  /**
+   * With `fontKeys: 'glyphs'`, cancel offsets that place the content without moving it on the page. Chrome writes the
+   * distance from the start of the document into every page, so a page that only moved to another number gets a new key
+   * without this. Default `false`, which keeps every key that was stored before. No effect on `fontKeys: 'bytes'`.
+   * Compare page sets made with the same setting only.
+   */
+  normalizeOffsets?: boolean
 }
 
 export type FontKeys = {
@@ -53,6 +104,8 @@ export type FontKeys = {
   fontsByBytes: number
   /** Pages with something that could not be read completely. Everything they use is compared by its bytes. */
   pagesByBytes: number
+  /** Present only with `normalizeOffsets: true`. */
+  normalizeOffsets?: true
 }
 
 export type Provenance = {
@@ -130,6 +183,12 @@ export type PdfManifest = DocumentManifest & {
   textStatus?: { extractor: string; pages: PdfTextStatus[] }
   /** How the page keys were made. Absent for `bytes`. */
   fontKeys?: FontKeys
+  /** Internal page links (`Dest` and `GoTo`), present only when `pageLinks: true`. */
+  pageLinks?: PdfPageLink[]
+  /** Page annotation notes with non-empty `/Contents`, present only when `annotations: true`. */
+  annotations?: PdfAnnotation[]
+  /** AcroForm fields and page widget values, present only when `annotations: true`. */
+  formFields?: PdfFormField[]
 }
 
 export type DocxParagraph = {
@@ -188,9 +247,14 @@ export type CellType = 'number' | 'text' | 'boolean' | 'error' | 'date' | 'empty
 
 export type CompareXlsxOptions = {
   limits?: AdapterLimits
-  /** Cell changes listed. Default 100_000. The rest are counted. */
+  /** Changes listed for each of `cells`, `rows` and `columns`. Default 100_000. The rest are counted. */
   maxChanges?: number
   signal?: AbortSignal
+  /**
+   * Find added and removed columns, so that the columns beside them do not read as changed cells. Default `false`.
+   * The result then has a `columns` list. Without a clearly better fit, columns stay matched by their letter.
+   */
+  alignColumns?: boolean
 }
 
 export type XlsxCellChange = {
@@ -201,6 +265,7 @@ export type XlsxCellChange = {
   beforeRef: string | null
   afterRef: string | null
   row: number
+  /** Of the later workbook. A removed cell pushed past the last column has no place there and keeps its earlier column. */
   col: number
   beforeValue: CellValue
   afterValue: CellValue
@@ -225,6 +290,27 @@ export type XlsxRowChange = {
   ambiguous: boolean
 }
 
+/** Only with `alignColumns: true`. The cells of such a column are not listed in `cells`. */
+export type XlsxColumnChange = {
+  kind: 'inserted' | 'removed'
+  /** Of the later workbook, as for rows and cells. */
+  sheetId: string
+  sheetName: string
+  /** Column letters, such as `C` or `AA`. `null` for an inserted column. */
+  beforeCol: string | null
+  /** `null` for a removed column. */
+  afterCol: string | null
+  /** The first filled cell as text, up to 1,000 UTF-16 units and never half a character. `null` when it has no saved value or the column is blank. */
+  header: string | null
+  /** Filled cells, including those in added or removed rows. */
+  cellCount: number
+  /**
+   * Which column was added or removed is not certain: an equal one stands next to it, more columns than needed could
+   * be the one, or the same column was removed in one place and added in another, that is, moved.
+   */
+  ambiguous: boolean
+}
+
 export type XlsxSheetChange = {
   kind: 'added' | 'removed' | 'renamed' | 'notAligned'
   beforeName: string | null
@@ -237,8 +323,15 @@ export type XlsxCellDiff = {
   sheets: XlsxSheetChange[]
   rows: XlsxRowChange[]
   cells: XlsxCellChange[]
+  /** Present only with `alignColumns: true`, by sheet and then by column. */
+  columns?: XlsxColumnChange[]
   changesOmitted: number
   stats: { beforeCells: number; afterCells: number; unchangedCells: number }
 }
 
+export function compareXlsxCells(
+  before: Uint8Array,
+  after: Uint8Array,
+  options: CompareXlsxOptions & { alignColumns: true },
+): Promise<XlsxCellDiff & { columns: XlsxColumnChange[] }>
 export function compareXlsxCells(before: Uint8Array, after: Uint8Array, options?: CompareXlsxOptions): Promise<XlsxCellDiff>

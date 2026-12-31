@@ -2,8 +2,36 @@
 
 ## Unreleased
 
+### Added
+
+- **PDF notes and form fields in bundle reports:** `details.annotations` lists notes that were added, removed or edited, by page, kind, author and text. `details.formFields` lists fields whose value or checkbox changed, also when only the parent field holds the value. Reports print `page 2 note added: …` and `page 1 field berth: Pending -> Cleared`. A page where that is all that changed has the new kind `annotations`. If something else about the page or its annotations changed too, it is still called a non-text change.
+- **Images and web links beside a text edit:** a PDF page whose text was edited also says when its pictures or web addresses changed: `alsoChanged` in `details.pages`, printed as `page 1: edited (images also changed)`. A text edit hid them before.
+- **`alignColumns` in `compareBundles`, `--align-columns` and `--no-align-columns`:** on by default there. An added or removed Excel column is one entry in `details.columns`, printed as `Supplies   column C (Region) added`, and a cell in a shifted column shows both places: `Supplies!D3 (was C3)   145 -> 160`. Formats, widths, merged ranges, filters, rules and notes that only moved along with a column are no other change.
+- **`normalizeOffsets` for `extractPdf`:** with `fontKeys: 'glyphs'`, cancels the page offsets that Chrome writes into each page, so a page put into a document changes no other key. Off by default, and every stored glyph key stays the same. `compareBundles` turns it on.
+- **`decodeFilters: 'all'`, `pageLinks: true` and `annotations: true` for `extractPdf`:** page keys from the content of ASCII85, ASCIIHex, RunLength and LZW streams, the target page of each internal link, and notes and form fields. All are off by default.
+- `openFileBundle` and single files as inputs of `compareBundles` and `bundle-diff`. Two single files are paired even when their names differ, and the source has `kind: 'file'`. A single file against a folder or an archive fails with `MIXED_INPUTS`.
+- `bundle-diff` accepts `-h` and `-V`, lists its exit codes in `--help`, and points to `--help` after a wrong option or a missing input.
+- Excel notes are compared by sheet, cell, author and text (`details.notes`) and printed as `Sheet!B3 note (author): old -> new`. The note of a deleted row is never compared with that of another row. Charts are named as charts.
+- RTF files are compared by the text a reader sees, with their code pages and Unicode escapes. A change of anything else, or from RTF to plain text, sets `details.formattingChanged`. A file with characters in a code page that can't be decoded is listed as not read, and an error in the reader never ends the comparison.
+- Text and Markdown reports show the first values of added and removed rows, mark unread files with identical bytes, and count renamed files that were also edited.
+- **Opt-in column alignment (`compareXlsxCells(before, after, { alignColumns: true })`):** Finds inserted and removed spreadsheet columns and lists them in `columns`, so that shifted columns no longer read as changed cells. Cell references stay the real ones on each side, and formula references follow their columns, also across sheets and in ranges that grow or shrink. A range that lost all its columns is always listed. Without the option the result is byte for byte the same as before. `node scripts/bench-xlsx-columns.mjs` checks it on 1,000,000 cells per side.
+
 ### Fixed
 
+- A PDF with `<~` before its ASCII85 data is read.
+- A text or cell edit no longer hides other changes in the same Office part. Tracked changes, formatting, tables and objects in Word, and merged cells, conditional formatting, validation, filters, protection, widths and cell formats in Excel are named in `details.mixedParts`, and the part stays in `otherParts`. Ranges and styles that only move along with a row don't count.
+- A changed PDF page whose text could not be read has the kind `textNotRead`. It was called a non-text change.
+- OpenDocument files are listed as not read, with the reason `unsupportedFormat`, and the report is not complete. They counted as read before.
+- A change of line endings is named in `details.lineEndings` for every text format. It was an empty entry for some and unchanged for others.
+- A PDF page where two alike sentences changed places inside a moved block, or a word moved to another sentence, no longer loses an edit. Two long sentences with many edits compare in linear time. A page of more than 100,000 lines no longer overflows the call stack.
+- Chinese and Japanese sentences that wrap in a PDF are reported whole, without spaces at the line breaks.
+- A formula without a saved result prints `(no saved result)`, not `((empty))`.
+- A file without a known extension is compared as one file when it only starts like a ZIP, when it can't be opened, or when it is an Office file with more parts than `maxEntries`.
+- A source of kind `file` without an entry no longer crashes, and one against `files` fails with `MIXED_INPUTS`.
+- Markdown reports escape email addresses and the bars between row values.
+- `bundle-diff a.xlsx b.xlsx` and paths to Office files in `compareBundles` compared the XML parts inside the files. They now compare cells and paragraphs. Paths to a PDF or a text file no longer fail with `invalid bundle archive`.
+- PDF sentence reports keep a sentence whole when a narrow column wraps it, and no longer report a sentence that only moved because punctuation or a repeated word touched it. If the reported sentences don't account for every word that a page gained or lost, the sentences with those words are added.
+- Markdown reports nest changes as `before:` and `after:` items instead of broken bullets, and escape only characters that Markdown would interpret.
 - Limit skipped links to their own paths and descendants after wrapper removal.
 - Compare UTF-8 prose with failed PDF or ZIP signatures as text even with unfamiliar extensions.
 - Count each unread file once in the demo and show unread pages only on the affected side.
@@ -15,7 +43,10 @@
 
 ### Changed
 
+- `compareBundles` lists an added or removed Excel column as one entry instead of many changed cells. Pass `alignColumns: false` for the old result.
+- The packed explorer uses short names for variables. `scripts/shorten-names.mjs` renames only what is surely a variable of its own module.
 - Paths in `ids` are matched as the source lists them. With a wrapper folder, write `v1/notes.md`, not `notes.md`.
+- Files that differ only in line endings are listed as changed. OpenDocument files that differ are `unread` instead of `changed`.
 - `renamed[].contentChanged` is `null` when the content could not be read.
 
 ## 0.6.0

@@ -35,6 +35,8 @@ These run in a checkout. The tests (`index.test.js` and `test/*.test.js`), [benc
 - In the PDF reader, `resolve` gives `66` for `66.0`, and `follow` gives a `Real`. For glyph keys, read a code or a size that is left out of the key with `whole` or `follow`. What a key leaves out must be checked, because a viewer may refuse it. `scripts/font-check.mjs --only "table of widths"` and `--only "decimal point"` look for such cases.
 - `PARSER_VERSION` in `src/adapters/common.js` must match the package version. A test checks it.
 - The demo bundle is generated. Run `npm run build:demo` after changing the core or the demo.
+- `normalizeOffsets` must stay off by default: it changes glyph keys that callers stored. A test holds the digest of every glyph key in the fixtures.
+- `explains` in `src/bundle/pdf-notes.js` decides that nothing but notes and fields changed on a page. When in doubt it must say no, so that the page is still called a non-text change.
 
 ## Open risks
 

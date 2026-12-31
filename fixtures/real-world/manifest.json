@@ -1,0 +1,2723 @@
+{
+  "schemaVersion": 1,
+  "generatedDate": "2026-12-31",
+  "entryCount": 30,
+  "entries": [
+    {
+      "id": "RW-01",
+      "title": "Real Microsoft Office Word 12.0 DOCX (Apache POI sample)",
+      "category": "docx",
+      "files": [
+        {
+          "role": "single",
+          "path": "files/rw01-msword-sample.docx",
+          "sha256": "be4fc1bf778ad8183f714e09b9df40669de34e9ecbc3adecfc8953f00749036f",
+          "bytes": 14860
+        }
+      ],
+      "source": "public:apache/poi@66a1e95e8f467db58ff934bae0223f661e66ad0d/test-data/document/sample.docx",
+      "license": "Apache-2.0",
+      "program": "Microsoft Office Word",
+      "programVersion": "12.0000",
+      "sha256": {
+        "files/rw01-msword-sample.docx": "be4fc1bf778ad8183f714e09b9df40669de34e9ecbc3adecfc8953f00749036f"
+      },
+      "bytes": {
+        "files/rw01-msword-sample.docx": 14860
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Real Microsoft Word 2007 OOXML package with empty creator metadata, 3 body paragraphs, header/footer/footnote/endnote parts, and Normal.dotm styles.",
+      "expectedBehavior": {
+        "groundTruth": {
+          "reader": "python-docx 1.2.0",
+          "encrypted": false,
+          "paragraphCount": 3,
+          "nonEmptyParagraphCount": 3,
+          "firstParagraph": "Lorem ipsum dolor sit amet, consectetuer adipiscing elit. Nunc at risus vel erat tempus posuere. Aenean non ante. Suspen",
+          "tableCount": 0,
+          "tables": [],
+          "headersAndFooters": [],
+          "comments": []
+        },
+        "selfDiffExpectation": "zero changes when compared against itself"
+      }
+    },
+    {
+      "id": "RW-02",
+      "title": "Real LibreOffice Writer 25.2 DOCX with paragraphs and table",
+      "category": "docx",
+      "files": [
+        {
+          "role": "single",
+          "path": "files/rw02-libreoffice-errors.docx",
+          "sha256": "a6c0d65a75862446b3261e0eb8f2709c889c9308c60e73b9f8fd0e022d8ba74f",
+          "bytes": 7510
+        }
+      ],
+      "source": "public:apache/poi@66a1e95e8f467db58ff934bae0223f661e66ad0d/test-data/document/bug69628.docx",
+      "license": "Apache-2.0",
+      "program": "LibreOffice Writer",
+      "programVersion": "25.2.1.2",
+      "sha256": {
+        "files/rw02-libreoffice-errors.docx": "a6c0d65a75862446b3261e0eb8f2709c889c9308c60e73b9f8fd0e022d8ba74f"
+      },
+      "bytes": {
+        "files/rw02-libreoffice-errors.docx": 7510
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Real LibreOffice 25.2 Writer DOCX containing 23 formatted paragraphs describing generic HTTP/network/file error codes plus a 3x3 table.",
+      "expectedBehavior": {
+        "groundTruth": {
+          "reader": "python-docx 1.2.0",
+          "encrypted": false,
+          "paragraphCount": 33,
+          "nonEmptyParagraphCount": 23,
+          "firstParagraph": "Error codes are standardized identifiers used by software systems, applications, and devices to communicate specific iss",
+          "tableCount": 1,
+          "tables": [
+            [
+              [
+                "Header1",
+                "Header2",
+                "Header3"
+              ],
+              [
+                "Data1",
+                "Data2",
+                "Data3"
+              ],
+              [
+                "Data4",
+                "Data5",
+                "data6"
+              ]
+            ]
+          ],
+          "headersAndFooters": [],
+          "comments": []
+        },
+        "selfDiffExpectation": "zero changes when compared against itself"
+      }
+    },
+    {
+      "id": "RW-03",
+      "title": "macOS textutil (CocoaOOXMLWriter) formatted HTML to DOCX pair",
+      "category": "docx",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw03-textutil-before.docx",
+          "sha256": "27e0b8b98817541406f75369017e33f0a13306c932ddd6c1fcbee60e74330a5e",
+          "bytes": 3813
+        },
+        {
+          "role": "after",
+          "path": "files/rw03-textutil-after.docx",
+          "sha256": "967e2eb4dc315dc83e996d0f369be0b2ba624dff3741a99907edd87e3e9a37e5",
+          "bytes": 3814
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "macOS textutil (CocoaOOXMLWriter)",
+      "programVersion": "macOS 27.3.1",
+      "sha256": {
+        "files/rw03-textutil-before.docx": "27e0b8b98817541406f75369017e33f0a13306c932ddd6c1fcbee60e74330a5e",
+        "files/rw03-textutil-after.docx": "967e2eb4dc315dc83e996d0f369be0b2ba624dff3741a99907edd87e3e9a37e5"
+      },
+      "bytes": {
+        "files/rw03-textutil-before.docx": 3813,
+        "files/rw03-textutil-after.docx": 3814
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Real CocoaOOXMLWriter multi-paragraph DOCX pair with bold/italic runs, bullet list, and hyperlink; single numeric speed edit in paragraph 2.",
+      "expectedBehavior": {
+        "before": {
+          "reader": "python-docx 1.2.0",
+          "encrypted": false,
+          "paragraphCount": 5,
+          "nonEmptyParagraphCount": 5,
+          "firstParagraph": "North Channel Speed Notice",
+          "tableCount": 0,
+          "tables": [],
+          "headersAndFooters": [],
+          "comments": []
+        },
+        "after": {
+          "reader": "python-docx 1.2.0",
+          "encrypted": false,
+          "paragraphCount": 5,
+          "nonEmptyParagraphCount": 5,
+          "firstParagraph": "North Channel Speed Notice",
+          "tableCount": 0,
+          "tables": [],
+          "headersAndFooters": [],
+          "comments": []
+        },
+        "expectedDiff": {
+          "changedParts": [
+            "word/document.xml"
+          ],
+          "changedParagraphs": 1,
+          "edit": "12 knots -> 15 knots"
+        }
+      }
+    },
+    {
+      "id": "RW-04",
+      "title": "python-docx tables, headers/footers, and Reviewer 1 comment-only vs body edit",
+      "category": "docx",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw04-comments-before.docx",
+          "sha256": "a9dff4d44a21d15b5fb8408a8793c384fb5f091c6551531875a565a001df36d7",
+          "bytes": 38401
+        },
+        {
+          "role": "after",
+          "path": "files/rw04-comments-after-comment-only.docx",
+          "sha256": "b39b43486bb84cb1cf22a3ff4b941b0e76c91f7f27c73a8890876f1a66efb93f",
+          "bytes": 38402
+        },
+        {
+          "role": "afterBodyEdit",
+          "path": "files/rw04-comments-after-body.docx",
+          "sha256": "6112034ba199b11ab7a19cde90590ea02f53e00515d5ebf2ad88d8179906223e",
+          "bytes": 38402
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "python-docx",
+      "programVersion": "1.2.0",
+      "sha256": {
+        "files/rw04-comments-before.docx": "a9dff4d44a21d15b5fb8408a8793c384fb5f091c6551531875a565a001df36d7",
+        "files/rw04-comments-after-comment-only.docx": "b39b43486bb84cb1cf22a3ff4b941b0e76c91f7f27c73a8890876f1a66efb93f",
+        "files/rw04-comments-after-body.docx": "6112034ba199b11ab7a19cde90590ea02f53e00515d5ebf2ad88d8179906223e"
+      },
+      "bytes": {
+        "files/rw04-comments-before.docx": 38401,
+        "files/rw04-comments-after-comment-only.docx": 38402,
+        "files/rw04-comments-after-body.docx": 38402
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Distinguishes a comment-only edit in word/comments.xml (before -> after, zero body change) from a table cell edit in word/document.xml (before -> afterBodyEdit, $180 -> $195).",
+      "expectedBehavior": {
+        "before": {
+          "reader": "python-docx 1.2.0",
+          "encrypted": false,
+          "paragraphCount": 11,
+          "nonEmptyParagraphCount": 11,
+          "firstParagraph": "Berth Allocation and Fees",
+          "tableCount": 1,
+          "tables": [
+            [
+              [
+                "Pier",
+                "Max Length",
+                "Daily Fee"
+              ],
+              [
+                "North Pier",
+                "18 m",
+                "$180"
+              ],
+              [
+                "South Pier",
+                "24 m",
+                "$240"
+              ]
+            ]
+          ],
+          "headersAndFooters": [
+            "Harbor Mooring Tariff — 2026",
+            "Public Notice — Harbour Operations"
+          ],
+          "comments": [
+            {
+              "author": "Reviewer 1",
+              "text": "Verify whether April 1 deadline covers winter vessels."
+            }
+          ]
+        },
+        "after": {
+          "reader": "python-docx 1.2.0",
+          "encrypted": false,
+          "paragraphCount": 11,
+          "nonEmptyParagraphCount": 11,
+          "firstParagraph": "Berth Allocation and Fees",
+          "tableCount": 1,
+          "tables": [
+            [
+              [
+                "Pier",
+                "Max Length",
+                "Daily Fee"
+              ],
+              [
+                "North Pier",
+                "18 m",
+                "$180"
+              ],
+              [
+                "South Pier",
+                "24 m",
+                "$240"
+              ]
+            ]
+          ],
+          "headersAndFooters": [
+            "Harbor Mooring Tariff — 2026",
+            "Public Notice — Harbour Operations"
+          ],
+          "comments": [
+            {
+              "author": "Reviewer 1",
+              "text": "Confirmed: April 1 deadline covers all seasonal vessels."
+            }
+          ]
+        },
+        "afterBodyEdit": {
+          "reader": "python-docx 1.2.0",
+          "encrypted": false,
+          "paragraphCount": 11,
+          "nonEmptyParagraphCount": 11,
+          "firstParagraph": "Berth Allocation and Fees",
+          "tableCount": 1,
+          "tables": [
+            [
+              [
+                "Pier",
+                "Max Length",
+                "Daily Fee"
+              ],
+              [
+                "North Pier",
+                "18 m",
+                "$195"
+              ],
+              [
+                "South Pier",
+                "24 m",
+                "$240"
+              ]
+            ]
+          ],
+          "headersAndFooters": [
+            "Harbor Mooring Tariff — 2026",
+            "Public Notice — Harbour Operations"
+          ],
+          "comments": [
+            {
+              "author": "Reviewer 1",
+              "text": "Verify whether April 1 deadline covers winter vessels."
+            }
+          ]
+        },
+        "expectedDiffCommentOnly": {
+          "bodyUnchanged": true,
+          "commentChanged": true
+        },
+        "expectedDiffBodyEdit": {
+          "bodyChanged": true,
+          "tableCellEdit": "$180 -> $195",
+          "commentUnchanged": true
+        }
+      }
+    },
+    {
+      "id": "RW-05",
+      "title": "Strict ISO-29500 OOXML DOCX with tracked changes, footnote, and embedded PNG",
+      "category": "docx",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw05-strict-before.docx",
+          "sha256": "8d2aa70ad9c995fc87f91883450a05d68d90ac2626ae0f7a1d6a4da26c510f95",
+          "bytes": 37935
+        },
+        {
+          "role": "after",
+          "path": "files/rw05-strict-after.docx",
+          "sha256": "be2de02e677c5cbec006424e6a637b46453f57412fb6344d2bf20a6a603585ef",
+          "bytes": 37935
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "python-docx (Strict ISO-29500 OOXML)",
+      "programVersion": "1.2.0",
+      "sha256": {
+        "files/rw05-strict-before.docx": "8d2aa70ad9c995fc87f91883450a05d68d90ac2626ae0f7a1d6a4da26c510f95",
+        "files/rw05-strict-after.docx": "be2de02e677c5cbec006424e6a637b46453f57412fb6344d2bf20a6a603585ef"
+      },
+      "bytes": {
+        "files/rw05-strict-before.docx": 37935,
+        "files/rw05-strict-after.docx": 37935
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Strict ISO-29500 OOXML namespaces (purl.oclc.org), tracked insertion/deletion (Reviewer 1), footnote part, embedded PNG image, and 1 body depth edit.",
+      "expectedBehavior": {
+        "before": {
+          "reader": "python xml.etree.ElementTree (ISO-29500 Strict OOXML)",
+          "conformance": "strict",
+          "namespace": "http://purl.oclc.org/ooxml/wordprocessingml/main",
+          "paragraphs": [
+            "Dredging Compliance Summary",
+            "Minimum turning basin depth is maintained at 18 meters below chart datum.",
+            "Survey cadence: monthly soundings."
+          ],
+          "trackedInsertions": [
+            "monthly"
+          ],
+          "trackedDeletions": [
+            "quarterly"
+          ],
+          "footnotes": [
+            "Measured at mean lower low water."
+          ],
+          "mediaParts": [
+            "word/media/image1.png"
+          ]
+        },
+        "after": {
+          "reader": "python xml.etree.ElementTree (ISO-29500 Strict OOXML)",
+          "conformance": "strict",
+          "namespace": "http://purl.oclc.org/ooxml/wordprocessingml/main",
+          "paragraphs": [
+            "Dredging Compliance Summary",
+            "Minimum turning basin depth is maintained at 22 meters below chart datum.",
+            "Survey cadence: monthly soundings."
+          ],
+          "trackedInsertions": [
+            "monthly"
+          ],
+          "trackedDeletions": [
+            "quarterly"
+          ],
+          "footnotes": [
+            "Measured at mean lower low water."
+          ],
+          "mediaParts": [
+            "word/media/image1.png"
+          ]
+        },
+        "expectedDiff": {
+          "bodyEdit": "18 meters -> 22 meters",
+          "hasTrackedChanges": true,
+          "hasFootnotes": true,
+          "hasEmbeddedImage": true
+        }
+      }
+    },
+    {
+      "id": "RW-06",
+      "title": "Password-encrypted DOCX pair (msoffcrypto-tool, password 'lantern')",
+      "category": "docx",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw06-encrypted-before.docx",
+          "sha256": "27e0b8b98817541406f75369017e33f0a13306c932ddd6c1fcbee60e74330a5e",
+          "bytes": 3813
+        },
+        {
+          "role": "after",
+          "path": "files/rw06-encrypted-after.docx",
+          "sha256": "a803577154dd8fc896fded6da7e89fb19305224c81fbcd0a11109e26dd5297fd",
+          "bytes": 9216
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "msoffcrypto-tool",
+      "programVersion": "6.1.2",
+      "sha256": {
+        "files/rw06-encrypted-before.docx": "27e0b8b98817541406f75369017e33f0a13306c932ddd6c1fcbee60e74330a5e",
+        "files/rw06-encrypted-after.docx": "a803577154dd8fc896fded6da7e89fb19305224c81fbcd0a11109e26dd5297fd"
+      },
+      "bytes": {
+        "files/rw06-encrypted-before.docx": 3813,
+        "files/rw06-encrypted-after.docx": 9216
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Unencrypted DOCX compared against AES-encrypted OLE compound DOCX (password 'lantern'): must report encrypted/unread rather than claiming content removal.",
+      "expectedBehavior": {
+        "before": {
+          "reader": "python-docx 1.2.0",
+          "encrypted": false,
+          "paragraphCount": 5,
+          "nonEmptyParagraphCount": 5,
+          "firstParagraph": "North Channel Speed Notice",
+          "tableCount": 0,
+          "tables": [],
+          "headersAndFooters": [],
+          "comments": []
+        },
+        "after": {
+          "reader": "python-docx 1.2.0",
+          "encrypted": true,
+          "paragraphCount": 5,
+          "nonEmptyParagraphCount": 5,
+          "firstParagraph": "North Channel Speed Notice",
+          "tableCount": 0,
+          "tables": [],
+          "headersAndFooters": [],
+          "comments": []
+        },
+        "password": "lantern",
+        "expectedOutcome": "after is encrypted/unsupported; zero false removals"
+      }
+    },
+    {
+      "id": "RW-07",
+      "title": "Damaged DOCX with corrupted CRC and payload in word/document.xml",
+      "category": "docx",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw07-damaged-before.docx",
+          "sha256": "a9dff4d44a21d15b5fb8408a8793c384fb5f091c6551531875a565a001df36d7",
+          "bytes": 38401
+        },
+        {
+          "role": "after",
+          "path": "files/rw07-damaged-after.docx",
+          "sha256": "a96e558a0cf2324a0f4428dbf93de84fbe19ec92fcb40d9dd8d3c635c4580bfa",
+          "bytes": 38401
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "python-docx + binary CRC corruption",
+      "programVersion": "1.2.0",
+      "sha256": {
+        "files/rw07-damaged-before.docx": "a9dff4d44a21d15b5fb8408a8793c384fb5f091c6551531875a565a001df36d7",
+        "files/rw07-damaged-after.docx": "a96e558a0cf2324a0f4428dbf93de84fbe19ec92fcb40d9dd8d3c635c4580bfa"
+      },
+      "bytes": {
+        "files/rw07-damaged-before.docx": 38401,
+        "files/rw07-damaged-after.docx": 38401
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Corrupts local CRC-32 and DEFLATE payload of word/document.xml; tests damaged-part reporting without silently dropping paragraphs.",
+      "expectedBehavior": {
+        "before": {
+          "reader": "python-docx 1.2.0",
+          "encrypted": false,
+          "paragraphCount": 11,
+          "nonEmptyParagraphCount": 11,
+          "firstParagraph": "Berth Allocation and Fees",
+          "tableCount": 1,
+          "tables": [
+            [
+              [
+                "Pier",
+                "Max Length",
+                "Daily Fee"
+              ],
+              [
+                "North Pier",
+                "18 m",
+                "$180"
+              ],
+              [
+                "South Pier",
+                "24 m",
+                "$240"
+              ]
+            ]
+          ],
+          "headersAndFooters": [
+            "Harbor Mooring Tariff — 2026",
+            "Public Notice — Harbour Operations"
+          ],
+          "comments": [
+            {
+              "author": "Reviewer 1",
+              "text": "Verify whether April 1 deadline covers winter vessels."
+            }
+          ]
+        },
+        "afterZipReadError": "error: Error -3 while decompressing data: invalid code -- missing end-of-block",
+        "expectedOutcome": "after fails integrity on word/document.xml; zero false removals"
+      }
+    },
+    {
+      "id": "RW-08",
+      "title": "Real Microsoft Excel 14.0 and Excel Online 16.0 workbooks",
+      "category": "xlsx-ods",
+      "files": [
+        {
+          "role": "single",
+          "path": "files/rw08-msexcel-cf.xlsx",
+          "sha256": "ead4aad13d2b975f795b50e7c8b7da443fb1525a8f9fa7347a5f09041a3ed426",
+          "bytes": 10219
+        },
+        {
+          "role": "excelOnline",
+          "path": "files/rw08-msexcel-online.xlsx",
+          "sha256": "72a84c23b2939f31fa6357867e6b34d3454efb84c830739c10797f767de1007e",
+          "bytes": 8597
+        }
+      ],
+      "source": "public:apache/poi@66a1e95e8f467db58ff934bae0223f661e66ad0d/test-data/spreadsheet/WithConditionalFormatting.xlsx + WidthsAndHeights.xlsx",
+      "license": "Apache-2.0",
+      "program": "Microsoft Excel & Microsoft Excel Online",
+      "programVersion": "14.0300 / 16.0300",
+      "sha256": {
+        "files/rw08-msexcel-cf.xlsx": "ead4aad13d2b975f795b50e7c8b7da443fb1525a8f9fa7347a5f09041a3ed426",
+        "files/rw08-msexcel-online.xlsx": "72a84c23b2939f31fa6357867e6b34d3454efb84c830739c10797f767de1007e"
+      },
+      "bytes": {
+        "files/rw08-msexcel-cf.xlsx": 10219,
+        "files/rw08-msexcel-online.xlsx": 8597
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Two genuine Microsoft Excel workbooks (Desktop 2010 with 3 sheets, SUM formula, and conditional formatting; Excel Online 16.0 with custom dimensions).",
+      "expectedBehavior": {
+        "desktopExcel": {
+          "reader": "openpyxl 3.1.5",
+          "encrypted": false,
+          "sheets": [
+            {
+              "name": "CF",
+              "state": "visible",
+              "maxRow": 9,
+              "maxColumn": 2,
+              "nonEmptyCells": 17,
+              "formulaCount": 1,
+              "mergedRanges": [],
+              "chartCount": 0,
+              "comments": []
+            },
+            {
+              "name": "Sheet2",
+              "state": "visible",
+              "maxRow": 1,
+              "maxColumn": 1,
+              "nonEmptyCells": 0,
+              "formulaCount": 0,
+              "mergedRanges": [],
+              "chartCount": 0,
+              "comments": []
+            },
+            {
+              "name": "Sheet3",
+              "state": "visible",
+              "maxRow": 1,
+              "maxColumn": 1,
+              "nonEmptyCells": 0,
+              "formulaCount": 0,
+              "mergedRanges": [],
+              "chartCount": 0,
+              "comments": []
+            }
+          ],
+          "externalLinkCount": 0
+        },
+        "excelOnline": {
+          "reader": "openpyxl 3.1.5",
+          "encrypted": false,
+          "sheets": [
+            {
+              "name": "Sheet1",
+              "state": "visible",
+              "maxRow": 2,
+              "maxColumn": 2,
+              "nonEmptyCells": 3,
+              "formulaCount": 0,
+              "mergedRanges": [],
+              "chartCount": 0,
+              "comments": []
+            }
+          ],
+          "externalLinkCount": 0
+        },
+        "selfDiffExpectation": "zero changes when each workbook is compared against itself"
+      }
+    },
+    {
+      "id": "RW-09",
+      "title": "Real LibreOffice Calc 25.2 XLSX with SUM(COUNTIFS) formulas",
+      "category": "xlsx-ods",
+      "files": [
+        {
+          "role": "single",
+          "path": "files/rw09-libreoffice-countifs.xlsx",
+          "sha256": "15cc9f6a1f08c631f3dd097e88c2f889ef7a8772c3625de58b594e7ddc932467",
+          "bytes": 5971
+        }
+      ],
+      "source": "public:apache/poi@66a1e95e8f467db58ff934bae0223f661e66ad0d/test-data/spreadsheet/70005-countifs.xlsx",
+      "license": "Apache-2.0",
+      "program": "LibreOffice Calc",
+      "programVersion": "25.2.7.2",
+      "sha256": {
+        "files/rw09-libreoffice-countifs.xlsx": "15cc9f6a1f08c631f3dd097e88c2f889ef7a8772c3625de58b594e7ddc932467"
+      },
+      "bytes": {
+        "files/rw09-libreoffice-countifs.xlsx": 5971
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Genuine LibreOffice 25.2 Calc XLSX with array-constant SUM(COUNTIFS(...)) formulas and cached numeric results.",
+      "expectedBehavior": {
+        "groundTruth": {
+          "reader": "openpyxl 3.1.5",
+          "encrypted": false,
+          "sheets": [
+            {
+              "name": "Sheet1",
+              "state": "visible",
+              "maxRow": 4,
+              "maxColumn": 5,
+              "nonEmptyCells": 9,
+              "formulaCount": 4,
+              "mergedRanges": [],
+              "chartCount": 0,
+              "comments": []
+            }
+          ],
+          "externalLinkCount": 0
+        },
+        "selfDiffExpectation": "zero changes when compared against itself"
+      }
+    },
+    {
+      "id": "RW-10",
+      "title": "openpyxl inserted middle column + price edit, dates, currencies, hidden sheet",
+      "category": "xlsx-ods",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw10-col-insert-before.xlsx",
+          "sha256": "446f6259ea55d1ddc1e473635b04e5d651ceceaf475fe0cf1e79814ad40efcfe",
+          "bytes": 5632
+        },
+        {
+          "role": "after",
+          "path": "files/rw10-col-insert-after.xlsx",
+          "sha256": "7f4dbff7e7308f832159419a46242c5598c63ef3063dad036f1aaaf1e48d8752",
+          "bytes": 5666
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "openpyxl",
+      "programVersion": "3.1.5",
+      "sha256": {
+        "files/rw10-col-insert-before.xlsx": "446f6259ea55d1ddc1e473635b04e5d651ceceaf475fe0cf1e79814ad40efcfe",
+        "files/rw10-col-insert-after.xlsx": "7f4dbff7e7308f832159419a46242c5598c63ef3063dad036f1aaaf1e48d8752"
+      },
+      "bytes": {
+        "files/rw10-col-insert-before.xlsx": 5632,
+        "files/rw10-col-insert-after.xlsx": 5666
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Inserts a 'Region' column at C (shifting UnitPrice, Qty, Total right by one), edits Fender Pair price (145.00 -> 160.00), includes date/currency formats and a hidden sheet.",
+      "expectedBehavior": {
+        "before": {
+          "reader": "openpyxl 3.1.5",
+          "encrypted": false,
+          "sheets": [
+            {
+              "name": "Supplies",
+              "state": "visible",
+              "maxRow": 4,
+              "maxColumn": 5,
+              "nonEmptyCells": 20,
+              "formulaCount": 3,
+              "mergedRanges": [],
+              "chartCount": 0,
+              "comments": []
+            },
+            {
+              "name": "AuditLog",
+              "state": "hidden",
+              "maxRow": 2,
+              "maxColumn": 2,
+              "nonEmptyCells": 4,
+              "formulaCount": 0,
+              "mergedRanges": [],
+              "chartCount": 0,
+              "comments": []
+            }
+          ],
+          "externalLinkCount": 0
+        },
+        "after": {
+          "reader": "openpyxl 3.1.5",
+          "encrypted": false,
+          "sheets": [
+            {
+              "name": "Supplies",
+              "state": "visible",
+              "maxRow": 4,
+              "maxColumn": 6,
+              "nonEmptyCells": 24,
+              "formulaCount": 3,
+              "mergedRanges": [],
+              "chartCount": 0,
+              "comments": []
+            },
+            {
+              "name": "AuditLog",
+              "state": "hidden",
+              "maxRow": 2,
+              "maxColumn": 2,
+              "nonEmptyCells": 4,
+              "formulaCount": 0,
+              "mergedRanges": [],
+              "chartCount": 0,
+              "comments": []
+            }
+          ],
+          "externalLinkCount": 0
+        },
+        "expectedDiff": {
+          "insertedColumn": "C (Region)",
+          "editedPrice": "Fender Pair 145.00 -> 160.00",
+          "hiddenSheet": "AuditLog"
+        }
+      }
+    },
+    {
+      "id": "RW-11",
+      "title": "openpyxl 40-column (A..AN) merged cells, booleans, errors, formulas, veryHidden sheet",
+      "category": "xlsx-ods",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw11-wide-before.xlsx",
+          "sha256": "a0b3c4b8d4465cdc9a888d807837595bead13e7c9df35046532b7c1b90b322f0",
+          "bytes": 6092
+        },
+        {
+          "role": "after",
+          "path": "files/rw11-wide-after.xlsx",
+          "sha256": "8de50776f0d62d4dfe885f4e7c8465257e3b67f36374b7863cee458e044c6a71",
+          "bytes": 6101
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "openpyxl",
+      "programVersion": "3.1.5",
+      "sha256": {
+        "files/rw11-wide-before.xlsx": "a0b3c4b8d4465cdc9a888d807837595bead13e7c9df35046532b7c1b90b322f0",
+        "files/rw11-wide-after.xlsx": "8de50776f0d62d4dfe885f4e7c8465257e3b67f36374b7863cee458e044c6a71"
+      },
+      "bytes": {
+        "files/rw11-wide-before.xlsx": 6092,
+        "files/rw11-wide-after.xlsx": 6101
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Spans 40 columns (A through AN), testing multi-letter column addressing (AA..AN), merged banner A1:D1, booleans, #DIV/0! and #N/A errors, formulas, and a veryHidden worksheet.",
+      "expectedBehavior": {
+        "before": {
+          "reader": "openpyxl 3.1.5",
+          "encrypted": false,
+          "sheets": [
+            {
+              "name": "Telemetry",
+              "state": "visible",
+              "maxRow": 4,
+              "maxColumn": 40,
+              "nonEmptyCells": 121,
+              "formulaCount": 2,
+              "mergedRanges": [
+                "A1:D1"
+              ],
+              "chartCount": 0,
+              "comments": []
+            },
+            {
+              "name": "InternalRates",
+              "state": "veryHidden",
+              "maxRow": 2,
+              "maxColumn": 2,
+              "nonEmptyCells": 4,
+              "formulaCount": 0,
+              "mergedRanges": [],
+              "chartCount": 0,
+              "comments": []
+            }
+          ],
+          "externalLinkCount": 0
+        },
+        "after": {
+          "reader": "openpyxl 3.1.5",
+          "encrypted": false,
+          "sheets": [
+            {
+              "name": "Telemetry",
+              "state": "visible",
+              "maxRow": 4,
+              "maxColumn": 40,
+              "nonEmptyCells": 121,
+              "formulaCount": 2,
+              "mergedRanges": [
+                "A1:D1"
+              ],
+              "chartCount": 0,
+              "comments": []
+            },
+            {
+              "name": "InternalRates",
+              "state": "veryHidden",
+              "maxRow": 2,
+              "maxColumn": 2,
+              "nonEmptyCells": 4,
+              "formulaCount": 0,
+              "mergedRanges": [],
+              "chartCount": 0,
+              "comments": []
+            }
+          ],
+          "externalLinkCount": 0
+        },
+        "expectedDiff": {
+          "editedCells": [
+            "AM3 (42 -> 58)",
+            "AN4 (=SUM(AA4:AM4) -> =AVERAGE(AA4:AM4))"
+          ]
+        }
+      }
+    },
+    {
+      "id": "RW-12",
+      "title": "XlsxWriter column chart, Reviewer 1 cell notes, and external workbook link",
+      "category": "xlsx-ods",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw12-chart-notes-before.xlsx",
+          "sha256": "91c5b0a7e4538db46756b60a7fcca7c87f30fa37a2fb19a1a2f29a1fc207a970",
+          "bytes": 8501
+        },
+        {
+          "role": "after",
+          "path": "files/rw12-chart-notes-after.xlsx",
+          "sha256": "6c72a0d447ffe8a9df85fd5d9602057e1e6091c01147e194421a254bf103d7fb",
+          "bytes": 8513
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "XlsxWriter",
+      "programVersion": "3.3.6",
+      "sha256": {
+        "files/rw12-chart-notes-before.xlsx": "91c5b0a7e4538db46756b60a7fcca7c87f30fa37a2fb19a1a2f29a1fc207a970",
+        "files/rw12-chart-notes-after.xlsx": "6c72a0d447ffe8a9df85fd5d9602057e1e6091c01147e194421a254bf103d7fb"
+      },
+      "bytes": {
+        "files/rw12-chart-notes-before.xlsx": 8501,
+        "files/rw12-chart-notes-after.xlsx": 8513
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Workbook with embedded column chart, cell note by Reviewer 1, and external workbook reference formula; after edits Q2 value (310 -> 345) and cell note.",
+      "expectedBehavior": {
+        "before": {
+          "reader": "openpyxl 3.1.5",
+          "encrypted": false,
+          "sheets": [
+            {
+              "name": "Traffic",
+              "state": "visible",
+              "maxRow": 6,
+              "maxColumn": 2,
+              "nonEmptyCells": 11,
+              "formulaCount": 2,
+              "mergedRanges": [],
+              "chartCount": 1,
+              "comments": [
+                {
+                  "cell": "B3",
+                  "author": "Reviewer 1",
+                  "text": "Initial Q2 gate count."
+                }
+              ]
+            }
+          ],
+          "externalLinkCount": 0
+        },
+        "after": {
+          "reader": "openpyxl 3.1.5",
+          "encrypted": false,
+          "sheets": [
+            {
+              "name": "Traffic",
+              "state": "visible",
+              "maxRow": 6,
+              "maxColumn": 2,
+              "nonEmptyCells": 11,
+              "formulaCount": 2,
+              "mergedRanges": [],
+              "chartCount": 1,
+              "comments": [
+                {
+                  "cell": "B3",
+                  "author": "Reviewer 1",
+                  "text": "Revised Q2 gate count after ferry recount."
+                }
+              ]
+            }
+          ],
+          "externalLinkCount": 0
+        },
+        "expectedDiff": {
+          "editedValue": "B3: 310 -> 345",
+          "editedCachedFormula": "B5: 980 -> 1015",
+          "editedNote": "B3 comment updated"
+        }
+      }
+    },
+    {
+      "id": "RW-13",
+      "title": "Encrypted XLSX (password 'lantern') and truncated XLSX (cut before EOCD)",
+      "category": "xlsx-ods",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw13-locked-before.xlsx",
+          "sha256": "446f6259ea55d1ddc1e473635b04e5d651ceceaf475fe0cf1e79814ad40efcfe",
+          "bytes": 5632
+        },
+        {
+          "role": "after",
+          "path": "files/rw13-locked-after.xlsx",
+          "sha256": "f719e6a3af08b9c277297bbb1f48ca1112caec169f6159f95a7c2874fbfb1533",
+          "bytes": 11264
+        },
+        {
+          "role": "truncated",
+          "path": "files/rw13-truncated.xlsx",
+          "sha256": "25365ce463a2e474d39bd4f9fdfe1bcfc97bae0090610119ef6e582193fe3ef2",
+          "bytes": 3942
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "msoffcrypto-tool + binary truncation",
+      "programVersion": "6.1.2",
+      "sha256": {
+        "files/rw13-locked-before.xlsx": "446f6259ea55d1ddc1e473635b04e5d651ceceaf475fe0cf1e79814ad40efcfe",
+        "files/rw13-locked-after.xlsx": "f719e6a3af08b9c277297bbb1f48ca1112caec169f6159f95a7c2874fbfb1533",
+        "files/rw13-truncated.xlsx": "25365ce463a2e474d39bd4f9fdfe1bcfc97bae0090610119ef6e582193fe3ef2"
+      },
+      "bytes": {
+        "files/rw13-locked-before.xlsx": 5632,
+        "files/rw13-locked-after.xlsx": 11264,
+        "files/rw13-truncated.xlsx": 3942
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Pairs an intact XLSX with both an AES-encrypted copy (password 'lantern') and a 70% truncated ZIP missing its End of Central Directory record.",
+      "expectedBehavior": {
+        "before": {
+          "reader": "openpyxl 3.1.5",
+          "encrypted": false,
+          "sheets": [
+            {
+              "name": "Supplies",
+              "state": "visible",
+              "maxRow": 4,
+              "maxColumn": 5,
+              "nonEmptyCells": 20,
+              "formulaCount": 3,
+              "mergedRanges": [],
+              "chartCount": 0,
+              "comments": []
+            },
+            {
+              "name": "AuditLog",
+              "state": "hidden",
+              "maxRow": 2,
+              "maxColumn": 2,
+              "nonEmptyCells": 4,
+              "formulaCount": 0,
+              "mergedRanges": [],
+              "chartCount": 0,
+              "comments": []
+            }
+          ],
+          "externalLinkCount": 0
+        },
+        "afterEncrypted": {
+          "reader": "openpyxl 3.1.5",
+          "encrypted": true,
+          "sheets": [
+            {
+              "name": "Supplies",
+              "state": "visible",
+              "maxRow": 4,
+              "maxColumn": 5,
+              "nonEmptyCells": 20,
+              "formulaCount": 3,
+              "mergedRanges": [],
+              "chartCount": 0,
+              "comments": []
+            },
+            {
+              "name": "AuditLog",
+              "state": "hidden",
+              "maxRow": 2,
+              "maxColumn": 2,
+              "nonEmptyCells": 4,
+              "formulaCount": 0,
+              "mergedRanges": [],
+              "chartCount": 0,
+              "comments": []
+            }
+          ],
+          "externalLinkCount": 0
+        },
+        "truncatedZipError": "BadZipFile: File is not a zip file",
+        "password": "lantern",
+        "expectedOutcome": "encrypted and truncated files report unread/unsupported with zero false removals"
+      }
+    },
+    {
+      "id": "RW-14",
+      "title": "OpenDocument Spreadsheet (.ods) pair via odfpy",
+      "category": "xlsx-ods",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw14-ods-before.ods",
+          "sha256": "3b5085f09a485da7520e4cb74ca03f39f24db32b22d7bac5ab5a89cb937e3d47",
+          "bytes": 1547
+        },
+        {
+          "role": "after",
+          "path": "files/rw14-ods-after.ods",
+          "sha256": "e1d9a43510aa6ce0fd374e8426306b1a773e17a51067827eb67c48724561efae",
+          "bytes": 1616
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "odfpy",
+      "programVersion": "1.4.1",
+      "sha256": {
+        "files/rw14-ods-before.ods": "3b5085f09a485da7520e4cb74ca03f39f24db32b22d7bac5ab5a89cb937e3d47",
+        "files/rw14-ods-after.ods": "e1d9a43510aa6ce0fd374e8426306b1a773e17a51067827eb67c48724561efae"
+      },
+      "bytes": {
+        "files/rw14-ods-before.ods": 1547,
+        "files/rw14-ods-after.ods": 1616
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Real ODF 1.2 .ods ZIP spreadsheets with mimetype application/vnd.oasis.opendocument.spreadsheet; tests unsupported Office-like ZIP handling.",
+      "expectedBehavior": {
+        "before": {
+          "reader": "python xml.etree.ElementTree (ODF 1.2)",
+          "mimetype": "application/vnd.oasis.opendocument.spreadsheet",
+          "tables": [
+            {
+              "name": "Berths",
+              "rows": [
+                [
+                  "Dock",
+                  "DepthMeters",
+                  "Status"
+                ],
+                [
+                  "North",
+                  "14",
+                  "Active"
+                ],
+                [
+                  "South",
+                  "11",
+                  "Maintenance"
+                ]
+              ]
+            }
+          ]
+        },
+        "after": {
+          "reader": "python xml.etree.ElementTree (ODF 1.2)",
+          "mimetype": "application/vnd.oasis.opendocument.spreadsheet",
+          "tables": [
+            {
+              "name": "Berths",
+              "rows": [
+                [
+                  "Dock",
+                  "DepthMeters",
+                  "Status"
+                ],
+                [
+                  "North",
+                  "14",
+                  "Active"
+                ],
+                [
+                  "South",
+                  "11",
+                  "Active"
+                ]
+              ]
+            }
+          ]
+        },
+        "expectedDiff": {
+          "editedCell": "South Status: Maintenance -> Active"
+        }
+      }
+    },
+    {
+      "id": "RW-15",
+      "title": "Google Chrome multi-column narrow-wrapped PDF pair",
+      "category": "pdf",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw15-chrome-multicol-before.pdf",
+          "sha256": "8712fbd663fb274770ceb8c0a4b336f655824d11d56214cd9405304588a4ab9f",
+          "bytes": 29322
+        },
+        {
+          "role": "after",
+          "path": "files/rw15-chrome-multicol-after.pdf",
+          "sha256": "9f3f65456b1a32865ecafa15abdef1a75c3729ea7275ebfbcfa06477947c17f0",
+          "bytes": 29143
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "Google Chrome (Skia/PDF)",
+      "programVersion": "160.0.8195.45",
+      "sha256": {
+        "files/rw15-chrome-multicol-before.pdf": "8712fbd663fb274770ceb8c0a4b336f655824d11d56214cd9405304588a4ab9f",
+        "files/rw15-chrome-multicol-after.pdf": "9f3f65456b1a32865ecafa15abdef1a75c3729ea7275ebfbcfa06477947c17f0"
+      },
+      "bytes": {
+        "files/rw15-chrome-multicol-before.pdf": 29322,
+        "files/rw15-chrome-multicol-after.pdf": 29143
+      },
+      "embeddedFonts": "System serif subset embedded by Chrome Skia/PDF",
+      "whatItTests": "Real Chrome Skia/PDF two-column CSS layout with narrow line wrapping; single edit in column 2 ('48 hours' -> '72 hours') tests column reading order and reflow.",
+      "expectedBehavior": {
+        "before": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 1,
+          "pageCount": 1,
+          "pages": [
+            {
+              "page": 1,
+              "width": 420.0,
+              "height": 594.96,
+              "rotation": 0,
+              "textLength": 597,
+              "textPreview": "Harbor Weather Bulletin — Autumn Gale warnings along the outer reef require small craft to remain moored inside the eastern breakwater until",
+              "imageCount": 0
+            }
+          ],
+          "annotationCount": 0,
+          "uriLinks": [],
+          "internalLinkCount": 0,
+          "formFields": []
+        },
+        "after": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 1,
+          "pageCount": 1,
+          "pages": [
+            {
+              "page": 1,
+              "width": 420.0,
+              "height": 594.96,
+              "rotation": 0,
+              "textLength": 597,
+              "textPreview": "Harbor Weather Bulletin — Autumn Gale warnings along the outer reef require small craft to remain moored inside the eastern breakwater until",
+              "imageCount": 0
+            }
+          ],
+          "annotationCount": 0,
+          "uriLinks": [],
+          "internalLinkCount": 0,
+          "formFields": []
+        },
+        "expectedDiff": {
+          "editedPages": [
+            1
+          ],
+          "edit": "48 hours -> 72 hours"
+        }
+      }
+    },
+    {
+      "id": "RW-16",
+      "title": "Google Chrome PDF with internal TOC links and inserted page",
+      "category": "pdf",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw16-chrome-toc-before.pdf",
+          "sha256": "50f3681b6d98c6dc3311156659d7e5d69feb9f198fcaf9bb0ec3b5c59cbd8282",
+          "bytes": 32318
+        },
+        {
+          "role": "after",
+          "path": "files/rw16-chrome-toc-after.pdf",
+          "sha256": "6c5047b2e236f169d61acae1074f394546f31339db72e187dc7315f0c64eef9c",
+          "bytes": 35138
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "Google Chrome (Skia/PDF)",
+      "programVersion": "160.0.8195.45",
+      "sha256": {
+        "files/rw16-chrome-toc-before.pdf": "50f3681b6d98c6dc3311156659d7e5d69feb9f198fcaf9bb0ec3b5c59cbd8282",
+        "files/rw16-chrome-toc-after.pdf": "6c5047b2e236f169d61acae1074f394546f31339db72e187dc7315f0c64eef9c"
+      },
+      "bytes": {
+        "files/rw16-chrome-toc-before.pdf": 32318,
+        "files/rw16-chrome-toc-after.pdf": 35138
+      },
+      "embeddedFonts": "System sans-serif subset embedded by Chrome Skia/PDF",
+      "whatItTests": "Page 1 holds internal table-of-contents anchor links to Sections 1-3; after inserts a new Safety Addendum page at page 2, shifting target sections from pages 2-4 to 3-5.",
+      "expectedBehavior": {
+        "before": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 1,
+          "pageCount": 4,
+          "pages": [
+            {
+              "page": 1,
+              "width": 420.0,
+              "height": 594.96,
+              "rotation": 0,
+              "textLength": 102,
+              "textPreview": "Operations Handbook — Contents Section 1: Berth Signals Section 2: Night Watch Section 3: Fuel Storage",
+              "imageCount": 0
+            },
+            {
+              "page": 2,
+              "width": 420.0,
+              "height": 594.96,
+              "rotation": 0,
+              "textLength": 90,
+              "textPreview": "Section 1: Berth Signals Green twin lamps indicate an open entry lane for inbound vessels.",
+              "imageCount": 0
+            },
+            {
+              "page": 3,
+              "width": 420.0,
+              "height": 594.96,
+              "rotation": 0,
+              "textLength": 93,
+              "textPreview": "Section 2: Night Watch Watch ofﬁcers log radio checks every sixty minutes on channel sixteen.",
+              "imageCount": 0
+            },
+            {
+              "page": 4,
+              "width": 420.0,
+              "height": 594.96,
+              "rotation": 0,
+              "textLength": 81,
+              "textPreview": "Section 3: Fuel Storage Spill containment booms stay locked beside tank bay four.",
+              "imageCount": 0
+            }
+          ],
+          "annotationCount": 3,
+          "uriLinks": [],
+          "internalLinkCount": 3,
+          "formFields": []
+        },
+        "after": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 1,
+          "pageCount": 5,
+          "pages": [
+            {
+              "page": 1,
+              "width": 420.0,
+              "height": 594.96,
+              "rotation": 0,
+              "textLength": 102,
+              "textPreview": "Operations Handbook — Contents Section 1: Berth Signals Section 2: Night Watch Section 3: Fuel Storage",
+              "imageCount": 0
+            },
+            {
+              "page": 2,
+              "width": 420.0,
+              "height": 594.96,
+              "rotation": 0,
+              "textLength": 104,
+              "textPreview": "Safety Addendum Temporary foghorn testing takes place every Tuesday from 08:00 to 08:30 near Beacon Two.",
+              "imageCount": 0
+            },
+            {
+              "page": 3,
+              "width": 420.0,
+              "height": 594.96,
+              "rotation": 0,
+              "textLength": 90,
+              "textPreview": "Section 1: Berth Signals Green twin lamps indicate an open entry lane for inbound vessels.",
+              "imageCount": 0
+            },
+            {
+              "page": 4,
+              "width": 420.0,
+              "height": 594.96,
+              "rotation": 0,
+              "textLength": 93,
+              "textPreview": "Section 2: Night Watch Watch ofﬁcers log radio checks every sixty minutes on channel sixteen.",
+              "imageCount": 0
+            },
+            {
+              "page": 5,
+              "width": 420.0,
+              "height": 594.96,
+              "rotation": 0,
+              "textLength": 81,
+              "textPreview": "Section 3: Fuel Storage Spill containment booms stay locked beside tank bay four.",
+              "imageCount": 0
+            }
+          ],
+          "annotationCount": 3,
+          "uriLinks": [],
+          "internalLinkCount": 3,
+          "formFields": []
+        },
+        "expectedDiff": {
+          "insertedPageAfter": 2,
+          "shiftedSections": "before pages 2-4 -> after pages 3-5"
+        }
+      }
+    },
+    {
+      "id": "RW-17",
+      "title": "Typst CJK/bilingual PDF pair with CID font, ToUnicode, and mid-sentence wraps",
+      "category": "pdf",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw17-typst-cjk-before.pdf",
+          "sha256": "81b20ea45eff2f0981d8d5bb420c824d5cb83227e8eb02157c5acae9239f7925",
+          "bytes": 7205
+        },
+        {
+          "role": "after",
+          "path": "files/rw17-typst-cjk-after.pdf",
+          "sha256": "8ab7918527b1af2c4aa054ab0cd8f6d83650ff4de70b4d80e85f5aaf00cc0ab1",
+          "bytes": 7187
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "typst",
+      "programVersion": "0.15.2",
+      "sha256": {
+        "files/rw17-typst-cjk-before.pdf": "81b20ea45eff2f0981d8d5bb420c824d5cb83227e8eb02157c5acae9239f7925",
+        "files/rw17-typst-cjk-after.pdf": "8ab7918527b1af2c4aa054ab0cd8f6d83650ff4de70b4d80e85f5aaf00cc0ab1"
+      },
+      "bytes": {
+        "files/rw17-typst-cjk-before.pdf": 7205,
+        "files/rw17-typst-cjk-after.pdf": 7187
+      },
+      "embeddedFonts": "CorpusCJK synthetic subset (MIT, generated via fontTools)",
+      "whatItTests": "CID TrueType subset with ToUnicode CMap, CJK '。' sentence boundaries, line breaks inside CJK sentences, and bilingual heading; edits 14->19 mm and 3.8->4.1 m.",
+      "expectedBehavior": {
+        "before": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 1,
+          "pageCount": 1,
+          "pages": [
+            {
+              "page": 1,
+              "width": 260.79,
+              "height": 391.18,
+              "rotation": 0,
+              "textLength": 138,
+              "textPreview": "港口巡检报告 Harbor Inspection 双语说明：北侧防波堤已完成结构复核。本 次测量显示接缝宽度为 14 毫米，未发现明 显沉降或位移。 修订后水位警戒线调整至 3.8 米，所有值班人员须按新规记录读数。 南侧航标灯已通过夜间亮度校准，数据存档 于季度台账。",
+              "imageCount": 0
+            }
+          ],
+          "annotationCount": 0,
+          "uriLinks": [],
+          "internalLinkCount": 0,
+          "formFields": []
+        },
+        "after": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 1,
+          "pageCount": 1,
+          "pages": [
+            {
+              "page": 1,
+              "width": 260.79,
+              "height": 391.18,
+              "rotation": 0,
+              "textLength": 138,
+              "textPreview": "港口巡检报告 Harbor Inspection 双语说明：北侧防波堤已完成结构复核。本 次测量显示接缝宽度为 19 毫米，未发现明 显沉降或位移。 修订后水位警戒线调整至 4.1 米，所有值班人员须按新规记录读数。 南侧航标灯已通过夜间亮度校准，数据存档 于季度台账。",
+              "imageCount": 0
+            }
+          ],
+          "annotationCount": 0,
+          "uriLinks": [],
+          "internalLinkCount": 0,
+          "formFields": []
+        },
+        "expectedDiff": {
+          "editedPages": [
+            1
+          ],
+          "edits": [
+            "14 毫米 -> 19 毫米",
+            "3.8 米 -> 4.1 米"
+          ]
+        }
+      }
+    },
+    {
+      "id": "RW-18",
+      "title": "fpdf2 mixed-orientation PDF pair (Portrait + Landscape + /Rotate 90)",
+      "category": "pdf",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw18-fpdf2-orient-before.pdf",
+          "sha256": "2d5b740dd7b2369b4e1c8083051cff5f83c30d904c21eea10d7f43af62935967",
+          "bytes": 2076
+        },
+        {
+          "role": "after",
+          "path": "files/rw18-fpdf2-orient-after.pdf",
+          "sha256": "b622959801ff07f819ad3fa134999dace10c5fc76cdcb5e3a516eb19ee34c3c5",
+          "bytes": 2076
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "fpdf2 + pikepdf",
+      "programVersion": "2.8.3 / 10.18.4",
+      "sha256": {
+        "files/rw18-fpdf2-orient-before.pdf": "2d5b740dd7b2369b4e1c8083051cff5f83c30d904c21eea10d7f43af62935967",
+        "files/rw18-fpdf2-orient-after.pdf": "b622959801ff07f819ad3fa134999dace10c5fc76cdcb5e3a516eb19ee34c3c5"
+      },
+      "bytes": {
+        "files/rw18-fpdf2-orient-before.pdf": 2076,
+        "files/rw18-fpdf2-orient-after.pdf": 2076
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Three-page PDF mixing A4 Portrait (page 1), A4 Landscape (page 2), and Portrait with /Rotate 90 (page 3); edits one pressure reading on page 2.",
+      "expectedBehavior": {
+        "before": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 1,
+          "pageCount": 3,
+          "pages": [
+            {
+              "page": 1,
+              "width": 595.28,
+              "height": 841.89,
+              "rotation": 0,
+              "textLength": 91,
+              "textPreview": "Page 1: Portrait Pump Station Checklist All intake screens cleared prior to shift handover.",
+              "imageCount": 0
+            },
+            {
+              "page": 2,
+              "width": 841.89,
+              "height": 595.28,
+              "rotation": 0,
+              "textLength": 91,
+              "textPreview": "Page 2: Landscape Valve Pressure Matrix Main manifold steady pressure: 240 kPa at valve B2.",
+              "imageCount": 0
+            },
+            {
+              "page": 3,
+              "width": 595.28,
+              "height": 841.89,
+              "rotation": 90,
+              "textLength": 91,
+              "textPreview": "Page 3: Rotated 90-Degree Pier Diagram Notes Orientation set via /Rotate 90 page attribute.",
+              "imageCount": 0
+            }
+          ],
+          "annotationCount": 0,
+          "uriLinks": [],
+          "internalLinkCount": 0,
+          "formFields": []
+        },
+        "after": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 1,
+          "pageCount": 3,
+          "pages": [
+            {
+              "page": 1,
+              "width": 595.28,
+              "height": 841.89,
+              "rotation": 0,
+              "textLength": 91,
+              "textPreview": "Page 1: Portrait Pump Station Checklist All intake screens cleared prior to shift handover.",
+              "imageCount": 0
+            },
+            {
+              "page": 2,
+              "width": 841.89,
+              "height": 595.28,
+              "rotation": 0,
+              "textLength": 91,
+              "textPreview": "Page 2: Landscape Valve Pressure Matrix Main manifold steady pressure: 265 kPa at valve B2.",
+              "imageCount": 0
+            },
+            {
+              "page": 3,
+              "width": 595.28,
+              "height": 841.89,
+              "rotation": 90,
+              "textLength": 91,
+              "textPreview": "Page 3: Rotated 90-Degree Pier Diagram Notes Orientation set via /Rotate 90 page attribute.",
+              "imageCount": 0
+            }
+          ],
+          "annotationCount": 0,
+          "uriLinks": [],
+          "internalLinkCount": 0,
+          "formFields": []
+        },
+        "expectedDiff": {
+          "editedPages": [
+            2
+          ],
+          "edit": "240 kPa -> 265 kPa",
+          "unchangedPages": [
+            1,
+            3
+          ]
+        }
+      }
+    },
+    {
+      "id": "RW-19",
+      "title": "pikepdf multi-filter PDF pair (ASCIIHex, RunLength, ASCII85+LZW, ASCII85+Flate)",
+      "category": "pdf",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw19-filters-before.pdf",
+          "sha256": "e62ec5460270e9a1acefb3999ffd9c20c7bf847e45964aa6a5a5f7f482a8150a",
+          "bytes": 1865
+        },
+        {
+          "role": "after",
+          "path": "files/rw19-filters-after.pdf",
+          "sha256": "b20accce2a648fce05917b4756da89164c3baec93cf3e7e9e1679800e424b8b6",
+          "bytes": 1865
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "pikepdf",
+      "programVersion": "10.18.4",
+      "sha256": {
+        "files/rw19-filters-before.pdf": "e62ec5460270e9a1acefb3999ffd9c20c7bf847e45964aa6a5a5f7f482a8150a",
+        "files/rw19-filters-after.pdf": "b20accce2a648fce05917b4756da89164c3baec93cf3e7e9e1679800e424b8b6"
+      },
+      "bytes": {
+        "files/rw19-filters-before.pdf": 1865,
+        "files/rw19-filters-after.pdf": 1865
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Four pages exercising ASCIIHexDecode, RunLengthDecode, chained [ASCII85Decode, LZWDecode], and chained [ASCII85Decode, FlateDecode]; all verified decodable by pypdf; edits page 3.",
+      "expectedBehavior": {
+        "before": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 1,
+          "pageCount": 4,
+          "pages": [
+            {
+              "page": 1,
+              "width": 420.0,
+              "height": 595.0,
+              "rotation": 0,
+              "textLength": 38,
+              "textPreview": "Page 1 ASCIIHexDecode stream verified.",
+              "imageCount": 0
+            },
+            {
+              "page": 2,
+              "width": 420.0,
+              "height": 595.0,
+              "rotation": 0,
+              "textLength": 39,
+              "textPreview": "Page 2 RunLengthDecode stream verified.",
+              "imageCount": 0
+            },
+            {
+              "page": 3,
+              "width": 420.0,
+              "height": 595.0,
+              "rotation": 0,
+              "textLength": 41,
+              "textPreview": "Page 3 ASCII85 plus LZW stream Batch 402.",
+              "imageCount": 0
+            },
+            {
+              "page": 4,
+              "width": 420.0,
+              "height": 595.0,
+              "rotation": 0,
+              "textLength": 42,
+              "textPreview": "Page 4 ASCII85 plus Flate stream verified.",
+              "imageCount": 0
+            }
+          ],
+          "annotationCount": 0,
+          "uriLinks": [],
+          "internalLinkCount": 0,
+          "formFields": []
+        },
+        "after": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 1,
+          "pageCount": 4,
+          "pages": [
+            {
+              "page": 1,
+              "width": 420.0,
+              "height": 595.0,
+              "rotation": 0,
+              "textLength": 38,
+              "textPreview": "Page 1 ASCIIHexDecode stream verified.",
+              "imageCount": 0
+            },
+            {
+              "page": 2,
+              "width": 420.0,
+              "height": 595.0,
+              "rotation": 0,
+              "textLength": 39,
+              "textPreview": "Page 2 RunLengthDecode stream verified.",
+              "imageCount": 0
+            },
+            {
+              "page": 3,
+              "width": 420.0,
+              "height": 595.0,
+              "rotation": 0,
+              "textLength": 41,
+              "textPreview": "Page 3 ASCII85 plus LZW stream Batch 409.",
+              "imageCount": 0
+            },
+            {
+              "page": 4,
+              "width": 420.0,
+              "height": 595.0,
+              "rotation": 0,
+              "textLength": 42,
+              "textPreview": "Page 4 ASCII85 plus Flate stream verified.",
+              "imageCount": 0
+            }
+          ],
+          "annotationCount": 0,
+          "uriLinks": [],
+          "internalLinkCount": 0,
+          "formFields": []
+        },
+        "filtersByPage": [
+          "ASCIIHexDecode",
+          "RunLengthDecode",
+          "ASCII85Decode+LZWDecode",
+          "ASCII85Decode+FlateDecode"
+        ],
+        "expectedDiff": {
+          "editedPages": [
+            3
+          ],
+          "edit": "Batch 402 -> Batch 409"
+        }
+      }
+    },
+    {
+      "id": "RW-20",
+      "title": "pypdf incremental-update PDF pair (appended annotation on page 2)",
+      "category": "pdf",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw20-incremental-before.pdf",
+          "sha256": "b40f29d9d6c7fd1f7a919da98e2adc9919dfe07bdb341ff9b00f1c125cfd3d7f",
+          "bytes": 1948
+        },
+        {
+          "role": "after",
+          "path": "files/rw20-incremental-after.pdf",
+          "sha256": "1d79226b06267869c346ac995c40cfcfe7264b46e6138f33986b6fdc50d7cace",
+          "bytes": 2593
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "reportlab + pypdf (incremental)",
+      "programVersion": "5.1.3 / 7.4.0",
+      "sha256": {
+        "files/rw20-incremental-before.pdf": "b40f29d9d6c7fd1f7a919da98e2adc9919dfe07bdb341ff9b00f1c125cfd3d7f",
+        "files/rw20-incremental-after.pdf": "1d79226b06267869c346ac995c40cfcfe7264b46e6138f33986b6fdc50d7cace"
+      },
+      "bytes": {
+        "files/rw20-incremental-before.pdf": 1948,
+        "files/rw20-incremental-after.pdf": 2593
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Appends a /Text annotation on page 2 via PdfWriter(incremental=True), preserving original prefix bytes and adding a second xref/%%EOF revision.",
+      "expectedBehavior": {
+        "before": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 1,
+          "pageCount": 2,
+          "pages": [
+            {
+              "page": 1,
+              "width": 419.53,
+              "height": 595.28,
+              "rotation": 0,
+              "textLength": 73,
+              "textPreview": "Section A: Morning Valve Log Intake flow steady at 420 liters per minute.",
+              "imageCount": 0
+            },
+            {
+              "page": 2,
+              "width": 419.53,
+              "height": 595.28,
+              "rotation": 0,
+              "textLength": 74,
+              "textPreview": "Section B: Afternoon Valve Log Discharge pressure held at 185 kilopascals.",
+              "imageCount": 0
+            }
+          ],
+          "annotationCount": 0,
+          "uriLinks": [],
+          "internalLinkCount": 0,
+          "formFields": []
+        },
+        "after": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 2,
+          "pageCount": 2,
+          "pages": [
+            {
+              "page": 1,
+              "width": 419.53,
+              "height": 595.28,
+              "rotation": 0,
+              "textLength": 73,
+              "textPreview": "Section A: Morning Valve Log Intake flow steady at 420 liters per minute.",
+              "imageCount": 0
+            },
+            {
+              "page": 2,
+              "width": 419.53,
+              "height": 595.28,
+              "rotation": 0,
+              "textLength": 74,
+              "textPreview": "Section B: Afternoon Valve Log Discharge pressure held at 185 kilopascals.",
+              "imageCount": 0
+            }
+          ],
+          "annotationCount": 1,
+          "uriLinks": [],
+          "internalLinkCount": 0,
+          "formFields": []
+        },
+        "expectedDiff": {
+          "bodyTextUnchanged": true,
+          "page2AnnotationAdded": true,
+          "eofMarkers": "1 -> 2"
+        }
+      }
+    },
+    {
+      "id": "RW-21",
+      "title": "pikepdf linearized web-view PDF vs original + AES-128 R=4 encrypted PDF",
+      "category": "pdf",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw21-linearized-before.pdf",
+          "sha256": "7be016f7a72069b4a839fe0c9421e407a9d6cd8bef6c2c0fc20147857a0eecd8",
+          "bytes": 14679
+        },
+        {
+          "role": "after",
+          "path": "files/rw21-linearized-after.pdf",
+          "sha256": "aadbe10eeb73b61d651c5e3833bac276874fc6aa10c8ebfaebd80ce84290efd6",
+          "bytes": 15799
+        },
+        {
+          "role": "encrypted",
+          "path": "files/rw21-aes128-r4.pdf",
+          "sha256": "074b7159fa5b9df3c58cb21a4ea9e27e011041e76cd375176048f6a2e4a6ec88",
+          "bytes": 16021
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "typst + pikepdf",
+      "programVersion": "0.15.2 / 10.18.4",
+      "sha256": {
+        "files/rw21-linearized-before.pdf": "7be016f7a72069b4a839fe0c9421e407a9d6cd8bef6c2c0fc20147857a0eecd8",
+        "files/rw21-linearized-after.pdf": "aadbe10eeb73b61d651c5e3833bac276874fc6aa10c8ebfaebd80ce84290efd6",
+        "files/rw21-aes128-r4.pdf": "074b7159fa5b9df3c58cb21a4ea9e27e011041e76cd375176048f6a2e4a6ec88"
+      },
+      "bytes": {
+        "files/rw21-linearized-before.pdf": 14679,
+        "files/rw21-linearized-after.pdf": 15799,
+        "files/rw21-aes128-r4.pdf": 16021
+      },
+      "embeddedFonts": "Libertinus Serif subset (SIL Open Font License 1.1)",
+      "whatItTests": "Linearized web-view PDF reorders objects with zero logical content change (before -> after), plus AES-128 R=4 encrypted variant (password 'lantern').",
+      "expectedBehavior": {
+        "before": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 1,
+          "pageCount": 2,
+          "pages": [
+            {
+              "page": 1,
+              "width": 419.53,
+              "height": 595.28,
+              "rotation": 0,
+              "textLength": 105,
+              "textPreview": "Buoy Maintenance Ledger Three channel buoys received new solar cells during the February service window.",
+              "imageCount": 0
+            },
+            {
+              "page": 2,
+              "width": 419.53,
+              "height": 595.28,
+              "rotation": 0,
+              "textLength": 77,
+              "textPreview": "Spare Parts Inventory Twelve LED lantern heads remain stocked in Warehouse B.",
+              "imageCount": 0
+            }
+          ],
+          "annotationCount": 0,
+          "uriLinks": [],
+          "internalLinkCount": 0,
+          "formFields": []
+        },
+        "afterLinearized": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 2,
+          "pageCount": 2,
+          "pages": [
+            {
+              "page": 1,
+              "width": 419.53,
+              "height": 595.28,
+              "rotation": 0,
+              "textLength": 105,
+              "textPreview": "Buoy Maintenance Ledger Three channel buoys received new solar cells during the February service window.",
+              "imageCount": 0
+            },
+            {
+              "page": 2,
+              "width": 419.53,
+              "height": 595.28,
+              "rotation": 0,
+              "textLength": 77,
+              "textPreview": "Spare Parts Inventory Twelve LED lantern heads remain stocked in Warehouse B.",
+              "imageCount": 0
+            }
+          ],
+          "annotationCount": 0,
+          "uriLinks": [],
+          "internalLinkCount": 0,
+          "formFields": []
+        },
+        "encryptedAes128R4": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": true,
+          "eofMarkers": 1,
+          "pageCount": 2,
+          "pages": [
+            {
+              "page": 1,
+              "width": 419.53,
+              "height": 595.28,
+              "rotation": 0,
+              "textLength": 105,
+              "textPreview": "Buoy Maintenance Ledger Three channel buoys received new solar cells during the February service window.",
+              "imageCount": 0
+            },
+            {
+              "page": 2,
+              "width": 419.53,
+              "height": 595.28,
+              "rotation": 0,
+              "textLength": 77,
+              "textPreview": "Spare Parts Inventory Twelve LED lantern heads remain stocked in Warehouse B.",
+              "imageCount": 0
+            }
+          ],
+          "annotationCount": 0,
+          "uriLinks": [],
+          "internalLinkCount": 0,
+          "formFields": []
+        },
+        "password": "lantern",
+        "expectedDiff": {
+          "linearizedLogicalChange": false,
+          "encryptedOutcome": "unsupported/unread with zero false removals"
+        }
+      }
+    },
+    {
+      "id": "RW-22",
+      "title": "AcroForm PDFs (ReportLab + Adobe LiveCycle) and damaged/truncated PDFs",
+      "category": "pdf",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw22-acroform-before.pdf",
+          "sha256": "7df83494b8dce51a79a305690f77a82c707278e375c28b64ae395ac00c53ffc7",
+          "bytes": 8039
+        },
+        {
+          "role": "after",
+          "path": "files/rw22-acroform-after.pdf",
+          "sha256": "c7a9cd4c0c1d02d0655a9e9507e8a3b4534ab85a16c30f13adb1753dbd076919",
+          "bytes": 8039
+        },
+        {
+          "role": "adobeForm",
+          "path": "files/rw22-adobe-acroform.pdf",
+          "sha256": "f7b1c9c7b2ecb909f6b168cc1b137230076533f977a205472b212b7f0d3a78d7",
+          "bytes": 23785
+        },
+        {
+          "role": "truncated",
+          "path": "files/rw22-truncated.pdf",
+          "sha256": "22e9897ce11ecdd256f951c0e7617b9117a4dc50600d70e28767822dbc4406ff",
+          "bytes": 8807
+        },
+        {
+          "role": "corruptStream",
+          "path": "files/rw22-corrupt-flate.pdf",
+          "sha256": "debfbe456465944c1139d754efa7fd57012439fbc6b8f4bf49d557ca76046638",
+          "bytes": 14679
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py + public:mozilla/pdf.js@19bbe88726ceb5ba276be3c360eded7b9f5eb11d/test/pdfs/annotation-button-widget.pdf",
+      "license": "MIT (generated) + Apache-2.0 (rw22-adobe-acroform.pdf)",
+      "program": "reportlab + Adobe LiveCycle Designer ES 9.0 + binary corruption",
+      "programVersion": "5.1.3 / 9.0",
+      "sha256": {
+        "files/rw22-acroform-before.pdf": "7df83494b8dce51a79a305690f77a82c707278e375c28b64ae395ac00c53ffc7",
+        "files/rw22-acroform-after.pdf": "c7a9cd4c0c1d02d0655a9e9507e8a3b4534ab85a16c30f13adb1753dbd076919",
+        "files/rw22-adobe-acroform.pdf": "f7b1c9c7b2ecb909f6b168cc1b137230076533f977a205472b212b7f0d3a78d7",
+        "files/rw22-truncated.pdf": "22e9897ce11ecdd256f951c0e7617b9117a4dc50600d70e28767822dbc4406ff",
+        "files/rw22-corrupt-flate.pdf": "debfbe456465944c1139d754efa7fd57012439fbc6b8f4bf49d557ca76046638"
+      },
+      "bytes": {
+        "files/rw22-acroform-before.pdf": 8039,
+        "files/rw22-acroform-after.pdf": 8039,
+        "files/rw22-adobe-acroform.pdf": 23785,
+        "files/rw22-truncated.pdf": 8807,
+        "files/rw22-corrupt-flate.pdf": 14679
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Interactive AcroForm text fields, checkboxes, and external link annotations (ReportLab pair + real Adobe LiveCycle form), plus 60%-truncated and bit-flipped Flate stream PDFs.",
+      "expectedBehavior": {
+        "before": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 1,
+          "pageCount": 1,
+          "pages": [
+            {
+              "page": 1,
+              "width": 419.53,
+              "height": 595.28,
+              "rotation": 0,
+              "textLength": 90,
+              "textPreview": "Dock Safety Inspection Form Cleared for docking Safety reference: example.com/safety-guide",
+              "imageCount": 0
+            }
+          ],
+          "annotationCount": 4,
+          "uriLinks": [
+            "https://example.com/safety-guide"
+          ],
+          "internalLinkCount": 0,
+          "formFields": [
+            "berthStatus",
+            "cleared",
+            "inspectorRole"
+          ]
+        },
+        "after": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 1,
+          "pageCount": 1,
+          "pages": [
+            {
+              "page": 1,
+              "width": 419.53,
+              "height": 595.28,
+              "rotation": 0,
+              "textLength": 90,
+              "textPreview": "Dock Safety Inspection Form Cleared for docking Safety reference: example.com/safety-guide",
+              "imageCount": 0
+            }
+          ],
+          "annotationCount": 4,
+          "uriLinks": [
+            "https://example.com/safety-guide"
+          ],
+          "internalLinkCount": 0,
+          "formFields": [
+            "berthStatus",
+            "cleared",
+            "inspectorRole"
+          ]
+        },
+        "adobeForm": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 2,
+          "pageCount": 1,
+          "pages": [
+            {
+              "page": 1,
+              "width": 612.0,
+              "height": 792.0,
+              "rotation": 0,
+              "textLength": 203,
+              "textPreview": "Check box, unchecked Check box, read-only Check box, checked Radio buton, selected Radio button, selected Radio button, unselected Radio but",
+              "imageCount": 0
+            }
+          ],
+          "annotationCount": 9,
+          "uriLinks": [],
+          "internalLinkCount": 0,
+          "formFields": [
+            "formulier1[0]",
+            "formulier1[0].#subform[0]",
+            "formulier1[0].#subform[0].LijstKeuzerondje[0]",
+            "formulier1[0].#subform[0].LijstKeuzerondje[1]",
+            "formulier1[0].#subform[0].LijstKeuzerondje[2]",
+            "formulier1[0].#subform[0].Selectievakje1[0]",
+            "formulier1[0].#subform[0].Selectievakje2[0]",
+            "formulier1[0].#subform[0].Selectievakje3[0]"
+          ]
+        },
+        "truncatedReadError": "PdfStreamError: Stream has ended unexpectedly",
+        "corruptFlateReadError": "DataDecodingError: stream <_io.BytesIO object at 0x10ac72520> (object 32,0, offset 11384): stream inflate: inflate: data: invalid code lengths set",
+        "expectedDiff": {
+          "formChanges": "berthStatus Pending->Cleared, cleared unchecked->checked"
+        }
+      }
+    },
+    {
+      "id": "RW-23",
+      "title": "Skewed (1.7°) noisy 110 dpi grayscale JPEG scan PDF (Quartz)",
+      "category": "scans",
+      "files": [
+        {
+          "role": "single",
+          "path": "files/rw23-skewed-scan.pdf",
+          "sha256": "fcf8cbaefdfb079f0323ca5e2953024c17aec5aaa4bb3ab39aaf64ff17cb1d20",
+          "bytes": 45294
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "Pillow + macOS cupsfilter (Quartz PDFContext)",
+      "programVersion": "13.0.0 / macOS 27.3.1",
+      "sha256": {
+        "files/rw23-skewed-scan.pdf": "fcf8cbaefdfb079f0323ca5e2953024c17aec5aaa4bb3ab39aaf64ff17cb1d20"
+      },
+      "bytes": {
+        "files/rw23-skewed-scan.pdf": 45294
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Single-page image-only flatbed scan simulation: 1.7-degree skew, grayscale grain noise, 110 dpi JPEG wrapped by macOS Quartz PDFContext; zero selectable text.",
+      "expectedBehavior": {
+        "groundTruth": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 1,
+          "pageCount": 1,
+          "pages": [
+            {
+              "page": 1,
+              "width": 612.0,
+              "height": 792.0,
+              "rotation": 0,
+              "textLength": 0,
+              "textPreview": "",
+              "imageCount": 1
+            }
+          ],
+          "annotationCount": 0,
+          "uriLinks": [],
+          "internalLinkCount": 0,
+          "formFields": []
+        },
+        "expectedOutcome": "page 1 has zero text and 1 raster image (scanned/unread text)"
+      }
+    },
+    {
+      "id": "RW-24",
+      "title": "3-page 1-bit CCITT Group 4 B&W scan PDF (img2pdf)",
+      "category": "scans",
+      "files": [
+        {
+          "role": "single",
+          "path": "files/rw24-ccitt-g4-scan.pdf",
+          "sha256": "23aea25fd62d4b8df40fb82382a1ca3e38e72340cafba547fd128be06395286b",
+          "bytes": 3627
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "Pillow + img2pdf",
+      "programVersion": "13.0.0 / 0.6.1",
+      "sha256": {
+        "files/rw24-ccitt-g4-scan.pdf": "23aea25fd62d4b8df40fb82382a1ca3e38e72340cafba547fd128be06395286b"
+      },
+      "bytes": {
+        "files/rw24-ccitt-g4-scan.pdf": 3627
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Three-page 200 dpi 1-bit black-and-white fax/office scan encoded with /CCITTFaxDecode (/K -1 Group 4); zero selectable text.",
+      "expectedBehavior": {
+        "groundTruth": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 2,
+          "pageCount": 3,
+          "pages": [
+            {
+              "page": 1,
+              "width": 230.4,
+              "height": 316.8,
+              "rotation": 0,
+              "textLength": 0,
+              "textPreview": "",
+              "imageCount": 1
+            },
+            {
+              "page": 2,
+              "width": 230.4,
+              "height": 316.8,
+              "rotation": 0,
+              "textLength": 0,
+              "textPreview": "",
+              "imageCount": 1
+            },
+            {
+              "page": 3,
+              "width": 230.4,
+              "height": 316.8,
+              "rotation": 0,
+              "textLength": 0,
+              "textPreview": "",
+              "imageCount": 1
+            }
+          ],
+          "annotationCount": 0,
+          "uriLinks": [],
+          "internalLinkCount": 0,
+          "formFields": []
+        },
+        "compression": "CCITTFaxDecode Group 4 (/K -1)",
+        "expectedOutcome": "3 scanned image-only pages"
+      }
+    },
+    {
+      "id": "RW-25",
+      "title": "pypdf mixed PDF pair (page 1 text, page 2 scan image, page 3 text)",
+      "category": "scans",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw25-mixed-before.pdf",
+          "sha256": "f17cf087f0b9fafefc03628324c2085249364aa418bfdf8d31a3e3332194d11f",
+          "bytes": 29101
+        },
+        {
+          "role": "after",
+          "path": "files/rw25-mixed-after.pdf",
+          "sha256": "bcee34ca5a4e427f8e3741679c648368be04bb2115d545f03c4e1a5588186025",
+          "bytes": 29101
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "reportlab + pypdf",
+      "programVersion": "5.1.3 / 7.4.0",
+      "sha256": {
+        "files/rw25-mixed-before.pdf": "f17cf087f0b9fafefc03628324c2085249364aa418bfdf8d31a3e3332194d11f",
+        "files/rw25-mixed-after.pdf": "bcee34ca5a4e427f8e3741679c648368be04bb2115d545f03c4e1a5588186025"
+      },
+      "bytes": {
+        "files/rw25-mixed-before.pdf": 29101,
+        "files/rw25-mixed-after.pdf": 29101
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Three-page mixed document where page 2 is an image-only scan and pages 1 & 3 are selectable text; after edits page 3 ('19:00' -> '20:30') while page 2 stays scanned.",
+      "expectedBehavior": {
+        "before": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 1,
+          "pageCount": 3,
+          "pages": [
+            {
+              "page": 1,
+              "width": 419.53,
+              "height": 595.28,
+              "rotation": 0,
+              "textLength": 82,
+              "textPreview": "Page 1: Harbor Gate Overview Vehicles enter through Gate A with a valid port pass.",
+              "imageCount": 0
+            },
+            {
+              "page": 2,
+              "width": 302.4,
+              "height": 428.4,
+              "rotation": 0,
+              "textLength": 0,
+              "textPreview": "",
+              "imageCount": 1
+            },
+            {
+              "page": 3,
+              "width": 419.53,
+              "height": 595.28,
+              "rotation": 0,
+              "textLength": 62,
+              "textPreview": "Page 3: Evening Gate Hours Gate B closes at 19:00 on weekdays.",
+              "imageCount": 0
+            }
+          ],
+          "annotationCount": 0,
+          "uriLinks": [],
+          "internalLinkCount": 0,
+          "formFields": []
+        },
+        "after": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 1,
+          "pageCount": 3,
+          "pages": [
+            {
+              "page": 1,
+              "width": 419.53,
+              "height": 595.28,
+              "rotation": 0,
+              "textLength": 82,
+              "textPreview": "Page 1: Harbor Gate Overview Vehicles enter through Gate A with a valid port pass.",
+              "imageCount": 0
+            },
+            {
+              "page": 2,
+              "width": 302.4,
+              "height": 428.4,
+              "rotation": 0,
+              "textLength": 0,
+              "textPreview": "",
+              "imageCount": 1
+            },
+            {
+              "page": 3,
+              "width": 419.53,
+              "height": 595.28,
+              "rotation": 0,
+              "textLength": 62,
+              "textPreview": "Page 3: Evening Gate Hours Gate B closes at 20:30 on weekdays.",
+              "imageCount": 0
+            }
+          ],
+          "annotationCount": 0,
+          "uriLinks": [],
+          "internalLinkCount": 0,
+          "formFields": []
+        },
+        "expectedDiff": {
+          "unchangedTextPages": [
+            1
+          ],
+          "scannedUnreadPages": [
+            2
+          ],
+          "editedTextPages": [
+            3
+          ],
+          "edit": "19:00 -> 20:30"
+        }
+      }
+    },
+    {
+      "id": "RW-26",
+      "title": "ReportLab searchable OCR scan pair (identical raster + invisible mode-3 OCR fix)",
+      "category": "scans",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw26-ocr-before.pdf",
+          "sha256": "4ec729798654c1e5c5afe0587f9a7654f77e129c692fbb4ce3a54c2b148cd19c",
+          "bytes": 35313
+        },
+        {
+          "role": "after",
+          "path": "files/rw26-ocr-after.pdf",
+          "sha256": "dc66e7992cd1e1ef26c6db9e79ffb8ee385cff350c8eca46480933a4154cf6b4",
+          "bytes": 35313
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "reportlab + Pillow",
+      "programVersion": "5.1.3 / 13.0.0",
+      "sha256": {
+        "files/rw26-ocr-before.pdf": "4ec729798654c1e5c5afe0587f9a7654f77e129c692fbb4ce3a54c2b148cd19c",
+        "files/rw26-ocr-after.pdf": "dc66e7992cd1e1ef26c6db9e79ffb8ee385cff350c8eca46480933a4154cf6b4"
+      },
+      "bytes": {
+        "files/rw26-ocr-before.pdf": 35313,
+        "files/rw26-ocr-after.pdf": 35313
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Identical raster scan image overlaid with invisible PDF render-mode-3 (3 Tr) OCR text layer where one OCR typo ('operatlonal' -> 'operational') is corrected in v2.",
+      "expectedBehavior": {
+        "before": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 1,
+          "pageCount": 1,
+          "pages": [
+            {
+              "page": 1,
+              "width": 419.53,
+              "height": 595.28,
+              "rotation": 0,
+              "textLength": 114,
+              "textPreview": "HARBOR BEACON INSPECTION LOG Buoy 07 light: operatlonal at 06:00 UTC. Battery bank voltage measured at 12.8 volts.",
+              "imageCount": 1
+            }
+          ],
+          "annotationCount": 0,
+          "uriLinks": [],
+          "internalLinkCount": 0,
+          "formFields": []
+        },
+        "after": {
+          "reader": "pypdf 7.4.0",
+          "encrypted": false,
+          "eofMarkers": 1,
+          "pageCount": 1,
+          "pages": [
+            {
+              "page": 1,
+              "width": 419.53,
+              "height": 595.28,
+              "rotation": 0,
+              "textLength": 114,
+              "textPreview": "HARBOR BEACON INSPECTION LOG Buoy 07 light: operational at 06:00 UTC. Battery bank voltage measured at 12.8 volts.",
+              "imageCount": 1
+            }
+          ],
+          "annotationCount": 0,
+          "uriLinks": [],
+          "internalLinkCount": 0,
+          "formFields": []
+        },
+        "expectedDiff": {
+          "rasterIdentical": true,
+          "ocrTextEdit": "operatlonal -> operational"
+        }
+      }
+    },
+    {
+      "id": "RW-27",
+      "title": "macOS textutil RTF pair and ODT file",
+      "category": "exports-archives",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw27-memo-before.rtf",
+          "sha256": "4022ec7eda05ce910729b36c543c37857b65432e575ca885534f3be17c91218c",
+          "bytes": 610
+        },
+        {
+          "role": "after",
+          "path": "files/rw27-memo-after.rtf",
+          "sha256": "be7348b5c63e4dcaa45cee34a9e0dd6919047904544f18ba4ef7477e72c87d46",
+          "bytes": 610
+        },
+        {
+          "role": "odt",
+          "path": "files/rw27-memo.odt",
+          "sha256": "066228272fac4804a9217c080b920483a6ebef30e0951d8ff601299bbfdc0e6d",
+          "bytes": 2544
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "macOS textutil",
+      "programVersion": "macOS 27.3.1",
+      "sha256": {
+        "files/rw27-memo-before.rtf": "4022ec7eda05ce910729b36c543c37857b65432e575ca885534f3be17c91218c",
+        "files/rw27-memo-after.rtf": "be7348b5c63e4dcaa45cee34a9e0dd6919047904544f18ba4ef7477e72c87d46",
+        "files/rw27-memo.odt": "066228272fac4804a9217c080b920483a6ebef30e0951d8ff601299bbfdc0e6d"
+      },
+      "bytes": {
+        "files/rw27-memo-before.rtf": 610,
+        "files/rw27-memo-after.rtf": 610,
+        "files/rw27-memo.odt": 2544
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Real macOS textutil .rtf pair (14 days -> 10 days edit) plus .odt OpenDocument Text archive for testing non-OOXML rich document formats.",
+      "expectedBehavior": {
+        "rtfBeforeContains": "14 days",
+        "rtfAfterContains": "10 days",
+        "odtMimetype": "application/vnd.oasis.opendocument.text",
+        "odtParts": [
+          "META-INF/manifest.xml",
+          "content.xml",
+          "meta.xml",
+          "mimetype",
+          "styles.xml"
+        ],
+        "expectedDiff": {
+          "rtfEdit": "14 days -> 10 days"
+        }
+      }
+    },
+    {
+      "id": "RW-28",
+      "title": "Work-tool export bundle pair (quoted-newline CSV, TSV, UTF-16 CSV, JSON, XML, HTML, ICS)",
+      "category": "exports-archives",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw28-exports-before.zip",
+          "sha256": "309c278656f9e96a60817eba7000d47497cce795baaa4be7787d7cffc27d2394",
+          "bytes": 1439
+        },
+        {
+          "role": "after",
+          "path": "files/rw28-exports-after.zip",
+          "sha256": "92b1666b2ecb0e55e79be6c3acf2a936d8d99ae272b5c94edc1955c9bf15568e",
+          "bytes": 1448
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "macOS Info-ZIP (zip -X)",
+      "programVersion": "3.0",
+      "sha256": {
+        "files/rw28-exports-before.zip": "309c278656f9e96a60817eba7000d47497cce795baaa4be7787d7cffc27d2394",
+        "files/rw28-exports-after.zip": "92b1666b2ecb0e55e79be6c3acf2a936d8d99ae272b5c94edc1955c9bf15568e"
+      },
+      "bytes": {
+        "files/rw28-exports-before.zip": 1439,
+        "files/rw28-exports-after.zip": 1448
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Multi-format work-tool export bundle testing CSV with quoted embedded newlines, TSV, UTF-16 BOM CSV, JSON, XML, HTML, and iCalendar (.ics) with fixed synthetic UIDs and zero organizer emails.",
+      "expectedBehavior": {
+        "before": {
+          "entries": [
+            "catalog.xml",
+            "config.json",
+            "inventory-utf16.csv",
+            "metrics.tsv",
+            "schedule.ics",
+            "status.html",
+            "tickets.csv"
+          ]
+        },
+        "after": {
+          "entries": [
+            "catalog.xml",
+            "config.json",
+            "inventory-utf16.csv",
+            "metrics.tsv",
+            "schedule.ics",
+            "status.html",
+            "tickets.csv"
+          ]
+        },
+        "expectedDiff": {
+          "changedFiles": [
+            "config.json",
+            "inventory-utf16.csv",
+            "schedule.ics",
+            "tickets.csv"
+          ],
+          "unchangedFiles": [
+            "catalog.xml",
+            "metrics.tsv",
+            "status.html"
+          ]
+        }
+      }
+    },
+    {
+      "id": "RW-29",
+      "title": "Info-ZIP (zip -X) release pack pair (MD, PDF, DOCX, nested ZIP, accented filename)",
+      "category": "exports-archives",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw29-release-before.zip",
+          "sha256": "732e28a800e43ca2c0aba27bf4a3530644ea324d045cda817252ecfae3b35ad1",
+          "bytes": 5371
+        },
+        {
+          "role": "after",
+          "path": "files/rw29-release-after.zip",
+          "sha256": "8e2377d9be8a9c94eca5e6528bea66244e9db98f60db5ce581ee78a8c2158abf",
+          "bytes": 5343
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "macOS Info-ZIP (zip -X)",
+      "programVersion": "3.0",
+      "sha256": {
+        "files/rw29-release-before.zip": "732e28a800e43ca2c0aba27bf4a3530644ea324d045cda817252ecfae3b35ad1",
+        "files/rw29-release-after.zip": "8e2377d9be8a9c94eca5e6528bea66244e9db98f60db5ce581ee78a8c2158abf"
+      },
+      "bytes": {
+        "files/rw29-release-before.zip": 5371,
+        "files/rw29-release-after.zip": 5343
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Release archive with Markdown, PDF, DOCX, nested ZIP, and UTF-8 accented filename ('résumé-summary.md'); exercises 1 rename, 1 removal, and 2 edits (Markdown + DOCX).",
+      "expectedBehavior": {
+        "before": {
+          "entries": [
+            "brief.pdf",
+            "checklist.docx",
+            "legacy-notice.txt",
+            "notes.md",
+            "r├⌐sum├⌐-summary.md",
+            "subpack/drawings.zip"
+          ]
+        },
+        "after": {
+          "entries": [
+            "archive/notes-v1.md",
+            "brief.pdf",
+            "checklist.docx",
+            "r├⌐sum├⌐-summary.md",
+            "subpack/drawings.zip"
+          ]
+        },
+        "expectedDiff": {
+          "renamed": [
+            "notes.md -> archive/notes-v1.md"
+          ],
+          "removed": [
+            "legacy-notice.txt"
+          ],
+          "edited": [
+            "checklist.docx",
+            "résumé-summary.md"
+          ],
+          "unchanged": [
+            "brief.pdf",
+            "subpack/drawings.zip"
+          ]
+        }
+      }
+    },
+    {
+      "id": "RW-30",
+      "title": "Tricky-encoding bundle pair (UTF-8 BOM, CRLF vs LF, combining marks/emoji, identical templates)",
+      "category": "exports-archives",
+      "files": [
+        {
+          "role": "before",
+          "path": "files/rw30-encodings-before.zip",
+          "sha256": "0f0e428a92aee6a11015454cfbe978fccf12cbab1f45c687f7baa910cc6c0214",
+          "bytes": 939
+        },
+        {
+          "role": "after",
+          "path": "files/rw30-encodings-after.zip",
+          "sha256": "c2ebedb1f4ca1dd9a450a839fda8aa4808da99bedb2a2d106290a16bfd6efdbf",
+          "bytes": 1103
+        }
+      ],
+      "source": "generated:fixtures/real-world/generate.py",
+      "license": "MIT",
+      "program": "macOS Info-ZIP (zip -X)",
+      "programVersion": "3.0",
+      "sha256": {
+        "files/rw30-encodings-before.zip": "0f0e428a92aee6a11015454cfbe978fccf12cbab1f45c687f7baa910cc6c0214",
+        "files/rw30-encodings-after.zip": "c2ebedb1f4ca1dd9a450a839fda8aa4808da99bedb2a2d106290a16bfd6efdbf"
+      },
+      "bytes": {
+        "files/rw30-encodings-before.zip": 939,
+        "files/rw30-encodings-after.zip": 1103
+      },
+      "embeddedFonts": "none",
+      "whatItTests": "Exercises UTF-8 BOM preservation, CRLF->LF line-ending shift plus numeric CSV edit, NFD combining marks + emoji in JSON, and byte-identical template files.",
+      "expectedBehavior": {
+        "before": {
+          "entries": [
+            "bom-utf8.md",
+            "crlf-vs-lf.csv",
+            "templates/form-a.md",
+            "templates/form-b.md",
+            "unicode-marks.json"
+          ]
+        },
+        "after": {
+          "entries": [
+            "bom-utf8.md",
+            "crlf-vs-lf.csv",
+            "templates/form-a.md",
+            "templates/form-b.md",
+            "templates/form-c.md",
+            "unicode-marks.json"
+          ]
+        },
+        "expectedDiff": {
+          "unchanged": [
+            "bom-utf8.md",
+            "templates/form-a.md",
+            "templates/form-b.md"
+          ],
+          "edited": [
+            "crlf-vs-lf.csv",
+            "unicode-marks.json"
+          ],
+          "addedIdenticalCopy": [
+            "templates/form-c.md"
+          ]
+        }
+      }
+    }
+  ]
+}

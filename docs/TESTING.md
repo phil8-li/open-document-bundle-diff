@@ -12,6 +12,7 @@ npm run bench
 npm run bench:perf                # serial N/2N/4N scaling, CPU time, wall limits and quadratic controls
 npm run bench:jsonl               # 1,000,000 rows, about 400 MB of temporary space
 npm run bench:xlsx                # 1,000,000 cells/side, isolated <= 256 MB Max RSS, 100% recall, 0 FP
+node scripts/bench-xlsx-columns.mjs # the same with `alignColumns` and 6 added or removed columns
 node scripts/bench-pdf.mjs             # add --check to enforce both 95% thresholds
 node test/acceptance-bundle-oracle.js  # 100 pairs + 20 unread + 16 ZIP security checks
 node fixtures/reorg/evaluate.mjs       # frozen synthetic reorganization corpus
@@ -81,14 +82,40 @@ Replay previous examples. Compare expected JSON outputs and errors, including un
 - `test/pdf-text.test.js`: BD-20 opt-in built-in PDF text extraction, `pdftotext` adapter, scanned/blank/undecoded classification, font-metric spacing, NFKC normalization, persistent text decompression budgets, `ToUnicode` expansion bounds, and Form XObject recursion/cycle limits.
 - `test/bundle-zip.test.js`: BD-19 folder/ZIP/file sources, path traversal, symlinks, zip bombs, early depth rejection, and case/NFC/dot-slash duplicates.
 - `test/bundle-compare.test.js`: BD-19 sentence grouping, PDF numbering stripping, reading-order move cancellation, wrapper-root ID disambiguation, structured-text whitespace fallback, identical-copy caps, CLI formatting/exit codes, and live XLSX/reorg/moved-pages integration.
+- `test/bundle-repair-sentences.test.js`: BD-20 long swapped sentences in linear time, alike sentences that change places in moved blocks, 25,000 random pages that never lose a sentence, and wrapped Chinese and Japanese text.
+- `test/bundle-repair-files.test.js`: BD-19 text that starts like a ZIP, Office files past the entry limit, files without permission, empty and mixed sources, and Markdown escapes.
+- `test/bundle-repair-office.test.js`: BD-19 other changes beside a text or cell edit in Word and Excel, save noise and shifted ranges without a notice, and Excel notes.
+- `test/bundle-repair-formats.test.js`: BD-19 PDF pages without readable text, OpenDocument, RTF text, escapes and damage, and line endings.
+- `test/bd20-final-regressions.test.js`: BD-19 and BD-20 RTF groups, stars and unknown code pages, RTF against plain text, notes of deleted rows, sheet extensions, a workbook without styles, near-linear work for many rewritten Word paragraphs and equal notes, and inputs of 150,000 lines or paragraphs.
+- `test/demo-compact.test.js`: joined declarations in the packed explorer do the same as the source.
+- `test/demo-names.test.js`: short variable names in the packed explorer, over shadowing, destructuring, templates, labels, classes and regular expressions, and the same bundle reports as the source on 17 pairs of real files.
+- `test/real-world-corpus.test.js`: the files in `fixtures/real-world` have their recorded hashes, sizes and licenses, and hold no private data.
+- `test/real-world-after.test.js`: every entry of that corpus: the ones that once gave a wrong or too certain report with the exact lines that a reader gets now, also with a second change beside the first, and the ones that were right or honest from the start.
+- `test/bundle-pdf-notes.test.js`: PDF notes and form fields in bundle reports, moved pages, what a page still says when something else changed too, limits and escapes, and `normalizeOffsets` with the digest of all 1,105 glyph keys from before it existed.
+- `test/bundle-columns.test.js`: added and removed Excel columns in bundle reports, with formats, widths, merged ranges, filters, rules, rows and notes that move along, each of them changed on its own, and the opt-out.
+- `test/pdf-filters-links.test.js` and `test/pdf-repair-realworld.test.js`: `decodeFilters`, `pageLinks`, `annotations` and `normalizeOffsets` of `extractPdf`, damaged streams, limits, and pages that must keep different keys.
+- `test/cli-single-file.test.js`: BD-19 single files through the CLI and `openFileBundle`, archives and documents recognized by name and content, mixed inputs, short flags, exit codes, hints, and Markdown, row and summary details in reports.
+- `test/bd20-pdf-sentences.test.js`: BD-20 PDF sentences in moved columns and narrow wrapped lines, swapped short answers and alike sentences, headings, lists and page numbers, and 1,200 seeded two-column pages that move, reflow and change without a lost edit.
 - `test/shims.test.js`: BD-19 browser shims (`Buffer`, SHA-256, DEFLATE/CRC-32, streaming worksheet inflate, browser VM parity on all 23 fixtures, and demo compaction).
 - `test/xlsx-cells.test.js`: BD-21 streaming cell/formula/row/sheet diffs, row inserts/deletes, duplicate rows, reordered shared strings, shared-formula expansion bounds, renamed sheets, chartsheet handling, spill operators, whole-row ranges, external refs, and chunk-border XML streaming.
+- `test/xlsx-columns.test.js`: opt-in `alignColumns`: columns added and removed at every place, together with rows and edits, past `Z`, equal and reordered columns, growing sums, shared and cross-sheet formulas, frozen digests of the default output, 120 random workbooks with known answers, columns between equal ones, ranges that shrink, collapse or run from right to left (with a count of every possible outcome for random ones), long titles cut between characters, and cells past the last column.
 - `test/moved-edited-pages.test.js`: BD-22 `matchMovedEdited` option validation, crossing pairs, `moved` flags, and a 250-trial randomized property test.
 - `test/reorganize.test.js`: BD-23 renames, rename+modify, splits, merges, moves, identical-template ambiguity, form-instance rejection, adjudication, tampering, and 3,000-short-file bounds.
 - `test/oracles.test.js`: frozen oracle hashes and scorer negative controls across BD-19, BD-21, and BD-23.
 - `test/oracle-integrity.test.js`: regenerate with different DEFLATE settings, reject changed content and corrupt fixtures, and check ordinary bundle edits and resaves. `--verify` and `--check` pin committed bytes by SHA-256 and compare regenerated ZIP and PDF streams after decompression. Do not rewrite the frozen answers to accommodate a different zlib build.
 
 `npm test` runs `index.test.js` and `test/*.test.js` once each. Helpers in `test/` are excluded.
+
+## What was checked after 0.6.0
+
+On macOS arm64, Node.js v26.8.2, with changes that are not released yet:
+
+- `node scripts/bench-pdf.mjs --check` passed with the built-in reader: precision **15/15** and recall **15/15**. `pdftotext` was not measured, because this locked-down Mac doesn't have it.
+- `node test/acceptance-bundle-oracle.js` gave the same sentence scores as below: precision 68/71 and recall 68/68.
+- Without `normalizeOffsets`, all 1,105 glyph keys of the pages in `fixtures/documents` and `fixtures/subsets` equal those of `313d4f7`, and so do the default manifests of the 23 files in `fixtures/documents`.
+- The packed explorer was parsed again with the parser inside Node.js, for 108 source and test files: only the names of variables differ from the source, and the names that a file takes from outside are the same. `node site/check.mjs` passed below its limit of 700 KiB.
+- The explorer was not opened in a browser after these changes. Run `scripts/browser-check.mjs`.
+- A line break before a name or a number can't always be told from a new line. If such a column is wrapped again at another width, a few fragments may be reported although nothing changed.
 
 ## What was checked for 0.6.0
 
@@ -171,7 +198,7 @@ typst fonts are read, but no pair with a new character was made: typst was not i
 - Glyph keys in Adobe Acrobat, PDFium and MuPDF. Only PDF.js and Quartz drew the pages.
 - Firefox on macOS and Windows. The local build doesn't start on this macOS version.
 - The Safari app, and any screen reader or other assistive technology. WebKit from Playwright is not Safari.
-- Files saved by Microsoft Office or LibreOffice, and real VBA projects. The macro parts in the fixtures hold placeholder bytes.
+- Two versions of one file that Microsoft Office or LibreOffice saved, and real VBA projects. `fixtures/real-world` has single files from both. The macro parts in the fixtures hold placeholder bytes.
 - Page alignment on real translations.
 - `matchEdited` on text from a real PDF extractor. The tests use made-up text and the alignment corpus.
 - The 528 PDFs installed with macOS were not run again after the fixes of 0.5.0, and neither were layers in a viewer.

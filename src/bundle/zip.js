@@ -60,6 +60,28 @@ function parseEntryPath(rawName) {
   return parts.join('/').normalize('NFC')
 }
 
+/**
+ * Whether a ZIP holds one document. Office, OpenDocument and EPUB files are ZIP containers too, and listing their parts
+ * would hide the edit a reader looks for. Reads only names, so no limit applies. A damaged directory gives false.
+ */
+export function isDocumentPackage(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  let end
+  try {
+    end = findEndRecord(view, bytes.length)
+  } catch {
+    return false
+  }
+  let at = view.getUint32(end + 16, true)
+  while (at + 46 <= end && view.getUint32(at, true) === CENTRAL_SIGNATURE) {
+    const length = view.getUint16(at + 28, true)
+    const name = length < 20 ? decodeCp437(bytes.subarray(at + 46, at + 46 + length)).toLowerCase() : ''
+    if (name === '[content_types].xml' || name === 'mimetype') return true
+    at += 46 + length + view.getUint16(at + 30, true) + view.getUint16(at + 32, true)
+  }
+  return false
+}
+
 /** Reads a ZIP central directory without unpacking entries until each entry's `read` is called. */
 export function openZipBundle(bytes, options = {}) {
   const limits = sourceLimits(options, true)

@@ -26,10 +26,10 @@ const EXPECTED_FILES = [
     .map((name) => `examples/${side}/${name}`)),
   'examples/before.zip', 'examples/after.zip',
   'examples/before/garden-plan.txt', 'examples/before/old-checklist.txt', 'examples/after/packing-list.txt', 'examples/after/plans/garden-plan.txt',
-  'src/adapters/inflate.js', 'src/adapters/pdf-encodings.js', 'src/adapters/pdf-text.js', 'src/adapters/pdftotext.js', 'src/adapters/read.js',
-  'src/adapters/xlsx-align.js', 'src/adapters/xlsx-cells.js', 'src/adapters/xlsx-formula.js', 'src/adapters/xml-stream.js',
-  'src/bundle.js', 'src/bundle/engine.js', 'src/bundle/features.js', 'src/bundle/files.js', 'src/bundle/format.js', 'src/bundle/node.js',
-  'src/bundle/sentences.js', 'src/bundle/source.js', 'src/bundle/zip.js', 'src/reorganize.js',
+  'src/adapters/inflate.js', 'src/adapters/pdf-encodings.js', 'src/adapters/pdf-filters.js', 'src/adapters/pdf-text.js', 'src/adapters/pdftotext.js', 'src/adapters/read.js',
+  'src/adapters/xlsx-align.js', 'src/adapters/xlsx-cells.js', 'src/adapters/xlsx-columns.js', 'src/adapters/xlsx-formula.js', 'src/adapters/xml-stream.js',
+  'src/bundle.js', 'src/bundle/aspects.js', 'src/bundle/engine.js', 'src/bundle/features.js', 'src/bundle/files.js', 'src/bundle/format.js', 'src/bundle/node.js',
+  'src/bundle/notes.js', 'src/bundle/office-rest.js', 'src/bundle/pdf-notes.js', 'src/bundle/rtf.js', 'src/bundle/sentences.js', 'src/bundle/source.js', 'src/bundle/zip.js', 'src/reorganize.js',
   'src/adapters.js', 'src/adapters/common.js', 'src/adapters/ooxml.js', 'src/adapters/pdf-fonts.js', 'src/adapters/pdf-glyphs.js', 'src/adapters/pdf.js', 'src/adapters/xml.js', 'src/adapters/zip.js',
   'src/adjacent.js', 'src/bytes.js', 'src/edited-pages.js', 'src/external.js', 'src/flat.js', 'src/identity.js', 'src/jsonl.js', 'src/partitions.js',
   'src/pdf-pages.js', 'src/spill.js', 'src/text.js', 'src/transitions.js', 'src/validation.js', 'src/version-chain.js',
@@ -67,13 +67,13 @@ function checkQuickStart(readme) {
 
 const SMOKE = `
 import assert from 'node:assert/strict'
-import { readdir } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { compareAdjacent, compareJsonlStreams, comparePdfPages, compareText } from 'open-document-bundle-diff'
 import * as core from 'open-document-bundle-diff'
 import * as browser from 'open-document-bundle-diff/browser'
 import { compareXlsxCells, createPdftotextExtractor, extractDocument, extractPdf } from 'open-document-bundle-diff/adapters'
-import { compareBundles, formatBundleReport, openFolderBundle, openZipBundle } from 'open-document-bundle-diff/bundle'
+import { compareBundles, formatBundleReport, openFileBundle, openFolderBundle, openZipBundle } from 'open-document-bundle-diff/bundle'
 import { createTempDirSpill } from 'open-document-bundle-diff/spill'
 
 assert.deepEqual(Object.keys(browser), Object.keys(core))
@@ -89,6 +89,8 @@ assert.equal(summary.changed[2].details.rows.length, 1)
 assert.equal(summary.unread[0].reason, 'scanned')
 assert.deepEqual(JSON.parse(formatBundleReport(summary, { format: 'json' })), summary)
 assert.throws(() => openZipBundle(new Uint8Array()), { code: 'INVALID_ARCHIVE' })
+const book = await compareBundles(await openFileBundle(new URL('before/weather-log.xlsx', samples)), new URL('after/weather-log.xlsx', samples))
+assert.deepEqual([book.before.kind, book.changed[0].details.cells.length], ['file', 1])
 assert.equal(typeof createPdftotextExtractor(), 'function')
 assert.equal(typeof compareXlsxCells, 'function')
 const empty = { complete: true, documents: [] }
@@ -127,6 +129,13 @@ assert.equal(comparePdfPages(pageSet, { ...pageSet, version: '2' }).complete, tr
 const byGlyphs = extractPdf(pdf, { scope: 's', bundle: 'f', version: '2', fontKeys: 'glyphs' })
 assert.deepEqual(byGlyphs.fontKeys, { kind: 'glyphs', fonts: 0, fontsByBytes: 0, pagesByBytes: 0 })
 assert.equal(comparePdfPages(pageSet, byGlyphs.pageSet).alignment.length, 0)
+const everything = extractPdf(pdf, { scope: 's', bundle: 'f', version: '2', fontKeys: 'glyphs', normalizeOffsets: true, decodeFilters: 'all', pageLinks: true, annotations: true })
+assert.deepEqual([everything.pageLinks, everything.annotations, everything.formFields, everything.fontKeys.normalizeOffsets], [[], [], [], true])
+assert.throws(() => extractPdf(pdf, { scope: 's', bundle: 'f', version: '2', normalizeOffsets: 'yes' }), { message: 'invalid options' })
+const [logBefore, logAfter] = await Promise.all(['before', 'after'].map((side) => readFile(new URL(side + '/weather-log.xlsx', samples))))
+assert.deepEqual((await compareXlsxCells(logBefore, logAfter, { alignColumns: true })).columns, [])
+assert.equal((await compareXlsxCells(logBefore, logAfter)).columns, undefined)
+await assert.rejects(compareBundles(folder, folder, { alignColumns: 'yes' }), { message: 'invalid options' })
 
 const report = (version, texts) => ({ document: 'd', version, complete: true, pages: texts.map((text, index) => ({ index, content: text + index, text: text + '\\nPage ' + (index + 1) + ' of ' + texts.length })) })
 const texts = ['Opening hours and holidays', 'Buses leave from the gate', 'Lunch is served in the hall', 'Lost items are in the office']
@@ -151,7 +160,7 @@ import {
 } from 'open-document-bundle-diff'
 import { compare as browserCompare } from 'open-document-bundle-diff/browser'
 import { compareXlsxCells, createPdftotextExtractor, extractDocument, extractPdf, extractXlsx, type UnsupportedCoverage, type UnsupportedKind } from 'open-document-bundle-diff/adapters'
-import { compareBundles, formatBundleReport, openFolderBundle, openZipBundle, type BundleReport } from 'open-document-bundle-diff/bundle'
+import { compareBundles, formatBundleReport, openFileBundle, openFolderBundle, openZipBundle, type BundleReport, type PdfFieldChange, type PdfNoteChange } from 'open-document-bundle-diff/bundle'
 import { createTempDirSpill, removeStaleSpillDirs } from 'open-document-bundle-diff/spill'
 
 const flat: Manifest = { scope: 's', bundle: 'b', version: '1', complete: true, items: [], revision: 'r1', parentRevision: null }
@@ -193,11 +202,19 @@ use(adjudicateReorganization(proposeBundleReorganization(empty, empty), []).acce
 const bytes = new Uint8Array()
 const folder = await openFolderBundle('before')
 const zip = openZipBundle(bytes, { name: 'sample.zip' })
+use((await openFileBundle('before.xlsx', { limits: { maxFileBytes: 1 } })).kind === 'file')
 const bundle: BundleReport = await compareBundles(folder, zip, { includeUnchanged: true, pdfText: async () => ['Page'] })
 const renameChanged: boolean | null = bundle.renamed[0]?.contentChanged ?? null
 use(renameChanged, folder.rootDirectories?.[0], zip.rootDirectories?.[0], bundle.before.root, bundle.unread[0]?.unreadPages)
 use(bundle.unchanged?.[0]?.sameBytes, formatBundleReport(bundle, { format: 'markdown' }))
 use((await compareXlsxCells(bytes, bytes, { maxChanges: 10 })).cells[0]?.afterValue)
+use((await compareXlsxCells(bytes, bytes, { alignColumns: true })).columns[0]?.afterCol)
+const [file] = (await compareBundles(await openFileBundle('before.pdf'), 'after.pdf', { alignColumns: false })).changed
+const noted: PdfNoteChange | undefined = file?.details.annotations?.[0]
+const field: PdfFieldChange | undefined = file?.details.formFields?.[0]
+use(noted?.afterPage, field?.beforeState, file?.details.columns?.[0]?.header, file?.details.pages?.some((page) => page.kind === 'annotations' || page.alsoChanged?.includes('images')))
+// @ts-expect-error not a yes or no
+use(compareBundles('a', 'b', { alignColumns: 'yes' }))
 // @ts-expect-error choose a supported output format
 formatBundleReport(bundle, { format: 'html' })
 const options = { scope: 's', bundle: 'b', version: '1' }
@@ -235,6 +252,14 @@ compareText('a')
 // @ts-expect-error null is not a text
 compareText('a', null)
 use(extractPdf(new Uint8Array(), { ...options, fontKeys: 'glyphs' }).fontKeys?.fontsByBytes)
+const read = extractPdf(new Uint8Array(), { ...options, fontKeys: 'glyphs', normalizeOffsets: true, decodeFilters: 'all', pageLinks: true, annotations: true })
+use(read.pageLinks?.[0]?.targetPage, read.annotations?.[0]?.contents, read.formFields?.[0]?.value, read.fontKeys?.normalizeOffsets)
+// @ts-expect-error not a yes or no
+extractPdf(new Uint8Array(), { ...options, normalizeOffsets: 'yes' })
+// @ts-expect-error unknown filters
+extractPdf(new Uint8Array(), { ...options, decodeFilters: 'some' })
+// @ts-expect-error only for PDF files
+extractXlsx(new Uint8Array(), { ...options, normalizeOffsets: true })
 // @ts-expect-error unknown kind of key
 extractPdf(new Uint8Array(), { ...options, fontKeys: 'outlines' })
 // @ts-expect-error only for PDF files

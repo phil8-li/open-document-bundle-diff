@@ -6,7 +6,8 @@ import { parseOptions } from './common.js'
 import { inflateRawChunks } from './inflate.js'
 import { OfficePackage, attributeOf } from './ooxml.js'
 import { FLAG_FORMULA, FLAG_ONE_CELL, FLAG_SMALL, MAX_GAP_CELLS, MAX_GAP_PAIRS, alignRows, getBit, pairRows, releaseArray } from './xlsx-align.js'
-import { MAX_COL, MAX_ROW, colToNumber, expandFormula, formulaSkeleton, formulaSkeletonText, numberToCol, parseFormula, relativeRowBounds, sameFormula } from './xlsx-formula.js'
+import { alignColumns as alignSheetColumns, createColumnSketch, cutHeader, matchesColumn, matchesRange, otherColumn, referenceColumn, referenceRange, runOf, sharedColumn } from './xlsx-columns.js'
+import { MAX_COL, MAX_ROW, colToNumber, expandFormula, formulaShape, formulaSkeleton, formulaSkeletonText, numberToCol, parseFormula, relativeRowBounds, sameFormula } from './xlsx-formula.js'
 import { localName } from './xml.js'
 import { createXmlParser } from './xml-stream.js'
 
@@ -17,7 +18,7 @@ const DEFAULT_MAX_CHANGES = 100_000
 const CHUNK_BYTES = 64 * 1024
 const MAX_TEXT = 4_000_000
 const MAX_ROW_DISPLAY_CELLS = 50
-const OPTION_KEYS = new Set(['limits', 'maxChanges', 'signal'])
+const OPTION_KEYS = new Set(['alignColumns', 'limits', 'maxChanges', 'signal'])
 const VALID_CELL_TYPES = new Set(['n', 's', 'inlineStr', 'str', 'b', 'e', 'd'])
 const WORKSHEET_REL = /\/worksheet$/i
 const NON_WORKSHEET_REL = /\/(?:chartsheet|dialogsheet|xlMacrosheet|macrosheet)$/i
@@ -43,17 +44,18 @@ const setBit = (bits, i) => {
 
 function parseCompareOptions(options) {
   if (options === undefined) {
-    return { limits: parseOptions({ scope: '_', bundle: '_', version: '_', limits: { maxCells: DEFAULT_MAX_CELLS } }).limits, maxChanges: DEFAULT_MAX_CHANGES, signal: null }
+    return { limits: parseOptions({ scope: '_', bundle: '_', version: '_', limits: { maxCells: DEFAULT_MAX_CELLS } }).limits, maxChanges: DEFAULT_MAX_CHANGES, signal: null, alignColumns: false }
   }
   if (!isPlainObject(options)) throw new Error('invalid options')
   for (const key of Object.keys(options)) if (!OPTION_KEYS.has(key)) throw new Error('invalid options')
-  const { limits = {}, maxChanges = DEFAULT_MAX_CHANGES, signal = null } = options
+  const { limits = {}, maxChanges = DEFAULT_MAX_CHANGES, signal = null, alignColumns = false } = options
+  if (typeof alignColumns !== 'boolean') throw new Error('invalid options')
   if (!Number.isSafeInteger(maxChanges) || maxChanges <= 0) throw new Error('invalid options')
   if (signal !== null && !isAbortSignal(signal)) throw new Error('invalid options')
   if (!isPlainObject(limits)) throw new Error('invalid options')
   const merged = Object.hasOwn(limits, 'maxCells') ? limits : { maxCells: DEFAULT_MAX_CELLS, ...limits }
   const parsed = parseOptions({ scope: '_', bundle: '_', version: '_', limits: merged })
-  return { limits: parsed.limits, maxChanges, signal }
+  return { limits: parsed.limits, maxChanges, signal, alignColumns }
 }
 
 /** Wraps caller bytes without copying them; callers must not mutate them until the promise settles. */
@@ -112,7 +114,7 @@ function openWorkbook(bytes, limits) {
     // Chart, dialog and macro sheets hold no worksheet grid; bundle reports still track them under otherParts.
     if (NON_WORKSHEET_REL.test(relationship.type)) continue
     if (!WORKSHEET_REL.test(relationship.type)) throw invalidDoc()
-    sheets.push({ index: sheets.length, sheetId, name, state, part, entry, totalCells: 0, cellsCounted: false })
+    sheets.push({ index: sheets.length, sheetId, name, state, part, entry, totalCells: 0, cellsCounted: false, columns: null })
   }
   return { sheets, stringsEntry }
 }
@@ -437,16 +439,28 @@ function parseSharedIndex(raw, count) {
 
 const cellKeyString = (col, typeTag, valKey, skel) => `${col}:${typeTag}:${valKey.length}:${valKey}:${skel.length}:${skel}`
 const cellRefString = (col, row) => `${numberToCol(col)}${row}`
+/** The place of an empty cell. A column pushed past the last one of a sheet has none. */
+const partnerRef = (col, row) => (col > MAX_COL ? null : cellRefString(col, row))
 
-/** Creates XML handlers for one worksheet pass. Shared formulas are always tracked even on skipped rows. */
-function makeSheetHandlers({ strings, budget, formulaBudget, mode, wantRow, onRow }) {
-  // mode: 'hash' (Pass 1), 'keys' (Pass 1.5), 'full' (Pass 2; wantRow returns 0 skip, 1 formulasOnly, 2 full)
+/**
+ * Creates XML handlers for one worksheet pass. Shared formulas are always tracked even on skipped rows.
+ * `columns` is `null`, or `{ axis, columnOf, rangeOf }` once a column moved in the workbook. Then rows are hashed and
+ * compared by shared column, and cells of added or removed columns are left out of both.
+ */
+function makeSheetHandlers({ strings, budget, formulaBudget, mode, wantRow, onRow, columns = null }) {
+  // mode: 'columns' (column sketch), 'hash' (Pass 1), 'keys' (Pass 1.5),
+  // 'full' (Pass 2; wantRow returns 0 skip, 1 formulasOnly, 2 full)
+  const wholeSheet = mode === 'hash' || mode === 'columns'
+  const axis = columns === null ? null : columns.axis
+  const skeletonOf = (tokens) => (mode === 'columns' ? formulaShape(tokens) : formulaSkeleton(tokens, columns))
+  const skeletonOfText = (text) => (mode === 'columns' || columns !== null ? skeletonOf(parseFormula(text)) : formulaSkeletonText(text))
   const sharedFormulas = new Map()
   // Only cache short strings (<= 12 chars) so V8 SlicedString cannot pin 64 KB XML chunks.
   const shortInlineHash = mode === 'full' ? null : new Map()
   const scratch = mode === 'full' ? null : createByteWriter(4096)
   const rowWriter = mode === 'hash' ? createByteWriter(4096) : null
-  const tmpHash = mode === 'hash' ? new Uint32Array(4) : null
+  const tmpHash = wholeSheet ? new Uint32Array(4) : null
+  const numberBits = mode === 'columns' ? new DataView(new ArrayBuffer(8)) : null
   const cellEnds = mode === 'hash' ? [] : null
   let maxSharedLen = 0
   let depth = 0
@@ -460,7 +474,7 @@ function makeSheetHandlers({ strings, budget, formulaBudget, mode, wantRow, onRo
   let prevRowNum = 0
   let curRowNum = 0
   let rowIndex = 0
-  let captureMode = mode === 'hash' ? 2 : 0 // 0 skip, 1 formulasOnly, 2 full
+  let captureMode = wholeSheet ? 2 : 0 // 0 skip, 1 formulasOnly, 2 full
   let implicitCol = 0
   let prevCol = 0
   let rowNonEmpty = 0
@@ -469,6 +483,13 @@ function makeSheetHandlers({ strings, budget, formulaBudget, mode, wantRow, onRo
   const rowCols = []
   const rowKeys = []
   const rowCells = []
+  // Column sketch only: 64-bit content hashes, formula hashes, values, shared-string indices and text marks of the row.
+  const rowA = []
+  const rowB = []
+  const rowFormulas = []
+  const rowValues = []
+  const rowStrings = []
+  const rowIsText = []
 
   let cellCol = 0
   let cellAttrType = ''
@@ -533,7 +554,7 @@ function makeSheetHandlers({ strings, budget, formulaBudget, mode, wantRow, onRo
           let skelHash = null
           let skelHex = ''
           if (mode !== 'full') {
-            skel = formulaSkeleton(tokens)
+            skel = skeletonOf(tokens)
             skelHash = new Uint32Array(4)
             hashTextInto(skel, scratch, skelHash, 0, 4)
             if (mode === 'keys') skelHex = u32Hex(skelHash[0]) + u32Hex(skelHash[1]) + u32Hex(skelHash[2]) + u32Hex(skelHash[3])
@@ -556,14 +577,14 @@ function makeSheetHandlers({ strings, budget, formulaBudget, mode, wantRow, onRo
             formula = expandFormula(master.tokens, dRow, dCol)
             if (formula.length > master.textLen) chargeFormula(formula.length - master.textLen)
           } else if (captureMode > 0) {
-            if (dCol === 0 && (master.maxRel === 0 || (master.minRel + dRow >= 1 && master.maxRel + dRow <= MAX_ROW))) {
+            if (mode === 'columns' || (dCol === 0 && (master.maxRel === 0 || (master.minRel + dRow >= 1 && master.maxRel + dRow <= MAX_ROW)))) {
               cellSkelHash = master.skelHash
               cellSkelHex = master.skelHex
             } else {
               chargeFormula(master.textLen)
               const expanded = expandFormula(master.tokens, dRow, dCol)
               if (expanded.length > master.textLen) chargeFormula(expanded.length - master.textLen)
-              skeleton = formulaSkeletonText(expanded)
+              skeleton = skeletonOfText(expanded)
             }
           }
         }
@@ -572,7 +593,8 @@ function makeSheetHandlers({ strings, budget, formulaBudget, mode, wantRow, onRo
         if (captureMode > 0) {
           const clean = fText.startsWith('=') ? fText.slice(1) : fText
           if (mode === 'full') formula = detach(clean)
-          else skeleton = formulaSkeletonText(clean)
+          else if (mode === 'columns') skeleton = clean
+          else skeleton = skeletonOfText(clean)
         }
       }
     }
@@ -593,7 +615,7 @@ function makeSheetHandlers({ strings, budget, formulaBudget, mode, wantRow, onRo
         const rawNum = needsTrim ? vText.trim() : vText
         if (rawNum.length > 0) {
           hasValue = true
-          if (wantValue || mode === 'hash') {
+          if (wantValue || wholeSheet) {
             if (!XML_NUMBER.test(rawNum)) throw invalidDoc()
             const num = Number(rawNum)
             if (!Number.isFinite(num)) throw invalidDoc()
@@ -609,7 +631,7 @@ function makeSheetHandlers({ strings, budget, formulaBudget, mode, wantRow, onRo
     } else if (t === 's') {
       if (hasV && vText.length > 0) {
         hasValue = true
-        if (wantValue || mode === 'hash') {
+        if (wantValue || wholeSheet) {
           const idx = parseSharedIndex(vText, strings.count)
           if (idx >= 0) {
             type = 'text'
@@ -647,7 +669,7 @@ function makeSheetHandlers({ strings, budget, formulaBudget, mode, wantRow, onRo
     } else if (t === 'b') {
       if (hasV && vText.length > 0) {
         hasValue = true
-        if (wantValue || mode === 'hash') {
+        if (wantValue || wholeSheet) {
           if (vText === '1' || vText === 'true') value = true
           else if (vText === '0' || vText === 'false') value = false
           else throw invalidDoc()
@@ -684,14 +706,56 @@ function makeSheetHandlers({ strings, budget, formulaBudget, mode, wantRow, onRo
     }
 
     if (!hasValue && !isFormula) return
-    rowNonEmpty += 1
-    if (isFormula) rowHasFormula = true
     if (cellCol <= prevCol) rowUnsorted = true
     prevCol = cellCol
+    let col = cellCol // shared column
+    let other = cellCol // column on the other side, or 0
+    if (axis !== null) {
+      const run = runOf(axis, cellCol)
+      col = sharedColumn(axis, run, cellCol)
+      other = otherColumn(axis, run, cellCol)
+      if (other === 0) {
+        // Kept for the display of whole rows only. The column has its own entry.
+        if (mode === 'full' && captureMode === 2) rowCells.push({ col: cellCol, shared: col, other, type, value, sIdx, valKey: '', formula })
+        return
+      }
+    }
+    rowNonEmpty += 1
+    if (isFormula) rowHasFormula = true
     if (!wantValue) return
 
-    if (mode === 'hash') {
-      rowWriter.u32(cellCol)
+    if (mode === 'columns') {
+      // A formula is known by its text without references. That text also stands in for a result that was not saved.
+      if (isFormula) {
+        if (cellSkelHash !== null) tmpHash.set(cellSkelHash)
+        else hashTextInto(skeletonOfText(skeleton), scratch, tmpHash, 0, 2)
+      }
+      rowFormulas.push(isFormula ? (tmpHash[0] | 1) >>> 0 : 0)
+      if (typeCode === 1) {
+        numberBits.setFloat64(0, value)
+        tmpHash[0] = numberBits.getUint32(0)
+        tmpHash[1] = numberBits.getUint32(4)
+      } else if (typeCode === 2) {
+        if (sIdx >= 0) {
+          tmpHash[0] = strings.hashes[sIdx * 4]
+          tmpHash[1] = strings.hashes[sIdx * 4 + 1]
+        } else {
+          inlineHashWordsInto(value, tmpHash)
+        }
+      } else if (typeCode === 3) {
+        tmpHash[0] = value ? 1 : 0
+        tmpHash[1] = 0
+      } else if (typeCode !== 0) {
+        hashTextInto(value, scratch, tmpHash, 0, 2)
+      }
+      rowCols.push(cellCol)
+      rowA.push(tmpHash[0])
+      rowB.push((tmpHash[1] ^ Math.imul(typeCode + 1, 0x9e3779b1)) >>> 0)
+      rowValues.push(value)
+      rowStrings.push(sIdx)
+      rowIsText.push(typeCode === 2)
+    } else if (mode === 'hash') {
+      rowWriter.u32(col)
       rowWriter.u8(typeCode)
       if (typeCode === 1) {
         rowWriter.f64(value)
@@ -725,21 +789,23 @@ function makeSheetHandlers({ strings, budget, formulaBudget, mode, wantRow, onRo
       } else {
         rowWriter.u8(0)
       }
-      rowCols.push(cellCol)
+      rowCols.push(col)
       cellEnds.push(rowWriter.length)
     } else if (mode === 'full') {
-      rowCells.push({ col: cellCol, type, value, sIdx, valKey: '', formula })
+      rowCells.push({ col: cellCol, shared: col, other, type, value, sIdx, valKey: '', formula })
     } else {
       const skelKey = isFormula ? (cellSkelHex || hashHex128(skeleton, scratch)) : ''
-      rowCols.push(cellCol)
-      rowKeys.push(cellKeyString(cellCol, typeTag, valKey, skelKey))
+      rowCols.push(col)
+      rowKeys.push(cellKeyString(col, typeTag, valKey, skelKey))
     }
   }
 
   function finishRow() {
     if (rowNonEmpty === 0) return
     if (captureMode > 0) {
-      if (mode === 'hash') {
+      if (mode === 'columns') {
+        if (!onRow(curRowNum, rowCols.length, rowCols, rowA, rowB, rowFormulas, rowValues, rowStrings, rowIsText)) throw invalidDoc()
+      } else if (mode === 'hash') {
         const n = rowCols.length
         const totalBytes = rowWriter.length
         if (rowUnsorted && n > 1) {
@@ -828,8 +894,9 @@ function makeSheetHandlers({ strings, budget, formulaBudget, mode, wantRow, onRo
           rowCols.length = 0
           rowKeys.length = 0
           rowCells.length = 0
+          if (mode === 'columns') rowA.length = rowB.length = rowFormulas.length = rowValues.length = rowStrings.length = rowIsText.length = 0
           if (rowWriter) { rowWriter.reset(); cellEnds.length = 0 }
-          captureMode = mode === 'hash' ? 2 : Number(wantRow(rowIndex))
+          captureMode = wholeSheet ? 2 : Number(wantRow(rowIndex))
         }
         return
       }
@@ -932,8 +999,17 @@ function makeSheetHandlers({ strings, budget, formulaBudget, mode, wantRow, onRo
   }
 }
 
+/** Streams a worksheet into one fixed-size sketch per column (`alignColumns` only). */
+async function scanColumns(entry, strings, budget, signal) {
+  const sketch = createColumnSketch()
+  const parser = createXmlParser(makeSheetHandlers({ strings, budget, formulaBudget: null, mode: 'columns', wantRow: null, onRow: sketch.addRow }))
+  for await (const chunk of streamEntry(entry, signal)) parser.pushBytes(chunk)
+  parser.end()
+  return sketch.finish()
+}
+
 /** Pass 1: streams a worksheet into in-place resizable typed arrays (lazy rowNum/cellCount/key/rest for dense narrow sheets). */
-async function scanSheetSummary(entry, strings, budget, formulaBudget, signal) {
+async function scanSheetSummary(entry, strings, budget, formulaBudget, signal, columns = null) {
   let cap = Math.max(64, Math.min(65_536, Math.floor(entry.size / 64) + 16))
   let count = 0
   let totalCells = 0
@@ -990,6 +1066,7 @@ async function scanSheetSummary(entry, strings, budget, formulaBudget, signal) {
       formulaBudget,
       mode: 'hash',
       wantRow: null,
+      columns,
       onRow(idx, rNum, rowBytes, firstEnd, totalBytes, n, rowHasFormula) {
         if (count === cap) grow()
         if (rowNum) rowNum[count] = rNum
@@ -1215,7 +1292,8 @@ async function pairSheets(before, after, bStrings, aStrings, bBudget, aBudget, b
 }
 
 /** Streams captured rows one 64 KB XML chunk at a time (sub-sliced when large shared formulas are active). */
-function createRowReader(entry, strings, formulaBudget, signal, mode, wantRow) {
+function createRowReader(sheet, strings, formulaBudget, signal, mode, wantRow) {
+  const { entry, columns } = sheet
   async function* batches() {
     let batch = []
     const handlers = makeSheetHandlers({
@@ -1224,6 +1302,7 @@ function createRowReader(entry, strings, formulaBudget, signal, mode, wantRow) {
       formulaBudget,
       mode,
       wantRow,
+      columns,
       onRow(row) {
         batch.push(row)
       },
@@ -1380,8 +1459,8 @@ async function resolveAlignment(plan, bSheet, aSheet, bSummary, aSummary, bStrin
   const aNeed = needStream ? makeRangePredicate(aRanges) : null
 
   if (needStream) {
-    bReader = createRowReader(bSheet.entry, bStrings, bFormulaBudget, signal, 'keys', (idx) => (bNeed(idx) ? 2 : 0))
-    aReader = createRowReader(aSheet.entry, aStrings, aFormulaBudget, signal, 'keys', (idx) => (aNeed(idx) ? 2 : 0))
+    bReader = createRowReader(bSheet, bStrings, bFormulaBudget, signal, 'keys', (idx) => (bNeed(idx) ? 2 : 0))
+    aReader = createRowReader(aSheet, aStrings, aFormulaBudget, signal, 'keys', (idx) => (aNeed(idx) ? 2 : 0))
   }
 
   let nextBRow = null
@@ -1544,7 +1623,7 @@ async function resolveAlignment(plan, bSheet, aSheet, bSummary, aSummary, bStrin
 }
 
 /** Pairs globally unique removed + inserted rows as single `moved` operations and returns the row alignment map. */
-function finalizeSheetPlan(resolved, notAligned, plan, bSummary, aSummary, bSheet, aSheet, renamed) {
+function finalizeSheetPlan(resolved, notAligned, plan, bSummary, aSummary, bSheet, aSheet, renamed, columnMap) {
   const movedBefore = new Map() // bi -> aj
   const movedAfter = new Map() // aj -> bi
   if (plan.bUniqueMove.size > 0) {
@@ -1662,6 +1741,7 @@ function finalizeSheetPlan(resolved, notAligned, plan, bSummary, aSummary, bShee
     runs: Int32Array.from(runTriples),
     moved: movedRowMap,
     ambiguousSpans: plan.ambiguousSpans,
+    columns: columnMap,
   }
 
   return {
@@ -1753,10 +1833,17 @@ function matchesSheetRow(sheetMap, x, y) {
   return false
 }
 
-function makeFormulaContext(currentMap, mapByBeforeName) {
-  const self = { name: null, matches: (x, y) => matchesSheetRow(currentMap, x, y) }
+function makeFormulaContext(currentMap, mapByBeforeName, columnsMoved) {
+  const matchers = (name, map) => ({
+    name,
+    matches: (x, y) => matchesSheetRow(map, x, y),
+    matchesCol: map.columns === null ? null : (x, y) => matchesColumn(map.columns, x, y),
+    matchesRange: map.columns === null ? null : (x1, x2, y1, y2) => matchesRange(map.columns, x1, x2, y1, y2),
+  })
+  const self = matchers(null, currentMap)
   const cache = new Map()
   return {
+    columns: columnsMoved,
     sheet(name) {
       if (name === null) return self
       if (name.startsWith('[')) return { name, matches: (x, y) => x === y }
@@ -1764,9 +1851,7 @@ function makeFormulaContext(currentMap, mapByBeforeName) {
       let entry = cache.get(key)
       if (!entry) {
         const target = mapByBeforeName.get(key)
-        entry = target
-          ? { name: target.afterName, matches: (x, y) => matchesSheetRow(target, x, y) }
-          : { name, matches: (x, y) => x === y }
+        entry = target ? matchers(target.afterName, target) : { name, matches: (x, y) => x === y }
         cache.set(key, entry)
       }
       return entry
@@ -1813,9 +1898,9 @@ function buildDisplayCells(row, needed) {
 }
 
 /** Pass 2: walks one aligned sheet pair forward to emit row and cell changes while keeping one row per side. */
-async function emitSheetDiff(plan, bStrings, aStrings, bFormulaBudget, aFormulaBudget, mapByBeforeName, out, maxChanges, neededBefore, neededAfter, signal) {
+async function emitSheetDiff(plan, bStrings, aStrings, bFormulaBudget, aFormulaBudget, mapByBeforeName, columnsMoved, out, maxChanges, neededBefore, neededAfter, signal) {
   const { bSheet, aSheet, ops, bAmbigBits, aAmbigBits, bFormulaBits, aFormulaBits, movedBefore, movedAfter, movedMeta, sheetMap } = plan
-  const context = makeFormulaContext(sheetMap, mapByBeforeName)
+  const context = makeFormulaContext(sheetMap, mapByBeforeName, columnsMoved)
   const cellsStart = out.cells.length
   let rowQuota = maxChanges - out.rows.length
   let omittedRows = 0
@@ -1887,8 +1972,8 @@ async function emitSheetDiff(plan, bStrings, aStrings, bFormulaBudget, aFormulaB
   const aWant = (idx) => (aFullPred(idx) || aWantSet.has(idx) ? 2 : aFormPred(idx) ? 1 : 0)
   const needB = bFullRanges.length > 0 || bFormulaOnlyRanges.length > 0 || bWantSet.size > 0
   const needA = aFullRanges.length > 0 || aFormulaOnlyRanges.length > 0 || aWantSet.size > 0
-  const bReader = needB ? createRowReader(bSheet.entry, bStrings, bFormulaBudget, signal, 'full', bWant) : null
-  const aReader = needA ? createRowReader(aSheet.entry, aStrings, aFormulaBudget, signal, 'full', aWant) : null
+  const bReader = needB ? createRowReader(bSheet, bStrings, bFormulaBudget, signal, 'full', bWant) : null
+  const aReader = needA ? createRowReader(aSheet, aStrings, aFormulaBudget, signal, 'full', aWant) : null
 
   const stashB = new Map()
   const stashA = new Map()
@@ -1912,8 +1997,11 @@ async function emitSheetDiff(plan, bStrings, aStrings, bFormulaBudget, aFormulaB
     const ac = aRow.cells
     let i = 0
     let j = 0
-    while (i < bc.length || j < ac.length) {
-      if (j >= ac.length || (i < bc.length && bc[i].col < ac[j].col)) {
+    while (true) {
+      while (i < bc.length && bc[i].other === 0) i += 1
+      while (j < ac.length && ac[j].other === 0) j += 1
+      if (i >= bc.length && j >= ac.length) break
+      if (j >= ac.length || (i < bc.length && bc[i].shared < ac[j].shared)) {
         const b = bc[i]
         i += 1
         if (isMoved) hadMovedCellChange = true
@@ -1924,9 +2012,9 @@ async function emitSheetDiff(plan, bStrings, aStrings, bFormulaBudget, aFormulaB
             sheetName: aSheet.name,
             beforeSheetName: bSheet.name,
             beforeRef: cellRefString(b.col, bRow.rowNum),
-            afterRef: cellRefString(b.col, aRow.rowNum),
+            afterRef: partnerRef(b.other, aRow.rowNum),
             row: aRow.rowNum,
-            col: b.col,
+            col: b.other > MAX_COL ? b.col : b.other, // without a place after, its own column
             beforeValue: b.sIdx >= 0 ? null : b.value,
             afterValue: null,
             beforeType: b.type,
@@ -1938,7 +2026,7 @@ async function emitSheetDiff(plan, bStrings, aStrings, bFormulaBudget, aFormulaB
           b.sIdx,
           -1,
         )
-      } else if (i >= bc.length || ac[j].col < bc[i].col) {
+      } else if (i >= bc.length || ac[j].shared < bc[i].shared) {
         const a = ac[j]
         j += 1
         if (isMoved) hadMovedCellChange = true
@@ -1948,7 +2036,7 @@ async function emitSheetDiff(plan, bStrings, aStrings, bFormulaBudget, aFormulaB
             sheetId: aSheet.sheetId,
             sheetName: aSheet.name,
             beforeSheetName: bSheet.name,
-            beforeRef: cellRefString(a.col, bRow.rowNum),
+            beforeRef: partnerRef(a.other, bRow.rowNum),
             afterRef: cellRefString(a.col, aRow.rowNum),
             row: aRow.rowNum,
             col: a.col,
@@ -2187,9 +2275,78 @@ export async function validateXlsxCells(bytes, options) {
   for (const sheet of book.sheets) await scanSheetSummary(sheet.entry, strings, cells, formulas, signal)
 }
 
+/**
+ * Finds added and removed columns of every sheet pair before any row is hashed, since a formula may refer to any sheet.
+ * Lists them in `out.columns` and returns whether a column moved.
+ */
+async function alignAllColumns(pairs, bStrings, aStrings, bBudget, aBudget, out, maxChanges, neededBefore, neededAfter, signal) {
+  const beforeAxes = new Map()
+  const afterAxes = new Map()
+  for (const pair of pairs) {
+    signal?.throwIfAborted()
+    const { before, after } = pair
+    const bSketch = await scanColumns(before.entry, bStrings, before.cellsCounted ? null : bBudget, signal)
+    const aSketch = await scanColumns(after.entry, aStrings, after.cellsCounted ? null : aBudget, signal)
+    before.cellsCounted = true
+    after.cellsCounted = true
+    before.totalCells = bSketch.cells
+    after.totalCells = aSketch.cells
+    const map = alignSheetColumns(bSketch, aSketch)
+    if (map === null) continue
+    for (const entry of map.entries) {
+      if (out.columns.length === maxChanges) {
+        out.changesOmitted += 1
+        continue
+      }
+      const change = {
+        kind: entry.kind,
+        sheetId: after.sheetId,
+        sheetName: after.name,
+        beforeCol: entry.before === 0 ? null : numberToCol(entry.before),
+        afterCol: entry.after === 0 ? null : numberToCol(entry.after),
+        header: entry.header.text,
+        cellCount: entry.cells,
+        ambiguous: entry.ambiguous,
+      }
+      registerString(entry.kind === 'removed' ? neededBefore : neededAfter, entry.header.string, change, 'header')
+      out.columns.push(change)
+    }
+    map.entries = null
+    pair.columnMap = map
+    beforeAxes.set(before.name.toLowerCase(), map.before)
+    afterAxes.set(after.name.toLowerCase(), map.after)
+  }
+  if (beforeAxes.size === 0) return false
+
+  const columnsOf = (own, axes) => {
+    const axisOf = (sheet) => (sheet === null ? own : axes.get(sheet.toLowerCase()))
+    return {
+      axis: own ?? null,
+      columnOf(sheet, col) {
+        const axis = axisOf(sheet)
+        return axis ? referenceColumn(axis, col) : col
+      },
+      rangeOf(sheet, from, to) {
+        const axis = axisOf(sheet)
+        return axis ? referenceRange(axis, from, to) : null
+      },
+    }
+  }
+  for (const pair of pairs) {
+    pair.before.columns = columnsOf(pair.columnMap?.before, beforeAxes)
+    pair.after.columns = columnsOf(pair.columnMap?.after, afterAxes)
+    // Hashed by the columns of their own side while sheets were paired.
+    releaseSummary(pair.bSummary)
+    releaseSummary(pair.aSummary)
+    pair.bSummary = null
+    pair.aSummary = null
+  }
+  return true
+}
+
 /** Compares two XLSX/XLSM workbooks cell by cell using bounded streaming passes without evaluating formulas. */
 export async function compareXlsxCells(before, after, options) {
-  const { limits, maxChanges, signal } = parseCompareOptions(options)
+  const { limits, maxChanges, signal, alignColumns } = parseCompareOptions(options)
   signal?.throwIfAborted()
 
   const beforeBytes = asBufferView(before, limits)
@@ -2219,28 +2376,36 @@ export async function compareXlsxCells(before, after, options) {
     changesOmitted: 0,
     stats: { beforeCells: 0, afterCells: 0, unchangedCells: 0 },
   }
+  if (alignColumns) out.columns = []
   for (const sheet of added) out.stats.afterCells += sheet.totalCells
   for (const sheet of removed) out.stats.beforeCells += sheet.totalCells
+
+  const neededBefore = new Map()
+  const neededAfter = new Map()
+  const columnsMoved = alignColumns && (await alignAllColumns(pairs, bStrings, aStrings, bBudget, aBudget, out, maxChanges, neededBefore, neededAfter, signal))
 
   // Pass 1 + Pass 1.5: align one sheet pair at a time and release its row-hash arrays right away.
   const plans = []
   const mapByBeforeName = new Map()
   for (const pair of pairs) {
     signal?.throwIfAborted()
-    const bSummary = pair.bSummary ?? (await scanSheetSummary(pair.before.entry, bStrings, pair.before.cellsCounted ? null : bBudget, bFormulaBudget, signal))
-    const aSummary = pair.aSummary ?? (await scanSheetSummary(pair.after.entry, aStrings, pair.after.cellsCounted ? null : aBudget, aFormulaBudget, signal))
+    const bSummary = pair.bSummary ?? (await scanSheetSummary(pair.before.entry, bStrings, pair.before.cellsCounted ? null : bBudget, bFormulaBudget, signal, pair.before.columns))
+    const aSummary = pair.aSummary ?? (await scanSheetSummary(pair.after.entry, aStrings, pair.after.cellsCounted ? null : aBudget, aFormulaBudget, signal, pair.after.columns))
     pair.before.cellsCounted = true
     pair.after.cellsCounted = true
     pair.bSummary = null
     pair.aSummary = null
-    pair.before.totalCells = bSummary.totalCells
-    pair.after.totalCells = aSummary.totalCells
-    out.stats.beforeCells += bSummary.totalCells
-    out.stats.afterCells += aSummary.totalCells
+    // Summaries leave out added and removed columns. The column pass counted every cell.
+    if (!alignColumns) {
+      pair.before.totalCells = bSummary.totalCells
+      pair.after.totalCells = aSummary.totalCells
+    }
+    out.stats.beforeCells += pair.before.totalCells
+    out.stats.afterCells += pair.after.totalCells
 
     const rawPlan = alignRows(bSummary, aSummary, signal)
     const { resolved, notAligned } = await resolveAlignment(rawPlan, pair.before, pair.after, bSummary, aSummary, bStrings, aStrings, bFormulaBudget, aFormulaBudget, signal)
-    const sheetPlan = finalizeSheetPlan(resolved, notAligned, rawPlan, bSummary, aSummary, pair.before, pair.after, pair.renamed)
+    const sheetPlan = finalizeSheetPlan(resolved, notAligned, rawPlan, bSummary, aSummary, pair.before, pair.after, pair.renamed, pair.columnMap ?? null)
     releaseSummary(bSummary)
     releaseSummary(aSummary)
     plans.push(sheetPlan)
@@ -2269,13 +2434,11 @@ export async function compareXlsxCells(before, after, options) {
   }
 
   // Pass 2: walk each paired sheet with changes or formulas.
-  const neededBefore = new Map()
-  const neededAfter = new Map()
   for (let i = 0; i < plans.length; i += 1) {
     const plan = plans[i]
     out.stats.unchangedCells += plan.skippedUnchanged
     if (plan.needsPass2) {
-      await emitSheetDiff(plan, bStrings, aStrings, bFormulaBudget, aFormulaBudget, mapByBeforeName, out, maxChanges, neededBefore, neededAfter, signal)
+      await emitSheetDiff(plan, bStrings, aStrings, bFormulaBudget, aFormulaBudget, mapByBeforeName, columnsMoved, out, maxChanges, neededBefore, neededAfter, signal)
     }
     plan.ops = null
     plan.bAmbigBits = null
@@ -2296,6 +2459,7 @@ export async function compareXlsxCells(before, after, options) {
   // Pass 3: stream shared strings once more for listed changes only.
   await fillSharedStrings(beforeBook.stringsEntry, neededBefore, signal)
   await fillSharedStrings(afterBook.stringsEntry, neededAfter, signal)
+  if (alignColumns) for (const change of out.columns) if (change.header !== null) change.header = cutHeader(change.header)
 
   return out
 }

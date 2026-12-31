@@ -12,6 +12,7 @@ import {
   summarizeVersionChain,
 } from '../browser.js'
 import { compareBundles } from '../src/bundle/engine.js'
+import { aspectLabels } from '../src/bundle/aspects.js'
 import { openFilesBundle } from '../src/bundle/files.js'
 import { openZipBundle } from '../src/bundle/zip.js'
 import { sample } from './sample.js'
@@ -616,6 +617,7 @@ const unreadAdvice = {
   notPermitted: ['The file could not be opened.', 'Check access and choose it again.'],
   folderNotListed: ['A folder could not be listed.', 'Compare two complete folders.'],
   extractorFailed: ['Text extraction failed.', 'Export a searchable PDF.'],
+  unsupportedFormat: ['OpenDocument files are not read. Only the stored bytes were compared.', 'Save a copy as Word, Excel or PDF.'],
 }
 
 function bundleDetail(report, entry) {
@@ -657,7 +659,7 @@ function unreadPageNotes({ unreadPages, side: affected }) {
 
 function bundleChanges(details) {
   if (details.coverage === 'bytes') return h('p', {}, 'The stored bytes differ. This format was not compared as text.')
-  const { pages = [], sheets = [], rows = [], cells = [], textChanges, otherParts = [] } = details
+  const { pages = [], annotations = [], formFields = [], sheets = [], columns = [], rows = [], cells = [], textChanges, otherParts = [], mixedParts = [], notes = [], lineEndings, formattingChanged } = details
   const renderText = (change) => sides.map((side) => {
     const at = change[`${side}At`]
     if (change[side] == null) return null
@@ -666,13 +668,13 @@ function bundleChanges(details) {
       h('p', {}, markRanges(change[side], change.marks[side], side, visible)))
   })
   const value = (cell, side) => [cell[`${side}Formula`] && `=${cell[`${side}Formula`]}`, cell[`${side}Value`]].filter((v) => v != null).join(' ') || 'empty'
-  const pageLabels = { otherContent: 'other content changed', unknown: 'change not known' }
+  const pageLabels = { annotations: 'notes or form fields changed', otherContent: 'other content changed', textNotRead: 'changed, but its text could not be read', unknown: 'change not known' }
   const pageText = (p) => {
     const where = p.beforePage && p.afterPage && p.beforePage !== p.afterPage
       ? `Pages ${p.beforePage} → ${p.afterPage}`
       : `Page ${p.beforePage ?? p.afterPage}`
     const what = p.kind === 'moved' ? 'moved' : `${pageLabels[p.kind] ?? p.kind}${p.moved ? ' (moved)' : ''}`
-    return `${where}: ${what}${p.ambiguous ? ' (ambiguous)' : ''}`
+    return `${where}: ${what}${p.alsoChanged ? ` (${p.alsoChanged.join(' and ')} also changed)` : ''}${p.ambiguous ? ' (ambiguous)' : ''}`
   }
   // Bound the size of the DOM even for a report with thousands of edits.
   const items = []
@@ -682,14 +684,31 @@ function bundleChanges(details) {
     omitted += changes.length - shown.length
     for (const c of shown) items.push(h('li', {}, describe(c)))
   }
+  const edit = (before, after, between = ' → ') => [
+    before != null && h('del', {}, h('span', { class: 'visually-hidden' }, 'Taken out: '), visible(before)), before != null && after != null && between,
+    after != null && h('ins', {}, h('span', { class: 'visually-hidden' }, 'Put in: '), visible(after))]
+  const isOtherColumn = (c) => c.beforeRef && c.afterRef && c.beforeRef.replace(/\d+/, '') !== c.afterRef.replace(/\d+/, '')
   show(textChanges, renderText)
-  show(cells, (c) => [visible(`${c.sheetName}!${c.afterRef ?? c.beforeRef} `),
-    h('del', {}, h('span', { class: 'visually-hidden' }, 'Taken out: '), visible(value(c, 'before'))), ' → ',
-    h('ins', {}, h('span', { class: 'visually-hidden' }, 'Put in: '), visible(value(c, 'after')))])
+  show(columns, (c) => visible(`${c.sheetName} · column ${c.afterCol ?? c.beforeCol}${c.header === null ? '' : ` (${c.header.slice(0, 80)})`} ${c.kind}${c.ambiguous ? ' (ambiguous)' : ''}`))
+  show(cells, (c) => [visible(`${c.sheetName}!${c.afterRef ?? c.beforeRef} ${isOtherColumn(c) ? `(was ${c.beforeRef}) ` : ''}`), ...edit(value(c, 'before'), value(c, 'after'))])
   show(rows, (r) => visible(`${r.sheetName} · row ${r.afterRow ?? r.beforeRow} ${r.kind}${r.ambiguous ? ' (ambiguous)' : ''}`))
   show(sheets, (s) => visible(`Sheet ${s.beforeName ?? s.afterName} ${s.kind === 'notAligned' ? 'could not be aligned' : s.kind}${s.kind === 'renamed' ? ` to ${s.afterName}` : ''}`))
-  show(pages, pageText)
-  show(otherParts, (part) => `Other part changed: ${visible(part)}`)
+  // The notes and fields of such a page are listed right after.
+  show(pages.filter((p) => p.kind !== 'annotations' || p.moved || p.ambiguous), pageText)
+  show(annotations, (n) => [visible(`Page ${n.afterPage ?? n.beforePage} note ${n.kind}${n.afterAuthor ?? n.beforeAuthor ? ` (${n.afterAuthor ?? n.beforeAuthor})` : ''}: `),
+    ...edit(n.before === n.after ? null : n.before, n.after, ' ')])
+  show(formFields, (f) => {
+    const own = f.beforeValue === f.afterValue ? 'State' : 'Value'
+    const page = f.afterPage ?? f.beforePage
+    return [visible(`${page === null ? 'Form' : `Page ${page}`} field ${f.name || '(no name)'} ${f.kind}: `), ...edit(f[`before${own}`], f[`after${own}`])]
+  })
+  show(notes, (n) => [visible(`${n.sheetName}!${n.afterCell ?? n.beforeCell} note ${n.kind}${n.afterAuthor ?? n.beforeAuthor ? ` (${n.afterAuthor ?? n.beforeAuthor})` : ''}: `),
+    ...edit(n.before === n.after ? null : n.before, n.after, ' ')])
+  show(mixedParts, (m) => `${visible(m.sheetName ?? m.part)} also changed: ${m.aspects.map((aspect) => aspectLabels[aspect]).join(', ')}`)
+  const mixed = new Set(mixedParts.map(({ part }) => part))
+  show(otherParts.filter((part) => !mixed.has(part)), (part) => `Other part changed: ${visible(part)}`)
+  show(lineEndings ? [lineEndings] : [], ({ before, after }) => `Line endings changed from ${before} to ${after}`)
+  show(formattingChanged ? [true] : [], () => 'Formatting or other content without text changed')
   return [!details.aligned && h('p', {}, 'The texts were too different to line up.'),
     unreadPageNotes(details),
     items.length > 0 ? h('ol', { class: 'bundle-edits' }, items) : h('p', {}, 'Spacing or line breaks changed.'),

@@ -4,11 +4,13 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { compareCodeUnits } from '../validation.js'
 import { baseName, bundleError, Listing, sourceLimits } from './source.js'
-import { openZipBundle } from './zip.js'
+import { isDocumentPackage, openZipBundle } from './zip.js'
 
 const NOFOLLOW = constants.O_NOFOLLOW ?? 0
 const NONBLOCK = constants.O_NONBLOCK ?? 0
 const OPEN_FLAGS = constants.O_RDONLY | NOFOLLOW | NONBLOCK
+// Names that mean one document or text file, even when its bytes are a ZIP container or only start like one.
+const SINGLE_FILE = /\.(?:pdf|do[ct][xm]|xl[st][xm]|xlsb|p[po][ts][xm]|od[tsp]|epub|txt|md|csv|tsv|json|jsonl|ya?ml|xml|html|log)$/i
 
 function toFsPath(input) {
   if (typeof input === 'string') return input
@@ -56,7 +58,10 @@ async function readExact(handle, size) {
 
 async function readFolderFile(rootPath, segments, size, limits) {
   await assertNoSymlinkParents(rootPath, segments)
-  const fullPath = path.join(rootPath, ...segments)
+  return readRegularFile(path.join(rootPath, ...segments), size, limits)
+}
+
+async function readRegularFile(fullPath, size, limits) {
   let handle
   try {
     handle = await open(fullPath, OPEN_FLAGS)
@@ -178,7 +183,62 @@ export async function openFolderBundle(input, options = {}) {
   return listing.finish()
 }
 
-/** Opens a folder path, ZIP file path, file URL, or returns an already-opened BundleSource. */
+/** One document or text file as a source. It was named directly, so the rules for skipped files don't apply. */
+export async function openFileBundle(input, options = {}) {
+  const limits = sourceLimits(options)
+  const rawPath = toFsPath(input)
+  if (!rawPath) throw bundleError('NOT_FOUND')
+  const target = path.resolve(rawPath)
+  let st
+  try {
+    st = await lstat(target)
+  } catch {
+    throw bundleError('NOT_FOUND')
+  }
+  if (!st.isFile()) throw bundleError('NOT_FOUND')
+  const { size } = st
+  if (size > limits.maxTotalBytes) throw bundleError('LIMIT_EXCEEDED')
+  const name = baseName(target, 'file').normalize('NFC')
+  const problem = size > limits.maxFileBytes ? 'tooLarge' : null
+  return {
+    kind: 'file', name, unlisted: [], skipped: [],
+    entries: [{
+      path: name, size, problem,
+      async read() {
+        if (problem) throw bundleError(problem)
+        return readRegularFile(target, size, limits)
+      },
+    }],
+  }
+}
+
+async function startsLikeZip(target) {
+  let handle
+  try {
+    handle = await open(target, OPEN_FLAGS)
+    const { buffer, bytesRead } = await handle.read(new Uint8Array(4), 0, 4, 0)
+    return bytesRead === 4 && ['PK\x03\x04', 'PK\x05\x06'].includes(String.fromCharCode(...buffer))
+  } catch (error) {
+    throw mapFsError(error)
+  } finally {
+    await handle?.close()
+  }
+}
+
+/** The archive in a file whose name doesn't say what it is, or null for a document, plain text or an unreadable file. */
+async function openUnnamedArchive(target, limits) {
+  try {
+    if (!await startsLikeZip(target)) return null
+    const bytes = await readArchiveFile(target, limits)
+    // Look for a document first: the limits for archives count its parts, which nobody asked for.
+    return isDocumentPackage(bytes) ? null : openZipBundle(bytes, { name: baseName(target, 'archive.zip'), limits })
+  } catch (error) {
+    if (error?.code === 'notPermitted' || error?.code === 'INVALID_ARCHIVE') return null
+    throw error
+  }
+}
+
+/** Opens a folder path, ZIP file path, single file path, file URL, or returns an already-opened BundleSource. */
 export async function openBundle(input, options = {}) {
   const limits = sourceLimits(options)
   if (input && typeof input === 'object' && !(input instanceof URL)) {
@@ -199,8 +259,11 @@ export async function openBundle(input, options = {}) {
   }
   if (st.isDirectory()) return openFolderBundle(target, { limits })
   if (st.isFile()) {
-    const bytes = await readArchiveFile(target, limits)
-    return openZipBundle(bytes, { name: baseName(target, 'archive.zip'), limits })
+    if (!/\.zip$/i.test(target)) {
+      const archive = SINGLE_FILE.test(target) ? null : await openUnnamedArchive(target, limits)
+      return archive ?? openFileBundle(target, { limits })
+    }
+    return openZipBundle(await readArchiveFile(target, limits), { name: baseName(target, 'archive.zip'), limits })
   }
   throw bundleError('NOT_FOUND')
 }

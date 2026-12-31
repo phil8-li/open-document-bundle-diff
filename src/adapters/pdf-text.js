@@ -30,117 +30,6 @@ function mul(m1, m2) {
   ]
 }
 
-// PDF's LZW codes are big-endian. Store prefixes rather than copies of expanding strings.
-function lzw(data, put, early) {
-  if (early !== 0 && early !== 1) return false
-  const prefix = new Uint16Array(4096)
-  const suffix = new Uint8Array(4096)
-  const stack = new Uint8Array(4096)
-  let next = 258
-  let width = 9
-  let previous = -1
-  for (let bit = 0; bit + width <= data.length * 8;) {
-    const at = bit >> 3
-    const bits = (data[at] << 16) | ((data[at + 1] ?? 0) << 8) | (data[at + 2] ?? 0)
-    const code = (bits >> (24 - width - (bit & 7))) & ((1 << width) - 1)
-    bit += width
-    if (code === 257) return true
-    if (code === 256) {
-      next = 258
-      width = 9
-      previous = -1
-      continue
-    }
-    if (code > next || (code === next && previous < 0)) return false
-    let first = code === next ? previous : code
-    let count = 0
-    while (first >= 258) {
-      stack[count++] = suffix[first]
-      first = prefix[first]
-    }
-    put(first)
-    while (count > 0) put(stack[--count])
-    if (code === next) put(first)
-    if (previous >= 0 && next < 4096) {
-      prefix[next] = previous
-      suffix[next++] = first
-      if (width < 12 && next + early === 1 << width) width += 1
-    }
-    previous = code
-  }
-  return false
-}
-
-function runLength(data, put) {
-  for (let at = 0; at < data.length;) {
-    const code = data[at++]
-    if (code === 128) return true
-    if (code < 128) {
-      if (at + code >= data.length) return false
-      for (let i = 0; i <= code; i += 1) put(data[at++])
-    } else {
-      if (at >= data.length) return false
-      for (let i = code; i < 257; i += 1) put(data[at])
-      at += 1
-    }
-  }
-  return false
-}
-
-function ascii85(data, put) {
-  let value = 0
-  let count = 0
-  for (let at = 0; at < data.length; at += 1) {
-    const c = data[at]
-    if (!c || c === 32 || (c >= 9 && c <= 13)) continue
-    if (c === 122 && !count) {
-      for (let i = 0; i < 4; i += 1) put(0)
-    } else if (c === 126 && data[at + 1] === 62) {
-      if (count === 1) return false
-      for (let i = count; i < 5; i += 1) value = value * 85 + 84
-      if (count && value > 0xffffffff) return false
-      for (let i = 1; i < count; i += 1) put(value >>> (32 - 8 * i))
-      return true
-    } else {
-      if (c < 33 || c > 117) return false
-      value = value * 85 + c - 33
-      if (++count === 5) {
-        if (value > 0xffffffff) return false
-        for (let shift = 24; shift >= 0; shift -= 8) put(value >>> shift)
-        value = count = 0
-      }
-    }
-  }
-  return false
-}
-
-function decodeFilter(name, data, cap, early) {
-  let out = Buffer.alloc(Math.min(4096, cap))
-  let size = 0
-  function put(byte) {
-    if (size >= cap) throw Object.assign(new Error(), { code: 'ERR_BUFFER_TOO_LARGE' })
-    if (size >= out.length) {
-      const larger = Buffer.alloc(Math.min(cap, out.length * 2))
-      larger.set(out)
-      out = larger
-    }
-    out[size++] = byte
-  }
-  if (name === 'ASCIIHexDecode' || name === 'AHx') {
-    const cleaned = data.toString('latin1').replace(/[\0\t\n\f\r ]/g, '')
-    const end = cleaned.indexOf('>')
-    const hex = end === -1 ? cleaned : cleaned.slice(0, end)
-    if (end === -1 || !/^[\da-f]*$/i.test(hex)) return null
-    const byteLen = Math.ceil(hex.length / 2)
-    if (byteLen > cap) throw Object.assign(new Error(), { code: 'ERR_BUFFER_TOO_LARGE' })
-    return Buffer.from(hex.length % 2 ? `${hex}0` : hex, 'hex')
-  }
-  const ok = name === 'ASCII85Decode' || name === 'A85' ? ascii85(data, put)
-    : name === 'RunLengthDecode' || name === 'RL' ? runLength(data, put)
-    : (name === 'LZWDecode' || name === 'LZW') && lzw(data, put, early)
-  return ok ? out.subarray(0, size) : null
-}
-
 function hexToUtf16(hex) {
   if (!hex || hex.length % 2 !== 0) return null
   if (hex.length > MAX_GLYPH_CHARS * 4) throw new Error('text limit')
@@ -697,7 +586,7 @@ function skipInlineImage(source, at, types) {
 }
 
 function draw(source, rootResources, ctx) {
-  const { pdf, types, spend, data, fonts } = ctx
+  const { pdf, types, spend, data, fonts, images } = ctx
   const state = {
     hasImage: false,
     hasDrawing: false,
@@ -917,6 +806,7 @@ function draw(source, rootResources, ctx) {
             const sub = pdf.resolve(xobj.dict.get('Subtype'))
             if (sub instanceof types.Name && sub.value === 'Image') {
               state.hasImage = true
+              images?.add(xobj)
             } else if (sub instanceof types.Name && sub.value === 'Form') {
               if (depth >= MAX_FORM_DEPTH || state.formStack.has(xobj)) {
                 state.formOverLimit = true
@@ -944,7 +834,9 @@ function draw(source, rootResources, ctx) {
         }
       } else if (op === 'BI') {
         state.hasImage = true
+        const start = at
         at = skipInlineImage(src, at, types)
+        images?.add(src.slice(start, at))
       } else if (op === 'sh' || PAINT_PATH.has(op)) {
         state.hasDrawing = true
       }
@@ -953,6 +845,7 @@ function draw(source, rootResources, ctx) {
   }
 
   runStream(source, rootResources, makeGs(), 0)
+  if (images) images.complete = !state.formUnread && !state.formOverLimit
   const text = state.out.replace(/[ \t]+$/gm, '').trim()
   if (state.sawTextOp && state.totalCodes > 0) {
     if (state.undecodedCodes === state.totalCodes || state.undecodedCodes * 50 > state.totalCodes) {
@@ -970,7 +863,11 @@ function draw(source, rootResources, ctx) {
   return { status: 'blank', text: '' }
 }
 
-export function readPageText(pdf, types, { streams, resources }) {
+/**
+ * `images` gets each picture that the page draws: its stream, or the text of one inside the content. It is `complete`
+ * if the whole page was read.
+ */
+export function readPageText(pdf, types, { streams, resources, images }) {
   const { trouble, budget } = pdf
   const { remaining } = budget
   const state = pdf.textState ??= { work: MAX_WORK, fonts: new Map(), textBudget: pdf.limits.maxUncompressedBytes }
@@ -985,10 +882,7 @@ export function readPageText(pdf, types, { streams, resources }) {
     spend(stream.raw.length)
     budget.remaining = state.textBudget
     try {
-      const result = pdf.decode(stream, (name, bytes, cap, param) => {
-        const early = param instanceof Map ? pdf.resolve(param.get('EarlyChange')) ?? 1 : 1
-        return decodeFilter(name, bytes, cap, early)
-      })
+      const result = pdf.decode(stream, { mode: 'all', strictTail: false })
       state.textBudget = Math.max(0, budget.remaining)
       return result.data
     } catch (error) {
@@ -1006,7 +900,7 @@ export function readPageText(pdf, types, { streams, resources }) {
       if (size > MAX_CONTENT) return undecoded
       parts.push(bytes.toString('latin1'))
     }
-    return draw(parts.join('\n'), pdf.resolve(resources), { pdf, types, spend, data, fonts: state.fonts })
+    return draw(parts.join('\n'), pdf.resolve(resources), { pdf, types, spend, data, fonts: state.fonts, images })
   } catch (error) {
     if (error.message.startsWith('document exceeds ')) throw error
     return undecoded

@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { shortenNames } from './shorten-names.mjs'
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 
@@ -16,11 +17,14 @@ const aliases = new Map([
   ['src/adapters/inflate.js', 'demo/shims/inflate.js'],
 ])
 
+// The explorer never calls these. Leaving them out keeps the public site within its size budget.
+const unused = new Set(['src/external.js'])
+
 const toBindings = (names) => names.trim().replace(/,$/, '').replace(/\s+as\s+/g, ': ').replace(/\s+/g, ' ')
 const splitExports = (names) => names.split(',').map((n) => n.trim()).filter(Boolean).map((n) => n.split(/\s+as\s+/))
 
 // Strip non-license comments and redundant whitespace while keeping line breaks
-// where automatic semicolon insertion needs them. Only used for the demo bundle;
+// where automatic semicolon insertion needs them. Neighboring declarations share one `const` or `let`. Only used for the demo bundle;
 // `buildBundle('browser.js')` stays uncompacted.
 export function compact(code) {
   const out = []
@@ -31,13 +35,15 @@ export function compact(code) {
     prev === '' || '([{:;,=!?&|+-*%^~<>'.includes(prev) ||
     /^(?:return|case|throw|yield|await|typeof|void|delete|in|of|new|else|do)$/.test(prev)
   const braceStack = []
+  // How the open statement of each bracket begins: null until its first word.
+  const statements = [null]
   const readTemplateChunk = () => {
     const start = i
     while (i < n) {
       if (code[i] === '\\') { i += 2; continue }
       if (code[i] === '`') { i += 1; out.push(code.slice(start, i)); prev = '`'; return }
       if (code[i] === '$' && code[i + 1] === '{') {
-        i += 2; out.push(code.slice(start, i)); prev = '{'; braceStack.push(true); return
+        i += 2; out.push(code.slice(start, i)); prev = '{'; braceStack.push(true); statements.push(null); return
       }
       i += 1
     }
@@ -56,10 +62,10 @@ export function compact(code) {
     }
     if (ch === '`') { out.push('`'); i += 1; readTemplateChunk(); continue }
     if (ch === '}' && braceStack.length && braceStack.at(-1) === true) {
-      braceStack.pop(); out.push('}'); i += 1; readTemplateChunk(); continue
+      braceStack.pop(); statements.pop(); out.push('}'); i += 1; readTemplateChunk(); continue
     }
-    if (ch === '{') { braceStack.push(false); out.push('{'); prev = '{'; i += 1; continue }
-    if (ch === '}') { if (braceStack.length) braceStack.pop(); out.push('}'); prev = '}'; i += 1; continue }
+    if (ch === '{') { braceStack.push(false); statements.push(null); out.push('{'); prev = '{'; i += 1; continue }
+    if (ch === '}') { if (braceStack.length) { braceStack.pop(); statements.pop() } out.push('}'); prev = '}'; i += 1; continue }
     if (ch === '/') {
       if (code[i + 1] === '/') {
         const nl = code.indexOf('\n', i + 2)
@@ -74,6 +80,8 @@ export function compact(code) {
         if (/copyright|license/i.test(c)) out.push(c)
         else if (c.includes('\n')) out.push('\n')
         else if (out.length && /[\w$]/.test(out.at(-1).at(-1))) out.push(' ')
+        // A line break in or before the comment may have ended the statement, so no declaration goes on after it.
+        statements[statements.length - 1] = null
         i = end < 0 ? n : end + 2
         continue
       }
@@ -104,7 +112,18 @@ export function compact(code) {
       const last = out.length ? out.at(-1).at(-1) : ''
       if (hasNl) {
         const afterLineComment = out.length && out.at(-1).startsWith('//')
+        const word = /^[A-Za-z_$][\w$]*/.exec(code.slice(i, i + 20))?.[0]
+        if (!afterLineComment && (word === 'const' || word === 'let') && statements.at(-1) === word) {
+          if (out.at(-1) === '\n') out.pop()
+          out.push(',')
+          prev = ','
+          i += word.length
+          while (code[i] === ' ') i += 1
+          continue
+        }
         if (afterLineComment || (last && !'\n{;,([:=?&|'.includes(last) && !')]})'.includes(next))) out.push('\n')
+        // A line that starts with an operator goes on with the statement. A comment is not known to do either.
+        if (!'.?:&|*/%<>=([`)]},'.includes(next) && !/^[+-](?![+-])/.test(code.slice(i, i + 2))) statements[statements.length - 1] = null
       } else {
         const need =
           (/[\w$]/.test(last) && /[\w$]/.test(next)) ||
@@ -119,11 +138,15 @@ export function compact(code) {
       let j = i + 1
       while (j < n && /[\w$]/.test(code[j])) j += 1
       const w = code.slice(i, j)
+      statements[statements.length - 1] ??= w
       out.push(w)
       prev = w
       i = j
       continue
     }
+    if (ch === '(' || ch === '[') statements.push(null)
+    else if (ch === ')' || ch === ']') statements.pop()
+    else statements[statements.length - 1] = ch === ';' ? null : statements.at(-1) ?? ch
     out.push(ch)
     prev = ch
     i += 1
@@ -132,7 +155,7 @@ export function compact(code) {
 }
 
 /** Handles only the import and export forms this repository uses, and fails on any other. */
-export function buildBundle(entry = 'demo/app.js') {
+export function buildBundle(entry = 'demo/app.js', { short = entry !== 'browser.js' } = {}) {
   const modules = new Map()
 
   function add(file) {
@@ -158,7 +181,7 @@ export function buildBundle(entry = 'demo/app.js') {
     const code = (bytes + source)
       .replace(/^import \* as (\w+) from '([^']+)'$/gm, (_, name, from) => `const ${name} = load(${resolve(from)})`)
       .replace(/^import \{([^}]*)\} from '([^']+)'$/gm, (_, names, from) => `const { ${toBindings(names)} } = load(${resolve(from)})`)
-      .replace(/^export \{([^}]*)\} from '([^']+)'$/gm, (_, names, from) => `{ const m = load(${resolve(from)}); ${splitExports(names).map(([local, pub = local]) => `exports.${pub} = m.${local}`).join('; ')} }`)
+      .replace(/^export \{([^}]*)\} from '([^']+)'$/gm, (_, names, from) => entry === 'demo/app.js' && unused.has(path.posix.join(path.posix.dirname(file), from)) ? '' : `{ const m = load(${resolve(from)}); ${splitExports(names).map(([local, pub = local]) => `exports.${pub} = m.${local}`).join('; ')} }`)
       .replace(/^export \* from '([^']+)'$/gm, (_, from) => `Object.assign(exports, load(${resolve(from)}))`)
       .replace(/^export \{([^}]*)\}$/gm, (_, names) => {
         exported.push(...splitExports(names).map(([local, pub = local]) => (pub === local ? local : `${pub}: ${local}`)))
@@ -169,8 +192,8 @@ export function buildBundle(entry = 'demo/app.js') {
         return keyword + name
       })
     if (/^(?:import|export)\b/m.test(code)) throw new Error(`${file} uses an import or export form the bundler does not handle`)
-    const body = entry === 'browser.js' ? code : compact(code)
-    modules.set(file, `${body}${exported.length > 0 ? `Object.assign(exports, { ${exported.join(', ')} })\n` : ''}`)
+    const whole = `${code}${exported.length > 0 ? `\n;Object.assign(exports, { ${exported.join(', ')} })\n` : ''}`
+    modules.set(file, short ? shortenNames(compact(whole)) : whole)
   }
 
   add(entry)

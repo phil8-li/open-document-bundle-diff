@@ -23,7 +23,10 @@ const OPTION_KEYS = ['scope', 'bundle', 'version', 'revision', 'parentRevision',
 export function parseOptions(options, more = []) {
   if (!isPlainObject(options)) throw new Error('invalid options')
   for (const key of Object.keys(options)) if (![...OPTION_KEYS, ...more].includes(key)) throw new Error('invalid options')
-  const { scope, bundle, version, revision, parentRevision, extractedAt = null, limits, fontKeys = 'bytes', pdfText } = options
+  const {
+    scope, bundle, version, revision, parentRevision, extractedAt = null, limits,
+    fontKeys = 'bytes', pdfText, decodeFilters = 'flate', pageLinks = false, annotations = false, normalizeOffsets = false,
+  } = options
   if (!isNonEmptyString(scope) || !isNonEmptyString(bundle) || !isNonEmptyString(version)) {
     throw new Error('invalid options')
   }
@@ -33,6 +36,10 @@ export function parseOptions(options, more = []) {
   }
   if (extractedAt !== null && !isNonEmptyString(extractedAt)) throw new Error('invalid options')
   if (fontKeys !== 'bytes' && fontKeys !== 'glyphs') throw new Error('invalid options')
+  if (decodeFilters !== 'flate' && decodeFilters !== 'all') throw new Error('invalid options')
+  if (typeof pageLinks !== 'boolean') throw new Error('invalid options')
+  if (typeof annotations !== 'boolean') throw new Error('invalid options')
+  if (typeof normalizeOffsets !== 'boolean') throw new Error('invalid options')
   if (pdfText !== undefined && pdfText !== 'builtin' && typeof pdfText !== 'function') throw new Error('invalid options')
   if (typeof pdfText === 'function' && pdfText.extractorName != null && !isNonEmptyString(pdfText.extractorName)) {
     throw new Error('invalid options')
@@ -47,6 +54,10 @@ export function parseOptions(options, more = []) {
     },
     extractedAt,
     fontKeys,
+    decodeFilters,
+    pageLinks,
+    annotations,
+    normalizeOffsets,
     pdfText,
     limits: parseAdapterLimits(limits),
   }

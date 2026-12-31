@@ -1,5 +1,5 @@
-import { inflateSync } from 'node:zlib'
 import { ByteBudget, UnsupportedContent, buildManifest, sha256 } from './common.js'
+import { decodePdfFilter, isFlateFilter, isSupportedFilter } from './pdf-filters.js'
 import { GlyphKeys } from './pdf-glyphs.js'
 import { readPageText } from './pdf-text.js'
 
@@ -63,6 +63,58 @@ const LIKE_ENCODED = new RegExp(`^(?:decoded |(?:${KNOWN_FILTERS.join('|')}) | [
 const STREAM_END = /[\s\0]{0,4}endstream/y
 // Rounds spent on telling apart the objects of one loop, before their numbers are used instead.
 const MAX_LOOP_ROUNDS = 32
+const MAX_LINK_ENTRIES = 200_000
+const MAX_PAGE_LINKS = 50_000
+const MAX_PAGE_IMAGES = 50_000
+const MAX_ANNOT_ENTRIES = 200_000
+const MAX_ANNOTATIONS = 50_000
+const MAX_ANNOT_TEXT = 8_000_000
+const MAX_FORM_FIELDS = 50_000
+const MAX_FIELD_WORK = 200_000
+const MAX_FIELD_TEXT = 8_000_000
+
+// The entries that an edit of a note or a form field changes. Programs also stamp the time and draw it again.
+const OWN_VALUES = {
+  note: ['Contents', 'RC', 'T', 'AP'],
+  field: ['V', 'DV', 'AS', 'AP'],
+  other: [],
+}
+const STAMPS = ['M', 'NM', 'CreationDate', 'Popup']
+
+const UTF16BE_DECODER = new TextDecoder('utf-16be')
+const UTF16LE_DECODER = new TextDecoder('utf-16le')
+const UTF8_DECODER = new TextDecoder('utf-8')
+const PDF_DOC_18 = '\u02d8\u02c7\u02c6\u02d9\u02dd\u02db\u02da\u02dc'
+const PDF_DOC_80 = '\u2022\u2020\u2021\u2026\u2014\u2013\u0192\u2044\u2039\u203a\u2212\u2030\u201e\u201c\u201d\u2018\u2019\u201a\u2122\ufb01\ufb02\u0141\u0152\u0160\u0178\u017d\u0131\u0142\u0153\u0161\u017e'
+
+/** Decode a PDF text string (UTF-16BE, UTF-16LE, UTF-8 BOM, or ISO 32000-1 Table D.2 PDFDocEncoding). */
+function decodePdfTextString(raw) {
+  if (raw.length >= 2) {
+    const b0 = raw.charCodeAt(0)
+    const b1 = raw.charCodeAt(1)
+    if (b0 === 0xfe && b1 === 0xff) {
+      const buf = Buffer.from(raw, 'latin1').subarray(2)
+      return UTF16BE_DECODER.decode(buf.subarray(0, buf.length & ~1)).replace(/\0/g, '')
+    }
+    if (b0 === 0xff && b1 === 0xfe) {
+      const buf = Buffer.from(raw, 'latin1').subarray(2)
+      return UTF16LE_DECODER.decode(buf.subarray(0, buf.length & ~1)).replace(/\0/g, '')
+    }
+    if (raw.length >= 3 && b0 === 0xef && b1 === 0xbb && raw.charCodeAt(2) === 0xbf) {
+      return UTF8_DECODER.decode(Buffer.from(raw, 'latin1').subarray(3)).replace(/\0/g, '')
+    }
+  }
+  let out = ''
+  for (let i = 0; i < raw.length; i += 1) {
+    const c = raw.charCodeAt(i)
+    if (c === 9 || c === 10 || c === 13 || (c >= 32 && c <= 126)) out += raw[i]
+    else if (c >= 0x18 && c <= 0x1f) out += PDF_DOC_18[c - 0x18]
+    else if (c >= 0x80 && c <= 0x9e) out += PDF_DOC_80[c - 0x80]
+    else if (c === 0xa0) out += '\u20ac'
+    else if (c >= 0xa1 && c <= 0xff && c !== 0xad) out += raw[i]
+  }
+  return out
+}
 
 const invalid = () => new Error('invalid pdf structure')
 // ISO 32000-1, table 5: with `F`, the data is in another file and the bytes in this one don't count.
@@ -312,9 +364,32 @@ function addSamples(data, rowBytes, samples, colors, bits) {
   return out
 }
 
+/** The pictures of one page, and how often it draws each one. */
+class DrawnImages {
+  constructor(keyOf) {
+    this.keyOf = keyOf
+    this.counts = new Map()
+    this.complete = false
+  }
+
+  add(image) {
+    if (this.counts.size > MAX_PAGE_IMAGES) return
+    const key = this.keyOf(image)
+    this.counts.set(key, (this.counts.get(key) ?? 0) + 1)
+  }
+
+  /** The same for two pages that draw the same pictures. Null if that is not known. */
+  digest() {
+    if (!this.complete || this.counts.size > MAX_PAGE_IMAGES) return null
+    return sha256([...this.counts].map(([key, count]) => `${key} ${count}`).sort().join('\n'))
+  }
+}
+
 class PdfDocument {
-  constructor(bytes, { limits, fontKeys, pdfText }) {
+  constructor(bytes, { limits, fontKeys, pdfText, decodeFilters = 'flate', normalizeOffsets = false, pageParts = false }) {
     this.pageText = pdfText ? [] : null
+    this.pageParts = pageParts ? [] : null
+    this.decodeFilters = decodeFilters
     this.bytes = bytes
     this.limits = limits
     this.budget = new ByteBudget(limits)
@@ -336,6 +411,7 @@ class PdfDocument {
     this.open = []
     this.low = 0
     this.streams = new Map()
+    this.imageKeys = new Map()
     this.inspected = new Map()
     // Digests of lists and dictionaries without references, which are the same in every round of a loop.
     this.plain = new WeakMap()
@@ -343,7 +419,7 @@ class PdfDocument {
     this.parseAllowance = MAX_REREAD * bytes.length + 1024
     this.readObjects(bytes.toString('latin1'))
     // The default keys take 66.0 for 66, and must stay as they are for stored manifests.
-    this.glyphs = fontKeys === 'glyphs' ? new GlyphKeys(this, { Name, Stream, Parser }) : null
+    this.glyphs = fontKeys === 'glyphs' ? new GlyphKeys(this, { Name, Stream, Parser }, normalizeOffsets) : null
   }
 
   spendParsing(characters) {
@@ -557,44 +633,52 @@ class PdfDocument {
 
   // `data` is the decoded bytes, or null with `filter` naming what could not be decoded. `odd` names the settings with a
   // decimal point that must not have one. They are read here, but Quartz draws no picture with them, so glyph keys count them.
-  decode(stream, textFilter) {
+  // Page keys need `strictTail`, so that data cut short by a damaged end marker is not taken for a page.
+  decode(stream, { mode = this.decodeFilters, strictTail = true } = {}) {
     if (isExternal(stream.dict)) return { data: null, filter: 'external' }
     const outer = this.trouble
     this.trouble = 0
-    const result = this.applyFilters(stream, textFilter)
+    const result = this.applyFilters(stream, mode, strictTail)
     const missing = this.trouble & MISSING
     this.trouble = outer
     if (missing) return { data: null, filter: 'missing' }
     // Inflated data ends with a checksum, so it is whole wherever the stream was cut. Other data may lack its end.
-    if (stream.doubtful && (!result.data || result.data === stream.raw)) return { data: null, filter: 'damaged' }
+    if (stream.doubtful && (!result.data || !result.hasChecksum)) return { data: null, filter: 'damaged' }
     return result
   }
 
-  applyFilters(stream, textFilter) {
+  applyFilters(stream, mode, strictTail) {
     const filters = asList(this.resolve(stream.dict.get('Filter')))
     const params = asList(this.resolve(stream.dict.get('DecodeParms')))
     let data = stream.raw
+    let hasChecksum = false
     const odd = []
     for (const [i, rawFilter] of filters.entries()) {
       const filter = this.resolve(rawFilter)
       if (!(filter instanceof Name)) return { data: null, filter: 'invalid' }
-      const flate = filter.value === 'FlateDecode' || filter.value === 'Fl'
-      if (!flate && !textFilter) return { data: null, filter: filter.value }
+      if (!isSupportedFilter(filter.value, mode)) return { data: null, filter: filter.value }
       const allowed = Math.max(1024 * 1024, data.length * this.limits.maxCompressionRatio)
       const cap = Math.min(allowed, Math.max(1, this.budget.remaining))
       const param = this.resolve(params[i])
+      if (param !== null && !(param instanceof Map)) return { data: null, filter: 'invalid' }
+      let early = 1
+      if (param && (filter.value === 'LZWDecode' || filter.value === 'LZW')) {
+        const earlyValue = this.follow(param.get('EarlyChange'))
+        if (earlyValue instanceof Real) odd.push(`${i} EarlyChange`)
+        early = numberOf(earlyValue) ?? 1
+      }
       try {
-        data = flate ? inflateSync(data, { maxOutputLength: cap }) : textFilter(filter.value, data, cap, param)
-        if (!data) return { data: null, filter: filter.value }
+        data = decodePdfFilter(filter.value, data, cap, { early, strictTail })
       } catch (error) {
         if (error.code === 'ERR_BUFFER_TOO_LARGE') {
           throw new Error(`document exceeds ${cap === allowed ? 'maxCompressionRatio' : 'maxUncompressedBytes'}`)
         }
         return { data: null, filter: 'damaged' }
       }
+      if (!data) return { data: null, filter: 'damaged' }
+      if (isFlateFilter(filter.value)) hasChecksum = true
       this.budget.spend(data.length)
-      if (param !== null && !(param instanceof Map)) return { data: null, filter: 'invalid' }
-      if (param) {
+      if (param && (isFlateFilter(filter.value) || filter.value === 'LZWDecode' || filter.value === 'LZW')) {
         data = undoPredictor(data, (key) => {
           const value = this.follow(param.get(key))
           if (value instanceof Real) odd.push(`${i} ${key}`)
@@ -603,7 +687,7 @@ class PdfDocument {
       }
       if (!data) return { data: null, filter: 'predictor' }
     }
-    return { data, filter: null, odd: odd.join(' ') }
+    return { data, filter: null, odd: odd.join(' '), hasChecksum }
   }
 
   /** Hash a value and report what below it could not be read. Pages often inherit one resources dictionary. */
@@ -786,6 +870,7 @@ class PdfDocument {
 
   readPages(unsupported) {
     const pages = []
+    const pageEntries = []
     const seen = new Set()
     let complete = !this.damaged
 
@@ -810,7 +895,9 @@ class PdfDocument {
           return
         }
         if (pages.length === this.limits.maxPages) throw new Error('document exceeds maxPages')
-        pages.push(this.readPage(dict, own, pages.length, unsupported))
+        const index = pages.length
+        pageEntries.push({ index, number: node.number, dict })
+        pages.push(this.readPage(dict, own, index, unsupported))
         return
       }
       const start = pages.length
@@ -820,9 +907,380 @@ class PdfDocument {
     }
 
     const root = this.resolve(this.trailer.get('Root'))
-    if (!(root instanceof Map) || !root.has('Pages')) return { pages, complete: false }
+    if (!(root instanceof Map) || !root.has('Pages')) return { pages, pageEntries, complete: false }
     visit(root.get('Pages'), {}, 0)
-    return { pages, complete }
+    return { pages, pageEntries, complete }
+  }
+
+  /**
+   * Resolve internal page links (`Dest` and `GoTo` Link annotations) to 0-based page indices.
+   * Read-only pass separate from page keys so page insertions shift targets without marking links edited.
+   */
+  readPageLinks(pageEntries) {
+    const outer = this.trouble
+    const links = []
+    const pageIndexByRef = new Map()
+    const pageIndexByDict = new Map()
+    for (const { index, number, dict } of pageEntries) {
+      pageIndexByRef.set(number, index)
+      pageIndexByDict.set(dict, index)
+    }
+    const safeResolve = (value) => {
+      try {
+        return this.resolve(value ?? null)
+      } catch (error) {
+        if (error.message === 'invalid pdf structure') return null
+        throw error
+      }
+    }
+    let namedDests = null
+    const getNamedDests = () => {
+      if (namedDests !== null) return namedDests
+      const catalogDests = new Map()
+      const treeDests = new Map()
+      namedDests = { catalogDests, treeDests }
+      const maxWork = this.limits.maxObjects
+      let work = 0
+      const root = safeResolve(this.trailer.get('Root'))
+      if (!(root instanceof Map)) return namedDests
+      const rawCatalogDests = safeResolve(root.get('Dests'))
+      if (rawCatalogDests instanceof Map) {
+        for (const [key, value] of rawCatalogDests) {
+          work += 1
+          if (work > maxWork) break
+          catalogDests.set(key, value)
+        }
+      }
+      const namesDict = safeResolve(root.get('Names'))
+      const rawTree = namesDict instanceof Map ? namesDict.get('Dests') : null
+      if (rawTree !== undefined && rawTree !== null && work < maxWork) {
+        const visitedRefs = new Set()
+        const visitedMaps = new Set()
+        const visitedNamesArrays = new Set()
+        const visitedKidsArrays = new Set()
+        const walk = (rawNode, depth) => {
+          if (depth > MAX_DEPTH || work >= maxWork) return
+          if (rawNode instanceof Ref) {
+            if (visitedRefs.has(rawNode.number)) return
+            visitedRefs.add(rawNode.number)
+          }
+          const node = safeResolve(rawNode)
+          if (!(node instanceof Map) || visitedMaps.has(node)) return
+          visitedMaps.add(node)
+          work += 1
+          const entries = safeResolve(node.get('Names'))
+          if (Array.isArray(entries) && !visitedNamesArrays.has(entries)) {
+            visitedNamesArrays.add(entries)
+            for (let i = 0; i + 1 < entries.length && work < maxWork; i += 2) {
+              work += 2
+              const key = safeResolve(entries[i])
+              if (key instanceof Text || key instanceof Name) {
+                treeDests.set(key.value, entries[i + 1])
+              }
+            }
+          }
+          if (depth < MAX_DEPTH && work < maxWork) {
+            const kids = safeResolve(node.get('Kids'))
+            if (Array.isArray(kids) && !visitedKidsArrays.has(kids)) {
+              visitedKidsArrays.add(kids)
+              for (const kid of kids) {
+                if (work >= maxWork) break
+                work += 1
+                walk(kid, depth + 1)
+              }
+            }
+          }
+        }
+        walk(rawTree, 0)
+      }
+      return namedDests
+    }
+    const pageIndexOf = (rawPage) => {
+      if (rawPage instanceof Ref && pageIndexByRef.has(rawPage.number)) {
+        return pageIndexByRef.get(rawPage.number)
+      }
+      const resolved = safeResolve(rawPage)
+      if (resolved instanceof Map && pageIndexByDict.has(resolved)) {
+        return pageIndexByDict.get(resolved)
+      }
+      return null
+    }
+    const resolveDestination = (rawDest) => {
+      const dest = safeResolve(rawDest)
+      if (Array.isArray(dest)) {
+        const targetPage = dest.length > 0 ? pageIndexOf(dest[0]) : null
+        return targetPage === null ? { kind: 'unresolved', targetPage: null } : { kind: 'page', targetPage }
+      }
+      if (dest instanceof Name || dest instanceof Text) {
+        const { catalogDests, treeDests } = getNamedDests()
+        const entry = dest instanceof Name
+          ? (catalogDests.has(dest.value) ? catalogDests.get(dest.value) : treeDests.get(dest.value))
+          : (treeDests.has(dest.value) ? treeDests.get(dest.value) : catalogDests.get(dest.value))
+        if (entry === undefined) return { kind: 'unresolved', targetPage: null }
+        let target = safeResolve(entry)
+        if (target instanceof Map) target = safeResolve(target.get('D'))
+        const targetPage = Array.isArray(target) && target.length > 0 ? pageIndexOf(target[0]) : null
+        return targetPage === null ? { kind: 'unresolved', targetPage: null } : { kind: 'named', targetPage }
+      }
+      return { kind: 'unresolved', targetPage: null }
+    }
+    const pushLink = (item) => {
+      if (links.length >= MAX_PAGE_LINKS) throw new Error('document exceeds page link limit')
+      links.push(item)
+    }
+    let scannedEntries = 0
+    try {
+      for (const { index: page, dict } of pageEntries) {
+        const annots = safeResolve(dict.get('Annots'))
+        if (!Array.isArray(annots)) continue
+        let linkIndex = 0
+        for (const entry of annots) {
+          scannedEntries += 1
+          if (scannedEntries > MAX_LINK_ENTRIES) throw new Error('document exceeds page link limit')
+          const annot = safeResolve(entry)
+          if (!(annot instanceof Map)) continue
+          const subtype = safeResolve(annot.get('Subtype'))
+          if (!(subtype instanceof Name && subtype.value === 'Link')) continue
+          const link = linkIndex
+          linkIndex += 1
+          const rawDest = annot.get('Dest')
+          if (rawDest !== undefined && rawDest !== null) {
+            pushLink({ page, link, ...resolveDestination(rawDest) })
+            continue
+          }
+          const rawAction = annot.get('A')
+          if (rawAction !== undefined && rawAction !== null) {
+            const action = safeResolve(rawAction)
+            if (action instanceof Map) {
+              const actionType = safeResolve(action.get('S'))
+              if (actionType instanceof Name && actionType.value === 'GoTo') {
+                pushLink({ page, link, ...resolveDestination(action.get('D')) })
+              }
+            }
+          }
+        }
+      }
+    } finally {
+      this.trouble = outer
+    }
+    return links
+  }
+
+  /**
+   * Extract opt-in page annotation notes (`/Contents`) and AcroForm field values (`/Fields` + page `/Widget`s).
+   * Read-only pass separate from page keys so enabling it never changes page content keys.
+   */
+  readAnnotationsAndForms(pageEntries) {
+    const outer = this.trouble
+    const annotations = []
+    const formFields = []
+    const pageIndexByRef = new Map()
+    const pageIndexByDict = new Map()
+    for (const { index, number, dict } of pageEntries) {
+      pageIndexByRef.set(number, index)
+      pageIndexByDict.set(dict, index)
+    }
+    const safeResolve = (value) => {
+      try {
+        return this.resolve(value ?? null)
+      } catch (error) {
+        if (error.message === 'invalid pdf structure') return null
+        throw error
+      }
+    }
+    const pageIndexOf = (rawPage) => {
+      if (rawPage instanceof Ref && pageIndexByRef.has(rawPage.number)) {
+        return pageIndexByRef.get(rawPage.number)
+      }
+      const resolved = safeResolve(rawPage)
+      if (resolved instanceof Map && pageIndexByDict.has(resolved)) {
+        return pageIndexByDict.get(resolved)
+      }
+      return null
+    }
+    let annotEntries = 0
+    let annotChars = 0
+    const decodeAnnotText = (raw) => {
+      if (annotChars + raw.length > MAX_ANNOT_TEXT) throw new Error('document exceeds annotation limit')
+      const text = decodePdfTextString(raw)
+      annotChars += text.length
+      if (annotChars > MAX_ANNOT_TEXT) throw new Error('document exceeds annotation limit')
+      return text
+    }
+    let fieldWork = 0
+    let fieldChars = 0
+    const chargeFieldWork = (amount = 1) => {
+      fieldWork += amount
+      if (fieldWork > MAX_FIELD_WORK) throw new Error('document exceeds form field limit')
+    }
+    const decodeFieldText = (raw) => {
+      if (fieldChars + raw.length > MAX_FIELD_TEXT) throw new Error('document exceeds form field limit')
+      const text = decodePdfTextString(raw)
+      fieldChars += text.length
+      if (fieldChars > MAX_FIELD_TEXT) throw new Error('document exceeds form field limit')
+      return text
+    }
+    const decodeFieldValue = (rawVal) => {
+      const val = safeResolve(rawVal)
+      if (val instanceof Text) return decodeFieldText(val.value)
+      if (val instanceof Name) {
+        fieldChars += val.value.length
+        if (fieldChars > MAX_FIELD_TEXT) throw new Error('document exceeds form field limit')
+        return val.value
+      }
+      if (Array.isArray(val)) {
+        const parts = []
+        for (const item of val) {
+          chargeFieldWork()
+          const resolved = safeResolve(item)
+          if (resolved instanceof Text) parts.push(decodeFieldText(resolved.value))
+          else if (resolved instanceof Name) {
+            fieldChars += resolved.value.length
+            if (fieldChars > MAX_FIELD_TEXT) throw new Error('document exceeds form field limit')
+            parts.push(resolved.value)
+          }
+        }
+        return parts.length > 0 ? parts.join(', ') : null
+      }
+      return null
+    }
+    const widgetPageByDict = new Map()
+    const pageWidgets = []
+    try {
+      for (const { index: page, dict } of pageEntries) {
+        const annots = safeResolve(dict.get('Annots'))
+        if (!Array.isArray(annots)) continue
+        for (const entry of annots) {
+          annotEntries += 1
+          if (annotEntries > MAX_ANNOT_ENTRIES) throw new Error('document exceeds annotation limit')
+          const annot = safeResolve(entry)
+          if (!(annot instanceof Map)) continue
+          const subtypeObj = safeResolve(annot.get('Subtype'))
+          const subtype = subtypeObj instanceof Name ? subtypeObj.value : 'Unknown'
+          if (subtype === 'Widget') {
+            if (!widgetPageByDict.has(annot)) widgetPageByDict.set(annot, page)
+            pageWidgets.push({ page, dict: annot })
+          }
+          const rawContents = safeResolve(annot.get('Contents'))
+          if (rawContents instanceof Text) {
+            const contents = decodeAnnotText(rawContents.value)
+            if (contents.trim().length > 0) {
+              if (annotations.length >= MAX_ANNOTATIONS) throw new Error('document exceeds annotation limit')
+              let author = null
+              if (subtype !== 'Widget') {
+                const rawAuthor = safeResolve(annot.get('T'))
+                if (rawAuthor instanceof Text) author = decodeAnnotText(rawAuthor.value) || null
+              }
+              annotations.push({ page, subtype, author, contents })
+            }
+          }
+        }
+      }
+
+      const visitedFieldDicts = new Set()
+      const visitedKidsArrays = new Set()
+      const pageOfField = (dict) => (widgetPageByDict.has(dict) ? widgetPageByDict.get(dict) : pageIndexOf(dict.get('P')))
+      const pushField = (field) => {
+        if (formFields.length >= MAX_FORM_FIELDS) throw new Error('document exceeds form field limit')
+        fieldChars += field.name.length + (field.value ? field.value.length : 0) + (field.state ? field.state.length : 0)
+        if (fieldChars > MAX_FIELD_TEXT) throw new Error('document exceeds form field limit')
+        formFields.push(field)
+      }
+      const collectAncestors = (startDict) => {
+        const ancestors = []
+        const seen = new Set([startDict])
+        let cur = startDict
+        for (let hop = 0; hop < MAX_DEPTH; hop += 1) {
+          const parent = safeResolve(cur.get('Parent'))
+          if (!(parent instanceof Map) || seen.has(parent)) break
+          chargeFieldWork()
+          seen.add(parent)
+          ancestors.push(parent)
+          cur = parent
+        }
+        const nameParts = []
+        let fieldType = null
+        let value = null
+        for (let i = ancestors.length - 1; i >= 0; i -= 1) {
+          const node = ancestors[i]
+          const rawT = safeResolve(node.get('T'))
+          if (rawT instanceof Text) {
+            const part = decodeFieldText(rawT.value)
+            if (part) nameParts.push(part)
+          }
+          const rawFt = safeResolve(node.get('FT'))
+          if (rawFt instanceof Name) fieldType = rawFt.value
+          if (node.has('V') && safeResolve(node.get('V')) !== null) value = decodeFieldValue(node.get('V'))
+        }
+        return { parentName: nameParts.join('.'), inheritedFt: fieldType, inheritedV: value }
+      }
+      const walkField = (rawField, parentName, inheritedFt, inheritedV, depth) => {
+        if (depth > MAX_DEPTH) return
+        chargeFieldWork()
+        const dict = safeResolve(rawField)
+        if (!(dict instanceof Map) || visitedFieldDicts.has(dict)) return
+        visitedFieldDicts.add(dict)
+        if (depth === 0 && !parentName && dict.has('Parent')) {
+          ({ parentName, inheritedFt, inheritedV } = collectAncestors(dict))
+        }
+        const rawT = safeResolve(dict.get('T'))
+        const ownT = rawT instanceof Text ? decodeFieldText(rawT.value) : null
+        if (ownT && parentName) {
+          fieldChars += parentName.length + 1
+          if (fieldChars > MAX_FIELD_TEXT) throw new Error('document exceeds form field limit')
+        }
+        const name = ownT ? (parentName ? `${parentName}.${ownT}` : ownT) : parentName
+        const rawFt = safeResolve(dict.get('FT'))
+        const fieldType = rawFt instanceof Name ? rawFt.value : inheritedFt
+        const value = dict.has('V') && safeResolve(dict.get('V')) !== null ? decodeFieldValue(dict.get('V')) : inheritedV
+        const rawAs = safeResolve(dict.get('AS'))
+        const state = rawAs instanceof Name ? rawAs.value : null
+        const kids = safeResolve(dict.get('Kids'))
+        if (Array.isArray(kids) && kids.length > 0 && depth < MAX_DEPTH && !visitedKidsArrays.has(kids)) {
+          visitedKidsArrays.add(kids)
+          const before = formFields.length
+          for (const kid of kids) {
+            chargeFieldWork()
+            walkField(kid, name, fieldType, value, depth + 1)
+          }
+          if (formFields.length > before) return
+        }
+        if (name || fieldType !== null || value !== null || state !== null) {
+          pushField({ page: pageOfField(dict), name, fieldType, value, state })
+        }
+      }
+
+      const root = safeResolve(this.trailer.get('Root'))
+      const acroForm = root instanceof Map ? safeResolve(root.get('AcroForm')) : null
+      const fields = acroForm instanceof Map ? safeResolve(acroForm.get('Fields')) : null
+      if (Array.isArray(fields)) {
+        for (const field of fields) {
+          chargeFieldWork()
+          walkField(field, '', null, null, 0)
+        }
+      }
+
+      for (const { page, dict } of pageWidgets) {
+        if (visitedFieldDicts.has(dict)) continue
+        visitedFieldDicts.add(dict)
+        chargeFieldWork()
+        const { parentName, inheritedFt, inheritedV } = collectAncestors(dict)
+        const rawT = safeResolve(dict.get('T'))
+        const ownT = rawT instanceof Text ? decodeFieldText(rawT.value) : null
+        const name = ownT ? (parentName ? `${parentName}.${ownT}` : ownT) : parentName
+        const rawFt = safeResolve(dict.get('FT'))
+        const fieldType = rawFt instanceof Name ? rawFt.value : inheritedFt
+        const value = dict.has('V') && safeResolve(dict.get('V')) !== null ? decodeFieldValue(dict.get('V')) : inheritedV
+        const rawAs = safeResolve(dict.get('AS'))
+        const state = rawAs instanceof Name ? rawAs.value : null
+        if (name || fieldType !== null || value !== null || state !== null) {
+          pushField({ page, name, fieldType, value, state })
+        }
+      }
+    } finally {
+      this.trouble = outer
+    }
+    return { annotations, formFields }
   }
 
   readPage(dict, inherited, index, unsupported) {
@@ -856,20 +1314,76 @@ class PdfDocument {
     if (below & UNDECODED) unsupported.add('streamFilter', `${location} resources`)
     const unread = UNREAD.filter(([bit]) => (this.trouble | below) & bit)
     for (const [, kind] of unread) unsupported.add(kind, location)
-    const facts = [sha256(Buffer.from(parts.join('\n'), 'latin1')), resources.digest, annotations.digest, ...place, ...oddSettings]
+    const drawn = [sha256(Buffer.from(parts.join('\n'), 'latin1')), resources.digest]
+    const facts = [...drawn, annotations.digest, ...place, ...oddSettings]
+    const keys = unread.length > 0 || !this.glyphs ? null : this.glyphs.page({
+      parts: isDecoded && oddSettings.length === 0 ? parts : null, resources: inherited.Resources, annotations: dict.get('Annots'), group: dict.get('Group'),
+      place, bytes: facts, drawnBytes: [...drawn, ...oddSettings],
+    })
     const page = {
       index,
-      content: unread.length > 0 ? null : this.glyphs?.page({
-        parts: isDecoded && oddSettings.length === 0 ? parts : null, resources: inherited.Resources, annotations: dict.get('Annots'), group: dict.get('Group'), place, bytes: facts,
-      }) ?? `sha256:${sha256(facts.join(' '))}`,
+      content: unread.length > 0 ? null : keys?.content ?? `sha256:${sha256(facts.join(' '))}`,
       ...layout,
       text: null,
       extractor: null,
     }
     // Read the actual streams, not the escaped lines used for the page key.
+    const images = this.pageParts && new DrawnImages((image) => this.imageKey(image))
     if (this.pageText) this.pageText.push(page.content === null ? { status: 'unread', text: null } :
-      readPageText(this, { Name, Text, Parser, Stream }, { streams, resources: inherited.Resources }))
+      readPageText(this, { Name, Text, Parser, Stream }, { streams, resources: inherited.Resources, images }))
+    if (this.pageParts) this.pageParts.push(keys && { drawn: keys.drawn, marks: this.readMarks(dict.get('Annots')), images: images.digest(), links: this.readWebLinks(dict.get('Annots')) })
     return page
+  }
+
+  /** What a picture shows, without the name and the notes that programs store with it. */
+  imageKey(image) {
+    if (!(image instanceof Stream)) return sha256(`inline ${image}`)
+    let key = this.imageKeys.get(image)
+    if (!key) {
+      this.inspect(image)
+      const { encoding, data } = this.streams.get(image)
+      const settings = new Map([...image.dict].filter(([name]) => ![...encoding, 'Name', 'Metadata', 'PieceInfo', 'LastModified'].includes(name)))
+      key = sha256(`image ${this.inspect(settings).digest} ${data}`)
+      this.imageKeys.set(image, key)
+    }
+    return key
+  }
+
+  /** The web addresses that a page links to, each one once, because a link over two lines has two annotations. */
+  readWebLinks(value) {
+    const found = new Set()
+    try {
+      for (const entry of asList(this.resolve(value ?? null))) {
+        const action = this.resolve(this.resolve(entry)?.get('A'))
+        const address = action instanceof Map ? this.resolve(action.get('URI')) : null
+        if (address instanceof Text) found.add(address.value)
+      }
+    } catch {
+      return null
+    }
+    return JSON.stringify([...found].sort())
+  }
+
+  /**
+   * What each annotation of a page is besides its text or value (`rest`), and how it looks. Null if that can't be read.
+   * It shows whether edited notes and form fields are all that changed on a page.
+   */
+  readMarks(value) {
+    try {
+      const list = this.resolve(value ?? null)
+      if (list === null) return []
+      return list.map((entry) => this.resolve(entry)).flatMap((annotation) => {
+        const subtype = this.resolve(annotation.get('Subtype'))?.value
+        // The window that opens for a note comes and goes with it.
+        if (subtype === 'Popup') return []
+        const note = this.resolve(annotation.get('Contents'))
+        const kind = subtype === 'Widget' ? 'field' : note instanceof Text && note.value.trim() ? 'note' : 'other'
+        const rest = new Map([...annotation].filter(([key]) => !OWN_VALUES[kind].includes(key) && !STAMPS.includes(key)))
+        return [{ kind, rest: this.inspect(rest).digest, look: this.inspect([kind, ...OWN_VALUES[kind]].map((key) => annotation.get(key) ?? null)).digest }]
+      })
+    } catch {
+      return null
+    }
   }
 
   // The bytes of page content that is not decoded, with everything that says how to decode them.
@@ -983,7 +1497,7 @@ export function readPdf(bytes, opts) {
   const pdf = new PdfDocument(bytes, opts)
   const unsupported = new UnsupportedContent()
   const items = [{ id: 'pdf:file', label: 'Whole file', content: `sha256:${sha256(bytes)}` }]
-  let result = { pages: [], complete: false }
+  let result = { pages: [], pageEntries: [], complete: false }
 
   if (pdf.trailer.has('Encrypt')) {
     unsupported.add('encrypted', 'document')
@@ -993,6 +1507,10 @@ export function readPdf(bytes, opts) {
     if (!result.complete) unsupported.add('damagedStructure', 'document')
   }
   const textStatus = opts.pdfText && addText(pdf, result.pages, opts.pdfText)
+  const pageLinks = opts.pageLinks ? (pdf.trailer.has('Encrypt') ? [] : pdf.readPageLinks(result.pageEntries)) : null
+  const extractedAnnots = opts.annotations
+    ? (pdf.trailer.has('Encrypt') ? { annotations: [], formFields: [] } : pdf.readAnnotationsAndForms(result.pageEntries))
+    : null
   unsupported.add('textNotExtracted', 'document', result.pages.filter((page) => page.text === null).length)
   if (unsupported.complete) {
     const layout = result.pages.map(({ content, rotation, width, height }) => [content, rotation, width, height])
@@ -1002,6 +1520,9 @@ export function readPdf(bytes, opts) {
     bytes, format: 'pdf', opts, items, unsupported,
     ...(pdf.glyphs && { fontKeys: pdf.glyphs.summary() }),
     ...(textStatus && { textStatus }),
+    ...(pageLinks !== null && { pageLinks }),
+    ...(extractedAnnots !== null && extractedAnnots),
+    ...(pdf.pageParts && { pageParts: pdf.pageParts }),
     anythingRead: result.pages.some((page) => page.content !== null),
     pageSet: {
       document: JSON.stringify([opts.identity.scope, opts.identity.bundle]),

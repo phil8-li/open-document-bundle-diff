@@ -16,14 +16,14 @@
       "https://github.com/phil8-li"
     ]
   },
-  "updatedDate": "2026-12-29",
+  "updatedDate": "2026-12-31",
   "title": "Open Document Bundle Diff — Uncertainty-preserving manifest and PDF diff",
   "description": "Compare versioned document manifests by stable ID without treating unread folders as deletions. Bounded 1M-row JSONL spill, PDF page and word diffs, and human identity adjudication. MIT licensed.",
   "headline": "Diff versioned document bundles without phantom deletions",
   "audience": "For release engineers, compliance reviewers, and developers comparing versioned document packets across PDF, Word, Excel, shared folders, and paginated JSONL listings.",
   "maturity": {
     "status": "Version 0.6.0 reference implementation (v0.1.0 tagged; BD-01 to BD-25 on main; private: true, not published to npm).",
-    "verifiedDate": "2026-12-29"
+    "verifiedDate": "2026-12-31"
   },
   "facts": {
     "dependencies": 0,
@@ -33,7 +33,7 @@
     "jsonlMillionRowsInMemoryRss": "736 MB",
     "exports": 16,
     "adapterExports": 6,
-    "bundleExports": 4,
+    "bundleExports": 5,
     "spillExports": 2
   },
   "install": {
@@ -70,13 +70,15 @@
   ],
   "limitations": [
     "No OCR is performed: scanned image-only PDFs, encrypted files, and damaged files are classified as unread rather than unchanged or removed.",
-    "PDF page keys decode Flate streams only (optional PDF text extraction also decodes ASCII85, ASCIIHex, RunLength, and LZW streams). Password-protected PDF or Office files return incomplete manifests.",
-    "Spreadsheet cell diffing aligns inserted, removed, and moved rows without evaluating formulas, but does not detect inserted or removed columns.",
+    "PDF page keys decode Flate streams only, unless decodeFilters: 'all' adds ASCII85, ASCIIHex, RunLength, and LZW. Optional text extraction decodes them all. Password-protected PDF or Office files return incomplete manifests.",
+    "Bundle reports list changed PDF notes and AcroForm fields, but not XFA forms, replies between notes, or changed link targets.",
+    "Spreadsheet cell diffing aligns inserted, removed, and moved rows without evaluating formulas. Inserted and removed columns are aligned by default in bundle reports and with alignColumns: true in compareXlsxCells; a column that moved further reads as one removed and one added.",
+    "OpenDocument files (.odt, .ods, .odp) are listed as unread. RTF is compared by its text.",
     "Does not match translated pages across languages (the BD-15 alignment prototype was evaluated and intentionally not shipped).",
     "Does not fetch files, manage permissions, store version history, or authorize actions.",
     "All functions except compareJsonlStreams and compareXlsxCells hold both inputs in memory.",
     "With matchEdited: true alone, a page that both moved and was edited stays unpaired; pass matchMovedEdited: true to pair it in a second pass. numberingOnly requires at least 3 complete pages and does not inspect images.",
-    "PDF internal link target changes affect only pdf:file, and PDF layers inspect only the document's default view."
+    "PDF internal link target changes affect only pdf:file (pageLinks: true lists the targets), and PDF layers inspect only the document's default view."
   ],
   "queries": [
     "How do I diff two versions of a document folder without treating unreadable files as deleted?",

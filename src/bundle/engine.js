@@ -1,10 +1,15 @@
 import { compare, comparePdfPages } from '../../index.js'
-import { sha256 } from '../adapters/common.js'
+import { ByteBudget, parseAdapterLimits, sha256 } from '../adapters/common.js'
 import { extractXlsxText } from '../adapters/ooxml.js'
-import { extractDocument, extractPdf, isPasswordProtected } from '../adapters/read.js'
+import { extractDocument, extractPdfParts, isPasswordProtected } from '../adapters/read.js'
+import { openZip } from '../adapters/zip.js'
 import { compareCodeUnits, isNonEmptyString, isPlainObject } from '../validation.js'
 import { compareXlsxCells, movedPages, proposeBundleReorganization } from './features.js'
 import { validateXlsxCells } from '../adapters/xlsx-cells.js'
+import { compareNotes } from './notes.js'
+import { comparePdfNotes } from './pdf-notes.js'
+import { otherSheetChanges, otherWordChanges } from './office-rest.js'
+import { hasOtherRtfChanges, isRtf, readRtf } from './rtf.js'
 import { changedSentences, indexNumbering, stripNumberingPair } from './sentences.js'
 import { bundleError, parseLimits } from './source.js'
 
@@ -28,9 +33,9 @@ function parseIds(ids) {
 
 export function parseBundleOptions(options = {}) {
   if (!isPlainObject(options)) throw invalid()
-  const { ids = { before: {}, after: {} }, includeUnchanged = false, suggest = true, maxTextChanges = 1000,
+  const { ids = { before: {}, after: {} }, includeUnchanged = false, suggest = true, maxTextChanges = 1000, alignColumns = true,
     pdfText = 'builtin', limits, signal, onProgress, ...rest } = options
-  if (Object.keys(rest).length || typeof includeUnchanged !== 'boolean' || typeof suggest !== 'boolean'
+  if (Object.keys(rest).length || typeof includeUnchanged !== 'boolean' || typeof suggest !== 'boolean' || typeof alignColumns !== 'boolean'
     || !Number.isSafeInteger(maxTextChanges) || maxTextChanges < 0
     || (!['builtin', 'none'].includes(pdfText) && typeof pdfText !== 'function')
     || (signal !== undefined && !(signal instanceof AbortSignal))
@@ -39,7 +44,7 @@ export function parseBundleOptions(options = {}) {
   const before = parseIds(ids.before)
   const after = parseIds(ids.after)
   signal?.throwIfAborted()
-  return { before, after, hasIds: options.ids !== undefined, includeUnchanged, suggest, maxTextChanges, pdfText, limits: parseLimits(limits), signal, onProgress }
+  return { before, after, hasIds: options.ids !== undefined, includeUnchanged, suggest, maxTextChanges, alignColumns, pdfText, limits: parseLimits(limits), signal, onProgress }
 }
 
 // A failed directory listing can hide moves anywhere. A listed link only
@@ -123,8 +128,19 @@ function decodedText(bytes, utf8Only = false) {
   return null
 }
 
+function readPdfPages(bytes, options) {
+  const settings = { ...options, fontKeys: 'glyphs', normalizeOffsets: true, pdfText: 'builtin' }
+  try {
+    return extractPdfParts(bytes, { ...settings, annotations: true })
+  } catch (error) {
+    // Too many notes or fields to list. The pages themselves can still be compared.
+    if (!/^document exceeds (?:annotation|form field) limit$/.test(error.message)) throw error
+    return extractPdfParts(bytes, settings)
+  }
+}
+
 async function readPdf(bytes, options, pdfText) {
-  const doc = extractPdf(bytes, { ...options, fontKeys: 'glyphs', pdfText: 'builtin' })
+  const doc = readPdfPages(bytes, options)
   if (doc.unsupportedContent.some((u) => u.kind === 'encrypted')) return { format: 'pdf', problem: 'encrypted' }
   const { pages, complete } = doc.pageSet
   if (!complete || pages.some((p) => p.content === null)) return { format: 'pdf', problem: 'damaged' }
@@ -160,12 +176,31 @@ async function readPdf(bytes, options, pdfText) {
   return { format: 'pdf', doc, unreadPages, partial, text: pages.map((p) => p.text ?? '').join('\n') }
 }
 
+// Every OpenDocument file names its kind in a part of its own.
+function isOpenDocument(bytes, limits) {
+  try {
+    const parsed = parseAdapterLimits(limits)
+    const entry = openZip(bytes, parsed, new ByteBudget(parsed)).get('mimetype')
+    return entry?.size < 256 && entry.read().toString('latin1').startsWith('application/vnd.oasis.opendocument.')
+  } catch {
+    return false
+  }
+}
+
+function identifyRtf(bytes) {
+  const doc = readRtf(bytes)
+  if (!doc) return { format: 'text', problem: 'damaged' }
+  return doc.unknownEncoding ? { format: 'text', problem: 'unknownEncoding' } : { format: 'text', doc, text: doc.text }
+}
+
 async function identify(bytes, version, opts) {
   const options = { scope: 'bundle', bundle: 'file', version, limits: opts.limits.document }
   if (isPasswordProtected(bytes)) return { problem: 'encrypted' }
+  const rtf = isRtf(bytes)
   const zip = bytes.length >= 4 && bytes.readUInt32LE(0) === 0x04034b50
   const pdf = !zip && bytes.subarray(0, 1024).includes('%PDF-')
   try {
+    if (rtf) return identifyRtf(bytes)
     if (pdf) return await readPdf(bytes, options, opts.pdfText)
     if (zip) {
       const doc = extractDocument(bytes, options)
@@ -179,8 +214,9 @@ async function identify(bytes, version, opts) {
   } catch (error) {
     if (large(error)) return { problem: 'tooLarge' }
     if (zip && (error.message === 'unsupported document format' || !bytes.includes('[Content_Types].xml'))) {
-      return { format: 'other' }
+      return isOpenDocument(bytes, opts.limits.document) ? { format: 'other', problem: 'unsupportedFormat' } : { format: 'other' }
     }
+    if (rtf) return { format: 'text', problem: 'damaged' }
     return pdf ? { format: 'pdf', problem: 'damaged' } : { problem: 'damaged' }
   }
 }
@@ -188,6 +224,9 @@ async function identify(bytes, version, opts) {
 // Resolve extension hints once per pair so that reversing a rename cannot
 // change the result. A declared document takes priority over a text fallback.
 function resolveFormat(result, bytes, extensions) {
+  if (result.problem === 'unsupportedFormat') return result
+  // Prose can start like an RTF file too.
+  if (isRtf(bytes) && result.problem === 'damaged' && extensions.includes('rtf')) return result
   const declared = extensions.filter(officeOrPdf).sort()
   if (declared.length && (!result.problem || result.problem === 'damaged')) {
     return declared.includes(result.format) ? result : { format: declared[0], problem: 'damaged' }
@@ -200,6 +239,7 @@ function resolveFormat(result, bytes, extensions) {
     if (text !== null) return { format: 'text', text }
   }
   if (result.format === 'other' && extensions.some(textExtension)) return { format: 'text', problem: 'unknownEncoding' }
+  if (result.format === 'other' && extensions.some((ext) => /^od[tsp]$/.test(ext))) return { ...result, partial: 'unsupportedFormat' }
   return result
 }
 
@@ -235,33 +275,50 @@ function pagesNotRead(a, b) {
   return {}
 }
 
+/** What else changed on a page with other text. A picture or a link that only moved along with the text does not count. */
+function changedBeside(one, two) {
+  return ['images', 'links'].filter((kind) => typeof one?.[kind] === 'string' && typeof two?.[kind] === 'string' && one[kind] !== two[kind])
+}
+
 function pdfDiff(a, b, opts) {
   const left = a.doc.pageSet
   const right = b.doc.pageSet
   const { layoutChanges, contentChanges } = comparePdfPages(left, right, { matchEdited: true, ...movedPages })
-  if (!layoutChanges.length && !contentChanges.length) return null
+  const notes = comparePdfNotes(a.doc, b.doc, [...layoutChanges, ...contentChanges])
+  if (!layoutChanges.length && !contentChanges.length && !notes.annotations.length && !notes.formFields.length) return null
   const out = { ...details(), pages: [], ...pagesNotRead(a, b) }
   const leftNum = left.complete && right.complete ? indexNumbering(left) : null
   const rightNum = leftNum ? indexNumbering(right) : null
+  const [unreadLeft, unreadRight] = [new Set(a.unreadPages), new Set(b.unreadPages)]
   for (const row of [...layoutChanges, ...contentChanges]) {
     const { beforeIndex: i, afterIndex: j, ambiguous } = row
     const beforePage = i === null ? null : i + 1
     const afterPage = j === null ? null : j + 1
     let kind = row.kind
     if (kind === 'replaced') {
-      const rawX = left.pages[i].text
-      const rawY = right.pages[j].text
+      const rawX = left.pages[i].text ?? ''
+      const rawY = right.pages[j].text ?? ''
       if (row.numberingOnly) {
         kind = 'renumbered'
-      } else if (rawX !== null && rawY !== null) {
-        const [x, y] = leftNum ? stripNumberingPair(leftNum, i, rightNum, j, rawX, rawY) : [rawX, rawY]
-        kind = addText(out, x, y, 'soft', opts, () => ({ page: beforePage }), () => ({ page: afterPage }), true)
-          ? 'edited' : 'otherContent'
+      } else if (rawX === rawY && notes.explains(i, j)) {
+        kind = 'annotations'
+      } else if (unreadLeft.has(beforePage) || unreadRight.has(afterPage)) {
+        // The change can be in the text, so nothing may be said about its kind.
+        kind = 'textNotRead'
       } else {
-        kind = 'otherContent'
+        const [x, y] = leftNum ? stripNumberingPair(leftNum, i, rightNum, j, rawX, rawY) : [rawX, rawY]
+        kind = addText(out, x, y, 'page', opts, () => ({ page: beforePage }), () => ({ page: afterPage }), true)
+          ? 'edited' : 'otherContent'
       }
     } else if (kind.startsWith('unknown')) kind = 'unknown'
-    out.pages.push({ kind, beforePage, afterPage, moved: kind === 'moved' || Boolean(row.moved), ambiguous })
+    const alsoChanged = kind === 'edited' || kind === 'renumbered' ? changedBeside(a.doc.pageParts[i], b.doc.pageParts[j]) : []
+    out.pages.push({ kind, beforePage, afterPage, moved: kind === 'moved' || Boolean(row.moved), ambiguous, ...(alsoChanged.length && { alsoChanged }) })
+  }
+  for (const key of ['annotations', 'formFields']) {
+    if (!notes[key].length) continue
+    out[key] = notes[key].slice(0, opts.maxTextChanges)
+    out[key] = out[key].map(key === 'annotations' ? clipNote : clipField)
+    out.textChangesOmitted += notes[key].length - out[key].length
   }
   return out
 }
@@ -275,33 +332,64 @@ function wordPart(paragraphs = []) {
   return { text: paragraphs.map((p) => p.text).join('\n'), positions }
 }
 
+// Sheets are paired by name, like their cells.
+function pairedSheets(before, after, changes) {
+  const renamed = new Map(changes.filter((s) => s.kind === 'renamed').map((s) => [s.afterName, s.beforeName]))
+  const byName = new Map(before.sheets.map((sheet) => [sheet.name.toLowerCase(), sheet]))
+  const contentOf = ({ items }, { sheetId }) => items.find(({ id }) => id === `sheet:${sheetId}`)?.content
+  return after.sheets.flatMap((sheet) => {
+    const match = byName.get((renamed.get(sheet.name) ?? sheet.name).toLowerCase())
+    return match ? [{ before: match, after: sheet, changed: contentOf(before, match) !== contentOf(after, sheet) }] : []
+  })
+}
+
 const volatile = new Set(['part:docProps/core.xml', 'part:docProps/app.xml', 'part:[Content_Types].xml'])
 async function officeDiff(a, b, opts) {
   const changes = compare(a.doc, b.doc).changes.filter((c) => !volatile.has(c.id))
   if (!changes.length) return null
   const out = details()
   const other = new Set(changes.filter((c) => c.id.startsWith('part:')).map((c) => c.id.slice(5)))
+  const mixed = []
+  const [left, right] = [await readBytes(a), await readBytes(b)]
+  if (!left || !right) return null
+  const limits = parseAdapterLimits(opts.limits.document)
   if (a.format === 'docx') {
-    const left = Map.groupBy(a.doc.paragraphs, (p) => p.part)
-    const right = Map.groupBy(b.doc.paragraphs, (p) => p.part)
+    const [before, after] = [a, b].map(({ doc }) => Map.groupBy(doc.paragraphs, (p) => p.part))
+    const edited = []
     for (const part of [...other].sort(compareCodeUnits)) {
-      const x = wordPart(left.get(part))
-      const y = wordPart(right.get(part))
+      const x = wordPart(before.get(part))
+      const y = wordPart(after.get(part))
       const at = (side) => (line) => ({ part, paragraph: side.positions[line - 1] })
-      if (addText(out, x.text, y.text, 'hard', opts, at(x), at(y))) other.delete(part)
+      if (addText(out, x.text, y.text, 'hard', opts, at(x), at(y))) edited.push(part)
+    }
+    const rest = otherWordChanges(left, right, edited, limits)
+    for (const part of edited) {
+      if (rest.has(part)) mixed.push({ part, sheetName: null, aspects: rest.get(part) })
+      else other.delete(part)
     }
   } else {
     const touched = new Set()
     if (compareXlsxCells) {
-      const left = await readBytes(a)
-      const right = await readBytes(b)
-      if (!left || !right) return null
-      const { cells, rows, sheets, changesOmitted } = await compareXlsxCells(left, right, {
-        limits: opts.limits.document, signal: opts.signal,
-      })
-      Object.assign(out, { cells, rows, sheets, cellChangesOmitted: changesOmitted })
-      for (const list of [cells, rows, sheets]) for (const row of list) touched.add(row.sheetId)
+      const diff = await compareXlsxCells(left, right, { limits: opts.limits.document, signal: opts.signal, alignColumns: opts.alignColumns })
+      const { cells, rows, sheets, columns = [], changesOmitted } = diff
+      Object.assign(out, { cells, rows, sheets, ...(columns.length && { columns }), cellChangesOmitted: changesOmitted })
+      for (const list of [cells, rows, sheets, columns]) for (const row of list) touched.add(row.sheetId)
       if (sheets.some((s) => s.kind === 'notAligned')) out.aligned = false
+      const pairs = pairedSheets(a.doc, b.doc, sheets)
+      const rest = otherSheetChanges(left, right, pairs.filter(({ changed, after }) => changed && touched.has(after.sheetId)), diff, limits)
+      for (const { after, aspects } of rest) {
+        if (!aspects.length) continue
+        mixed.push({ part: after.part, sheetName: after.name, aspects })
+        other.add(after.part)
+      }
+      if (other.size) {
+        const placesOf = new Map(rest.map(({ after, mapRow, mapColumn }) => [after, { mapRow, mapColumn }]))
+        const same = (place) => place
+        const { notes, parts } = compareNotes(left, right, pairs.map((pair) => ({ ...pair, ...(placesOf.get(pair.after) ?? { mapRow: same, mapColumn: same }) })), limits)
+        for (const part of parts) other.delete(part)
+        if (notes.length) out.notes = notes.slice(0, opts.maxTextChanges).map(clipNote)
+        out.textChangesOmitted += notes.length - (out.notes?.length ?? 0)
+      }
     }
     const parts = new Map([...a.doc.sheets, ...b.doc.sheets].map((s) => [s.sheetId, s.part]))
     for (const { id } of changes) {
@@ -309,6 +397,7 @@ async function officeDiff(a, b, opts) {
     }
   }
   if (other.size) out.otherParts = [...other].sort(compareCodeUnits)
+  if (mixed.length) out.mixedParts = mixed
   return out
 }
 
@@ -327,9 +416,31 @@ function clipLine(chars, markStart, markEnd) {
   return { text, marks: s < e ? [{ start: s - offset, end: e - offset }] : [] }
 }
 
+// Clip a long note around its first change.
+function clipNote(note) {
+  if ((note.before?.length ?? 0) <= 500 && (note.after?.length ?? 0) <= 500) return note
+  const [x, y] = [[...(note.before ?? '')], [...(note.after ?? '')]]
+  let same = 0
+  while (same < x.length && same < y.length && x[same] === y[same]) same += 1
+  const clip = (chars, text) => text === null ? null : clipLine(chars, same, same).text
+  return { ...note, before: clip(x, note.before), after: clip(y, note.after) }
+}
+
+function clipField(field) {
+  const { before, after } = clipNote({ before: field.beforeValue, after: field.afterValue })
+  return { ...field, beforeValue: before, afterValue: after }
+}
+
+const unixText = (text) => text.replace(/\r\n?/g, '\n')
+function lineEndings(text) {
+  const kinds = new Set(text.match(/\r\n|\r|\n/g))
+  if (kinds.size > 1) return 'mixed'
+  return kinds.has('\r\n') ? 'CRLF' : kinds.has('\n') ? 'LF' : kinds.has('\r') ? 'CR' : null
+}
+
 function addExactLineChanges(out, beforeText, afterText, opts) {
-  const left = beforeText.replace(/\r\n?/g, '\n').split('\n')
-  const right = afterText.replace(/\r\n?/g, '\n').split('\n')
+  const left = unixText(beforeText).split('\n')
+  const right = unixText(afterText).split('\n')
   let head = 0
   while (head < left.length && head < right.length && left[head] === right[head]) head += 1
   let aTail = left.length
@@ -396,13 +507,26 @@ async function compareContent(a, b, opts) {
   const out = details()
   const soft = [a.ext, b.ext].every((ext) => ['md', 'txt', ''].includes(ext))
   const strict = [a.ext, b.ext].some((ext) => ['py', 'yaml', 'yml', 'csv', 'tsv', 'json', 'jsonl', 'xml', 'html'].includes(ext))
-  const changed = addText(out, a.text, b.text, soft ? 'soft' : 'hard', opts)
-  if (changed) return out
-  if (strict && a.text !== b.text) {
+  let changed = addText(out, a.text, b.text, soft ? 'soft' : 'hard', opts)
+  const sameLines = unixText(a.text) === unixText(b.text)
+  if (!changed && strict && !sameLines) {
     addExactLineChanges(out, a.text, b.text, opts)
-    return out
+    changed = true
   }
-  return null
+  // An RTF file has settings instead of line endings.
+  if (a.doc && b.doc) {
+    if (hasOtherRtfChanges(a.doc, b.doc)) out.formattingChanged = changed = true
+  } else if (!a.doc && !b.doc) {
+    const [before, after] = [lineEndings(a.text), lineEndings(b.text)]
+    if ((sameLines && a.text !== b.text) || (before && after && before !== after)) {
+      out.lineEndings = { before, after }
+      changed = true
+    }
+  } else {
+    // Only one of the two is RTF, so the settings came or went along with it.
+    out.formattingChanged = changed = true
+  }
+  return changed ? out : null
 }
 
 function capAmbiguity(ambiguity) {

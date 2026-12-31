@@ -1,0 +1,17 @@
+{
+  "small-01-single-numeric": "8e25c3607d957cd700cd743a2c2fa34856f961591046500f63da8c593b3db0ff",
+  "small-02-shared-strings-permuted": "53f860653c015b6bdb762b3c16252eaff3fca7b249fc5155f34022d7eeb4a0b5",
+  "small-03-dup-rows-gap-insert-edit": "a9421cfee32090c29ebfc44d3c0a48cfeb5fb31a4a4cba207d422b39d1ac18f5",
+  "small-04-row-insert-delete-adjacent": "dc172954f03eda9dd7b2851c13d0426da279132f49d721c395a706e05a310302",
+  "small-05-formula-only": "23d7e371b0bf39ff9e93def8dfd7060e0eceb33e168bc077a639a310a7267671",
+  "small-06-cached-value-only": "a0c86d14acaf1822cd6ffb2b40ac855d91c5de53cf9ffa1ec1e370ac3dc9fe59",
+  "small-07-inline-strings": "44a006d91a4834863975861b635cbc637bf3706daef1f90fbe085e7da431ddd5",
+  "small-08-booleans-and-errors": "e37f73c1d0e70476e0658a1577e3038a30f471c93862c6a717debd9dcc6260d8",
+  "small-09-sparse-empty-cells": "e46df9cfc0ad8bdc7db480df8f3eef009f0f371e6970ed523af01c4a552eb47d",
+  "small-10-sheet-rename": "1767c44eff0679bda4a000812e1f9970134be01df8a7b8acbc34a0d0fcc0803f",
+  "small-11-sheet-add-remove": "441cb91911e672a84aba4ca2519b3dcb10edba9ec7b0b3667e2a10ca88cc3d8e",
+  "small-12-medium-5k-mixed": "bededf52f39230621dc265935378cea82b6c9ddfe873bb9ae87f85deeb635f56",
+  "small-13-shifted-and-static-formulas": "9bb8b05b48e390e806f077a4becdfe2814c2ba17f5b3c02055530baeec6a367b",
+  "columns-insert": "8878950376c8433141c3f3fb809b2e7dad7ac5d31595940cd410a236c47db7a1",
+  "columns-remove": "ddb3d7f59e227314fb2d0b7c566e325ed46382ba694a9c5c5bc528a013eb3c5e"
+}

@@ -1,5 +1,13 @@
 # Upgrading
 
+## 0.6.0 to the next version
+
+No export was removed. `compare`, `comparePartitions`, `comparePdfPages`, `extractPdf`, `extractDocx`, `extractXlsx` and `compareXlsxCells` give the same results without new options, and all stored keys stay valid, also those of `fontKeys: 'glyphs'`.
+
+- **Excel columns in `compareBundles`:** an added or removed column is one entry in `details.columns`, and the cells beside it are no longer listed as changed. Pass `alignColumns: false`, or `--no-align-columns` to the command, for the old result.
+- **PDF notes and form fields:** `details.annotations` and `details.formFields` are new, and `details.pages[].kind` can be `annotations`. Code that lists every kind needs a case for it. An `edited` or `renumbered` page can have `alsoChanged`, a list of `images` and `links`. A file whose form values changed only on a parent field was `unchanged` before and is `changed` now.
+- **`normalizeOffsets`:** pass it with `fontKeys: 'glyphs'` for new page sets only. Don't compare them with glyph keys that were stored without it.
+
 ## 0.5.0 to 0.6.0
 
 No existing export was removed, and existing calls without the new options return the same bytes as 0.5.0 (except `provenance.parserVersion`, which changes from `0.5.0` to `0.6.0`). Stored PDF page keys, Word paragraph keys, and Excel sheet keys are unchanged.

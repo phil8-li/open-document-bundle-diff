@@ -105,6 +105,8 @@ function tryReadRef(text, start, sheet, rawSheet, fullStart) {
   }
 }
 
+const isColon = (token) => token !== undefined && token.type === 'raw' && token.text === ':'
+
 function pushRaw(tokens, text) {
   if (text.length === 0) return
   if (text !== ':' && tokens.length > 0 && tokens[tokens.length - 1].type === 'raw' && tokens[tokens.length - 1].text !== ':') {
@@ -320,21 +322,57 @@ export function parseFormula(text) {
   return tokens
 }
 
-/** Replaces every row number and sheet name in a reference with a mark. */
-export function formulaSkeleton(tokens) {
+/** True when the cells at `i` and `i + 2` are the two ends of one range, such as `B2:D9` or `Log!B2:Log!D9`. */
+function isCellRange(tokens, i) {
+  const from = tokens[i]
+  const to = tokens[i + 2]
+  if (from.type !== 'cell' || !isColon(tokens[i + 1]) || to === undefined || to.type !== 'cell') return false
+  return to.sheet === null || (from.sheet !== null && from.sheet.toLowerCase() === to.sheet.toLowerCase())
+}
+
+/**
+ * Replaces every row number and sheet name in a reference with a mark. With `columns`, columns are written by their
+ * place on the axis that both workbooks share, so a moved column gives the same text: `columnOf(sheet, col)`, and
+ * `rangeOf(sheet, from, to)` for both ends of a range at once, or `null` when no column moved on that sheet.
+ */
+export function formulaSkeleton(tokens, columns = null) {
   let out = ''
+  let sheet = null
+  const range = (fromAbs, from, toAbs, to) => {
+    const swap = from > to
+    const ends = columns === null ? null : columns.rangeOf(sheet, swap ? to : from, swap ? from : to)
+    return ends === null ? [fromAbs, from, toAbs, to] : swap ? [toAbs, ends[0], fromAbs, ends[1]] : [fromAbs, ends[0], toAbs, ends[1]]
+  }
   for (let i = 0; i < tokens.length; i += 1) {
     const t = tokens[i]
     if (t.type === 'raw') {
       out += t.text
+      continue
+    }
+    const afterColon = i > 1 && isColon(tokens[i - 1]) && tokens[i - 2].type !== 'raw'
+    sheet = t.sheet !== null ? t.sheet : afterColon ? sheet : null
+    if (t.sheet !== null) out += '!'
+    if (t.type === 'cell' && columns !== null && isCellRange(tokens, i)) {
+      const to = tokens[i + 2]
+      const [fromAbs, first, toAbs, last] = range(t.colAbs, t.col, to.colAbs, to.col)
+      out += (fromAbs ? '$' : '') + numberToCol(first) + (t.rowAbs ? '$' : '') + '#:' + (to.sheet !== null ? '!' : '') + (toAbs ? '$' : '') + numberToCol(last) + (to.rowAbs ? '$' : '') + '#'
+      i += 2
     } else if (t.type === 'cell') {
-      out += (t.sheet !== null ? '!' : '') + (t.colAbs ? '$' : '') + numberToCol(t.col) + (t.rowAbs ? '$' : '') + '#'
+      out += (t.colAbs ? '$' : '') + numberToCol(columns === null ? t.col : columns.columnOf(sheet, t.col)) + (t.rowAbs ? '$' : '') + '#'
     } else if (t.type === 'rowRange') {
-      out += (t.sheet !== null ? '!' : '') + (t.r1Abs ? '$' : '') + '#:' + (t.r2Abs ? '$' : '') + '#'
+      out += (t.r1Abs ? '$' : '') + '#:' + (t.r2Abs ? '$' : '') + '#'
     } else {
-      out += (t.sheet !== null ? '!' : '') + (t.c1Abs ? '$' : '') + numberToCol(t.c1) + ':' + (t.c2Abs ? '$' : '') + numberToCol(t.c2)
+      const [fromAbs, first, toAbs, last] = range(t.c1Abs, t.c1, t.c2Abs, t.c2)
+      out += (fromAbs ? '$' : '') + numberToCol(first) + ':' + (toAbs ? '$' : '') + numberToCol(last)
     }
   }
+  return out
+}
+
+/** The formula without any reference: what stays when both rows and columns move. */
+export function formulaShape(tokens) {
+  let out = ''
+  for (let i = 0; i < tokens.length; i += 1) out += tokens[i].type === 'raw' ? tokens[i].text : '\u0001'
   return out
 }
 
@@ -572,11 +610,33 @@ function sameSimpleFormula(before, after, matches) {
   return i === bl && j === al ? 1 : 0
 }
 
-/** True when `before` and `after` are equal, or differ only in references that moved with their row or renamed sheet. */
+const sameColumn = (target, x, y) => (target.matchesCol ? target.matchesCol(x, y) : x === y)
+
+const sameRowEnds = (target, b1, b2, a1, a2) =>
+  b1.rowAbs === a1.rowAbs && b2.rowAbs === a2.rowAbs && target.matches(b1.row, a1.row) && target.matches(b2.row, a2.row)
+
+/**
+ * Compares both ends of a column range at once: columns `b1:b2` before and `a1:a2` after, with their `$` marks. Where
+ * columns moved, a range written from right to left is the same as one from left to right.
+ */
+function sameColumnRange(target, b1, b1Abs, b2, b2Abs, a1, a1Abs, a2, a2Abs) {
+  if (!target.matchesRange) return b1Abs === a1Abs && b2Abs === a2Abs && sameColumn(target, b1, a1) && sameColumn(target, b2, a2)
+  const bSwap = b1 > b2
+  const aSwap = a1 > a2 || (a1 === a2 && bSwap)
+  if ((bSwap ? b2Abs : b1Abs) !== (aSwap ? a2Abs : a1Abs) || (bSwap ? b1Abs : b2Abs) !== (aSwap ? a1Abs : a2Abs)) return false
+  return target.matchesRange(bSwap ? b2 : b1, bSwap ? b1 : b2, aSwap ? a2 : a1, aSwap ? a1 : a2)
+}
+
+/**
+ * True when `before` and `after` are equal, or differ only in references that moved with their row, column or renamed
+ * sheet. `context.columns` is set when a column moved on any sheet. The short comparison below knows rows only.
+ */
 export function sameFormula(before, after, context) {
   if (before === after) return true
-  const fast = sameSimpleFormula(before, after, context.sheet(null).matches)
-  if (fast !== -1) return fast === 1
+  if (!context.columns) {
+    const fast = sameSimpleFormula(before, after, context.sheet(null).matches)
+    if (fast !== -1) return fast === 1
+  }
   const bt = parseFormula(before)
   const at = parseFormula(after)
   if (bt.length !== at.length) return false
@@ -605,13 +665,20 @@ export function sameFormula(before, after, context) {
     const effA = a.sheet !== null ? a.sheet : afterColon ? prevASheet : null
     const target = matchSheet(context, effB, effA)
     if (!target) return false
-    if (b.type === 'cell') {
-      if (b.col !== a.col || b.colAbs !== a.colAbs || b.rowAbs !== a.rowAbs) return false
-      if (!target.matches(b.row, a.row)) return false
+    if (b.type === 'cell' && target.matchesRange && isCellRange(bt, i) && isCellRange(at, i)) {
+      const b2 = bt[i + 2]
+      const a2 = at[i + 2]
+      if ((b2.sheet === null) !== (a2.sheet === null)) return false
+      if (!sameRowEnds(target, b, b2, a, a2) && !sameRowEnds(target, b, b2, a2, a)) return false
+      if (!sameColumnRange(target, b.col, b.colAbs, b2.col, b2.colAbs, a.col, a.colAbs, a2.col, a2.colAbs)) return false
+      i += 2
+    } else if (b.type === 'cell') {
+      if (b.colAbs !== a.colAbs || b.rowAbs !== a.rowAbs) return false
+      if (!sameColumn(target, b.col, a.col) || !target.matches(b.row, a.row)) return false
     } else if (b.type === 'rowRange') {
       if (b.r1Abs !== a.r1Abs || b.r2Abs !== a.r2Abs) return false
       if (!target.matches(b.r1, a.r1) || !target.matches(b.r2, a.r2)) return false
-    } else if (b.c1 !== a.c1 || b.c2 !== a.c2 || b.c1Abs !== a.c1Abs || b.c2Abs !== a.c2Abs) {
+    } else if (!sameColumnRange(target, b.c1, b.c1Abs, b.c2, b.c2Abs, a.c1, a.c1Abs, a.c2, a.c2Abs)) {
       return false
     }
     hasPrev = true
