@@ -60,9 +60,10 @@ To inspect folders, ZIPs, PDF pages, and match suggestions visually in your brow
 
 ## Install in your own project
 
-The package is not published to npm (`"private": true` prevents accidental publishing). Pack a tarball from a local checkout and install it in any ESM project:
+The package is not published to npm (`"private": true` prevents accidental publishing). Check out a verified commit (such as `6aa7497`) from a local clone, pack a tarball, and install it in any ESM project:
 
 ```sh
+git checkout 6aa7497
 npm pack
 npm install /absolute/path/to/open-document-bundle-diff-0.6.0.tgz
 npx bundle-diff ./v1 ./v2

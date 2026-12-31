@@ -37,9 +37,9 @@
     "spillExports": 2
   },
   "install": {
-    "note": "Not published to npm (package.json sets private: true). Clone from GitHub, pack a local tarball, and install it in an ESM project.",
+    "note": "Not published to npm (package.json sets private: true). Clone from GitHub, check out a verified commit (such as 6aa7497), pack a local tarball, and install it in an ESM project.",
     "clone": "git clone https://github.com/phil8-li/open-document-bundle-diff.git\ncd open-document-bundle-diff\nnode bin/bundle-diff.mjs examples/before examples/after",
-    "tarball": "npm pack\nnpm install /absolute/path/to/open-document-bundle-diff-0.6.0.tgz"
+    "tarball": "git checkout 6aa7497\nnpm pack\nnpm install /absolute/path/to/open-document-bundle-diff-0.6.0.tgz"
   },
   "compatibility": [
     {

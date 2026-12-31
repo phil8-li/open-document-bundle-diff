@@ -19,6 +19,7 @@ Note on GitHub Pages: canonical URLs below target `https://phil8-li.github.io/op
 git clone https://github.com/phil8-li/open-document-bundle-diff.git
 cd open-document-bundle-diff
 node bin/bundle-diff.mjs examples/before examples/after
+git checkout 6aa7497
 npm pack
 npm install /absolute/path/to/open-document-bundle-diff-0.6.0.tgz
 ```

@@ -38,7 +38,7 @@ Verified facts (2026-12-29): **0 runtime dependencies**, **195 MB peak RSS** in 
 
 ## Install from source (not on npm)
 
-Not published to npm (package.json sets private: true). Clone from GitHub, pack a local tarball, and install it in an ESM project.
+Not published to npm (package.json sets private: true). Clone from GitHub, check out a verified commit (such as 6aa7497), pack a local tarball, and install it in an ESM project.
 
 ```sh
 git clone https://github.com/phil8-li/open-document-bundle-diff.git
@@ -48,6 +48,7 @@ node example.mjs
 npm run demo
 
 # Install into another ESM project via local tarball:
+git checkout 6aa7497
 npm pack
 npm install /absolute/path/to/open-document-bundle-diff-0.6.0.tgz
 ```
